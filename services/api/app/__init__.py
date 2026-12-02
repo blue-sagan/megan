@@ -1,0 +1,1 @@
+"""Melyqra AI local service."""
