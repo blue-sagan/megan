@@ -8,7 +8,7 @@ The checked-in application is a **local development prototype**:
 
 - FastAPI serves the dashboard and local API.
 - SQLite stores actions, approvals, audit events and saved memories.
-- Ollama provides local chat inference (currently configured in the API for `qwen2.5:1.5b`).
+- Ollama provides local chat inference. Defaults are `http://127.0.0.1:11434` and `qwen2.5:1.5b`; set `OLLAMA_BASE_URL` and `OLLAMA_MODEL` environment variables to override them.
 - The Windows companion can launch only Notepad, Calculator, File Explorer or VS Code, and only after an approved `launch_app` task is claimed.
 - The permission policy automatically queues only the read/draft action types it recognizes, requires approval for selected modifying actions, and blocks unknown or high-risk action types.
 
