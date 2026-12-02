@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import worker from "../src/index.js";
+import { handleRequest } from "../src/index.js";
 import { createAccessFixture } from "./helpers.js";
 
 test("requires Cloudflare Access before serving the dashboard", async () => {
   let assetRequests = 0;
-  const response = await worker.fetch(
+  const response = await handleRequest(
     new Request("https://agent.example.test/"),
     {
       ASSETS: {
@@ -24,9 +24,10 @@ test("requires Cloudflare Access before serving the dashboard", async () => {
 
 test("rejects a request without a signed Access assertion", async () => {
   const fixture = await createAccessFixture();
-  const response = await worker.fetch(
+  const response = await handleRequest(
     new Request("https://agent.example.test/api/health"),
-    fixture.env
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
   );
 
   assert.equal(response.status, 401);
@@ -38,7 +39,7 @@ test("serves the existing /assets paths after validating Access", async () => {
   const token = await fixture.signToken();
   let servedPath = null;
 
-  const response = await worker.fetch(
+  const response = await handleRequest(
     new Request("https://agent.example.test/assets/app.js", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
@@ -50,7 +51,8 @@ test("serves the existing /assets paths after validating Access", async () => {
           return new Response("const app = true;");
         }
       }
-    }
+    },
+    { fetchImpl: fixture.fetchImpl }
   );
 
   assert.equal(response.status, 200);
@@ -61,11 +63,12 @@ test("serves the existing /assets paths after validating Access", async () => {
 test("returns cloud mode from the authenticated health endpoint", async () => {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
-  const response = await worker.fetch(
+  const response = await handleRequest(
     new Request("https://agent.example.test/api/health", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
-    fixture.env
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
   );
 
   assert.equal(response.status, 200);
