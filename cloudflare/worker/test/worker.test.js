@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import worker from "../src/index.js";
+import { createAccessFixture } from "./helpers.js";
+
+test("requires Cloudflare Access before serving the dashboard", async () => {
+  let assetRequests = 0;
+  const response = await worker.fetch(
+    new Request("https://agent.example.test/"),
+    {
+      ASSETS: {
+        fetch: async () => {
+          assetRequests += 1;
+          return new Response("should not be served");
+        }
+      }
+    }
+  );
+
+  assert.equal(response.status, 503);
+  assert.equal(assetRequests, 0);
+});
+
+test("rejects a request without a signed Access assertion", async () => {
+  const fixture = await createAccessFixture();
+  const response = await worker.fetch(
+    new Request("https://agent.example.test/api/health"),
+    fixture.env
+  );
+
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).detail, /Authentication required/);
+});
+
+test("serves the existing /assets paths after validating Access", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let servedPath = null;
+
+  const response = await worker.fetch(
+    new Request("https://agent.example.test/assets/app.js", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    {
+      ...fixture.env,
+      ASSETS: {
+        fetch: async (request) => {
+          servedPath = new URL(request.url).pathname;
+          return new Response("const app = true;");
+        }
+      }
+    }
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(servedPath, "/app.js");
+  assert.equal(await response.text(), "const app = true;");
+});
+
+test("returns cloud mode from the authenticated health endpoint", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await worker.fetch(
+    new Request("https://agent.example.test/api/health", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    fixture.env
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    service: "melyqra-ai-cloud",
+    status: "ok",
+    mode: "cloudflare",
+    version: "0.1.0"
+  });
+});
