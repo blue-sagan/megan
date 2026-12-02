@@ -321,11 +321,10 @@ async function serveAsset(request, env) {
   return env.ASSETS.fetch(new Request(url, request));
 }
 
-export default {
-  async fetch(request, env) {
+export async function handleRequest(request, env, authOptions = {}) {
     let identity;
     try {
-      identity = await authenticateAccessRequest(request, env);
+      identity = await authenticateAccessRequest(request, env, authOptions);
     } catch (error) {
       if (error instanceof AccessAuthError) {
         return errorResponse(error.message, error.status);
@@ -346,5 +345,10 @@ export default {
         : error.message;
       return errorResponse(detail, status);
     }
+}
+
+export default {
+  async fetch(request, env) {
+    return handleRequest(request, env);
   }
 };
