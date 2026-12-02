@@ -29,6 +29,8 @@ from app.store import (
 BASE_DIR = Path(__file__).resolve().parents[3]
 WEB_DIR = BASE_DIR / "apps" / "web"
 DB_PATH = os.getenv("MELYQRA_DB_PATH", str(BASE_DIR / "data" / "melyqra.sqlite3"))
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b").strip() or "qwen2.5:1.5b"
 init_db(DB_PATH)
 
 app = FastAPI(title="Melyqra AI Local API", version="0.1.0")
@@ -188,9 +190,9 @@ def chat(payload: ChatRequest):
             )
 
         response = httpx.post(
-            "http://127.0.0.1:11434/api/chat",
+            f"{OLLAMA_BASE_URL}/api/chat",
             json={
-                "model": "qwen2.5:1.5b",
+                "model": OLLAMA_MODEL,
                 "stream": False,
                 "messages": [
                     {"role": "system", "content": system_prompt},
@@ -202,12 +204,24 @@ def chat(payload: ChatRequest):
         response.raise_for_status()
 
         data = response.json()
-        reply = data.get("message", {}).get("content", "")
+        message = data.get("message") if isinstance(data, dict) else None
+        reply = message.get("content", "") if isinstance(message, dict) else ""
 
         if not isinstance(reply, str) or not reply.strip():
+            diagnostics = []
+            done_reason = data.get("done_reason") if isinstance(data, dict) else None
+            eval_count = data.get("eval_count") if isinstance(data, dict) else None
+            if done_reason is not None:
+                diagnostics.append(f"done_reason={done_reason}")
+            if eval_count is not None:
+                diagnostics.append(f"eval_count={eval_count}")
+            metadata = f" Ollama metadata: {', '.join(diagnostics)}." if diagnostics else ""
             raise HTTPException(
                 status_code=502,
-                detail="The local AI model returned an empty response."
+                detail=(
+                    f"The local AI model '{OLLAMA_MODEL}' returned no text."
+                    f"{metadata} Check that the model is available and try a shorter message."
+                )
             )
 
         return {

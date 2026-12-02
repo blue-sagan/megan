@@ -1,49 +1,70 @@
-# Melyqra AI implementation roadmap
+# Melyqra AI — implementation roadmap
 
-## Milestone 1 — Local command centre and safety foundation (included)
-- Responsive browser dashboard served locally.
-- SQLite persistence and audit history.
+## Milestone 1 — Local command centre
+Status: local prototype is checked in; the existing test suite has previously passed in local development.
+
+- Browser dashboard and FastAPI service.
+- SQLite actions, approvals, audit history and memory.
 - Default-deny action classifier.
-- Approval inbox for external or modifying tasks.
-- Windows companion with an app-launch allowlist only.
-- Unit tests for permission and state-transition behavior.
+- Restricted Windows companion.
+- Local Ollama chat.
 
-## Milestone 2 — Authenticated cloud workspace
-- Create a separate Supabase project for Melyqra AI (do not reuse the payment gateway's database).
-- Apply the SQL migration and verify row-level security with two test users.
-- Move frontend to Netlify static hosting and use Supabase Auth.
-- Replace local action storage with tenant/user-scoped Postgres rows and Realtime subscriptions.
-- Have each Windows companion initiate outbound authenticated connections; never expose a local machine port.
+## Milestone 2 — Cloudflare foundation
+Status: planned; not yet implemented or deployed.
 
-## Milestone 3 — Conversational brain and memory
-- Add a model adapter with local Ollama as the default zero-API-cost route.
-- Provide a chat interface, short-term session context and user-controlled long-term memory.
-- Add specialist tools for research, planning, coding support, writing and review analysis.
-- Use structured tool schemas and action policy checks; the model never receives unrestricted shell access.
+- Work in the existing Melyqra Cloudflare account.
+- Add a Worker for the cloud API and server-side policy enforcement.
+- Serve the dashboard with Workers Static Assets.
+- Design a separate D1 schema and migrations.
+- Select and implement a verified authentication mechanism.
+- Scope every read and write to the authenticated user/workspace.
+- Keep private credentials in Worker secrets.
+- Retain local SQLite until the cloud implementation has been tested and approved.
+- Do not create resources or deploy without explicit approval.
 
-## Milestone 4 — Browser and desktop skills
-- Start with Playwright in a dedicated browser profile for websites and web apps.
-- Add screenshot-based desktop operation only behind a per-action permission check.
-- Add safe file tools limited to user-selected project folders.
-- Add coding tools: GitHub read access, branch/patch workflow, tests and user-approved commits/deployments.
+## Milestone 3 — Reliable conversational assistant
 
-## Milestone 5 — Official business integrations
-- Meta WhatsApp Cloud API, Instagram Messaging and Facebook Pages after app setup, permissions and review where required.
-- Google Business Profile review listing/replies for verified locations and approved OAuth scopes.
-- Email connectors with least-privilege OAuth scopes.
-- Draft-first operation; sending/publishing/review replies require approval by default.
+- Make the Ollama endpoint and model configurable.
+- Handle malformed, empty, timed-out and unavailable model responses clearly.
+- Preserve user-controlled memory and conversation history.
+- Separate trusted system policy from untrusted user and memory content.
+- Add bounded tools for research, planning, writing and coding support.
+- Use structured tool inputs and server-side policy checks.
 
-## Milestone 6 — Reliability and autonomy
-- Scheduled jobs, retries, idempotency, dead-letter queue and alerts.
-- Connector health dashboard, audit exports and per-skill permission settings.
-- Red-team prompt-injection tests using hostile message/review/page content.
-- Backups, data-retention controls, secret rotation and incident recovery.
+## Milestone 4 — Secure Windows companion
 
-## Exit criteria for production
+- Register and revoke companion devices.
+- Add authenticated outbound polling or streaming.
+- Verify action authorization at claim and execution time.
+- Add heartbeat, retries, offline recovery and cancellation.
+- Preserve local execution allowlists and user visibility.
 
-- Supabase Auth is enabled and every table has tested RLS policies.
-- No privileged server key is present in browser assets or desktop logs.
-- All public write operations require a verified user identity and policy decision.
-- Every external action is approval-gated and idempotent.
-- Connector permissions, message windows, API costs and provider review requirements are verified for each account before activation.
-- Automated tests and an end-to-end test pass in staging before deployment.
+## Milestone 5 — Browser and developer skills
+
+- Use a dedicated browser profile for automation.
+- Add safe file tools scoped to user-selected directories.
+- Add GitHub read, branch, patch and test workflows.
+- Require explicit approval for external writes, commits and deployments.
+
+## Milestone 6 — Official integrations
+
+- Add official messaging, social, email and business APIs only after reviewing scopes, provider requirements and cost.
+- Default to drafts.
+- Require approval for sending, publishing and customer-facing replies.
+
+## Milestone 7 — Production readiness
+
+- Add idempotency, retries, alerting and dead-letter handling.
+- Add connector health, permission controls and audit exports.
+- Test prompt-injection resistance and action authorization.
+- Add backups, retention, secret rotation and incident recovery.
+
+## Production exit criteria
+
+- Verified identity and workspace authorization on all private APIs.
+- Database access isolated by user/workspace.
+- No privileged credentials in client assets or logs.
+- Approval enforced again at execution time.
+- Companion uses authenticated outbound communication only.
+- Automated tests and end-to-end staging checks pass.
+- Deployment occurs only after explicit approval.

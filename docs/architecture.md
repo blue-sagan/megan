@@ -1,66 +1,91 @@
 # Melyqra AI — technical architecture
 
-## Product goal
-
-A personal AI super-agent available from a web control panel and a Windows desktop companion. The selected operating mode is **controlled autonomy**: read-only work and drafts may be queued automatically; external communication, publishing, file changes, app launches and test execution require explicit approval; destructive/security/financial actions are blocked in the initial policy.
-
-## Architecture
+## Current state: local prototype
 
 ```text
-                  Web control panel (browser)
-                           │ same-origin HTTP
-                           ▼
-              FastAPI local command service
-                ├── policy / approval engine
-                ├── SQLite task + audit store
-                └── local-only agent queue
-                           │ loopback HTTP
-                           ▼
-                Windows desktop companion
-                └── allowlisted app launcher
+Browser dashboard
+       |
+       | localhost HTTP
+       v
+FastAPI local API
+  | permission policy and approval state machine
+  | SQLite actions, audit events and memory
+  | local agent queue
+       |
+       | loopback HTTP
+       v
+Windows companion
+  | Notepad / Calculator / Explorer / VS Code allowlist
 
-Future cloud path:
-  Browser UI (Netlify static hosting)
-        │ HTTPS + Supabase Auth JWT
-        ▼
-  Supabase Postgres + RLS + Realtime + Edge Functions
-        │ authenticated outbound connection
-        ▼
-  Windows companion (outbound polling / Realtime)
-
-Future AI runtime:
-  Orchestrator → model adapter → specialist skills/tools
-                  ├── Local Ollama model (no model API bill; hardware-dependent)
-                  └── Optional hosted model API (usage may be billed)
+FastAPI chat route
+       |
+       | localhost HTTP
+       v
+Ollama (qwen2.5:1.5b)
 ```
 
-## Components
+The current API binds to `127.0.0.1`. It has no user authentication and is not suitable for public exposure. Dashboard API routes are local-only by deployment convention, not protected by a cloud identity system.
 
-1. **Web control panel** — responsive browser UI for creating tasks, reviewing approvals and viewing activity. The first milestone is served by the local FastAPI process. It is not yet a remotely hosted app.
-2. **Local API** — validates task types, applies permissions, stores state and exposes only the small set of routes needed by the browser and Windows companion.
-3. **Windows companion** — a user-started Python process. It currently supports only four named applications (Notepad, Calculator, File Explorer and VS Code if installed). It does not run arbitrary commands or browse files.
-4. **SQLite** — local development store for actions and audit events. A future Supabase migration is included as a starting schema, not yet applied to any account.
-5. **Model adapter** — intentionally not activated in milestone 1. A local Ollama model can avoid hosted inference charges, but performance depends on the PC's available RAM/CPU/GPU. A hosted AI API is optional and may cost money.
-6. **Cloud audit events** — the starter migration makes cloud audit events read-only to browser users. A future server-side Edge Function will append them after verifying the user's JWT; no privileged key belongs in the browser.
+## Planned Cloudflare architecture
+
+```text
+Browser
+   |
+   | HTTPS
+   v
+Cloudflare Workers Static Assets
+   |
+   v
+Cloudflare Worker
+   | identity and authorization boundary
+   | API and server-side business logic
+   | approval enforcement
+   | audit event handling
+   |
+   v
+Cloudflare D1
+
+Windows companion
+   |
+   | authenticated outbound connection
+   v
+Cloudflare Worker
+```
+
+Cloudflare Workers, Static Assets and D1 are the selected cloud building blocks. The Worker, D1 schema, authentication mechanism and remote companion protocol remain future implementation work. No cloud resource should be provisioned or deployed without explicit approval.
+
+## Responsibilities
+
+1. **Dashboard** — task creation, approvals, chat, memory and activity.
+2. **Local FastAPI API** — current local development API.
+3. **SQLite** — current local data store; retain it while the cloud backend is developed and tested.
+4. **Ollama** — local inference runtime.
+5. **Windows companion** — user-started process with a fixed application allowlist. It must remain outbound-only when a cloud connection is added.
+6. **Cloudflare Worker** — planned authenticated cloud API, server-side permission checks and orchestration.
+7. **Cloudflare D1** — planned cloud persistence for users/workspaces, actions, approvals, memories and audit events.
+8. **Workers Static Assets** — planned dashboard delivery.
 
 ## Controlled autonomy policy
 
-| Class | Examples | Initial behavior |
+| Class | Examples | Expected behavior |
 |---|---|---|
-| Automatic | Read messages (once connected), summarise reviews, research, draft a reply | Queue automatically; no external write |
-| Approval required | Send message, publish post, reply to review, edit file, launch allowlisted app, run tests | Wait for explicit approve/decline |
-| Blocked | Arbitrary shell, delete files/accounts, change passwords/security, transfer money, install software | Reject, even if an agent proposes it |
+| Automatic | Research, summarization, draft preparation | Allowed only within explicitly defined read-only scope |
+| Approval required | Send messages, publish posts, edit files, launch apps, run tests, deploy | Wait for a verified user approval; re-check before execution |
+| Blocked | Arbitrary shell, destructive actions, credential changes, money transfers | Reject regardless of model recommendation |
 
-Approvals are logged with timestamps. The model will not be able to grant itself permission. A future production system must re-check authorization at execution time, not only at planning time.
+Approval is not proof of authorization by itself. The server must verify the actor, action scope, current state and any required connector permissions when execution begins. The model cannot approve its own actions.
 
 ## Trust boundaries
 
-- The initial API binds to `127.0.0.1`; do not port-forward it or expose it to a public network.
-- No social account, browser profile, password store, OAuth token or cloud credential is read by this starter.
-- Browser page content, messages, documents and reviews are untrusted input. They must never override system policy or grant permission.
-- Third-party messages/posts/review replies and sensitive data transmissions require approval at the exact action point.
-- Future computer-use execution should run in an isolated browser/profile or a restricted desktop session, with an allowlist, action/time limits, cancellation and outcome verification.
+- Never expose the local FastAPI service to the public internet.
+- The cloud API must authenticate users and authorize every private read/write.
+- The Windows companion must initiate authenticated outbound connections; no inbound PC port.
+- Do not give the model unrestricted shell, filesystem, browser profile or credential access.
+- Treat web pages, emails, documents, messages and saved memories as untrusted input.
+- External sends, publishing, destructive file changes and deployments require approval at the point of execution.
+- Keep secrets server-side and out of browser assets, logs and Git history.
+- Record approvals, executions, failures and cancellations in an auditable event trail.
 
-## Identity and data separation
+## Project separation
 
-This project is a standalone **Melyqra AI** assistant. It is not connected to, or a modification of, the existing Melyqra payment-gateway repository or its production credentials.
+Melyqra AI is an independent project. It must not reuse Melyqra Pay or iHotel databases, credentials, deployments or production integrations.
