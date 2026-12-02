@@ -1,82 +1,81 @@
-# Melyqra AI — personal super-agent starter
+# Melyqra AI — personal super-agent
 
-Melyqra AI is a standalone project for a web control panel plus a Windows desktop companion. This starter establishes the local approval workflow and audit trail before any real accounts or computer-control tools are connected.
+Melyqra AI is a standalone personal assistant built around a browser dashboard, a local AI runtime and a restricted Windows companion.
 
-> **Milestone 1 only.** This is not yet a full AI chatbot, remote web service, social-media connector or unrestricted computer operator. The current Windows companion can only launch Notepad, Calculator, File Explorer or VS Code (if installed), and only after an action is approved in the dashboard.
+## Current implementation
 
-## What is included
+The checked-in application is a **local development prototype**:
 
-- Responsive browser dashboard for tasks, approvals and recent activity.
-- Local FastAPI service and SQLite data store.
-- Default-deny permission policy.
-- Read-only/draft tasks are queued automatically; customer-facing or modifying actions require approval.
-- Blocked: arbitrary shell commands, file/account deletion, password/security changes, software installation and money transfers.
-- Windows companion that claims only approved `launch_app` tasks and uses a fixed application allowlist.
-- Supabase migration draft for the later cloud phase. It is **not applied** and is designed for a separate Melyqra AI Supabase project.
-- Unit and API tests.
+- FastAPI serves the dashboard and local API.
+- SQLite stores actions, approvals, audit events and saved memories.
+- Ollama provides local chat inference (currently configured in the API for `qwen2.5:1.5b`).
+- The Windows companion can launch only Notepad, Calculator, File Explorer or VS Code, and only after an approved `launch_app` task is claimed.
+- The permission policy automatically queues only the read/draft action types it recognizes, requires approval for selected modifying actions, and blocks unknown or high-risk action types.
+
+This is not yet a remotely hosted agent or a production security boundary. There is no cloud Worker, D1 database, user authentication, or deployed Cloudflare environment in this repository yet. The local API must remain bound to `127.0.0.1`.
 
 ## Run on Windows
 
-Requirements: Windows 10/11, Python 3.11 or newer, PowerShell. Internet is needed once to install the Python packages.
+Requirements: Windows 10/11, Python 3.11 or newer, PowerShell and Ollama.
 
-1. Extract the ZIP to a folder such as `C:\MelyqraAI`.
-2. Open PowerShell in that folder.
-3. Run:
-
+1. Start Ollama and make sure the configured model is available:
    ```powershell
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   ollama pull qwen2.5:1.5b
+   ```
+2. Open PowerShell in the project folder and run:
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
    .\launch-local.ps1
    ```
-
-4. Open **http://127.0.0.1:8765** in your browser.
-5. Create a task. For a first end-to-end Windows test, choose **Open an app on this PC**, select Notepad, create the task and approve it.
-6. Open a second PowerShell window in the same folder and run:
-
+3. Open **http://127.0.0.1:8765**.
+4. In a second PowerShell window, run:
    ```powershell
    .\run-windows-agent.ps1
    ```
+5. Create an allowlisted app-launch task in the dashboard, approve it, and verify the companion reports the result.
 
-   The companion should launch Notepad and mark the task completed in the dashboard. Stop either process with `Ctrl+C`.
-
-The dashboard can be opened in any browser on the same PC. The local service intentionally binds to `127.0.0.1`; do not change this to `0.0.0.0`, port-forward it, or expose it publicly. This preview does not yet include user authentication, so it must remain local.
+Stop either process with `Ctrl+C`. Do not change the API bind address to `0.0.0.0`, port-forward it, or expose it publicly.
 
 ## Run tests
 
+From the project root in PowerShell:
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s services\api\tests -t services\api -v
-```
-
-From a shell with Python installed, the equivalent is:
-
-```bash
-python -m unittest discover -s services/api/tests -t services/api -v
 ```
 
 ## Project structure
 
 ```text
 apps/
-  web/                 Browser control panel
-  windows-agent/       Local Windows companion
+  web/                 Browser dashboard
+  windows-agent/       Restricted local Windows companion
 services/api/
-  app/                 FastAPI routes, permission policy, SQLite store
-  tests/               Policy, state-transition and API tests
-supabase/migrations/   Cloud schema draft for a separate Supabase project
-docs/                  Architecture and implementation roadmap
+  app/                 FastAPI routes, policy and SQLite store
+  tests/               Unit and API tests
+docs/                  Architecture and roadmap
 launch-local.ps1       Start local dashboard and API
 run-windows-agent.ps1  Start Windows companion
 ```
 
-## Costs and limits
+## Planned Cloudflare architecture
 
-- This first milestone has no paid AI API integration and no connected social accounts.
-- Hosting and a cloud AI service are not needed to run the local preview.
-- A later local model (for example via Ollama) can avoid per-request model API charges, but model quality and speed depend on the PC's hardware and disk space.
-- Remote access, cloud sync, Meta/Google integrations and production security need a separate setup phase. Some provider APIs, messaging templates or hosted model calls may incur charges or require app review/approval. Do not assume every integration is free.
+The selected cloud platform is the **Melyqra Cloudflare account**:
 
-## Security notes
+- **Workers** for the cloud API and server-side business logic.
+- **Workers Static Assets** for dashboard delivery.
+- **D1** for cloud relational data.
+- **Cloudflare secrets** for server-side credentials.
 
-- Do not put API keys, passwords, OAuth refresh tokens or service-role keys in browser JavaScript or source control.
-- The included `.env.example` contains placeholders only.
-- Do not connect your payment-gateway database or production payment credentials to this project.
-- Review `docs/architecture.md` and `docs/roadmap.md` before enabling remote access or third-party actions.
+The Windows companion is intended to remain a local process and initiate authenticated outbound communication. The cloud service must never expose a listening port on the user's PC or gain unrestricted command execution.
+
+The Worker, D1 schema, cloud authentication and deployment are not implemented yet. No Cloudflare resources have been created or deployed by this repository. Cloud provisioning, migrations and production deployment must be separately approved.
+
+## Security boundaries
+
+- No arbitrary shell execution or unrestricted desktop control.
+- Consequential external actions must require approval at execution time.
+- Destructive, credential-changing and financial actions remain blocked by default.
+- Browser content, messages and saved memories are untrusted data, not authority to change policy.
+- Never commit API tokens, passwords, OAuth refresh tokens or private keys.
+- Keep Melyqra AI separate from Melyqra Pay and iHotel databases, credentials and deployments.
