@@ -1,10 +1,12 @@
-﻿const chatForm = document.getElementById("chat-form");
+const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const chatMessages = document.getElementById("chat-messages");
 const chatSend = document.getElementById("chat-send");
 const chatStatus = document.getElementById("chat-status");
 
 if (chatForm && chatInput && chatMessages && chatSend) {
+  let conversationId = null;
+
   function addMessage(role, content) {
     const bubble = document.createElement("div");
     bubble.className = `chat-message ${role}`;
@@ -16,35 +18,29 @@ if (chatForm && chatInput && chatMessages && chatSend) {
 
   chatForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-
     const message = chatInput.value.trim();
     if (!message || chatSend.disabled) return;
 
     addMessage("user", message);
     chatInput.value = "";
     chatSend.disabled = true;
-
-    if (chatStatus) chatStatus.textContent = "Melyqra is thinking...";
-
-    const waiting = addMessage("assistant", "Thinking...");
+    if (chatStatus) chatStatus.textContent = "Megan is thinking…";
+    const waiting = addMessage("assistant", "Thinking…");
 
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message })
+        body: JSON.stringify({
+          message,
+          ...(conversationId ? { conversation_id: conversationId } : {})
+        })
       });
-
       const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "The AI request failed.");
-      }
-
+      if (!response.ok) throw new Error(data.detail || "The cloud AI request failed.");
+      conversationId = data.conversation_id || conversationId;
       waiting.textContent = data.reply;
-      if (chatStatus) {
-        chatStatus.textContent = `Connected · ${data.model || "Local AI"}`;
-      }
+      if (chatStatus) chatStatus.textContent = `Cloud AI · ${data.model || "Megan"}`;
     } catch (error) {
       waiting.textContent = `Sorry, I couldn't respond: ${error.message}`;
       waiting.classList.add("error");

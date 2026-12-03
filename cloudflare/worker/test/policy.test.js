@@ -1,26 +1,57 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ALLOWED_APP_IDS, classifyAction } from "../src/policy.js";
+import { classifyAction } from "../src/policy.js";
 
-test("classifies only the explicitly listed read and draft actions as automatic", () => {
-  for (const kind of ["read_messages", "summarize_reviews", "research_web", "draft_reply"]) {
+test("allows read-only research and preparation actions into the automatic queue", () => {
+  for (const kind of [
+    "read_messages",
+    "summarize_reviews",
+    "research_web",
+    "compare_prices",
+    "prepare_form",
+    "prepare_booking",
+    "prepare_expense_report",
+    "draft_reply"
+  ]) {
     assert.equal(classifyAction(kind), "auto", kind);
   }
 });
 
-test("requires approval for consequential supported actions", () => {
-  for (const kind of ["send_message", "publish_post", "reply_review", "edit_file", "launch_app", "run_tests"]) {
+test("requires approval for external communication, submissions, bookings and purchases", () => {
+  for (const kind of [
+    "send_message",
+    "submit_form",
+    "book_travel",
+    "submit_expense_report",
+    "purchase_item",
+    "publish_post",
+    "reply_review"
+  ]) {
     assert.equal(classifyAction(kind), "requires_approval", kind);
   }
 });
 
-test("blocks unknown and high-risk actions by default", () => {
-  for (const kind of ["run_command", "delete_file", "delete_account", "change_password", "transfer_money", "install_software", "unknown"]) {
+test("blocks financial transfers, irreversible operations and desktop-only actions", () => {
+  for (const kind of [
+    "run_command",
+    "delete_file",
+    "delete_account",
+    "change_password",
+    "transfer_money",
+    "execute_payment",
+    "install_software",
+    "launch_app",
+    "edit_file",
+    "run_tests",
+    "unknown"
+  ]) {
     assert.equal(classifyAction(kind), "blocked", kind);
   }
 });
 
-test("the desktop application allowlist contains only the four reviewed app IDs", () => {
-  assert.deepEqual([...ALLOWED_APP_IDS].sort(), ["calculator", "explorer", "notepad", "vscode"]);
+test("blocks unknown and malformed action types by default", () => {
+  for (const kind of ["", null, 42, {}, "book_anything_without_policy"]) {
+    assert.equal(classifyAction(kind), "blocked");
+  }
 });

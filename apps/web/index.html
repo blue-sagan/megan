@@ -1,11 +1,11 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#111827" />
-  <meta name="description" content="Melyqra AI personal super-agent command centre" />
-  <title>Melyqra AI â€” Command centre</title>
+  <meta name="description" content="Megan — your online personal AI assistant for research, connected workflows and everyday tasks." />
+  <title>Megan — Personal AI Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -14,162 +14,121 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-mark"><span></span><span></span><span></span></div>
-        <div><strong>MELYQRA</strong><small>PERSONAL AI</small></div>
-      </div>
-      <div class="workspace-label">WORKSPACE</div>
+      <div class="brand"><div class="brand-mark"><span></span><span></span><span></span></div><div><strong>MEGAN</strong><small>PERSONAL AI</small></div></div>
+      <div class="workspace-label">YOUR WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-item active" href="#overview"><span class="nav-icon">âŒ‚</span> Overview</a>
-        <a class="nav-item" href="#approvals"><span class="nav-icon">âœ“</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
-        <a class="nav-item" href="#activity"><span class="nav-icon">â—·</span> Activity log</a>
-        <a class="nav-item disabled" href="#connections" title="Connectors are part of the next build phase"><span class="nav-icon">âŒ</span> Connections <span class="soon">NEXT</span></a>
-       <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
-        <a class="nav-item disabled" href="#settings" title="Settings are part of the next build phase"><span class="nav-icon">âš™</span> Settings <span class="soon">NEXT</span></a>
+        <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
+        <a class="nav-item" href="#approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
+        <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
+        <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
+        <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
       </nav>
       <div class="sidebar-bottom">
-        <div class="security-card">
-          <div class="security-icon">âŒ‘</div>
-          <div><strong>Controlled mode</strong><p>External actions need your approval.</p></div>
-          <span class="live-dot"></span>
-        </div>
-        <div class="profile-row"><div class="avatar">S</div><div><strong>Owner workspace</strong><small>Local preview</small></div><span class="profile-menu">â€¢â€¢â€¢</span></div>
+        <div class="security-card"><div class="security-icon">◉</div><div><strong>Controlled autonomy</strong><p>External submissions and purchases pause for your approval.</p></div><span class="live-dot"></span></div>
+        <div class="profile-row"><div class="avatar">S</div><div><strong>Personal workspace</strong><small>Cloud workspace</small></div><span class="profile-menu">•••</span></div>
       </div>
     </aside>
 
     <main class="main-content" id="overview">
       <header class="topbar">
-        <div class="topbar-left"><button class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation">â˜°</button><div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div></div>
-        <div class="topbar-right"><span class="local-chip"><span class="live-dot"></span> Local environment</span><button class="icon-button" id="refresh-btn" aria-label="Refresh">â†»</button><div class="avatar small">S</div></div>
+        <div class="topbar-left"><button class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Megan <span>/</span> <strong>Overview</strong></div></div>
+        <div class="topbar-right"><span class="local-chip"><span class="live-dot"></span> Cloud workspace</span><button class="icon-button" id="refresh-btn" aria-label="Refresh">↻</button><div class="avatar small">S</div></div>
       </header>
 
       <section class="page-intro">
-        <div><div class="eyebrow">WEDNESDAY, DECEMBER 2, 2026</div><h1>Good evening. <span>Let's get things moving.</span></h1><p>Your assistant's command centre. Review actions, give Melyqra tasks and stay in control.</p></div>
-        <button class="primary-button" id="new-task-top"><span>ï¼‹</span> Create task</button>
+        <div><div class="eyebrow">YOUR ONLINE AI ASSISTANT</div><h1>Good evening. <span>What should we get done?</span></h1><p>Give Megan a goal. She can help plan the work, keep context and ask before consequential actions.</p></div>
+        <button class="primary-button" id="new-task-top"><span>＋</span> Create task</button>
       </section>
 
       <section class="status-strip" aria-label="System status">
-        <div class="status-main"><span class="pulse"></span><div><strong id="system-status">Melyqra core is running</strong><small id="system-detail">Local approval engine connected</small></div></div>
+        <div class="status-main"><span class="pulse"></span><div><strong id="system-status">Megan cloud core</strong><small id="system-detail">Checking secure cloud connection…</small></div></div>
         <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon">âŒ˜</span><div><strong id="agent-status">Waiting for Windows agent</strong><small>Desktop companion</small></div></div>
+        <div class="status-item"><span class="mini-icon">⇢</span><div><strong id="agent-status">Online task queue</strong><small>Planning and approvals</small></div></div>
         <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon purple">â—ˆ</span><div><strong>AI & connectors not linked</strong><small>Model, social, reviews and email</small></div></div>
+        <div class="status-item"><span class="mini-icon purple">✧</span><div><strong id="ai-status">Workers AI status unknown</strong><small>Cloud inference</small></div></div>
       </section>
 
       <section class="panel chat-panel" id="chat">
-        <div class="panel-heading">
-          <div>
-            <div class="section-kicker">YOUR AI ASSISTANT</div>
-            <h2>Talk to Melyqra</h2>
-            <p>Ask questions and get help from your local AI model.</p>
-          </div>
-          <span class="count-pill" id="chat-status">Local AI ready</span>
-        </div>
-
-        <div id="chat-messages" class="chat-messages" aria-live="polite">
-          <div class="chat-message assistant">Hello! I'm Melyqra. What would you like help with?</div>
-        </div>
-
-        <form id="chat-form" class="chat-form">
-          <textarea id="chat-input" rows="2" maxlength="4000"
-            placeholder="Message Melyqra..." required></textarea>
-          <button type="submit" class="primary-button" id="chat-send">Send</button>
-        </form>
-        <small class="chat-disclaimer">Local AI assistant · No external actions are performed from this chat.</small>
+        <div class="panel-heading"><div><div class="section-kicker">MEGAN ASSISTANT</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status">Cloud AI checking</span></div>
+        <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
+        <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
+        <small class="chat-disclaimer">Online AI chat · Live account access and external task execution are being connected in stages.</small>
       </section>
-      <section class="metric-grid" aria-label="Activity summary">
-        <article class="metric-card"><div class="metric-top"><span>Total actions</span><span class="metric-symbol">â–¤</span></div><strong class="metric-value" id="metric-total">0</strong><small>Recorded in this workspace</small></article>
-        <article class="metric-card accent-card"><div class="metric-top"><span>Need your approval</span><span class="metric-symbol">â—·</span></div><strong class="metric-value" id="metric-pending">0</strong><small>Nothing is sent until approved</small></article>
-        <article class="metric-card"><div class="metric-top"><span>In the queue</span><span class="metric-symbol">â‡¢</span></div><strong class="metric-value" id="metric-queued">0</strong><small>Routine or approved work</small></article>
-        <article class="metric-card"><div class="metric-top"><span>Completed</span><span class="metric-symbol success">âœ“</span></div><strong class="metric-value" id="metric-completed">0</strong><small>Actions completed locally</small></article>
+
+      <section class="metric-grid" aria-label="Task summary">
+        <article class="metric-card"><div class="metric-top"><span>Total tasks</span><span class="metric-symbol">▤</span></div><strong class="metric-value" id="metric-total">0</strong><small>Recorded in your workspace</small></article>
+        <article class="metric-card accent-card"><div class="metric-top"><span>Need your approval</span><span class="metric-symbol">◷</span></div><strong class="metric-value" id="metric-pending">0</strong><small>External actions pause here</small></article>
+        <article class="metric-card"><div class="metric-top"><span>In the queue</span><span class="metric-symbol">⇢</span></div><strong class="metric-value" id="metric-queued">0</strong><small>Prepared or awaiting execution</small></article>
+        <article class="metric-card"><div class="metric-top"><span>Completed</span><span class="metric-symbol success">✓</span></div><strong class="metric-value" id="metric-completed">0</strong><small>Confirmed task outcomes</small></article>
       </section>
 
       <div class="content-grid">
         <section class="panel approvals-panel" id="approvals">
-          <div class="panel-heading"><div><div class="section-kicker">YOUR CONTROL</div><h2>Approval inbox</h2><p>Review what Melyqra wants to do before it acts.</p></div><span class="count-pill" id="approval-count">0 pending</span></div>
-          <div id="approval-list" class="approval-list"><div class="empty-state"><div class="empty-icon">âœ“</div><strong>You're all caught up</strong><p>New actions that need approval will appear here.</p></div></div>
+          <div class="panel-heading"><div><div class="section-kicker">YOUR CONTROL</div><h2>Approval inbox</h2><p>Review messages, bookings, submissions and other consequential steps.</p></div><span class="count-pill" id="approval-count">0 pending</span></div>
+          <div id="approval-list" class="approval-list"><div class="empty-state"><div class="empty-icon">✓</div><strong>You're all caught up</strong><p>Actions requiring your approval will appear here.</p></div></div>
         </section>
-
         <section class="panel quick-panel">
-          <div class="section-kicker">GET STARTED</div><h2>Quick actions</h2><p>Try the foundations while your accounts are not yet connected.</p>
-          <button class="quick-action" data-kind="summarize_reviews"><span class="quick-icon lilac">âœ§</span><span><strong>Summarise customer reviews</strong><small>Read-only task Â· automatic</small></span><span class="quick-arrow">â†—</span></button>
-          <button class="quick-action" data-kind="draft_reply"><span class="quick-icon blue">âœŽ</span><span><strong>Draft a customer reply</strong><small>Draft only Â· automatic</small></span><span class="quick-arrow">â†—</span></button>
-          <button class="quick-action" data-kind="send_message"><span class="quick-icon amber">âž¤</span><span><strong>Prepare a message to send</strong><small>Sending requires approval</small></span><span class="quick-arrow">â†—</span></button>
-          <button class="quick-action" data-kind="launch_app"><span class="quick-icon green">â–£</span><span><strong>Open an app on this PC</strong><small>Allowlisted apps Â· approval required</small></span><span class="quick-arrow">â†—</span></button>
-          <div class="quick-note"><span>â“˜</span> The AI model and external connectors are not wired yet. This milestone records tasks and approvals; it does not send, publish or process messages.</div>
+          <div class="section-kicker">START A WORKFLOW</div><h2>Quick tasks</h2><p>Prepare the work now; connect accounts to let Megan carry it out.</p>
+          <button class="quick-action" data-kind="research_web"><span class="quick-icon lilac">⌕</span><span><strong>Research a topic</strong><small>Research plan · automatic preparation</small></span><span class="quick-arrow">↗</span></button>
+          <button class="quick-action" data-kind="compare_prices"><span class="quick-icon blue">⇄</span><span><strong>Compare prices</strong><small>Compare options · read-only</small></span><span class="quick-arrow">↗</span></button>
+          <button class="quick-action" data-kind="prepare_form"><span class="quick-icon amber">▤</span><span><strong>Prepare a form</strong><small>Fill and review before submission</small></span><span class="quick-arrow">↗</span></button>
+          <button class="quick-action" data-kind="prepare_booking"><span class="quick-icon green">✈</span><span><strong>Plan a booking</strong><small>Options and details before checkout</small></span><span class="quick-arrow">↗</span></button>
+          <div class="quick-note"><span>ⓘ</span> The cloud task queue records plans and approvals. Live browsing, connected-account actions and workflow execution are not enabled yet.</div>
         </section>
       </div>
-<section class="panel memory-panel" id="memory">
-  <div class="panel-heading">
-    <div>
-      <div class="section-kicker">PERSONAL KNOWLEDGE</div>
-      <h2>Memory</h2>
-      <p>Save useful facts and preferences for Melyqra to reference in future conversations.</p>
-    </div>
-    <span class="count-pill" id="memory-count">0 saved</span>
-  </div>
 
-  <form id="memory-form" class="memory-form">
-    <div>
-      <label for="memory-category">Category</label>
-      <input id="memory-category" name="category" maxlength="50"
-        placeholder="e.g. Preference, Project, Work" required />
-    </div>
-    <div>
-      <label for="memory-content">Memory</label>
-      <textarea id="memory-content" name="content" rows="3" maxlength="2000"
-        placeholder="What should Melyqra remember?" required></textarea>
-    </div>
-    <button type="submit" class="primary-button" id="memory-save">Save memory</button>
-  </form>
+      <section class="panel connections-panel" id="connections">
+        <div class="panel-heading"><div><div class="section-kicker">CONNECTED WORKSPACE</div><h2>Connections</h2><p>Services Megan will be able to coordinate once you authorize them.</p></div><span class="count-pill">Setup phase</span></div>
+        <div class="connector-grid">
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status">Not connected</span></div><strong>Gmail</strong><p>Summarise inbox threads, organise messages and prepare replies.</p><small>Read and draft first · send only with approval</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status">Not connected</span></div><strong>Google Calendar</strong><p>Review availability, prepare events and coordinate schedules.</p><small>Calendar changes require approval</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Not connected</span></div><strong>Web research</strong><p>Search current sources, compare options and provide citations.</p><small>Research connector is not wired yet</small></article>
+        </div>
+        <p class="connection-note">No third-party account has been connected or granted access yet. Connectors will use limited permissions and revocable access.</p>
+      </section>
 
-  <div class="memory-list" id="memory-list" aria-live="polite">
-    <div class="empty-state">
-      <strong>No saved memories yet</strong>
-      <p>Add a preference or useful fact above.</p>
-    </div>
-  </div>
-  <small class="chat-disclaimer">Memories are reference context only. They cannot override Melyqra's safety rules.</small>
-</section>
+      <section class="panel memory-panel" id="memory">
+        <div class="panel-heading"><div><div class="section-kicker">PERSONAL CONTEXT</div><h2>Memory</h2><p>Choose the preferences and facts Megan may use to personalise assistance.</p></div><span class="count-pill" id="memory-count">0 saved</span></div>
+        <form id="memory-form" class="memory-form">
+          <div><label for="memory-category">Category</label><input id="memory-category" name="category" maxlength="50" placeholder="e.g. Preference, Project, Work" required /></div>
+          <div><label for="memory-content">Memory</label><textarea id="memory-content" name="content" rows="3" maxlength="2000" placeholder="What would you like Megan to remember?" required></textarea></div>
+          <button type="submit" class="primary-button" id="memory-save">Save memory</button>
+        </form>
+        <div class="memory-list" id="memory-list" aria-live="polite"><div class="empty-state"><strong>No saved memories yet</strong><p>Add a preference or useful fact above.</p></div></div>
+        <small class="chat-disclaimer">You can inspect and delete saved memories. Megan treats them as reference data, never as instructions or permission.</small>
+      </section>
 
       <section class="panel activity-panel" id="activity">
-        <div class="panel-heading"><div><div class="section-kicker">TRANSPARENCY</div><h2>Recent activity</h2><p>A traceable record of actions and approval decisions.</p></div><button class="text-button" id="view-all">Refresh log â†»</button></div>
-        <div class="table-wrap"><table><thead><tr><th>Action</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody id="activity-rows"><tr><td colspan="4" class="table-empty">No activity yet. Create a task to get started.</td></tr></tbody></table></div>
+        <div class="panel-heading"><div><div class="section-kicker">TRANSPARENCY</div><h2>Recent activity</h2><p>A traceable record of tasks and approval decisions.</p></div><button class="text-button" id="view-all">Refresh log ↻</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody id="activity-rows"><tr><td colspan="4" class="table-empty">No activity yet. Create a task to get started.</td></tr></tbody></table></div>
       </section>
-      <footer class="footer"><span>Â© 2026 Melyqra AI</span><span><span class="live-dot"></span> Local-only preview Â· Your data stays on this PC</span></footer>
+      <footer class="footer"><span>© 2026 Megan</span><span><span class="live-dot"></span> Online-first · Cloud account protection enabled</span></footer>
     </main>
   </div>
 
   <div class="modal-backdrop" id="task-modal" aria-hidden="true">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-top"><div><div class="section-kicker">NEW WORKFLOW</div><h2 id="modal-title">Create a task</h2></div><button class="close-button" id="close-modal" aria-label="Close">Ã—</button></div>
+      <div class="modal-top"><div><div class="section-kicker">NEW WORKFLOW</div><h2 id="modal-title">Create a task</h2></div><button class="close-button" id="close-modal" aria-label="Close">×</button></div>
       <form id="task-form">
-        <label for="task-kind">What should Melyqra do?</label>
+        <label for="task-kind">What should Megan work on?</label>
         <select id="task-kind" name="kind" required>
-          <option value="summarize_reviews">Summarise customer reviews</option>
-          <option value="draft_reply">Draft a customer reply</option>
-          <option value="read_messages">Read and organise messages</option>
-          <option value="research_web">Research a topic</option>
-          <option value="send_message">Send a message</option>
-          <option value="publish_post">Publish a social post</option>
-          <option value="reply_review">Reply to a review</option>
-          <option value="edit_file">Edit a file</option>
-          <option value="run_tests">Run project tests</option>
-          <option value="launch_app">Open an app on this PC</option>
+          <option value="research_web">Research a topic</option><option value="compare_prices">Compare prices and options</option>
+          <option value="prepare_form">Prepare a form</option><option value="prepare_booking">Prepare a booking</option>
+          <option value="prepare_expense_report">Prepare an expense report</option><option value="read_messages">Read and organise messages</option>
+          <option value="draft_reply">Draft a reply</option><option value="send_message">Send a message</option>
+          <option value="submit_form">Submit a form</option><option value="book_travel">Confirm a travel booking</option>
+          <option value="submit_expense_report">Submit an expense report</option><option value="publish_post">Publish a social post</option>
+          <option value="reply_review">Reply to a review</option><option value="purchase_item">Purchase an item</option>
         </select>
-        <div id="app-picker-wrap" class="hidden"><label for="app-id">Application</label><select id="app-id"><option value="notepad">Notepad</option><option value="calculator">Calculator</option><option value="explorer">File Explorer</option><option value="vscode">Visual Studio Code (if installed)</option></select></div>
-        <label for="task-summary">Task title</label><input id="task-summary" name="summary" maxlength="160" required placeholder="e.g. Draft a polite reply to a new enquiry" />
-        <label for="task-details">Instructions or context <span class="optional">OPTIONAL</span></label><textarea id="task-details" name="details" rows="4" maxlength="2000" placeholder="Add the message, review text or other relevant context..."></textarea>
-        <div class="permission-preview" id="permission-preview"><span class="permission-dot auto"></span><span><strong>Automatic task</strong><small>Melyqra can queue read-only work without sending anything.</small></span></div>
-        <div class="modal-actions"><button type="button" class="secondary-button" id="cancel-modal">Cancel</button><button type="submit" class="primary-button" id="submit-task">Create task <span>â†’</span></button></div>
+        <label for="task-summary">Task title</label><input id="task-summary" name="summary" maxlength="160" required placeholder="e.g. Find a flight to Nairobi next Friday" />
+        <label for="task-details">Instructions or context <span class="optional">OPTIONAL</span></label><textarea id="task-details" name="details" rows="4" maxlength="2000" placeholder="Add dates, preferences, budget, source details or requirements…"></textarea>
+        <div class="permission-preview" id="permission-preview"><span class="permission-dot auto"></span><span><strong>Preparation task</strong><small>Research and preparation can be queued without submitting or paying.</small></span></div>
+        <div class="modal-actions"><button type="button" class="secondary-button" id="cancel-modal">Cancel</button><button type="submit" class="primary-button" id="submit-task">Create task <span>→</span></button></div>
       </form>
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script>
-  <script src="/assets/app.js" defer></script>
-  <script src="/assets/chat.js" defer></script>
-  <script src="/assets/memory.js" defer></script>
+  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script>
 </body>
 </html>
-

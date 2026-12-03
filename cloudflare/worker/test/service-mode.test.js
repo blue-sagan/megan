@@ -9,23 +9,17 @@ const scriptPath = fileURLToPath(new URL("../../../apps/web/service-mode.js", im
 function loadServiceMode() {
   const sandbox = { window: {} };
   runInNewContext(readFileSync(scriptPath, "utf8"), sandbox);
-  return sandbox.window.MelyqraServiceMode;
+  return sandbox.window.MeganServiceMode;
 }
 
-test("labels the active local or Cloudflare API accurately", () => {
-  const serviceMode = loadServiceMode();
-  assert.equal(serviceMode.getServiceDetail("local-only"), "Local approval engine connected");
-  assert.equal(serviceMode.getServiceDetail("cloudflare"), "Cloudflare Worker connected");
-});
-
-test("does not claim the cloud Windows companion executed an app launch", () => {
+test("labels the authenticated online service accurately", () => {
   const serviceMode = loadServiceMode();
   assert.equal(
-    serviceMode.appApprovalMessage("cloudflare"),
-    "Approved. The cloud Windows companion is not connected yet, so no app was launched."
+    serviceMode.getServiceDetail("cloudflare"),
+    "Authenticated Cloudflare Worker connected"
   );
   assert.equal(
-    serviceMode.appApprovalMessage("local-only"),
-    "Approved. The Windows companion may now launch the selected app."
+    serviceMode.getServiceDetail("unavailable"),
+    "Megan's secure cloud service is unavailable"
   );
 });

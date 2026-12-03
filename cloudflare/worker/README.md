@@ -1,47 +1,53 @@
-# Melyqra AI Cloudflare Worker
+# Megan cloud assistant — Cloudflare Worker
 
-This is the cloud API and static-asset foundation for Melyqra AI. It is isolated from the existing `melyqra` and `melyqra-main` Workers.
+This is the authenticated online API and dashboard for Megan. The repository is still named `melyqra-ai`; the product branding and Cloudflare Worker service name are Megan.
 
-## Architecture
+## Online-first architecture
 
-- Cloudflare Workers runs the API.
-- Workers Static Assets serves the existing dashboard files.
-- Cloudflare D1 stores owner-scoped actions, memories and audit events.
-- Cloudflare Access provides the identity assertion verified by the Worker.
-- The Worker rejects requests without a valid Access JWT. Static dashboard assets are also behind this check.
+- Cloudflare Workers runs the authenticated API.
+- Workers Static Assets serves the dashboard behind Cloudflare Access.
+- Cloudflare Access verifies the signed identity assertion for every private route.
+- Cloudflare D1 stores owner-scoped tasks, memories, audit events and chat conversations.
+- Cloudflare Workers AI provides cloud inference through the `AI` binding.
+- The default chat model is `@cf/google/gemma-4-26b-a4b-it`; change `MEGAN_AI_MODEL` in `wrangler.jsonc` to select another supported model.
 
-## Required configuration before local Worker development
+## Required configuration before preview or deployment
 
-1. Create a **new, dedicated D1 database named `melyqra-ai`** in the MELYQRA Cloudflare account. Do not reuse an existing database.
-2. Apply `migrations/0001_initial.sql` to that new database.
-3. Replace the UUID-shaped placeholder `database_id` in `wrangler.jsonc` with the actual new database ID. The placeholder is deliberately not a real database.
-4. Create a Cloudflare Access self-hosted application for the chosen Melyqra AI hostname. Restrict the policy to the intended account owner.
-5. Copy `.dev.vars.example` to `.dev.vars` for local development and fill in the Access team domain and audience tag. The real `.dev.vars` file is ignored by Git. For the deployed Worker, configure `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` as environment variables in the Worker settings.
+1. Create a new, dedicated D1 database named `megan-assistant` in the Cloudflare account for this project. Do not reuse a database belonging to Melyqra Pay or iHotel.
+2. Apply migrations `0001_initial.sql` and `0002_conversations.sql` to that database.
+3. Replace the placeholder `database_id` in `wrangler.jsonc` with the real ID of the new database.
+4. Create a Cloudflare Access self-hosted application for the selected Megan hostname. Restrict the policy to the intended owner.
+5. Configure `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` as Worker environment variables. For local Worker development, use the ignored `.dev.vars` file based on `.dev.vars.example`.
+6. Confirm Workers AI is available to the Cloudflare account. The Worker uses the `AI` binding from Wrangler.
 
-The Worker fails closed if the Access configuration is missing or invalid.
+The Worker fails closed if Access configuration is missing or invalid. No database, Access application, domain route or deployment is created by this repository change.
 
-## Install and test
+## Install and verify
 
 From this folder:
 
 ```bash
-npm install
+npm ci
 npm test
 npm run check
 ```
 
-For a local Worker preview after the D1 and Access settings are configured:
+The check command builds a Wrangler dry-run only. It does not deploy.
 
-```bash
-npm run dev
-```
+## Current capability status
 
-## Not implemented yet
+- **Cloud chat:** implemented against the Workers AI binding; chat messages are stored in D1 and scoped to the authenticated Access subject.
+- **Memory:** user-managed, owner-scoped memory is supplied to chat as untrusted reference context.
+- **Task planning and approval:** supported by the API and D1.
+- **External execution:** not enabled yet. Approving a task records authorization; no Gmail, Calendar, Slack, web-search or booking executor runs today.
+- **Local/offline companion:** deferred from the online-first release.
 
-- Cloudflare resources have not been created.
-- This Worker has not been deployed or bound to a public hostname.
-- The authenticated Windows companion bridge is not implemented. The `/api/chat` endpoint returns an explicit 503 until the local Ollama runtime can be reached through that secure outbound bridge.
-- Third-party messaging, social and email integrations are not connected.
-- Automatic queued actions do not run until their corresponding approved skills/workers are implemented.
+Workers AI inference is usage-billed by Cloudflare. Do not deploy or invoke it until the account's billing and usage limits are understood. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
 
-Do not deploy this Worker until the new D1 database, Access application, hostname and secrets have been configured and verified.
+## Safety boundaries
+
+- No arbitrary shell, desktop control, silent purchases or money transfers.
+- Research and form/booking/expense preparation are read-only or draft actions.
+- Sending, publishing, form submission, booking confirmation and purchases require an approval state.
+- Saved memories and model output never override server-side authorization.
+- OAuth credentials and provider tokens must remain server-side; use least-privilege scopes and support revocation.

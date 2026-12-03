@@ -2,26 +2,38 @@ const AUTOMATIC_ACTIONS = new Set([
   "read_messages",
   "summarize_reviews",
   "research_web",
+  "compare_prices",
+  "prepare_form",
+  "prepare_booking",
+  "prepare_expense_report",
   "draft_reply"
 ]);
 
 const APPROVAL_ACTIONS = new Set([
   "send_message",
+  "submit_form",
+  "book_travel",
+  "submit_expense_report",
+  "purchase_item",
   "publish_post",
-  "reply_review",
-  "edit_file",
+  "reply_review"
+]);
+
+const BLOCKED_ACTIONS = new Set([
+  "run_command",
+  "delete_file",
+  "delete_account",
+  "change_password",
+  "transfer_money",
+  "execute_payment",
+  "install_software",
   "launch_app",
+  "edit_file",
   "run_tests"
 ]);
 
-export const ALLOWED_APP_IDS = new Set([
-  "notepad",
-  "calculator",
-  "explorer",
-  "vscode"
-]);
-
 export function classifyAction(kind) {
+  if (typeof kind !== "string" || BLOCKED_ACTIONS.has(kind)) return "blocked";
   if (AUTOMATIC_ACTIONS.has(kind)) return "auto";
   if (APPROVAL_ACTIONS.has(kind)) return "requires_approval";
   return "blocked";

@@ -210,9 +210,161 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    service: "melyqra-ai-cloud",
+    service: "megan-cloud",
     status: "ok",
     mode: "cloudflare",
-    version: "0.1.0"
+    version: "0.2.0",
+    ai_configured: false,
+    model: "@cf/google/gemma-4-26b-a4b-it",
+    task_execution_enabled: false
   });
+});
+
+
+class FakeChatStatement {
+  constructor(db, sql) { this.db = db; this.sql = sql; this.values = []; }
+  bind(...values) { this.values = values; return this; }
+  async first() {
+    this.db.reads.push({ sql: this.sql, values: this.values });
+    if (this.sql.includes("FROM conversations")) {
+      return this.db.conversations.has(this.values[0]) && this.values[1] === "user-subject-123"
+        ? { id: this.values[0] } : null;
+    }
+    return null;
+  }
+  async all() {
+    this.db.reads.push({ sql: this.sql, values: this.values });
+    if (this.sql.includes("FROM conversation_messages")) return { results: this.db.history };
+    if (this.sql.includes("FROM memories")) return { results: this.db.memories };
+    return { results: [] };
+  }
+}
+class FakeChatDatabase {
+  constructor({ history = [], memories = [], conversations = [] } = {}) {
+    this.history = history; this.memories = memories;
+    this.conversations = new Set(conversations); this.reads = []; this.batches = [];
+  }
+  prepare(sql) { return new FakeChatStatement(this, sql); }
+  async batch(statements) {
+    this.batches.push(statements);
+    return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+  }
+}
+
+test("serves an online-first Megan capability manifest without claiming connectors are live", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/capabilities", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    name: "Megan",
+    mode: "online-first",
+    cloud_ai: false,
+    task_planning: true,
+    autonomous_execution: false,
+    integrations: {
+      web_research: "not_connected",
+      gmail: "not_connected",
+      google_calendar: "not_connected",
+      slack: "not_connected"
+    },
+    local_companion: "deferred"
+  });
+});
+
+test("answers authenticated cloud chat with Workers AI and owner-scoped conversation context", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase({
+    conversations: ["conversation-1"],
+    history: [
+      { role: "assistant", content: "I will keep answers concise." },
+      { role: "user", content: "I prefer concise answers." }
+    ],
+    memories: [{ category: "Preference", content: "Prefers concise practical explanations." }]
+  });
+  let modelUsed = null;
+  let modelMessages = null;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ conversation_id: "conversation-1", message: "Help me plan my day." })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      AI: { run: async (model, input) => {
+        modelUsed = model; modelMessages = input.messages;
+        return { response: "Let's list your top priorities first." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.conversation_id, "conversation-1");
+  assert.equal(payload.reply, "Let's list your top priorities first.");
+  assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(modelMessages[1].content, "I prefer concise answers.");
+  assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
+  assert.match(modelMessages[0].content, /do not have live web search/);
+  assert.ok(db.reads.every((read) => read.values.includes("user-subject-123")));
+  assert.equal(db.batches.length, 1);
+  assert.equal(db.batches[0].length, 3);
+  assert.ok(db.batches[0].every((statement) => statement.values.includes("user-subject-123")));
+});
+
+test("fails cloud chat clearly when the Workers AI binding is absent", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ message: "Hello Megan" })
+    }),
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).detail, /Workers AI binding is not configured/);
+});
+
+test("does not allow an owner to resume another owner's conversation", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  let modelCalled = false;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ conversation_id: "private-conversation", message: "Continue" })
+    }),
+    { ...fixture.env, DB: db, AI: { run: async () => {
+      modelCalled = true; return { response: "Not allowed." };
+    }}},
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 404);
+  assert.equal(modelCalled, false);
 });

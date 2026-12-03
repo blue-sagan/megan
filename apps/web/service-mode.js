@@ -1,18 +1,8 @@
 (function (root) {
   function getServiceDetail(mode) {
     return mode === "cloudflare"
-      ? "Cloudflare Worker connected"
-      : "Local approval engine connected";
+      ? "Authenticated Cloudflare Worker connected"
+      : "Megan's secure cloud service is unavailable";
   }
-
-  function appApprovalMessage(mode) {
-    return mode === "cloudflare"
-      ? "Approved. The cloud Windows companion is not connected yet, so no app was launched."
-      : "Approved. The Windows companion may now launch the selected app.";
-  }
-
-  root.MelyqraServiceMode = Object.freeze({
-    getServiceDetail,
-    appApprovalMessage
-  });
+  root.MeganServiceMode = Object.freeze({ getServiceDetail });
 })(window);
