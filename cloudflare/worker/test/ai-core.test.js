@@ -82,3 +82,36 @@ test("does not treat non-text model metadata as a successful assistant response"
   assert.equal(extractAssistantText({ usage: { total_tokens: 10 } }), "");
   assert.equal(extractAssistantText({ response: "" }), "");
 });
+
+
+test("supports connecting an OpenAI-compatible model with a server-side API key", async () => {
+  const { runApiKeyProvider } = await import("../src/ai-core.js");
+  let requestUrl = "";
+  let requestBody;
+  const result = await runApiKeyProvider({
+    provider: "openai",
+    apiKey: "test-secret",
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async (url, init) => {
+      requestUrl = String(url);
+      assert.equal(init.headers.Authorization, "Bearer test-secret");
+      requestBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Hello from OpenAI" } }] }), { status: 200 });
+    }
+  });
+  assert.equal(requestUrl, "https://api.openai.com/v1/chat/completions");
+  assert.equal(requestBody.model, "gpt-4o-mini");
+  assert.equal(result.text, "Hello from OpenAI");
+});
+
+test("rejects an API provider response without assistant text", async () => {
+  const { runApiKeyProvider } = await import("../src/ai-core.js");
+  await assert.rejects(() => runApiKeyProvider({
+    provider: "openai",
+    apiKey: "test-secret",
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [] }), { status: 200 })
+  }), /empty response/i);
+});
