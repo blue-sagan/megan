@@ -58,6 +58,10 @@
             ${item.details ? `<p class="schedule-details">${escapeHtml(item.details)}</p>` : ""}
             <div class="schedule-meta"><span>Every ${escapeHtml(intervalLabel(item.interval_minutes))}</span><span>Next run: ${escapeHtml(formatDate(item.active ? item.next_run_at : null))}</span><span>Last run: ${escapeHtml(formatDate(item.last_run_at))}</span></div>
             ${resultText ? `<details class="schedule-result"><summary>Latest result</summary><p>${escapeHtml(resultText)}</p>${links ? `<ul>${links}</ul>` : ""}</details>` : ""}
+            <details class="schedule-result schedule-history" data-schedule-history="${escapeHtml(item.id)}">
+              <summary>Run history</summary>
+              <div class="schedule-history-content">Open to load recent runs.</div>
+            </details>
           </div>
           ${item.active ? `<button type="button" class="secondary-button schedule-disable" data-schedule-id="${escapeHtml(item.id)}">Disable</button>` : ""}
         </article>`;
@@ -77,6 +81,25 @@
       notice.classList.add("error");
     }
   }
+
+  list.addEventListener("toggle", async (event) => {
+    const details = event.target.closest("details[data-schedule-history]");
+    if (!details || !details.open || details.dataset.loaded === "true") return;
+    const host = details.querySelector(".schedule-history-content");
+    const scheduleId = details.dataset.scheduleHistory;
+    host.textContent = "Loading run history…";
+    try {
+      const runs = await request(`/api/schedules/${encodeURIComponent(scheduleId)}/runs?limit=20`);
+      host.innerHTML = runs.length ? runs.map(run => {
+        const result = run.result && typeof run.result === "object" ? run.result : {};
+        const resultText = result.text || result.error || "No result details were recorded.";
+        return `<article class="schedule-run"><small>${escapeHtml(run.status)} · ${escapeHtml(formatDate(run.started_at))}</small><p>${escapeHtml(resultText)}</p></article>`;
+      }).join("") : "<p>No previous runs.</p>";
+      details.dataset.loaded = "true";
+    } catch (error) {
+      host.textContent = error.message;
+    }
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
