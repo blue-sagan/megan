@@ -217,6 +217,7 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     ai_configured: false,
     preparation_execution_enabled: false,
     model: "@cf/google/gemma-4-26b-a4b-it",
+    fallback_model: null,
     task_execution_enabled: false
   });
 });
