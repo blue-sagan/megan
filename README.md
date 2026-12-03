@@ -131,3 +131,8 @@ The authenticated `GET /api/ai/providers` endpoint reports which providers are c
 ## AI usage guardrails
 
 The Worker records owner-scoped AI request counts and input/output character totals in additive D1 tables. The authenticated `GET /api/usage` endpoint powers the dashboard usage indicator. Default limits are 500 accepted AI requests per owner per UTC day and 30 per owner per minute. Set `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT` as non-secret Worker variables to adjust them. Invalid or out-of-range values fall back to safe defaults. The dashboard's token figure is an estimate based on characters, not a provider billing meter. These controls do not yet implement multi-customer billing or a platform-wide aggregate budget.
+
+
+## Durable preparation task recovery
+
+Read-only research and draft-preparation actions are persisted in D1. Each execution claims a unique lease token, increments an attempt counter and only the lease holder may write the result. The five-minute scheduled Worker recovers actions left in `executing` for more than 15 minutes, then processes up to five queued preparation actions per tick. Transient failures are requeued for up to three attempts before becoming failed. This recovery applies only to the existing bounded research/draft-preparation task types; it does not enable external sends, purchases, bookings, account changes or arbitrary computer actions. Cloudflare Queues/Workflows and full dependency/cancellation semantics remain future work.

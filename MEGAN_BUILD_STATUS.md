@@ -22,7 +22,8 @@ This tracker records only repository and infrastructure facts verified during th
 | Chat and owner-scoped conversation history | TESTED | Worker tests cover chat, fallback, conversation ownership |
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
-| Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
+| Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner 
+| Preparation task lease/recovery | TESTED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; feature branch awaiting merge/deployment |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
@@ -90,7 +91,7 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 ### Phase B — production security and reliability
 - [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
 - [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
-- [ ] Add explicit idempotency, retry, cancellation and recovery semantics to task execution.
+- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (feature branch; 86 Worker tests pass).\n- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
 - [ ] Review CORS/Origin handling, request-size limits, security headers and API error disclosure.
 - [ ] Ensure the local FastAPI service remains loopback-only or add a strong device authentication boundary before any remote use.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { handleRequest } from "../src/index.js";
+import worker, { handleRequest } from "../src/index.js";
 import { createAccessFixture } from "./helpers.js";
 
 class ResearchStatement {
@@ -10,21 +10,23 @@ class ResearchStatement {
 
   async first() {
     if (this.sql.includes("SET status = 'executing'")) {
-      const [updatedAt, id, ownerId] = this.values;
+      const [token, updatedAt, id, ownerId] = this.values;
       if (!this.db.action || this.db.action.id !== id || this.db.action.owner_id !== ownerId || this.db.action.status !== "queued") {
         return null;
       }
       this.db.action.status = "executing";
+      this.db.action.execution_token = token;
+      this.db.action.attempt_count += 1;
       this.db.action.updated_at = updatedAt;
-      return { id };
+      return { id, attempt_count: this.db.action.attempt_count };
     }
 
     if (this.sql.includes("SET status = ?, result = ?")) {
-      const [status, result, updatedAt, id, ownerId] = this.values;
-      if (!this.db.action || this.db.action.id !== id || this.db.action.owner_id !== ownerId || this.db.action.status !== "executing") {
+      const [status, result, updatedAt, id, ownerId, token] = this.values;
+      if (!this.db.action || this.db.action.id !== id || this.db.action.owner_id !== ownerId || this.db.action.status !== "executing" || this.db.action.execution_token !== token) {
         return null;
       }
-      Object.assign(this.db.action, { status, result, updated_at: updatedAt });
+      Object.assign(this.db.action, { status, result, updated_at: updatedAt, execution_token: null });
       return { ...this.db.action };
     }
 
@@ -39,10 +41,22 @@ class ResearchStatement {
   }
 
   async run() {
+    if (this.sql.includes("SET status = 'queued'") && this.sql.includes("execution_token = NULL")) {
+      const [updatedAt, cutoff] = this.values;
+      if (this.db.action?.status === "executing" && this.db.action.updated_at < cutoff) {
+        Object.assign(this.db.action, { status: "queued", execution_token: null, updated_at: updatedAt });
+        return { success: true, meta: { changes: 1 } };
+      }
+      return { success: true, meta: { changes: 0 } };
+    }
     return { success: true, meta: { changes: 1 } };
   }
 
   async all() {
+    if (this.sql.includes("FROM actions") && this.sql.includes("status = 'queued'")) {
+      return { results: this.db.action?.status === "queued" && this.db.action?.decision === "auto"
+        ? [{ ...this.db.action }] : [] };
+    }
     return { results: [] };
   }
 }
@@ -67,7 +81,8 @@ class ResearchDatabase {
       const [id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at] = insert.values;
       this.action = {
         id, owner_id, kind, summary, details, payload_json,
-        status, decision, created_at, updated_at, result: null
+        status, decision, created_at, updated_at, result: null,
+        execution_token: null, attempt_count: 0
       };
     }
     return statements.map(() => ({ success: true, meta: { changes: 1 } }));
@@ -176,7 +191,48 @@ test("marks a read-only research task failed when search has no usable sources",
 
   const action = await response.json();
   assert.equal(response.status, 201);
-  assert.equal(action.status, "failed");
+  assert.equal(action.status, "queued");
   assert.match(JSON.parse(action.result).error, /No usable search results/);
-  assert.equal(db.action.status, "failed");
+  assert.equal(JSON.parse(action.result).retryable, true);
+  assert.equal(db.action.status, "queued");
+  assert.equal(db.action.attempt_count, 1);
+});
+
+
+test("scheduled recovery retries a transient preparation failure and completes the queued task", async () => {
+  let calls = 0;
+  const { response, db } = await createAuthenticatedTask({
+    kind: "prepare_form",
+    ai: {
+      run: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("temporary model failure");
+        return { response: "Prepared form draft is ready for review." };
+      }
+    },
+    fetchImpl: async () => new Response("", { status: 200 })
+  });
+  const firstResult = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(firstResult.status, "queued");
+  assert.equal(db.action.attempt_count, 1);
+
+  let scheduledWork;
+  worker.scheduled({}, {
+    DB: db,
+    AI: {
+      run: async () => {
+        calls += 1;
+        return { response: "Prepared form draft is ready for review." };
+      }
+    }
+  }, {
+    waitUntil(promise) { scheduledWork = promise; }
+  });
+  await scheduledWork;
+
+  assert.equal(calls, 2);
+  assert.equal(db.action.status, "completed");
+  assert.equal(db.action.attempt_count, 2);
+  assert.equal(JSON.parse(db.action.result).text, "Prepared form draft is ready for review.");
 });
