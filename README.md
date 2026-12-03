@@ -2,10 +2,17 @@
 
 Megan is an online-first personal AI assistant designed to research, plan and coordinate work across connected services, while keeping the user in control of consequential actions.
 
+**Public landing page:** https://megan-ai.pages.dev  
 **Production workspace:** https://megan.melyqratech.site  
 **Cloudflare Worker:** `megan-assistant`  
 **Cloudflare account:** MELYQRA  
 **GitHub source:** `blue-sagan/megan`
+
+## Public website and command center
+
+- Public landing page deployed to Cloudflare Pages at `https://megan-ai.pages.dev`.
+- Search crawling is allowed through `robots.txt`; `sitemap.xml`, canonical metadata, Open Graph metadata, SoftwareApplication structured data and `llms.txt` are published.
+- The authenticated workspace uses a dark JARVIS-style command-center interface with chat, task metrics, approvals, scheduled research, connections, memory and activity history.
 
 ## Live cloud foundation
 
@@ -36,11 +43,13 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 | Form preparation | Draft only, using information provided by the user |
 | Booking preparation | Draft only; no reservation or payment is made |
 | Expense report preparation | Draft only; no submission is made |
-| Gmail | Google OAuth read-only connector implemented; requires Google credentials and D1 migration |
-| Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and D1 migration |
+| Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
+| Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
+| Google Drive | Not connected; read-only Drive scope and file browsing still to implement |
+| GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
-| Local companion/offline mode | Deferred |
+| Windows companion/offline mode | Deferred |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
@@ -62,9 +71,9 @@ Before enabling it in production:
    - `GOOGLE_TOKEN_ENCRYPTION_KEY` — a cryptographically random 32-byte key encoded as Base64URL. Keep a secure backup; Megan cannot recover it if lost.
    Never put secret values in GitHub, Wrangler configuration, issue comments or ChatGPT.
 4. In **D1 → megan-assistant → Console**, review and apply the SQL from `cloudflare/worker/migrations/0003_google_connections.sql`.
-5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Production auto-builds may run, but the production deploy command is intentionally locked to a no-op until explicitly approved. Feature-branch Preview builds use the isolated Preview D1 database and Cloudflare Access.
+5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Feature-branch Preview builds use the isolated Preview D1 database and Cloudflare Access. Production releases are manually controlled; the feature-preview trigger has been restored to `npx wrangler preview` after the approved release.
 
-The production D1 migration and Worker deployment have deliberately not been applied by this change. The Google credentials and encryption key are not available in the repository, and production should not be changed until those secrets and the migration are configured.
+The production D1 migrations `0001` through `0004` have been applied, including the additive Google OAuth tables. The Worker has been deployed to `https://megan.melyqratech.site` with its existing Cloudflare Access boundary and custom domain preserved. Google OAuth remains unavailable until the owner adds the three encrypted Worker secrets and completes Google authorization. The deployment does not make unconfigured connectors appear connected.
 
 ## Cloudflare and model usage
 
