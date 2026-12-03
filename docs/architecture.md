@@ -52,7 +52,7 @@ Windows companion
 Cloudflare Worker
 ```
 
-Cloudflare Workers, Static Assets and D1 are the selected cloud building blocks. The Worker, D1 schema, authentication mechanism and remote companion protocol remain future implementation work. No cloud resource should be provisioned or deployed without explicit approval.
+The repository contains an initial Worker implementation with Cloudflare Access JWT verification, owner-scoped D1 queries, a D1 migration, same-origin checks for state-changing requests and protected static assets. The D1 resource and Access application are not provisioned/configured, and the Worker has not been deployed. The Windows companion bridge remains future implementation work. No cloud resource should be provisioned, migration applied or Worker deployed without explicit approval.
 
 ## Responsibilities
 
@@ -61,9 +61,9 @@ Cloudflare Workers, Static Assets and D1 are the selected cloud building blocks.
 3. **SQLite** — current local data store; retain it while the cloud backend is developed and tested.
 4. **Ollama** — local inference runtime.
 5. **Windows companion** — user-started process with a fixed application allowlist. It must remain outbound-only when a cloud connection is added.
-6. **Cloudflare Worker** — planned authenticated cloud API, server-side permission checks and orchestration.
-7. **Cloudflare D1** — planned cloud persistence for users/workspaces, actions, approvals, memories and audit events.
-8. **Workers Static Assets** — planned dashboard delivery.
+6. **Cloudflare Worker** — scaffolded authenticated cloud API, server-side permission checks and static asset gateway; not deployed.
+7. **Cloudflare D1** — owner-scoped schema and migration are checked in; no cloud database created and no migration applied.
+8. **Workers Static Assets** — configured in Wrangler to deliver the existing dashboard through the Worker authentication check.
 
 ## Controlled autonomy policy
 

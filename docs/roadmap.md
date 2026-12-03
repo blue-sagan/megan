@@ -10,17 +10,19 @@ Status: local prototype is checked in; the existing test suite has previously pa
 - Local Ollama chat.
 
 ## Milestone 2 — Cloudflare foundation
-Status: planned; not yet implemented or deployed.
+Status: Worker foundation scaffolded and CI-tested; Cloudflare resources not provisioned and nothing deployed.
 
-- Work in the existing Melyqra Cloudflare account.
-- Add a Worker for the cloud API and server-side policy enforcement.
-- Serve the dashboard with Workers Static Assets.
-- Design a separate D1 schema and migrations.
-- Select and implement a verified authentication mechanism.
-- Scope every read and write to the authenticated user/workspace.
-- Keep private credentials in Worker secrets.
+- [x] Worker API skeleton with same-origin mutation checks.
+- [x] Cloudflare Access JWT verification scaffold and protected static assets.
+- [x] Owner-scoped D1 schema for actions, memories and audit events.
+- [x] Default-deny action classification shared with the current local policy.
+- [ ] Create a dedicated D1 database in the MELYQRA account and apply the migration.
+- [ ] Create and restrict the Cloudflare Access application for the selected Melyqra AI hostname.
+- [ ] Configure the Access team domain and audience in Worker environment settings.
+- [ ] Implement the authenticated Windows companion bridge and cloud chat request flow.
+- [ ] Validate all database operations against D1 local/staging before production.
+- [ ] Deploy only after explicit approval.
 - Retain local SQLite until the cloud implementation has been tested and approved.
-- Do not create resources or deploy without explicit approval.
 
 ## Milestone 3 — Reliable conversational assistant
 

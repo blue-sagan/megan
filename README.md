@@ -12,7 +12,7 @@ The checked-in application is a **local development prototype**:
 - The Windows companion can launch only Notepad, Calculator, File Explorer or VS Code, and only after an approved `launch_app` task is claimed.
 - The permission policy automatically queues only the read/draft action types it recognizes, requires approval for selected modifying actions, and blocks unknown or high-risk action types.
 
-This is not yet a remotely hosted agent or a production security boundary. There is no cloud Worker, D1 database, user authentication, or deployed Cloudflare environment in this repository yet. The local API must remain bound to `127.0.0.1`.
+The FastAPI service remains a local development prototype and must stay bound to `127.0.0.1`. A separate Cloudflare Worker foundation now lives in `cloudflare/worker`; it is not deployed and has no provisioned D1 database or configured Access application yet.
 
 ## Run on Windows
 
@@ -54,6 +54,7 @@ services/api/
   app/                 FastAPI routes, policy and SQLite store
   tests/               Unit and API tests
 docs/                  Architecture and roadmap
+cloudflare/worker/      Cloud API, D1 migration and Access verification scaffold
 launch-local.ps1       Start local dashboard and API
 run-windows-agent.ps1  Start Windows companion
 ```
@@ -69,7 +70,7 @@ The selected cloud platform is the **Melyqra Cloudflare account**:
 
 The Windows companion is intended to remain a local process and initiate authenticated outbound communication. The cloud service must never expose a listening port on the user's PC or gain unrestricted command execution.
 
-The Worker, D1 schema, cloud authentication and deployment are not implemented yet. No Cloudflare resources have been created or deployed by this repository. Cloud provisioning, migrations and production deployment must be separately approved.
+The repository now includes a Worker API scaffold, an owner-scoped D1 migration and Cloudflare Access JWT verification. The D1 database and Access application have not been created or configured, and the Worker has not been deployed. The cloud chat route and Windows companion bridge remain unfinished. No Cloudflare resources have been created or deployed. Cloud provisioning, applying migrations and production deployment require separate approval.
 
 ## Security boundaries
 

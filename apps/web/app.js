@@ -8,6 +8,7 @@ const labels = {
 const $ = (selector) => document.querySelector(selector);
 const modal = $('#task-modal');
 let toastTimer;
+let serviceMode = 'local-only';
 
 function showToast(message) {
   const toast = $('#toast');
@@ -60,7 +61,8 @@ async function refresh() {
       request('/api/health'), request('/api/summary'), request('/api/actions?limit=100')
     ]);
     $('#system-status').textContent = health.status === 'ok' ? 'Melyqra core is running' : 'Melyqra needs attention';
-    $('#system-detail').textContent = 'Local approval engine connected';
+    serviceMode = health.mode === 'cloudflare' ? 'cloudflare' : 'local-only';
+    $('#system-detail').textContent = MelyqraServiceMode.getServiceDetail(serviceMode);
     $('#metric-total').textContent = summary.total;
     $('#metric-pending').textContent = summary.pending_approval;
     $('#metric-queued').textContent = summary.queued + summary.approved + summary.executing;
@@ -124,7 +126,10 @@ async function handleApproval(event) {
   button.disabled = true;
   try {
     const result = await request(`/api/actions/${id}/${action}`, {method:'POST'});
-    showToast(action === 'approve' ? (result.kind === 'launch_app' ? 'Approved. The Windows companion may now launch the selected app.' : 'Approved. No external connector is active yet, so nothing was sent or published.') : 'Task declined.');
+    const approvalMessage = result.kind === 'launch_app'
+      ? MelyqraServiceMode.appApprovalMessage(serviceMode)
+      : 'Approved. No external connector is active yet, so nothing was sent or published.';
+    showToast(action === 'approve' ? approvalMessage : 'Task declined.');
     await refresh();
   } catch (error) {
     showToast(error.message);

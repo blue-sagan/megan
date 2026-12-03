@@ -1,0 +1,4 @@
+# Copy this file to .dev.vars for local Wrangler development.
+# Replace both placeholders with values from your Cloudflare Access setup.
+CF_ACCESS_TEAM_DOMAIN=https://your-team.cloudflareaccess.com
+CF_ACCESS_AUD=replace-with-your-access-application-audience-tag
