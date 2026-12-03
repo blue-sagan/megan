@@ -3,6 +3,7 @@
   const calendarStatus = document.getElementById("calendar-connection-status");
   if (!gmailStatus || !calendarStatus) return;
   let googleConnected = false;
+  let googleConfigured = false;
   const escapeHtml = value => String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[char]));
 
   async function loadConnection() {
@@ -14,21 +15,26 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Unable to check Google connection.");
       const connected = data.connected === true;
+      const configured = data.configured === true;
       googleConnected = connected;
+      googleConfigured = configured;
       for (const service of ["gmail", "calendar"]) {
         const status = document.getElementById(service + "-connection-status");
         const detail = document.getElementById(service + "-connection-detail");
         const card = document.querySelector('[data-google-connector="' + service + '"]');
         const button = card?.querySelector("[data-google-connect]");
-        if (status) status.textContent = connected ? "Connected" : "Not connected";
+        if (status) status.textContent = connected ? "Connected" : configured ? "Not connected" : "Setup required";
         if (detail) detail.textContent = connected
-          ? (data.email ? "Connected as " + data.email : "Google account connected · read-only")
-          : service === "gmail"
-            ? "Messages are not sent or modified."
-            : "Events are not created or modified.";
+          ? (data.email ? "Connected as " + data.email + " · read-only" : "Google account connected · read-only")
+          : !configured
+            ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
+            : service === "gmail"
+              ? "Messages are read-only; Megan cannot send or modify email."
+              : "Calendar events are read-only; Megan cannot create or modify events.";
         if (button) {
-          button.textContent = connected ? "Disconnect Google" : "Connect Google";
+          button.textContent = connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
           button.dataset.googleDisconnect = connected ? "true" : "false";
+          button.disabled = !configured && !connected;
         }
       }
     } catch (error) {
@@ -42,6 +48,7 @@
   async function loadGooglePreview(service, button) {
     const host = document.getElementById(service + "-results");
     if (!host) return;
+    if (!googleConfigured) { host.textContent = "Google integration setup is incomplete. Configure the required Worker secrets in Cloudflare first."; return; }
     if (!googleConnected) { host.textContent = "Connect your Google account first."; return; }
     button.disabled = true;
     host.textContent = "Loading securely…";
