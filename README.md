@@ -5,7 +5,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 **Production workspace:** https://megan.melyqratech.site  
 **Cloudflare Worker:** `megan-assistant`  
 **Cloudflare account:** MELYQRA  
-**GitHub source:** `blue-sagan/melyqra-ai`
+**GitHub source:** `blue-sagan/megan`
 
 ## Live cloud foundation
 
@@ -36,8 +36,8 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 | Form preparation | Draft only, using information provided by the user |
 | Booking preparation | Draft only; no reservation or payment is made |
 | Expense report preparation | Draft only; no submission is made |
-| Gmail | Not connected |
-| Google Calendar | Not connected |
+| Gmail | Google OAuth read-only connector implemented; requires Google credentials and D1 migration |
+| Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and D1 migration |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Local companion/offline mode | Deferred |
@@ -47,6 +47,20 @@ Research uses a bounded web search and a small set of result snippets. Megan doe
 Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
 
 Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
+
+## Google Workspace connector setup
+
+The Google connector supports OAuth 2.0 authorization-code flow with PKCE, owner-bound single-use state, read-only Gmail and Calendar scopes, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets and upcoming primary-calendar events. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
+
+Before enabling it in production:
+
+1. Create a Google OAuth 2.0 Web application client. Add `https://megan.melyqratech.site/api/integrations/google/callback` as an authorized redirect URI.
+2. Configure the OAuth consent screen and add the intended account as a test user if the app is in Testing.
+3. Set Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. The encryption key must be a base64url-encoded 32-byte random key; never commit it or put it in `wrangler.jsonc`.
+4. Review and apply `0003_google_connections.sql` to the dedicated `megan-assistant` D1 database.
+5. Deploy the Worker and test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access.
+
+The D1 migration and Worker deployment have deliberately not been applied by this change. The Google credentials and encryption key are not available in the repository, and production should not be changed until those secrets and the migration are configured.
 
 ## Cloudflare and model usage
 
