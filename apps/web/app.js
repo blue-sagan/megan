@@ -98,6 +98,9 @@ async function refreshGoogleConnection() {
     calendar.textContent = "Setup required";
     account.textContent = error.message || "Google connection setup is not available yet.";
     disconnect.classList.add("hidden");
+    $("#load-gmail").disabled = true;
+    $("#load-calendar").disabled = true;
+    document.querySelectorAll("[data-google-connect]").forEach(button => { button.disabled = false; });
   }
 }
 function renderGooglePreview(title, rows) {
