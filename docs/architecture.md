@@ -69,3 +69,8 @@ The Windows companion, local Ollama runtime, PC control, offline buffering and l
 ## AI usage metering and request limits
 
 Chat requests reserve an owner-scoped daily allowance and per-minute window in D1 before model inference. Requests that exceed either limit receive HTTP 429. Accepted requests increment daily request and input-character totals; successful replies add output-character totals. The authenticated `GET /api/usage` endpoint returns the current UTC-day snapshot and remaining request allowance. Defaults are 500 requests per owner per UTC day and 30 per owner per minute, configurable with `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT`. Token counts are estimated from character totals and must not be treated as exact provider billing data. A global multi-tenant platform budget and billing ledger remain future work.
+
+
+## D1-backed preparation task recovery
+
+Preparation actions use additive lease metadata (`execution_token`, `attempt_count`). A worker claims a queued action with a unique token; completion is conditional on the same token, preventing a stale worker from overwriting a newer attempt. The five-minute cron requeues stale `executing` records after a 15-minute lease and processes up to five queued preparation actions per tick. Transient preparation errors retry up to three attempts, after which the action is marked failed. This is a bounded D1 polling runner for existing read-only research and draft preparation, not a general-purpose external action executor. Cloudflare Queues/Workflows, task dependency graphs and user cancellation remain unimplemented.
