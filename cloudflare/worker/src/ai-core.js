@@ -64,6 +64,27 @@ export function selectAgent(message) {
   return AGENT_REGISTRY.find(agent => agent.id === (route?.id || "general"));
 }
 
+export function extractAssistantText(output) {
+  if (typeof output === "string") return output.trim();
+  if (!output || typeof output !== "object") return "";
+
+  const candidates = [
+    output.response,
+    output.output_text,
+    output.text,
+    output.content,
+    output.choices?.[0]?.message?.content,
+    output.choices?.[0]?.text,
+    output.candidates?.[0]?.content?.parts?.map(part => part?.text || "").join(""),
+    output.message?.content,
+    output.content?.map?.(part => part?.type === "text" ? part.text : "").join("")
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+  }
+  return "";
+}
+
 export async function runWithModelFallback(ai, input, {
   primaryModel,
   fallbackModel
@@ -73,16 +94,23 @@ export async function runWithModelFallback(ai, input, {
   if (!primary) throw new Error("Megan's primary AI model is not configured.");
   if (!ai || typeof ai.run !== "function") throw new Error("Megan's AI inference binding is not configured.");
 
+  const attempt = async model => {
+    const output = await ai.run(model, input);
+    const text = extractAssistantText(output);
+    if (!text) throw new Error("The selected AI model returned no assistant text.");
+    return { output, model, fallbackUsed: model !== primary };
+  };
+
   try {
-    return { output: await ai.run(primary, input), model: primary, fallbackUsed: false };
+    return await attempt(primary);
   } catch (primaryError) {
     if (!fallback || fallback === primary) {
-      throw new Error("Megan's AI inference failed. Check the configured model and try again.", { cause: primaryError });
+      throw new Error("Megan's AI inference failed or returned an empty response. Check the configured model and try again.", { cause: primaryError });
     }
     try {
-      return { output: await ai.run(fallback, input), model: fallback, fallbackUsed: true };
+      return await attempt(fallback);
     } catch (fallbackError) {
-      throw new Error("Megan's primary and fallback AI models are unavailable.", { cause: fallbackError });
+      throw new Error("Megan's primary and fallback AI models are unavailable or returned empty responses.", { cause: fallbackError });
     }
   }
 }
