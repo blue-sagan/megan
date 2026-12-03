@@ -334,6 +334,46 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.ok(db.batches[0].every((statement) => statement.values.includes("user-subject-123")));
 });
 
+test("applies the selected personality and configured specialist model to cloud chat", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  let modelUsed = null;
+  let systemPrompt = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({
+        message: "Help me design an original campaign.",
+        personality: "creative",
+        model_key: "coding"
+      })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      MEGAN_AI_MODEL: "@cf/google/gemma-4-26b-a4b-it",
+      MEGAN_AI_MODEL_CODING: "@cf/qwen/qwen2.5-coder-32b-instruct",
+      AI: { run: async (model, input) => {
+        modelUsed = model;
+        systemPrompt = input.messages[0].content;
+        return { response: "Let's build the campaign concept." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(modelUsed, "@cf/qwen/qwen2.5-coder-32b-instruct");
+  assert.equal(payload.model_key, "coding");
+  assert.match(systemPrompt, /Offer imaginative options/);
+});
+
 test("fails cloud chat clearly when the Workers AI binding is absent", async () => {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
