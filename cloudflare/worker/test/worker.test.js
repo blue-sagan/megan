@@ -334,6 +334,39 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.ok(db.batches[0].every((statement) => statement.values.includes("user-subject-123")));
 });
 
+test("loads Google inbox context only when the user explicitly asks about their inbox", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  let systemPrompt = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ message: "Summarize my inbox and unread emails." })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      GOOGLE_CLIENT_ID: "client-id",
+      GOOGLE_CLIENT_SECRET: "client-secret",
+      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
+      AI: { run: async (_model, input) => {
+        systemPrompt = input.messages[0].content;
+        return { response: "Google inbox is not connected yet." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  assert.match(systemPrompt, /Google Gmail is not connected or is unavailable/);
+  assert.ok(db.reads.some(read => read.sql.includes("FROM google_connections")));
+});
+
 test("applies the selected personality and configured specialist model to cloud chat", async () => {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
