@@ -108,7 +108,7 @@ test("requeues only stale executing actions and leaves fresh leases untouched", 
   });
   db.actions.set("fresh", {
     id: "fresh", owner_id: "owner-1", status: "executing",
-    execution_token: "fresh-token", attempt_count: 1, updated_at: "2026-12-03T01:00:00.000Z"
+    execution_token: "fresh-token", attempt_count: 1, updated_at: "2026-12-03T01:10:00.000Z"
   });
   const recovered = await recoverStaleActions(db, {
     now: new Date("2026-12-03T01:20:00.000Z"),
