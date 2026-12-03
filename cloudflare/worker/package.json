@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/access.js && node --check src/policy.js && node --check src/index.js && node --check src/research.js && node --check src/schedule-runner.js && node --check src/google-oauth.js && node --check ../../apps/web/app.js && node --check ../../apps/web/service-mode.js && node --check ../../apps/web/google-connections.js && node --check ../../apps/web/schedules.js && npm test && wrangler deploy --dry-run --config wrangler.jsonc",
+    "check": "node --check src/access.js && node --check src/policy.js && node --check src/index.js && node --check src/research.js && node --check src/schedule-runner.js && node --check src/google-oauth.js && node --check src/ai-core.js && node --check ../../apps/web/app.js && node --check ../../apps/web/service-mode.js && node --check ../../apps/web/google-connections.js && node --check ../../apps/web/schedules.js && npm test && wrangler deploy --dry-run --config wrangler.jsonc",
     "dev": "wrangler dev --config wrangler.jsonc"
   },
   "devDependencies": {
