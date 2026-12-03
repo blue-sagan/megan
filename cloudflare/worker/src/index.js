@@ -416,7 +416,7 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
     return errorResponse("Google OAuth callback hostname does not match the configured redirect URI.", 403);
   }
-  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token",
+  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams({
