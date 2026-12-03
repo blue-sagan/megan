@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/access.js && node --check src/policy.js && node --check src/index.js && node --check src/research.js && node --check ../../apps/web/app.js && node --check ../../apps/web/service-mode.js && npm test && wrangler deploy --dry-run --config wrangler.jsonc",
+    "check": "node --check src/access.js && node --check src/policy.js && node --check src/index.js && node --check src/research.js && node --check ../../apps/web/voice.js && node --check ../../apps/web/voice-core.js && node --check ../../apps/web/chat.js && node --check ../../apps/web/app.js && node --check ../../apps/web/service-mode.js && npm test && wrangler deploy --dry-run --config wrangler.jsonc",
     "dev": "wrangler dev --config wrangler.jsonc"
   },
   "devDependencies": {

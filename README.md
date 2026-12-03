@@ -20,12 +20,21 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with owner-scoped conversation history.
+- Browser-based voice mode with the wake phrase “Hey Megan”, speech-to-text, spoken replies, selectable language/locale and a stop-speaking control (requires microphone permission, HTTPS and browser speech API support).
+- Six safe, built-in assistant personalities: balanced, friendly, concise, professional, coach and creative.
+- Allowlisted specialist model choices for general chat, reasoning, coding and multilingual responses. The default remains the configured Gemma model; Workers AI usage may be billable.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
 - Unknown and destructive actions, shell execution, financial transfers and desktop control remain blocked.
 - Sending, publishing, form submissions, booking confirmations and purchases remain approval-gated and are not executed because their connectors/executors are not connected.
+
+## Voice mode and personalities
+
+Voice recognition and speech synthesis run in the user's browser using its Web Speech APIs; Megan's cloud Worker does not receive continuous microphone audio. The user must explicitly start listening and grant microphone permission. Browser, operating-system and installed-language support vary. Wake phrase detection runs while the voice session is active; it is not an always-on background microphone service. The user can stop listening or stop spoken output at any time.
+
+Personality selection is a fixed allowlist applied to the system prompt. User-provided personality strings cannot replace Megan's safety instructions.
 
 ## Connected-service status
 

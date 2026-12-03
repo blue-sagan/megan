@@ -1,5 +1,5 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
-import { classifyAction } from "./policy.js";
+import { classifyAction, personalityInstruction, resolveChatModel, availableChatModels } from "./policy.js";
 import { prepareTask } from "./research.js";
 
 const JSON_HEADERS = {
@@ -234,10 +234,11 @@ async function transitionAction(env, identity, actionId, nextStatus) {
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
-function buildMeganSystemPrompt(memoryRecords) {
+function buildMeganSystemPrompt(memoryRecords, personality = "balanced") {
   return [
     "You are Megan, an online-first personal AI assistant.",
     "Be practical, clear, thoughtful and honest about what is and is not connected.",
+    personalityInstruction(personality),
     "You can converse, help plan workflows and use the user-authorized memory supplied below.",
     "You can use dashboard task workflows for read-only web research and for preparing drafts. This chat itself does not browse the web or connect to Gmail, Calendar or Slack.",
     "Never claim you searched current websites in this chat, accessed a private account, sent a message, submitted a form, booked travel or completed a payment. Dashboard research tasks use retrieved search snippets and provide source links; they do not guarantee full-page access.",
@@ -253,6 +254,8 @@ function buildMeganSystemPrompt(memoryRecords) {
 async function handleChat(request, env, identity) {
   const body = await readJson(request);
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
+  const personality = typeof body.personality === "string" ? body.personality : "balanced";
+  const model = resolveChatModel(body.model_key, env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL);
   if (!userMessage || userMessage.length > 4000) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
@@ -300,15 +303,11 @@ async function handleChat(request, env, identity) {
     category: String(item.category || "").slice(0, 50),
     content: String(item.content || "").slice(0, 500)
   }));
-  const model = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
-    ? env.MEGAN_AI_MODEL.trim()
-    : DEFAULT_AI_MODEL;
-
   let generated;
   try {
     generated = await env.AI.run(model, {
       messages: [
-        { role: "system", content: buildMeganSystemPrompt(memoryRecords) },
+        { role: "system", content: buildMeganSystemPrompt(memoryRecords, personality) },
         ...history,
         { role: "user", content: userMessage }
       ],
@@ -369,6 +368,9 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: Boolean(env.AI),
       task_planning: true,
+      voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+      personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
+      chat_models: availableChatModels(),
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
       integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "not_connected", google_calendar: "not_connected", slack: "not_connected" },
