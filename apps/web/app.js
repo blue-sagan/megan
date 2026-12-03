@@ -150,6 +150,71 @@ async function loadCalendarPreview() {
     button.disabled = false;
   }
 }
+function renderSchedules(items) {
+  const host = $("#schedules-list");
+  if (!items.length) {
+    host.innerHTML = '<div class="empty-state"><strong>No scheduled monitors</strong><p>Create a monitor to receive recurring research results in your workspace.</p></div>';
+    return;
+  }
+  host.innerHTML = items.map(item => {
+    const result = item.last_result?.text || item.last_result?.error || "";
+    return `
+      <article class="schedule-item">
+        <div class="schedule-item-main">
+          <div><strong>${escapeHtml(item.summary)}</strong><small>${escapeHtml(item.kind === "compare_prices" ? "Price comparison" : "Web research")} · Every ${escapeHtml(item.interval_minutes)} minutes</small></div>
+          <span class="status-badge ${item.active ? "completed" : "denied"}">${item.active ? "Active" : "Paused"}</span>
+        </div>
+        <p>Next run: ${escapeHtml(formatDate(item.next_run_at))}${item.last_run_at ? ` · Last run: ${escapeHtml(formatDate(item.last_run_at))}` : ""}</p>
+        ${result ? `<details class="task-result"><summary>Last result</summary><p>${escapeHtml(result)}</p></details>` : ""}
+        ${item.active ? `<button class="text-button schedule-disable" type="button" data-schedule-id="${escapeHtml(item.id)}">Pause monitor</button>` : ""}
+      </article>`;
+  }).join("");
+}
+async function refreshSchedules() {
+  const host = $("#schedules-list");
+  try {
+    const schedules = await request("/api/schedules");
+    renderSchedules(schedules);
+  } catch (error) {
+    host.textContent = error.message || "Scheduled monitors are not available yet. Apply the scheduled-task database migration.";
+  }
+}
+async function createSchedule(event) {
+  event.preventDefault();
+  const button = $("#schedule-save");
+  button.disabled = true;
+  try {
+    const schedule = await request("/api/schedules", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: $("#schedule-kind").value,
+        summary: $("#schedule-summary").value.trim(),
+        details: $("#schedule-details").value.trim(),
+        interval_minutes: Number($("#schedule-interval").value)
+      })
+    });
+    $("#schedule-form").reset();
+    showToast("Scheduled monitor created. It will run at its next due time.");
+    await refreshSchedules();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+async function handleScheduleAction(event) {
+  const button = event.target.closest("[data-schedule-id]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await request(`/api/schedules/${encodeURIComponent(button.dataset.scheduleId)}`, { method: "DELETE" });
+    showToast("Scheduled monitor paused.");
+    await refreshSchedules();
+  } catch (error) {
+    showToast(error.message);
+    button.disabled = false;
+  }
+}
 async function refresh() {
   try {
     const [health, summary, actions, capabilities] = await Promise.all([
@@ -182,6 +247,7 @@ async function refresh() {
     renderApprovals(actions.filter(item => item.status === "pending_approval"));
     renderActivity(actions);
     await refreshGoogleConnection();
+    await refreshSchedules();
   } catch {
     $("#system-status").textContent = "Megan cloud service is not reachable";
     $("#system-detail").textContent = "Sign in through the protected Megan cloud workspace.";
@@ -305,6 +371,8 @@ document.querySelectorAll("[data-google-connect]").forEach(button => {
     window.location.assign("/api/connections/google/start");
   });
 });
+$("#schedule-form").addEventListener("submit", createSchedule);
+$("#schedules-list").addEventListener("click", handleScheduleAction);
 $("#load-gmail").addEventListener("click", loadGmailPreview);
 $("#load-calendar").addEventListener("click", loadCalendarPreview);
 $("#google-disconnect").addEventListener("click", async () => {
