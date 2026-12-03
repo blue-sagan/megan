@@ -20,6 +20,7 @@
         <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
         <a class="nav-item" href="#approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
         <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
+        <a class="nav-item" href="#schedules"><span class="nav-icon">⟳</span> Schedules</a>
         <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
         <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
       </nav>
@@ -52,6 +53,25 @@
         <div class="panel-heading"><div><div class="section-kicker">MEGAN ASSISTANT</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status">Cloud AI checking</span></div>
         <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
         <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
+        <div class="chat-preferences">
+          <label for="assistant-personality">Personality</label>
+          <select id="assistant-personality">
+            <option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option>
+          </select>
+          <label for="assistant-model">AI model</label>
+          <select id="assistant-model">
+            <option value="general">General · default model</option><option value="reasoning">Reasoning · configure model</option><option value="coding">Coding · configure model</option><option value="multilingual">Multilingual · configure model</option>
+          </select>
+        </div>
+        <div class="voice-toolbar">
+          <div class="voice-actions">
+            <button type="button" class="secondary-button voice-button" id="voice-toggle" aria-pressed="false">🎙 Start voice</button>
+            <button type="button" class="secondary-button voice-stop" id="voice-stop">Stop speaking</button>
+          </div>
+          <label for="voice-language" class="voice-language-label">Voice language</label>
+          <select id="voice-language"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option><option value="hi-IN">Hindi</option></select>
+          <span id="voice-status" class="voice-status" role="status" aria-live="polite">Voice is off · Start voice, then say “Hey Megan”.</span>
+        </div>
         <small class="chat-disclaimer">Online AI chat · Live account access and external task execution are being connected in stages.</small>
       </section>
 
@@ -80,12 +100,30 @@
       <section class="panel connections-panel" id="connections">
         <div class="panel-heading"><div><div class="section-kicker">CONNECTED WORKSPACE</div><h2>Connections</h2><p>Services Megan will be able to coordinate once you authorize them.</p></div><span class="count-pill">Setup phase</span></div>
         <div class="connector-grid">
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status">Not connected</span></div><strong>Gmail</strong><p>Summarise inbox threads, organise messages and prepare replies.</p><small>Read and draft first · send only with approval</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status">Not connected</span></div><strong>Google Calendar</strong><p>Review availability, prepare events and coordinate schedules.</p><small>Calendar changes require approval</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-status">Not connected</span></div><strong>Gmail</strong><p>Summarise inbox threads, organise messages and prepare replies.</p><small>Read-only access initially · sending remains disabled</small><button class="secondary-button google-connect" type="button" data-google-connect>Connect Google</button></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-status">Not connected</span></div><strong>Google Calendar</strong><p>Review availability, prepare events and coordinate schedules.</p><small>Read-only access initially · event changes remain disabled</small><button class="secondary-button google-connect" type="button" data-google-connect>Connect Google</button></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
-        <p class="connection-note">No third-party account has been connected or granted access yet. Connectors will use limited permissions and revocable access.</p>
+        <div class="google-connection-controls"><span id="google-account-status" class="connection-note">Google account not connected.</span><button class="text-button hidden" id="google-disconnect" type="button">Disconnect Google</button></div>
+        <div class="google-tools">
+          <button class="secondary-button" id="load-gmail" type="button" disabled>Preview inbox</button>
+          <button class="secondary-button" id="load-calendar" type="button" disabled>Upcoming calendar</button>
+        </div>
+        <div id="google-preview" class="google-preview" aria-live="polite"><p>Connect Google to preview your inbox and upcoming calendar events here.</p></div><p class="connection-note">Google access uses read-only Gmail and Calendar scopes. Sending emails, modifying calendar events and other external actions remain disabled. You can revoke access here or from your Google Account.</p>
+      </section>
+
+      <section class="panel schedules-panel" id="schedules">
+        <div class="panel-heading"><div><div class="section-kicker">PROACTIVE INTELLIGENCE</div><h2>Scheduled monitors</h2><p>Ask Megan to repeat read-only research and price comparisons on a schedule.</p></div><span class="count-pill">Read-only</span></div>
+        <form id="schedule-form" class="schedule-form">
+          <div><label for="schedule-kind">Monitor type</label><select id="schedule-kind" required><option value="research_web">Research a topic</option><option value="compare_prices">Compare prices</option></select></div>
+          <div><label for="schedule-interval">Repeat every</label><select id="schedule-interval" required><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select></div>
+          <div class="schedule-full"><label for="schedule-summary">What should Megan monitor?</label><input id="schedule-summary" maxlength="160" required placeholder="e.g. New Cloudflare AI model releases" /></div>
+          <div class="schedule-full"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="3" maxlength="2000" placeholder="Prefer official sources and report important changes…"></textarea></div>
+          <button type="submit" class="primary-button" id="schedule-save">Create monitor</button>
+        </form>
+        <div id="schedules-list" class="schedules-list" aria-live="polite"><div class="empty-state"><strong>No scheduled monitors</strong><p>Create a monitor to receive recurring research results in your workspace.</p></div></div>
+        <small class="chat-disclaimer">Megan runs these read-only workflows every 15 minutes when due. They never send messages, submit forms, book, buy or change external accounts.</small>
       </section>
 
       <section class="panel memory-panel" id="memory">
@@ -129,6 +167,6 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script>
+  <script src="/assets/service-mode.js" defer></script><script src="/assets/voice-core.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/voice.js" defer></script>
 </body>
 </html>
