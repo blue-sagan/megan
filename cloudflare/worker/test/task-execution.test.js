@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { handleRequest } from "../src/index.js";
+import { createAccessFixture } from "./helpers.js";
+
+class ResearchStatement {
+  constructor(db, sql) { this.db = db; this.sql = sql; this.values = []; }
+  bind(...values) { this.values = values; return this; }
+
+  async first() {
+    if (this.sql.includes("SET status = 'executing'")) {
+      const [updatedAt, id, ownerId] = this.values;
+      if (!this.db.action || this.db.action.id !== id || this.db.action.owner_id !== ownerId || this.db.action.status !== "queued") {
+        return null;
+      }
+      this.db.action.status = "executing";
+      this.db.action.updated_at = updatedAt;
+      return { id };
+    }
+
+    if (this.sql.includes("SET status = ?, result = ?")) {
+      const [status, result, updatedAt, id, ownerId] = this.values;
+      if (!this.db.action || this.db.action.id !== id || this.db.action.owner_id !== ownerId || this.db.action.status !== "executing") {
+        return null;
+      }
+      Object.assign(this.db.action, { status, result, updated_at: updatedAt });
+      return { ...this.db.action };
+    }
+
+    if (this.sql.includes("SELECT id, kind, summary")) {
+      const [id, ownerId] = this.values;
+      return this.db.action?.id === id && this.db.action?.owner_id === ownerId
+        ? { ...this.db.action }
+        : null;
+    }
+
+    return null;
+  }
+
+  async run() {
+    return { success: true, meta: { changes: 1 } };
+  }
+
+  async all() {
+    return { results: [] };
+  }
+}
+
+class ResearchDatabase {
+  constructor() {
+    this.action = null;
+    this.statements = [];
+    this.batchCalls = [];
+  }
+
+  prepare(sql) {
+    const statement = new ResearchStatement(this, sql);
+    this.statements.push(statement);
+    return statement;
+  }
+
+  async batch(statements) {
+    this.batchCalls.push(statements);
+    const insert = statements.find(statement => statement.sql.includes("INSERT INTO actions"));
+    if (insert) {
+      const [id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at] = insert.values;
+      this.action = {
+        id, owner_id, kind, summary, details, payload_json,
+        status, decision, created_at, updated_at, result: null
+      };
+    }
+    return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+  }
+}
+
+async function createAuthenticatedTask({ kind, ai, fetchImpl, db = new ResearchDatabase() }) {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/actions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({
+        kind,
+        summary: "Research online task automation",
+        details: "Prefer reliable current information."
+      })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      ...(ai ? { AI: ai } : {})
+    },
+    { fetchImpl: fixture.fetchImpl, researchFetchImpl: fetchImpl }
+  );
+
+  return { response, db };
+}
+
+test("automatically executes read-only web research and saves the result under the authenticated owner", async () => {
+  let aiCalled = false;
+  let searchCalled = false;
+  const { response, db } = await createAuthenticatedTask({
+    kind: "research_web",
+    ai: {
+      run: async (_model, input) => {
+        aiCalled = true;
+        assert.match(input.messages[1].content, /https:\/\/example.com\/source/);
+        return { response: "Research summary. Source: https://example.com/source" };
+      }
+    },
+    fetchImpl: async () => {
+      searchCalled = true;
+      return new Response(
+        '<a class="result__a" href="https://example.com/source">Source</a><a class="result__snippet">A source snippet.</a>',
+        { status: 200 }
+      );
+    }
+  });
+
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(aiCalled, true);
+  assert.equal(searchCalled, true);
+  assert.equal(action.status, "completed");
+  assert.equal(action.decision, "auto");
+  assert.equal(action.owner_id, undefined);
+  const stored = JSON.parse(action.result);
+  assert.match(stored.text, /Research summary/);
+  assert.equal(stored.sources[0].url, "https://example.com/source");
+  assert.equal(db.action.owner_id, "user-subject-123");
+  assert.equal(db.action.status, "completed");
+  assert.match(db.statements.find(s => s.sql.includes("SET status = 'executing'")).sql, /owner_id = \?/);
+  assert.match(db.statements.find(s => s.sql.includes("SET status = ?, result = ?")).sql, /owner_id = \?/);
+});
+
+test("does not execute external actions even when the AI binding exists", async () => {
+  let aiCalled = false;
+  let searchCalled = false;
+  const { response, db } = await createAuthenticatedTask({
+    kind: "send_message",
+    ai: { run: async () => { aiCalled = true; return { response: "sent" }; } },
+    fetchImpl: async () => { searchCalled = true; return new Response("", { status: 200 }); }
+  });
+
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "pending_approval");
+  assert.equal(aiCalled, false);
+  assert.equal(searchCalled, false);
+  assert.equal(db.action.status, "pending_approval");
+});
+
+test("leaves read-only preparation queued when Workers AI is not configured", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "research_web",
+    fetchImpl: async () => { throw new Error("Should not fetch without AI"); }
+  });
+
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "queued");
+  assert.equal(db.action.status, "queued");
+});
+
+test("marks a read-only research task failed when search has no usable sources", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "research_web",
+    ai: { run: async () => { throw new Error("AI must not run without sources"); } },
+    fetchImpl: async () => new Response("<html><body>No results</body></html>", { status: 200 })
+  });
+
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "failed");
+  assert.match(JSON.parse(action.result).error, /No usable search results/);
+  assert.equal(db.action.status, "failed");
+});
