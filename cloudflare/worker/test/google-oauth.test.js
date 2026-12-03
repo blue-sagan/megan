@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  buildGoogleAuthorizationUrl,
+  createPkcePair,
+  encryptSecret,
+  decryptSecret
+} from "../src/google-oauth.js";
+
+test("builds a Google authorization URL with only read-only Gmail and Calendar scopes", () => {
+  const url = new URL(buildGoogleAuthorizationUrl({
+    clientId: "client-id",
+    redirectUri: "https://megan.example/api/integrations/google/callback",
+    state: "opaque-state",
+    codeChallenge: "challenge"
+  }));
+  assert.equal(url.origin, "https://accounts.google.com");
+  assert.equal(url.searchParams.get("client_id"), "client-id");
+  assert.equal(url.searchParams.get("state"), "opaque-state");
+  assert.equal(url.searchParams.get("code_challenge"), "challenge");
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(url.searchParams.get("access_type"), "offline");
+  assert.equal(url.searchParams.get("response_type"), "code");
+  assert.deepEqual(url.searchParams.get("scope").split(" "), [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.readonly"
+  ]);
+});
+
+test("creates independent valid PKCE verifier and challenge values", async () => {
+  const pair = await createPkcePair();
+  assert.match(pair.verifier, /^[A-Za-z0-9_-]{43,128}$/);
+  assert.match(pair.challenge, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(pair.verifier, pair.challenge);
+});
+
+test("encrypts and decrypts refresh tokens without storing plaintext", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const encrypted = await encryptSecret("refresh-token-example", key);
+  assert.notEqual(encrypted, "refresh-token-example");
+  assert.equal(await decryptSecret(encrypted, key), "refresh-token-example");
+});
+
+test("rejects tampered ciphertext and invalid encryption keys", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const encrypted = await encryptSecret("refresh-token-example", key);
+  await assert.rejects(() => decryptSecret(encrypted.slice(0, -2) + "AA", key));
+  await assert.rejects(() => encryptSecret("token", new Uint8Array(8)));
+});
