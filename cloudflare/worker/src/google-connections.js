@@ -1,6 +1,7 @@
 import {
   buildGoogleAuthorizationUrl,
   createPkcePair,
+  GOOGLE_SCOPES,
   decryptSecret,
   encryptSecret,
   hashOAuthState,
@@ -113,7 +114,18 @@ export async function completeGoogleConnection({ request, env, identity, db, fet
     // Account email is optional; token storage must not fail solely because profile lookup is unavailable.
   }
 
-  const scope = typeof tokens.scope === "string" ? tokens.scope : "";
+  const grantedScopes = typeof tokens.scope === "string" && tokens.scope.trim()
+    ? tokens.scope.trim().split(/\s+/)
+    : [...GOOGLE_SCOPES];
+  if (grantedScopes.some(scope => !GOOGLE_SCOPES.includes(scope))) {
+    await fetchImpl("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: tokens.access_token })
+    }).catch(() => {});
+    throw httpError("Google returned permissions beyond Megan's read-only allowlist. No credentials were stored.", 403);
+  }
+  const scope = grantedScopes.join(" ");
   const updatedAt = new Date(now).toISOString();
   await db.prepare(
     `INSERT INTO google_connections
