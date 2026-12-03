@@ -20,9 +20,5 @@
       "database_id": "REPLACE_WITH_NEW_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
-  ],
-  "vars": {
-    "CF_ACCESS_TEAM_DOMAIN": "",
-    "CF_ACCESS_AUD": ""
-  }
+  ]
 }
