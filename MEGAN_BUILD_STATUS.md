@@ -1,6 +1,6 @@
 # MEGAN Build Status
 
-Last audited: 2026-12-03 (UTC)\nLatest feature branch: `feat/ai-usage-quotas` (usage controls implemented and tests green; awaiting review/merge/deployment).
+Last audited: 2026-12-03 (UTC)\nLatest main commit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8` (AI usage guardrails merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -35,7 +35,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
 | Browser automation | NOT_STARTED | No authorized browser execution service |
 | Voice / wake word / speech output | NOT_STARTED | No voice pipeline present in repository |
-| Usage metering, quotas and basic abuse controls | TESTED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; 79 Worker tests pass. Not yet merged/deployed. Global platform budget and customer billing remain unimplemented |
+| Usage metering, quotas and basic abuse controls | DEPLOYED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; migration 0005 applied and active Worker deployment verified. Global platform budget and customer billing remain unimplemented |
 | Durable queues / workflows | NOT_STARTED | Cron-backed research scheduling exists; no Queues/Workflows implementation verified |
 | R2 document storage / knowledge base | NOT_STARTED | No R2 binding or document indexing implementation verified |
 | Local FastAPI / Ollama service | IMPLEMENTED (separate local prototype) | FastAPI, SQLite and Ollama code/tests exist; not deployed as production AI brain |
@@ -56,16 +56,18 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `4e18fe4042b3061dc6b94c493856954e53c811df`.
+Latest main commit at audit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
-- Megan Cloud Worker Tests: success.
+- Megan Cloud Worker Tests: success (79 tests passed; Wrangler dry-run succeeded).
+- Cloudflare Worker tests: success.
 
-Previous production Worker deployment verified:
-- Deployment ID: `28a4898b-e2bb-48dc-9dbb-3930771e127b`
-- Active version: `949c8c75-1b65-43dd-b3ab-5aa18bce24a6`
-- This Worker deployment predates the landing-only commit and does not include landing assets (Pages is deployed separately).
+Latest production Worker deployment verified:
+- Deployment ID: `77d78724-212c-44cc-9b3a-517ee1d21d5f`
+- Active version: `d4d2bb7e-4080-4366-a3d2-de9864d5fa4b` (100%).
+- D1 migration 0005 verified in production: `ai_usage_daily` and `ai_usage_minute` tables exist.
+- Worker and dashboard assets were deployed through the existing production workflow.
 
 Verified Cloudflare Pages deployment for the sign-in UI:
 - Deployment ID: `53996c67-eedf-429b-9c17-c93bfee0dbb0`
