@@ -1,28 +1,33 @@
 # Megan cloud assistant — Cloudflare Worker
 
-This is the authenticated online API and dashboard for Megan. The repository is still named `melyqra-ai`; the product branding and Cloudflare Worker service name are Megan.
+This is the authenticated online API and dashboard for Megan.
 
-## Online-first architecture
+**Production workspace:** https://megan.melyqratech.site  
+**Worker:** `megan-assistant`  
+**Dedicated D1 database:** `megan-assistant` in the MELYQRA account.
+
+## Deployed architecture
 
 - Cloudflare Workers runs the authenticated API.
 - Workers Static Assets serves the dashboard behind Cloudflare Access.
 - Cloudflare Access verifies the signed identity assertion for every private route.
+- The Access app allows the owner email policy and email one-time PIN identity provider.
 - Cloudflare D1 stores owner-scoped tasks, memories, audit events and chat conversations.
 - Cloudflare Workers AI provides cloud inference through the `AI` binding.
-- The default chat model is `@cf/google/gemma-4-26b-a4b-it`; change `MEGAN_AI_MODEL` in `wrangler.jsonc` to select another supported model.
+- The default chat model is `@cf/google/gemma-4-26b-a4b-it`.
 
-## Required configuration before preview or deployment
+## Provisioned configuration
 
-1. Create a new, dedicated D1 database named `megan-assistant` in the Cloudflare account for this project. Do not reuse a database belonging to Melyqra Pay or iHotel.
-2. Apply migrations `0001_initial.sql` and `0002_conversations.sql` to that database.
-3. Replace the placeholder `database_id` in `wrangler.jsonc` with the real ID of the new database.
-4. Create a Cloudflare Access self-hosted application for the selected Megan hostname. Restrict the policy to the intended owner.
-5. Configure `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` as Worker environment variables. For local Worker development, use the ignored `.dev.vars` file based on `.dev.vars.example`.
-6. Confirm Workers AI is available to the Cloudflare account. The Worker uses the `AI` binding from Wrangler.
+- D1 database ID: `325eeb06-f38e-477d-9300-0887038b49bb`.
+- Both `0001_initial.sql` and `0002_conversations.sql` have been applied.
+- Access application protects `megan.melyqratech.site`; its audience is configured in the Worker.
+- Access email one-time PIN is enabled, and only the owner email is included in the allow policy.
+- The Worker has D1, AI, ASSETS and Access environment bindings.
+- The custom Worker domain is enabled and DNS is proxied by Cloudflare.
 
-The Worker fails closed if Access configuration is missing or invalid. No database, Access application, domain route or deployment is created by this repository change.
+Do not reuse databases, credentials or Access policies belonging to Melyqra Pay or iHotel.
 
-## Install and verify
+## Deploy from source
 
 From this folder:
 
@@ -30,19 +35,20 @@ From this folder:
 npm ci
 npm test
 npm run check
+npx wrangler deploy --config wrangler.jsonc
 ```
 
-The check command builds a Wrangler dry-run only. It does not deploy.
+The `check` command runs a Wrangler dry-run only. A deploy command publishes the Worker and updates the configured deployment.
 
 ## Current capability status
 
-- **Cloud chat:** implemented against the Workers AI binding; chat messages are stored in D1 and scoped to the authenticated Access subject.
+- **Cloud chat:** deployed against Workers AI; chat messages are stored in D1 and scoped to the authenticated Access subject.
 - **Memory:** user-managed, owner-scoped memory is supplied to chat as untrusted reference context.
 - **Task planning and approval:** supported by the API and D1.
 - **External execution:** not enabled yet. Approving a task records authorization; no Gmail, Calendar, Slack, web-search or booking executor runs today.
 - **Local/offline companion:** deferred from the online-first release.
 
-Workers AI inference is usage-billed by Cloudflare. Do not deploy or invoke it until the account's billing and usage limits are understood. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
+Workers AI inference is usage-billed by Cloudflare. The current model catalogue lists Gemma 4 at USD $0.10 per million input tokens, USD $0.30 per million output tokens and USD $0.05 per million cached input tokens. Review actual usage and limits before scaling chat traffic. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
 
 ## Safety boundaries
 
