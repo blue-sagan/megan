@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createScheduledTask,
   listScheduledTasks,
+  listScheduledTaskRuns,
   disableScheduledTask,
   runDueSchedules
 } from "../src/schedule-runner.js";
@@ -105,4 +106,25 @@ test("cron runner does not claim due schedules when AI is unavailable", async ()
   const result = await runDueSchedules({ env: { DB: db }, now: Date.now() });
   assert.equal(result.skipped, true);
   assert.equal(db.calls.length, 0);
+});
+
+
+test("lists run history only for the authenticated owner and parses each result", async () => {
+  const db = new FakeDb([{
+    id: "run-1",
+    status: "completed",
+    result: '{"text":"A useful update"}',
+    started_at: "2026-12-03T03:00:00.000Z",
+    finished_at: "2026-12-03T03:00:12.000Z"
+  }]);
+  const result = await listScheduledTaskRuns({
+    db,
+    identity: { id: "owner-123" },
+    scheduleId: "schedule-1",
+    limit: 5
+  });
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].result, { text: "A useful update" });
+  assert.deepEqual(db.calls[0].values, ["schedule-1", "owner-123", 5]);
+  assert.match(db.calls[0].sql, /r\.owner_id = \?/);
 });
