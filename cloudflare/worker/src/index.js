@@ -470,14 +470,14 @@ async function completeGoogleOAuth(request, env, db, identity, fetchImpl = fetch
   } catch { /* Account identity is optional; OAuth token storage remains authoritative. */ }
 
   const grantedScopes = typeof tokens.scope === "string" ? tokens.scope : "";
-  const now = new Date().toISOString();
+  const connectedAt = new Date().toISOString();
   await db.prepare(
     `INSERT INTO google_connections (owner_id, email, refresh_token_encrypted, granted_scopes, connected_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(owner_id) DO UPDATE SET email = excluded.email,
        refresh_token_encrypted = excluded.refresh_token_encrypted,
        granted_scopes = excluded.granted_scopes, updated_at = excluded.updated_at`
-  ).bind(pending.owner_id, email, encryptedRefreshToken, grantedScopes, now, now).run();
+  ).bind(pending.owner_id, email, encryptedRefreshToken, grantedScopes, connectedAt, connectedAt).run();
   return Response.redirect("https://megan.melyqratech.site/?google=connected", 302);
 }
 
