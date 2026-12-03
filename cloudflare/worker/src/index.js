@@ -95,7 +95,7 @@ async function requireDatabase(env) {
 async function getAction(db, ownerId, actionId) {
   const row = await db.prepare(
     `SELECT id, kind, summary, details, payload_json, status, decision,
-            created_at, updated_at, result
+            created_at, updated_at, result, attempt_count
        FROM actions
       WHERE id = ? AND owner_id = ?`
   ).bind(actionId, ownerId).first();
@@ -751,9 +751,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
 
     const sql = status
-      ? `SELECT id, kind, summary, details, payload_json, status, decision, created_at, updated_at, result
+      ? `SELECT id, kind, summary, details, payload_json, status, decision, created_at, updated_at, result, attempt_count
            FROM actions WHERE owner_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?`
-      : `SELECT id, kind, summary, details, payload_json, status, decision, created_at, updated_at, result
+      : `SELECT id, kind, summary, details, payload_json, status, decision, created_at, updated_at, result, attempt_count
            FROM actions WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?`;
     const params = status ? [identity.id, status, limit] : [identity.id, limit];
     const result = await db.prepare(sql).bind(...params).all();
