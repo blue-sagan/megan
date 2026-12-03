@@ -50,5 +50,5 @@ test("rejects missing primary model configuration", async () => {
     { run: async () => ({ response: "no" }) },
     { messages: [] },
     {}
-  ), /primary model is not configured/i);
+  ), /primary AI model is not configured/i);
 });
