@@ -19,7 +19,7 @@
     {
       "binding": "DB",
       "database_name": "megan-assistant",
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "325eeb06-f38e-477d-9300-0887038b49bb",
       "migrations_dir": "migrations"
     }
   ]
