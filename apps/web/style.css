@@ -25,3 +25,5 @@
 .task-result p{margin:7px 0;color:#475467;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .task-result-sources{margin:5px 0 0;padding-left:16px;display:grid;gap:4px}
 .task-result-sources a{color:#4e5f9a;text-decoration:underline;overflow-wrap:anywhere}
+
+.google-connect{margin-top:12px;height:32px;font-size:10px;padding:0 11px}.google-connect:disabled{background:#e8f7f0;color:#19835f;cursor:default;box-shadow:none}.google-connection-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}.google-connection-controls .connection-note{margin:0}.google-connection-controls .text-button{white-space:nowrap}
