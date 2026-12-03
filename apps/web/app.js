@@ -152,16 +152,26 @@ async function loadCalendarPreview() {
 }
 async function refresh() {
   try {
-    const [health, summary, actions] = await Promise.all([
+    const [health, summary, actions, capabilities] = await Promise.all([
       request("/api/health"),
       request("/api/summary"),
-      request("/api/actions?limit=100")
+      request("/api/actions?limit=100"),
+      request("/api/capabilities")
     ]);
     serviceMode = health.mode === "cloudflare" ? "cloudflare" : "unavailable";
     $("#system-status").textContent = health.status === "ok" ? "Megan cloud core is running" : "Megan needs attention";
     $("#system-detail").textContent = MeganServiceMode.getServiceDetail(serviceMode);
     $("#ai-status").textContent = health.ai_configured ? "Workers AI configured" : "Workers AI not configured";
     $("#chat-status").textContent = health.ai_configured ? "Cloud AI ready" : "Cloud AI setup required";
+    document.querySelectorAll("#assistant-model option").forEach(option => {
+      const available = Boolean(capabilities.chat_models?.[option.value]);
+      option.disabled = !available;
+      if (option.value !== "general") {
+        const label = option.textContent.split(" · ")[0];
+        option.textContent = available ? `${label} · ready` : `${label} · configure model`;
+      }
+    });
+    if ($("#assistant-model").selectedOptions[0]?.disabled) $("#assistant-model").value = "general";
     $("#agent-status").textContent = health.preparation_execution_enabled ? "Research & preparation enabled" : "Task planning queue ready";
     $("#metric-total").textContent = summary.total;
     $("#metric-pending").textContent = summary.pending_approval;
