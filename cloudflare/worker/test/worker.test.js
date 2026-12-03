@@ -268,6 +268,13 @@ test("serves an online-first Megan capability manifest without claiming connecto
     mode: "online-first",
     cloud_ai: false,
     task_planning: true,
+    personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
+    chat_models: {
+      general: true,
+      reasoning: false,
+      coding: false,
+      multilingual: false
+    },
     autonomous_execution: false,
     preparation_execution: false,
     integrations: {
@@ -320,11 +327,85 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
-  assert.match(modelMessages[0].content, /chat itself does not browse the web/);
+  assert.equal(db.reads.some(read => read.sql.includes("FROM google_connections")), false);
+  assert.match(modelMessages[0].content, /When the user explicitly asks about their inbox or calendar/);
   assert.ok(db.reads.every((read) => read.values.includes("user-subject-123")));
   assert.equal(db.batches.length, 1);
   assert.equal(db.batches[0].length, 3);
   assert.ok(db.batches[0].every((statement) => statement.values.includes("user-subject-123")));
+});
+
+test("loads Google inbox context only when the user explicitly asks about their inbox", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  let systemPrompt = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ message: "Summarize my inbox and unread emails." })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      GOOGLE_CLIENT_ID: "client-id",
+      GOOGLE_CLIENT_SECRET: "client-secret",
+      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
+      AI: { run: async (_model, input) => {
+        systemPrompt = input.messages[0].content;
+        return { response: "Google inbox is not connected yet." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  assert.match(systemPrompt, /Google Gmail is not connected or is unavailable/);
+  assert.ok(db.reads.some(read => read.sql.includes("FROM google_connections")));
+});
+
+test("applies the selected personality and configured specialist model to cloud chat", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  let modelUsed = null;
+  let systemPrompt = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({
+        message: "Help me design an original campaign.",
+        personality: "creative",
+        model_key: "coding"
+      })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      MEGAN_AI_MODEL: "@cf/google/gemma-4-26b-a4b-it",
+      MEGAN_AI_MODEL_CODING: "@cf/qwen/qwen2.5-coder-32b-instruct",
+      AI: { run: async (model, input) => {
+        modelUsed = model;
+        systemPrompt = input.messages[0].content;
+        return { response: "Let's build the campaign concept." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(modelUsed, "@cf/qwen/qwen2.5-coder-32b-instruct");
+  assert.equal(payload.model_key, "coding");
+  assert.match(systemPrompt, /Offer imaginative options/);
 });
 
 test("fails cloud chat clearly when the Workers AI binding is absent", async () => {

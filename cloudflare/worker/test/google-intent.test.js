@@ -15,10 +15,6 @@ test("detects explicit requests to read calendar context", () => {
 });
 
 test("does not read private Google data for unrelated requests", () => {
-  assert.deepEqual(detectGoogleContextRequest("Help me draft an email to my supplier"), {
-    gmail: false, calendar: false
-  });
-  assert.deepEqual(detectGoogleContextRequest("Explain how OAuth works"), {
-    gmail: false, calendar: false
-  });
+  assert.deepEqual(detectGoogleContextRequest("Help me draft an email to my supplier"), { gmail: false, calendar: false });
+  assert.deepEqual(detectGoogleContextRequest("Explain how OAuth works"), { gmail: false, calendar: false });
 });
