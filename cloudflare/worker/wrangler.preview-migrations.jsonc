@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "megan-assistant-preview-migrations",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "megan-assistant-preview",
+      "database_id": "514a4be3-7b0b-4fbc-b79b-04374e4b8260",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
