@@ -395,7 +395,7 @@ async function startGoogleOAuth(request, env, identity, db) {
   return Response.redirect(authorizationUrl, 302);
 }
 
-async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
+async function completeGoogleOAuth(request, env, db, identity, fetchImpl = fetch) {
   const url = new URL(request.url);
   const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
   if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
@@ -414,6 +414,9 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   ).bind(stateHash, new Date().toISOString()).first();
   if (!pending) {
     return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
+  }
+  if (!identity || pending.owner_id !== identity.id) {
+    return errorResponse("Google OAuth session does not match the account that started the connection.", 403);
   }
 
   const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
@@ -570,7 +573,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     return startGoogleOAuth(request, env, identity, await requireDatabase(env));
   }
   if (pathname === "/api/integrations/google/callback" && method === "GET") {
-    return completeGoogleOAuth(request, env, await requireDatabase(env), options.fetchImpl || fetch);
+    return completeGoogleOAuth(request, env, await requireDatabase(env), identity, options.fetchImpl || fetch);
   }
   if (pathname === "/api/integrations/google/gmail/messages" && method === "GET") {
     try { return await listGmailMessages(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
