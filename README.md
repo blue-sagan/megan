@@ -2,7 +2,7 @@
 
 Megan is an online-first personal AI assistant designed to research, plan and coordinate work across connected services, while keeping the user in control of consequential actions.
 
-**Primary website and JARVIS workspace:** https://megan.melyqratech.site  
+**Primary website and JARVIS workspace:** https://megan.melyqratech.site  \n**Branded sign-in page:** https://megan.melyqratech.site/login  
 **Legacy landing URL:** https://megan-ai.pages.dev (permanent redirect to the primary domain)  
 **Cloudflare Worker:** `megan-assistant`  
 **Cloudflare account:** MELYQRA  
@@ -10,7 +10,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 ## Public website and command center
 
-- `https://megan.melyqratech.site` is the single canonical Megan website and authenticated JARVIS command center.
+- `https://megan.melyqratech.site` is the authenticated JARVIS command center; `https://megan.melyqratech.site/login` is the branded public sign-in page.\n- The `/login` path is the only public Worker route and serves static HTML on GET/HEAD. The Worker continues to validate Cloudflare Access JWTs on the dashboard, API and static asset paths. A path-specific Access bypass applies only to `/login`.
 - The former Cloudflare Pages landing URL permanently redirects to the primary domain, avoiding two competing entry points.
 - The JARVIS dashboard combines Megan chat, task metrics, approvals, scheduled research, connections, memory and activity history in one responsive dark command-center interface.
 
