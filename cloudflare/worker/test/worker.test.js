@@ -284,8 +284,8 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   const db = new FakeChatDatabase({
     conversations: ["conversation-1"],
     history: [
-      { role: "user", content: "I prefer concise answers." },
-      { role: "assistant", content: "I will keep answers concise." }
+      { role: "assistant", content: "I will keep answers concise." },
+      { role: "user", content: "I prefer concise answers." }
     ],
     memories: [{ category: "Preference", content: "Prefers concise practical explanations." }]
   });
