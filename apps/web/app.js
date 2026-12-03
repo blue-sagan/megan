@@ -380,8 +380,10 @@ $("#google-disconnect").addEventListener("click", async () => {
   const button = $("#google-disconnect");
   button.disabled = true;
   try {
-    await request("/api/connections/google", { method: "DELETE" });
-    showToast("Google account disconnected.");
+    const result = await request("/api/connections/google", { method: "DELETE" });
+    showToast(result.provider_revoked
+      ? "Google account disconnected and provider access revoked."
+      : "Google disconnected locally. Check your Google Account security settings to revoke any remaining grant.");
     await refreshGoogleConnection();
   } catch (error) {
     showToast(error.message);
