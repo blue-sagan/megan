@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS actions (
     ),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    result TEXT
+    result TEXT,
+    UNIQUE (owner_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_actions_owner_created
@@ -41,7 +42,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
     event_type TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    FOREIGN KEY (action_id) REFERENCES actions(id) ON DELETE SET NULL
+    FOREIGN KEY (owner_id, action_id) REFERENCES actions(owner_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_owner_created
@@ -60,3 +61,31 @@ CREATE TABLE IF NOT EXISTS memories (
 
 CREATE INDEX IF NOT EXISTS idx_memories_owner_created
     ON memories(owner_id, created_at DESC);
+
+-- Keep action state transitions and their audit trail atomic.
+CREATE TRIGGER IF NOT EXISTS trg_actions_status_audit
+AFTER UPDATE OF status ON actions
+FOR EACH ROW
+WHEN OLD.status <> NEW.status
+BEGIN
+    INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at)
+    VALUES (
+        lower(hex(randomblob(16))),
+        NEW.owner_id,
+        NEW.id,
+        CASE NEW.status
+            WHEN 'approved' THEN 'action_approved'
+            WHEN 'denied' THEN 'action_denied'
+            WHEN 'executing' THEN 'action_claimed'
+            WHEN 'completed' THEN 'action_completed'
+            WHEN 'failed' THEN 'action_failed'
+            ELSE 'action_status_changed'
+        END,
+        CASE NEW.status
+            WHEN 'approved' THEN 'Approved by the user'
+            WHEN 'denied' THEN 'Denied by the user'
+            ELSE 'Action status changed to ' || NEW.status
+        END,
+        NEW.updated_at
+    );
+END;
