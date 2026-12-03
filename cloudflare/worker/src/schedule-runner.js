@@ -1,10 +1,9 @@
 import { prepareTask } from "./research.js";
-import { nextScheduleRun } from "./schedules.js";
+import { nextScheduleRun, validateScheduleInput } from "./schedules.js";
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 export async function createScheduledTask({ db, identity, body, now = Date.now() }) {
-  const { validateScheduleInput } = await import("./schedules.js");
   const validation = validateScheduleInput(body);
   if (!validation.ok) {
     throw Object.assign(new Error(validation.error), { status: 422 });
@@ -44,13 +43,13 @@ export async function listScheduledTasks({ db, identity }) {
        FROM scheduled_tasks WHERE owner_id = ?
       ORDER BY created_at DESC LIMIT 100`
   ).bind(identity.id).all();
-  return (result.results || []).map(row => ({
-    ...row,
-    active: Number(row.active) === 1,
-    last_result: typeof row.last_result === "string"
-      ? JSON.parse(row.last_result)
-      : null
-  }));
+  return (result.results || []).map(row => {
+    let lastResult = null;
+    if (typeof row.last_result === "string") {
+      try { lastResult = JSON.parse(row.last_result); } catch { lastResult = { error: "Stored result could not be parsed." }; }
+    }
+    return { ...row, active: Number(row.active) === 1, last_result: lastResult };
+  });
 }
 
 export async function disableScheduledTask({ db, identity, scheduleId, now = Date.now() }) {
