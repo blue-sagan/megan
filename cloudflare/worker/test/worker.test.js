@@ -228,6 +228,11 @@ class FakeChatStatement {
   bind(...values) { this.values = values; return this; }
   async first() {
     this.db.reads.push({ sql: this.sql, values: this.values });
+    if (this.sql.includes("INSERT INTO ai_usage_minute")) return { request_count: 1 };
+    if (this.sql.includes("INSERT INTO ai_usage_daily")) return { request_count: 1 };
+    if (this.sql.includes("SELECT request_count, input_characters, output_characters")) {
+      return this.db.usage.get(this.values[0] + ":" + this.values[1]) || null;
+    }
     if (this.sql.includes("FROM conversations")) {
       return this.db.conversations.has(this.values[0]) && this.values[1] === "user-subject-123"
         ? { id: this.values[0] } : null;
@@ -240,11 +245,16 @@ class FakeChatStatement {
     if (this.sql.includes("FROM memories")) return { results: this.db.memories };
     return { results: [] };
   }
+  async run() {
+    this.db.reads.push({ sql: this.sql, values: this.values });
+    return { meta: { changes: 1 } };
+  }
 }
 class FakeChatDatabase {
   constructor({ history = [], memories = [], conversations = [] } = {}) {
     this.history = history; this.memories = memories;
     this.conversations = new Set(conversations); this.reads = []; this.batches = [];
+    this.usage = new Map();
   }
   prepare(sql) { return new FakeChatStatement(this, sql); }
   async batch(statements) {
