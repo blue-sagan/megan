@@ -1,0 +1,21 @@
+# Megan AI
+> Megan is an online-first personal AI assistant and command center for research, planning, memory and scheduled workflows, with user approval required for consequential external actions.
+
+## Public website
+- https://megan-ai.pages.dev/
+
+## Secure workspace
+- https://megan.melyqratech.site/
+
+## Capabilities
+- Read-only web research with source links.
+- Price comparison preparation.
+- Draft preparation for forms, bookings, expense reports and replies.
+- Owner-controlled memory and scheduled research.
+- Authenticated workspace with approval inbox.
+- Google Workspace read-only connector is available after owner configuration and OAuth authorization.
+
+## Safety and limitations
+- Megan does not claim third-party accounts are connected until authorization succeeds.
+- Sending, booking, purchases, publishing and form submission are not performed without explicit approval and a configured integration.
+- The Windows companion and several third-party integrations are not yet available.
