@@ -1,17 +1,20 @@
 # Megan — online-first implementation roadmap
 
-## Phase 1 — Online identity and conversation
+## Phase 1 — Cloud identity and conversation
 
-- [x] Rebrand the browser dashboard and Worker as Megan.
-- [x] Add Workers AI binding configuration.
-- [x] Implement authenticated cloud chat with bounded conversation history.
-- [x] Persist conversations and messages by authenticated owner in D1.
+- [x] Rebrand the dashboard and Worker as Megan.
+- [x] Create the dedicated D1 database in the MELYQRA account.
+- [x] Apply the actions, memories and audit migration.
+- [x] Apply the conversation and chat-history migration.
+- [x] Configure Workers AI and deploy cloud chat.
+- [x] Persist bounded conversation history by authenticated owner.
 - [x] Supply user-managed memories as untrusted reference context.
-- [x] Add policy tests for read-only preparation, approval-required actions and blocked operations.
-- [ ] Create the dedicated Megan D1 database and apply both migrations.
-- [ ] Configure Cloudflare Access for the chosen Megan hostname.
-- [ ] Review Workers AI usage billing and limits.
-- [ ] Deploy only after separate approval and test the protected cloud app end to end.
+- [x] Configure Cloudflare Access for `megan.melyqratech.site`.
+- [x] Enable email one-time PIN sign-in and owner-only Access policy.
+- [x] Deploy the Worker and attach the custom hostname.
+- [x] Bind D1, Workers AI, static assets and Access configuration.
+- [x] Pass Worker tests and Wrangler dry-run in GitHub Actions.
+- [ ] Complete owner browser sign-in and live chat acceptance test.
 
 ## Phase 2 — Online research and task execution
 
@@ -52,10 +55,11 @@ The Windows companion, local Ollama runtime, PC control, offline buffering and l
 
 ## Production exit criteria
 
-- Access identity verified on all private routes.
-- D1 queries scoped to the authenticated owner.
-- OAuth tokens and model/provider secrets remain server-side.
-- External actions are re-authorized at execution time.
-- Chat history and memory have clear retention and deletion behavior.
-- Prompt-injection tests cover web pages, emails, documents and saved memories.
-- All CI checks pass and deployment is separately approved.
+- [x] Access identity verified by the Worker on private routes.
+- [x] D1 queries scoped to the authenticated owner.
+- [x] OAuth/model/provider secrets kept out of browser assets.
+- [x] Production Worker, D1, Access and custom hostname provisioned.
+- [ ] Live owner sign-in and chat acceptance test.
+- [ ] External actions re-authorized at execution time when connectors launch.
+- [ ] Chat history and memory have clear retention and deletion behavior.
+- [ ] Prompt-injection tests cover web pages, emails, documents and saved memories.
