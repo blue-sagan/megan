@@ -114,3 +114,65 @@ export async function runWithModelFallback(ai, input, {
     }
   }
 }
+
+
+const API_KEY_PROVIDERS = Object.freeze({
+  openai: { endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", format: "openai" },
+  groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", format: "openai" },
+  openrouter: { endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-4o-mini", format: "openai" },
+  anthropic: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-latest", format: "anthropic" },
+  gemini: { endpoint: "https://generativelanguage.googleapis.com/v1beta/models", model: "gemini-2.0-flash", format: "gemini" }
+});
+
+export function listApiKeyProviders() {
+  return Object.entries(API_KEY_PROVIDERS).map(([id, config]) => ({
+    id,
+    default_model: config.model,
+    format: config.format
+  }));
+}
+
+export async function runApiKeyProvider({ provider, apiKey, model, messages, fetchImpl = fetch }) {
+  const config = API_KEY_PROVIDERS[provider];
+  if (!config) throw new Error("Unsupported AI API provider.");
+  if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("AI provider API key is not configured.");
+  const selectedModel = typeof model === "string" && model.trim() ? model.trim() : config.model;
+  let endpoint = config.endpoint;
+  let headers = { "Content-Type": "application/json", Accept: "application/json" };
+  let body;
+
+  if (config.format === "openai") {
+    headers.Authorization = `Bearer ${apiKey.trim()}`;
+    body = JSON.stringify({ model: selectedModel, messages, max_tokens: 900, temperature: 0.4 });
+  } else if (config.format === "anthropic") {
+    headers["x-api-key"] = apiKey.trim();
+    headers["anthropic-version"] = "2023-06-01";
+    const system = messages.find(item => item.role === "system")?.content || "";
+    body = JSON.stringify({
+      model: selectedModel,
+      max_tokens: 900,
+      system,
+      messages: messages.filter(item => item.role !== "system")
+    });
+  } else {
+    endpoint = `${config.endpoint}/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    body = JSON.stringify({
+      systemInstruction: { parts: [{ text: messages.find(item => item.role === "system")?.content || "" }] },
+      contents: messages.filter(item => item.role !== "system").map(item => ({
+        role: item.role === "assistant" ? "model" : "user",
+        parts: [{ text: item.content }]
+      })),
+      generationConfig: { maxOutputTokens: 900, temperature: 0.4 }
+    });
+  }
+
+  const response = await fetchImpl(endpoint, { method: "POST", headers, body });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerMessage = typeof data.error?.message === "string" ? data.error.message : "Provider request failed.";
+    throw new Error(`${provider} AI request failed (${response.status}): ${providerMessage.slice(0, 240)}`);
+  }
+  const text = extractAssistantText(data);
+  if (!text) throw new Error(`${provider} AI returned an empty response.`);
+  return { text, model: selectedModel, provider };
+}
