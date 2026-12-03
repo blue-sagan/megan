@@ -86,12 +86,6 @@ async function getAction(db, ownerId, actionId) {
   return mapAction(row);
 }
 
-async function writeAudit(db, ownerId, actionId, eventType, details, timestamp) {
-  await db.prepare(
-    `INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).bind(crypto.randomUUID(), ownerId, actionId, eventType, details, timestamp).run();
-}
 
 async function createAction(request, env, identity) {
   const body = await readJson(request);
@@ -159,29 +153,21 @@ async function createAction(request, env, identity) {
 async function transitionAction(env, identity, actionId, nextStatus) {
   const db = await requireDatabase(env);
   const timestamp = new Date().toISOString();
-  const eventType = nextStatus === "approved" ? "action_approved" : "action_denied";
-  const details = nextStatus === "approved" ? "Approved by the user" : "Denied by the user";
+  const updated = await db.prepare(
+    `UPDATE actions
+        SET status = ?, updated_at = ?
+      WHERE id = ? AND owner_id = ? AND status = 'pending_approval'
+      RETURNING id, kind, summary, details, payload_json, status, decision,
+                created_at, updated_at, result`
+  ).bind(nextStatus, timestamp, actionId, identity.id).first();
 
-  const results = await db.batch([
-    db.prepare(
-      `UPDATE actions
-          SET status = ?, updated_at = ?
-        WHERE id = ? AND owner_id = ? AND status = 'pending_approval'`
-    ).bind(nextStatus, timestamp, actionId, identity.id),
-    db.prepare(
-      `INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at)
-       SELECT ?, ?, ?, ?, ?, ?
-        WHERE changes() > 0`
-    ).bind(crypto.randomUUID(), identity.id, actionId, eventType, details, timestamp)
-  ]);
-
-  if (!results[0]?.meta?.changes) {
+  if (!updated) {
     const existing = await getAction(db, identity.id, actionId);
     if (!existing) return errorResponse("Action not found.", 404);
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
-  return json(await getAction(db, identity.id, actionId));
+  return json(mapAction(updated));
 }
 
 async function handleApi(request, env, identity, url) {
