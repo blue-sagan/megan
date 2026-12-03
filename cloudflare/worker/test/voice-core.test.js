@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeSpeech, parseWakePhrase } from "../../apps/web/voice-core.js";
+import { normalizeSpeech, parseWakePhrase } from "../../../apps/web/voice-core.js";
 
 test("recognizes Hey Megan case-insensitively and extracts an inline command", () => {
   assert.deepEqual(parseWakePhrase("Hey Megan"), { activated: true, command: "" });
