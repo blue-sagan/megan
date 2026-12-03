@@ -111,3 +111,9 @@ export async function refreshGoogleAccessToken({
   }
   return result;
 }
+
+export function hasGoogleReadScopes(scopeValue) {
+  if (typeof scopeValue !== "string") return false;
+  const granted = new Set(scopeValue.split(/\s+/).filter(Boolean));
+  return GOOGLE_SCOPES.every(scope => granted.has(scope));
+}
