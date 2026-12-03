@@ -34,5 +34,6 @@ test("calculates next schedule time using the requested interval", () => {
     nextScheduleRun("2026-12-03T03:00:00.000Z", 60),
     "2026-12-03T04:00:00.000Z"
   );
+  assert.equal(nextScheduleRun(Date.parse("2026-12-03T03:00:00.000Z"), 60), "2026-12-03T04:00:00.000Z");
   assert.throws(() => nextScheduleRun("not-a-date", 60), /valid timestamp/);
 });
