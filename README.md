@@ -20,6 +20,8 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with owner-scoped conversation history.
+- Browser voice mode activated by the user with the wake phrase “Hey Megan”, browser speech-to-text and spoken replies. Voice recognition support depends on browser and language availability.
+- Six allowlisted assistant personalities and configurable specialist model profiles for general, reasoning, coding and multilingual tasks; specialist profiles remain disabled until their Worker model variables are configured.
 - Google Workspace OAuth foundation with owner-bound PKCE state, encrypted credentials, server-side refresh and read-only Gmail inbox and Calendar event preview APIs.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
@@ -50,6 +52,12 @@ Google Workspace uses a server-side OAuth authorization-code flow with PKCE, one
 Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
 
 Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
+
+## Voice, personalities and specialist models
+
+Voice recognition and speech synthesis run in the user's browser using Web Speech APIs. The user must click Start voice and grant microphone permission; Megan does not run an always-on background microphone. HTTPS and a compatible browser are required. Supported recognition languages vary by browser and operating system.
+
+The personality selector uses a fixed server-side allowlist. Specialist model selection is also allowlisted. Configure optional Worker variables `MEGAN_AI_MODEL_REASONING`, `MEGAN_AI_MODEL_CODING` and `MEGAN_AI_MODEL_MULTILINGUAL` with model identifiers available in the account's Cloudflare Workers AI catalogue. Until a specialist variable is configured, its selector option is disabled and direct API requests fall back to the default general model.
 
 ## Cloudflare and model usage
 
