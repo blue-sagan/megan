@@ -1,6 +1,7 @@
 # MEGAN Build Status
 
-Last audited: 2026-12-03 (UTC)\nLatest main commit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8` (AI usage guardrails merged and deployed).
+Last audited: 2026-12-03 (UTC)
+Latest main commit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8` (AI usage guardrails merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -30,6 +31,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Gmail / Calendar OAuth implementation | IMPLEMENTED | Read-only scopes, PKCE, owner-bound state and encrypted refresh-token storage |
 | Gmail / Calendar live connection | BLOCKED | Required Google OAuth Worker secrets are not present; user authorization not completed |
 | Google sign-in through Cloudflare Access | BLOCKED | Email one-time PIN works. Google button remains setup-required because no Google identity provider is configured; owner must create a Google OAuth Web client and add it to Cloudflare Access |
+| Secure logout | DEPLOYED | Dashboard sign-out uses the Cloudflare Access application logout endpoint |
 | GitHub / Cloudflare / Supabase / Outlook / WhatsApp / Drive connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
 | Specialist agent registry | IMPLEMENTED | Five prompt-routing specialists; no external tool grants or autonomous tool execution |
 | Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
@@ -91,7 +93,8 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 ### Phase B — production security and reliability
 - [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
 - [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
-- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 86 Worker tests pass).\n- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
+- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 86 Worker tests pass).
+- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
 - [ ] Review CORS/Origin handling, request-size limits, security headers and API error disclosure.
 - [ ] Ensure the local FastAPI service remains loopback-only or add a strong device authentication boundary before any remote use.
