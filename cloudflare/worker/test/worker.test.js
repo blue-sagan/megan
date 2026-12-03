@@ -275,6 +275,7 @@ test("serves an online-first Megan capability manifest without claiming connecto
       requires_user_activation: true
     },
     personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
+    chat_models: ["general", "reasoning", "coding", "multilingual"],
     autonomous_execution: false,
     preparation_execution: false,
     integrations: {
