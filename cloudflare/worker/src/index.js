@@ -410,14 +410,21 @@ async function completeGoogleOAuth(request, env, db, identity, fetchImpl = fetch
     return errorResponse("Google OAuth callback is missing required parameters.", 400);
   }
   const stateHash = await sha256Base64Url(state);
+  const now = new Date().toISOString();
   const pending = await db.prepare(
-    "DELETE FROM oauth_states WHERE state_hash = ? AND expires_at > ? RETURNING owner_id, code_verifier, expires_at"
-  ).bind(stateHash, new Date().toISOString()).first();
+    "SELECT owner_id, code_verifier, expires_at FROM oauth_states WHERE state_hash = ? AND expires_at > ?"
+  ).bind(stateHash, now).first();
   if (!pending) {
     return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
   }
   if (!identity || pending.owner_id !== identity.id) {
     return errorResponse("Google OAuth session does not match the account that started the connection.", 403);
+  }
+  const consumed = await db.prepare(
+    "DELETE FROM oauth_states WHERE state_hash = ? AND owner_id = ? AND expires_at > ? RETURNING owner_id, code_verifier"
+  ).bind(stateHash, identity.id, now).first();
+  if (!consumed) {
+    return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
   }
 
   const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
