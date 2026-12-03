@@ -628,8 +628,21 @@ async function handleApi(request, env, identity, url, options = {}) {
       task_planning: true,
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
-      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: googleConnected ? "google_oauth_readonly" : "not_connected", google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected", slack: "not_connected" },
-      local_companion: "deferred"
+      integrations: {
+        web_research: env.AI ? "available_for_read_only_tasks" : "not_configured",
+        websites_apis: env.AI ? "available_for_read_only_tasks" : "not_configured",
+        gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
+        google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
+        google_drive: "not_connected",
+        github: "not_connected",
+        cloudflare: "not_connected",
+        supabase: "not_connected",
+        outlook: "not_connected",
+        whatsapp: "not_connected",
+        slack: "not_connected"
+      },
+      local_companion: "deferred",
+      windows_companion: "deferred"
     });
   }
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity);
