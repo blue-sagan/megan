@@ -139,6 +139,38 @@ test("Google callback consumes state and persists only encrypted credentials for
   assert.equal(await decryptSecret(insert.values[4], encryptionKey, cryptoImpl), "refresh-secret");
 });
 
+test("rejects and revokes tokens carrying permissions outside the read-only allowlist", async () => {
+  let storedCredentials = false;
+  let revoked = false;
+  const db = { prepare(sql) { return { bind() { return {
+    first: async () => ({ code_verifier: "pkce-verifier" }),
+    run: async () => { if (sql.includes("INSERT INTO google_connections")) storedCredentials = true; return { success: true }; }
+  }; } }; } };
+  const fetchImpl = async url => {
+    if (String(url).includes("/token")) {
+      return Response.json({
+        access_token: "overbroad-access-token",
+        refresh_token: "overbroad-refresh-token",
+        expires_in: 3600,
+        scope: [...GOOGLE_SCOPES, "https://www.googleapis.com/auth/gmail.send"].join(" ")
+      });
+    }
+    if (String(url).includes("/revoke")) {
+      revoked = true;
+      return new Response(null, { status: 200 });
+    }
+    throw new Error("Unexpected provider request");
+  };
+  await assert.rejects(() => completeGoogleConnection({
+    request: new Request("https://megan.example.test/api/connections/google/callback?code=auth-code&state=abcdefghijklmnopqrstuvwxyz0123456789"),
+    env: { GOOGLE_CLIENT_ID: "client-id", GOOGLE_CLIENT_SECRET: "client-secret", GOOGLE_TOKEN_ENCRYPTION_KEY: encryptionKey },
+    identity: { id: "owner-123" },
+    db, fetchImpl, cryptoImpl, now: 1000
+  }), /permissions beyond Megan's read-only allowlist/);
+  assert.equal(revoked, true);
+  assert.equal(storedCredentials, false);
+});
+
 test("connection status exposes service grants but never token material", async () => {
   const db = { prepare(sql) { return { bind(owner) { assert.equal(owner, "owner-123"); return {
     first: async () => ({
