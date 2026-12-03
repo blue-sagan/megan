@@ -25,6 +25,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Google Workspace OAuth foundation with owner-bound PKCE state, encrypted credentials, server-side refresh and read-only Gmail inbox and Calendar event preview APIs.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
+- Recurring read-only research and price-comparison monitors, executed by a 15-minute Cloudflare Cron trigger and scoped to the authenticated owner.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
 - Unknown and destructive actions, shell execution, financial transfers and desktop control remain blocked.
@@ -74,6 +75,10 @@ npm ci
 npm test
 npm run check
 ```
+
+## Scheduled research monitors
+
+Users can create recurring research or price-comparison monitors with intervals from 1 hour to 7 days. The Worker checks due schedules every 15 minutes, claims each due run once, stores the result and retains an owner-scoped run history. Scheduled task types are restricted to read-only research and price comparisons; messages, form submissions, bookings, purchases and shell commands cannot be scheduled. The schema is in migration `0004_scheduled_tasks.sql`.
 
 ## Deferred local/offline phase
 
