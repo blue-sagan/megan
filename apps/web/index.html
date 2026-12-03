@@ -50,10 +50,10 @@
       </section>
 
       <section class="panel chat-panel" id="chat">
-        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICELESS CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status">Cloud AI checking</span></div>
+        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICELESS CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status" role="status" aria-live="polite">Cloud AI checking</span></div>
         <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
         <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
-        <small class="chat-disclaimer">Online AI chat · Live account access and external task execution are being connected in stages.</small>
+        <small class="chat-disclaimer">Gemma primary · Mistral backup activates automatically if the primary model fails. The status above shows which brain answered.</small>
       </section>
 
       <section class="metric-grid" aria-label="Task summary">
