@@ -1,9 +1,11 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "melyqra-ai",
+  "name": "megan-assistant",
   "main": "src/index.js",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "vars": { "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it" },
   "observability": {
     "enabled": true
   },
@@ -16,7 +18,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "melyqra-ai",
+      "database_name": "megan-assistant",
       "database_id": "00000000-0000-4000-8000-000000000000",
       "migrations_dir": "migrations"
     }
