@@ -199,6 +199,6 @@ test("capability manifest lists requested integrations without claiming they are
   assert.equal(data.integrations.outlook, "not_connected");
   assert.equal(data.integrations.google_drive, "not_connected");
   assert.equal(data.integrations.whatsapp, "not_connected");
-  assert.equal(data.integrations.websites_apis, "available_for_read_only_tasks");
+  assert.equal(data.integrations.websites_apis, "not_configured");
   assert.equal(data.local_companion, "deferred");
 });
