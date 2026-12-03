@@ -1,7 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
-import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret } from "./google-oauth.js";
+import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken } from "./google-oauth.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -462,6 +462,93 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   return Response.redirect(`${url.origin}/?google=connected`, 302);
 }
 
+
+async function getGoogleAccessToken(db, env, ownerId, fetchImpl = fetch) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
+    throw Object.assign(new Error("Google integration secrets are not configured."), { status: 503 });
+  }
+  const connection = await db.prepare(
+    "SELECT refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+  ).bind(ownerId).first();
+  if (!connection?.refresh_token_encrypted) {
+    throw Object.assign(new Error("Connect your Google account first."), { status: 404 });
+  }
+  const tokens = await refreshGoogleAccessToken({
+    encryptedRefreshToken: connection.refresh_token_encrypted,
+    encryptionKey: decodeEncryptionKey(env.GOOGLE_TOKEN_ENCRYPTION_KEY),
+    clientId: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    fetchImpl
+  });
+  return tokens.access_token;
+}
+
+async function listGmailMessages(db, env, identity, url, fetchImpl = fetch) {
+  const maxResults = Math.min(20, Math.max(1, Number.parseInt(url.searchParams.get("maxResults") || "10", 10) || 10));
+  const query = (url.searchParams.get("q") || "in:inbox").trim();
+  if (query.length > 200) return errorResponse("Gmail search query is too long.", 422);
+  const accessToken = await getGoogleAccessToken(db, env, identity.id, fetchImpl);
+  const listUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+  listUrl.search = new URLSearchParams({ maxResults: String(maxResults), q: query }).toString();
+  const listResponse = await fetchImpl(listUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+  const listData = await listResponse.json().catch(() => ({}));
+  if (!listResponse.ok) return errorResponse("Gmail could not retrieve messages. Check the granted Google permissions.", 502);
+  const messages = Array.isArray(listData.messages) ? listData.messages.slice(0, maxResults) : [];
+  const results = await Promise.all(messages.map(async message => {
+    const messageUrl = new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(message.id)}`);
+    messageUrl.search = new URLSearchParams({ format: "metadata", metadataHeaders: ["From", "To", "Subject", "Date"].join("&metadataHeaders=") }).toString();
+    const response = await fetchImpl(messageUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => ({}));
+    const headers = Array.isArray(data.payload?.headers) ? data.payload.headers : [];
+    const header = name => headers.find(item => String(item.name).toLowerCase() === name.toLowerCase())?.value || "";
+    return {
+      id: String(data.id || message.id),
+      threadId: String(data.threadId || ""),
+      from: header("From").slice(0, 320),
+      to: header("To").slice(0, 320),
+      subject: header("Subject").slice(0, 500),
+      date: header("Date").slice(0, 120),
+      snippet: String(data.snippet || "").slice(0, 1000)
+    };
+  }));
+  return json({ messages: results.filter(Boolean), resultSizeEstimate: Number(listData.resultSizeEstimate || 0) });
+}
+
+async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetch) {
+  const maxResults = Math.min(50, Math.max(1, Number.parseInt(url.searchParams.get("maxResults") || "20", 10) || 20));
+  const now = new Date();
+  const timeMin = url.searchParams.get("timeMin") || now.toISOString();
+  const defaultMax = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const timeMax = url.searchParams.get("timeMax") || defaultMax;
+  if (!Number.isFinite(Date.parse(timeMin)) || !Number.isFinite(Date.parse(timeMax)) || Date.parse(timeMin) >= Date.parse(timeMax)) {
+    return errorResponse("Calendar timeMin and timeMax must be valid dates with timeMin before timeMax.", 422);
+  }
+  const accessToken = await getGoogleAccessToken(db, env, identity.id, fetchImpl);
+  const calendarUrl = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+  calendarUrl.search = new URLSearchParams({
+    maxResults: String(maxResults),
+    timeMin,
+    timeMax,
+    singleEvents: "true",
+    orderBy: "startTime"
+  }).toString();
+  const response = await fetchImpl(calendarUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return errorResponse("Google Calendar could not retrieve events. Check the granted Google permissions.", 502);
+  const events = (Array.isArray(data.items) ? data.items : []).slice(0, maxResults).map(event => ({
+    id: String(event.id || ""),
+    summary: String(event.summary || "(No title)").slice(0, 500),
+    description: String(event.description || "").slice(0, 1500),
+    location: String(event.location || "").slice(0, 500),
+    start: event.start?.dateTime || event.start?.date || null,
+    end: event.end?.dateTime || event.end?.date || null,
+    htmlLink: typeof event.htmlLink === "string" && event.htmlLink.startsWith("https://") ? event.htmlLink : null,
+    status: String(event.status || "")
+  }));
+  return json({ events });
+}
+
 async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
@@ -474,6 +561,14 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
   if (pathname === "/api/integrations/google/callback" && method === "GET") {
     return completeGoogleOAuth(request, env, await requireDatabase(env), options.fetchImpl || fetch);
+  }
+  if (pathname === "/api/integrations/google/gmail/messages" && method === "GET") {
+    try { return await listGmailMessages(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Gmail request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/google/calendar/events" && method === "GET") {
+    try { return await listGoogleCalendarEvents(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Calendar request failed.", error.status || 502); }
   }
   if (pathname === "/api/integrations/google/status" && method === "GET") {
     const db = await requireDatabase(env);
