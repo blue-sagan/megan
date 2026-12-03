@@ -99,7 +99,7 @@
     } catch (error) {
       host.textContent = error.message;
     }
-  });
+  }, true);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
