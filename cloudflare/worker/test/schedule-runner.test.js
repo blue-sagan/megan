@@ -120,7 +120,7 @@ test("lists run history only for the authenticated owner and parses each result"
   const result = await listScheduledTaskRuns({
     db,
     identity: { id: "owner-123" },
-    scheduleId: "schedule-1",
+    scheduleId: "550e8400-e29b-41d4-a716-446655440000",
     limit: 5
   });
   assert.equal(result.length, 1);
