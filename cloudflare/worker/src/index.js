@@ -1,5 +1,5 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
-import { classifyAction, personalityInstruction } from "./policy.js";
+import { classifyAction, personalityInstruction, resolveChatModel, availableChatModels } from "./policy.js";
 import { prepareTask } from "./research.js";
 
 const JSON_HEADERS = {
@@ -255,6 +255,7 @@ async function handleChat(request, env, identity) {
   const body = await readJson(request);
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
   const personality = typeof body.personality === "string" ? body.personality : "balanced";
+  const model = resolveChatModel(body.model_key, env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL);
   if (!userMessage || userMessage.length > 4000) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
@@ -302,10 +303,6 @@ async function handleChat(request, env, identity) {
     category: String(item.category || "").slice(0, 50),
     content: String(item.content || "").slice(0, 500)
   }));
-  const model = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
-    ? env.MEGAN_AI_MODEL.trim()
-    : DEFAULT_AI_MODEL;
-
   let generated;
   try {
     generated = await env.AI.run(model, {
@@ -373,6 +370,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       task_planning: true,
       voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
+      chat_models: availableChatModels(),
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
       integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "not_connected", google_calendar: "not_connected", slack: "not_connected" },
