@@ -30,5 +30,18 @@
       "database_id": "325eeb06-f38e-477d-9300-0887038b49bb",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+      "MEGAN_ENVIRONMENT": "preview"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "megan-assistant-preview",
+        "database_id": "514a4be3-7b0b-4fbc-b79b-04374e4b8260"
+      }
+    ]
+  }
 }
