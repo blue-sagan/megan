@@ -22,7 +22,8 @@ This tracker records only repository and infrastructure facts verified during th
 | Chat and owner-scoped conversation history | TESTED | Worker tests cover chat, fallback, conversation ownership |
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
-| Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |\n| Preparation task lease/recovery | TESTED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; feature branch awaiting merge/deployment |
+| Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner 
+| Preparation task lease/recovery | TESTED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; feature branch awaiting merge/deployment |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
