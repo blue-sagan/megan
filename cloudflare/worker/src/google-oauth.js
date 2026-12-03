@@ -83,3 +83,31 @@ export function decodeEncryptionKey(value) {
 }
 
 export { GOOGLE_SCOPES };
+
+export async function refreshGoogleAccessToken({
+  encryptedRefreshToken,
+  encryptionKey,
+  clientId,
+  clientSecret,
+  fetchImpl = fetch
+}) {
+  if (![encryptedRefreshToken, clientId, clientSecret].every(value => typeof value === "string" && value.length > 0)) {
+    throw new TypeError("Google connection credentials are incomplete.");
+  }
+  const refreshToken = await decryptSecret(encryptedRefreshToken, encryptionKey);
+  const response = await fetchImpl("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token"
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.access_token !== "string" || !result.access_token) {
+    throw new Error("Google token refresh failed. Reconnect the Google account.");
+  }
+  return result;
+}
