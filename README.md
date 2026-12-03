@@ -2,10 +2,17 @@
 
 Megan is an online-first personal AI assistant designed to research, plan and coordinate work across connected services, while keeping the user in control of consequential actions.
 
+**Public landing page:** https://megan-ai.pages.dev  
 **Production workspace:** https://megan.melyqratech.site  
 **Cloudflare Worker:** `megan-assistant`  
 **Cloudflare account:** MELYQRA  
-**GitHub source:** `blue-sagan/melyqra-ai`
+**GitHub source:** `blue-sagan/megan`
+
+## Public website and command center
+
+- Public landing page deployed to Cloudflare Pages at `https://megan-ai.pages.dev`.
+- Search crawling is allowed through `robots.txt`; `sitemap.xml`, canonical metadata, Open Graph metadata, SoftwareApplication structured data and `llms.txt` are published.
+- The authenticated workspace uses a dark JARVIS-style command-center interface with chat, task metrics, approvals, scheduled research, connections, memory and activity history.
 
 ## Live cloud foundation
 
@@ -16,6 +23,15 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Dedicated D1 database `megan-assistant` stores owner-scoped tasks, memories, chat history and audit events.
 - Both D1 migrations are applied.
 - Custom hostname `megan.melyqratech.site` is attached to the Worker.
+
+## Megan intelligence core
+
+- A specialist-agent registry routes conversations to general, research, planning, engineering or analysis guidance.
+- The authenticated `/api/agents` endpoint exposes the registry and explicitly reports that external tools are not enabled by agent selection.
+- Chat and preparation inference use the configured `MEGAN_AI_MODEL`; an optional `MEGAN_AI_FALLBACK_MODEL` is attempted only if the primary model fails.
+- Chat responses and prepared-task results report the selected specialist, actual model and whether fallback inference was used. Scheduled research uses the same model fallback policy.
+- Agent routing is currently deterministic keyword-assisted prompt routing, not autonomous tool execution. No connector permissions are granted by selecting an agent.
+- Production and Preview are configured with `@cf/mistralai/mistral-small-3.1-24b-instruct` as `MEGAN_AI_FALLBACK_MODEL`; Gemma 4 remains primary. Megan attempts Mistral only when primary inference fails, and reports the actual model and `fallback_used` status in chat/task responses. Both model IDs were smoke-tested against the connected Workers AI account.
 
 ## Current capabilities
 
@@ -36,17 +52,37 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 | Form preparation | Draft only, using information provided by the user |
 | Booking preparation | Draft only; no reservation or payment is made |
 | Expense report preparation | Draft only; no submission is made |
-| Gmail | Not connected |
-| Google Calendar | Not connected |
+| Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
+| Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
+| Google Drive | Not connected; read-only Drive scope and file browsing still to implement |
+| GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
-| Local companion/offline mode | Deferred |
+| Windows companion/offline mode | Deferred |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
 Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
 
 Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
+
+## Google Workspace connector setup
+
+The Google connector supports OAuth 2.0 authorization-code flow with PKCE, owner-bound single-use state, read-only Gmail and Calendar scopes, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets and upcoming primary-calendar events. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
+
+Before enabling it in production:
+
+1. Create a Google OAuth 2.0 Web application client. Add `https://megan.melyqratech.site/api/integrations/google/callback` as an authorized redirect URI.
+2. Configure the OAuth consent screen and add the intended account as a test user if the app is in Testing.
+3. In Cloudflare, open **Workers & Pages → megan-assistant → Settings → Variables and Secrets**. Add these as encrypted Worker secrets (not plain-text variables):
+   - `GOOGLE_CLIENT_ID` — the Web OAuth client ID from Google Cloud.
+   - `GOOGLE_CLIENT_SECRET` — the matching Web OAuth client secret.
+   - `GOOGLE_TOKEN_ENCRYPTION_KEY` — a cryptographically random 32-byte key encoded as Base64URL. Keep a secure backup; Megan cannot recover it if lost.
+   Never put secret values in GitHub, Wrangler configuration, issue comments or ChatGPT.
+4. In **D1 → megan-assistant → Console**, review and apply the SQL from `cloudflare/worker/migrations/0003_google_connections.sql`.
+5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Feature-branch Preview builds use the isolated Preview D1 database and Cloudflare Access. Production releases are manually controlled; the feature-preview trigger has been restored to `npx wrangler preview` after the approved release.
+
+The production D1 migrations `0001` through `0004` have been applied, including the additive Google OAuth tables. The Worker has been deployed to `https://megan.melyqratech.site` with its existing Cloudflare Access boundary and custom domain preserved. Google OAuth remains unavailable until the owner adds the three encrypted Worker secrets and completes Google authorization. The deployment does not make unconfigured connectors appear connected.
 
 ## Cloudflare and model usage
 

@@ -1,6 +1,9 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
+import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
+import { listAgents, selectAgent, runWithModelFallback } from "./ai-core.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -120,7 +123,8 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
       fetchImpl,
       model: typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
         ? env.MEGAN_AI_MODEL.trim()
-        : DEFAULT_AI_MODEL
+        : DEFAULT_AI_MODEL,
+      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
     });
     nextStatus = "completed";
   } catch (error) {
@@ -234,10 +238,12 @@ async function transitionAction(env, identity, actionId, nextStatus) {
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
-function buildMeganSystemPrompt(memoryRecords) {
+function buildMeganSystemPrompt(memoryRecords, agent) {
   return [
     "You are Megan, an online-first personal AI assistant.",
     "Be practical, clear, thoughtful and honest about what is and is not connected.",
+    `Current specialist: ${agent.name}. ${agent.instruction}`,
+    "Specialist routing is advisory. You have no external tools in this chat unless an explicitly configured tool is supplied by the platform. Never imply that selecting a specialist grants account access or execution permissions.",
     "You can converse, help plan workflows and use the user-authorized memory supplied below.",
     "You can use dashboard task workflows for read-only web research and for preparing drafts. This chat itself does not browse the web or connect to Gmail, Calendar or Slack.",
     "Never claim you searched current websites in this chat, accessed a private account, sent a message, submitted a form, booked travel or completed a payment. Dashboard research tasks use retrieved search snippets and provide source links; they do not guarantee full-page access.",
@@ -300,24 +306,30 @@ async function handleChat(request, env, identity) {
     category: String(item.category || "").slice(0, 50),
     content: String(item.content || "").slice(0, 500)
   }));
-  const model = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
+  const primaryModel = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
     ? env.MEGAN_AI_MODEL.trim()
     : DEFAULT_AI_MODEL;
+  const agent = selectAgent(userMessage);
 
-  let generated;
+  let inference;
   try {
-    generated = await env.AI.run(model, {
+    inference = await runWithModelFallback(env.AI, {
       messages: [
-        { role: "system", content: buildMeganSystemPrompt(memoryRecords) },
+        { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent) },
         ...history,
         { role: "user", content: userMessage }
       ],
       max_tokens: 900,
       temperature: 0.4
+    }, {
+      primaryModel,
+      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
     });
   } catch {
-    return errorResponse("Megan's cloud AI could not respond. Check Workers AI availability and try again.", 502);
+    return errorResponse("Megan's cloud AI could not respond. Check the configured Workers AI models and try again.", 502);
   }
+  const generated = inference.output;
+  const model = inference.model;
 
   const reply = typeof generated === "string"
     ? generated.trim()
@@ -349,7 +361,223 @@ async function handleChat(request, env, identity) {
   ).bind(timestamp, conversationId, identity.id));
   await db.batch(statements);
 
-  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model });
+  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed });
+}
+
+ 
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+}
+
+async function sha256Base64Url(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return base64Url(new Uint8Array(digest));
+}
+
+function randomOAuthState() {
+  return base64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function startGoogleOAuth(request, env, identity, db) {
+  if (!env.GOOGLE_CLIENT_ID) return errorResponse("Google OAuth client ID is not configured.", 503);
+  if (!env.GOOGLE_CLIENT_SECRET) return errorResponse("Google OAuth client secret is not configured.", 503);
+  if (!env.GOOGLE_TOKEN_ENCRYPTION_KEY) return errorResponse("Google token encryption key is not configured.", 503);
+  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
+  if (!redirectUri || redirectUri !== "https://megan.melyqratech.site/api/integrations/google/callback") {
+    return errorResponse("Google OAuth redirect URI is not configured for the production Megan hostname.", 503);
+  }
+  const url = new URL(request.url);
+  if (url.origin !== new URL(redirectUri).origin) return errorResponse("Google OAuth must start from the production Megan hostname.", 403);
+  const state = randomOAuthState();
+  const pkce = await createPkcePair();
+  const timestamp = new Date();
+  const expiresAt = new Date(timestamp.getTime() + 10 * 60 * 1000).toISOString();
+  await db.prepare(
+    "INSERT INTO oauth_states (state_hash, owner_id, code_verifier, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(await sha256Base64Url(state), identity.id, pkce.verifier, timestamp.toISOString(), expiresAt).run();
+  const authorizationUrl = buildGoogleAuthorizationUrl({
+    clientId: env.GOOGLE_CLIENT_ID,
+    redirectUri,
+    state,
+    codeChallenge: pkce.challenge
+  });
+  return Response.redirect(authorizationUrl, 302);
+}
+
+async function completeGoogleOAuth(request, env, db, identity, fetchImpl = fetch) {
+  const url = new URL(request.url);
+  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
+  if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
+    return errorResponse("Google OAuth callback hostname does not match the configured redirect URI.", 403);
+  }
+  const state = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  const providerError = url.searchParams.get("error");
+  if (providerError) return Response.redirect("https://megan.melyqratech.site/?google=denied", 302);
+  if (!state || !code || state.length > 256 || code.length > 4096) {
+    return errorResponse("Google OAuth callback is missing required parameters.", 400);
+  }
+  const stateHash = await sha256Base64Url(state);
+  const now = new Date().toISOString();
+  const pending = await db.prepare(
+    "SELECT owner_id, code_verifier, expires_at FROM oauth_states WHERE state_hash = ? AND expires_at > ?"
+  ).bind(stateHash, now).first();
+  if (!pending) {
+    return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
+  }
+  if (!identity || pending.owner_id !== identity.id) {
+    return errorResponse("Google OAuth session does not match the account that started the connection.", 403);
+  }
+  const consumed = await db.prepare(
+    "DELETE FROM oauth_states WHERE state_hash = ? AND owner_id = ? AND expires_at > ? RETURNING owner_id, code_verifier"
+  ).bind(stateHash, identity.id, now).first();
+  if (!consumed) {
+    return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
+  }
+
+  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+      code_verifier: pending.code_verifier
+    })
+  });
+  const tokens = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || typeof tokens.access_token !== "string") {
+    return errorResponse("Google could not complete authorization. Check the OAuth client and redirect URI.", 502);
+  }
+  if (!hasGoogleReadScopes(tokens.scope)) {
+    return errorResponse("Google did not grant all required read-only Gmail and Calendar permissions.", 403);
+  }
+  let encryptedRefreshToken = null;
+  if (typeof tokens.refresh_token === "string" && tokens.refresh_token) {
+    encryptedRefreshToken = await encryptSecret(tokens.refresh_token, decodeEncryptionKey(env.GOOGLE_TOKEN_ENCRYPTION_KEY));
+  }
+  const existing = await db.prepare(
+    "SELECT refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+  ).bind(pending.owner_id).first();
+  encryptedRefreshToken ||= existing?.refresh_token_encrypted || null;
+  if (!encryptedRefreshToken) {
+    return errorResponse("Google did not return a refresh token. Revoke Megan's Google access and connect again.", 409);
+  }
+
+  let email = null;
+  try {
+    const profileResponse = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json" }
+    });
+    if (profileResponse.ok) {
+      const profile = await profileResponse.json();
+      email = typeof profile.email === "string" ? profile.email.slice(0, 320) : null;
+    }
+  } catch { /* Account identity is optional; OAuth token storage remains authoritative. */ }
+
+  const grantedScopes = typeof tokens.scope === "string" ? tokens.scope : "";
+  const connectedAt = new Date().toISOString();
+  await db.prepare(
+    `INSERT INTO google_connections (owner_id, email, refresh_token_encrypted, granted_scopes, connected_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_id) DO UPDATE SET email = excluded.email,
+       refresh_token_encrypted = excluded.refresh_token_encrypted,
+       granted_scopes = excluded.granted_scopes, updated_at = excluded.updated_at`
+  ).bind(pending.owner_id, email, encryptedRefreshToken, grantedScopes, connectedAt, connectedAt).run();
+  return Response.redirect("https://megan.melyqratech.site/?google=connected", 302);
+}
+
+
+async function getGoogleAccessToken(db, env, ownerId, fetchImpl = fetch) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
+    throw Object.assign(new Error("Google integration secrets are not configured."), { status: 503 });
+  }
+  const connection = await db.prepare(
+    "SELECT refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+  ).bind(ownerId).first();
+  if (!connection?.refresh_token_encrypted) {
+    throw Object.assign(new Error("Connect your Google account first."), { status: 404 });
+  }
+  const tokens = await refreshGoogleAccessToken({
+    encryptedRefreshToken: connection.refresh_token_encrypted,
+    encryptionKey: decodeEncryptionKey(env.GOOGLE_TOKEN_ENCRYPTION_KEY),
+    clientId: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    fetchImpl
+  });
+  return tokens.access_token;
+}
+
+async function listGmailMessages(db, env, identity, url, fetchImpl = fetch) {
+  const maxResults = Math.min(20, Math.max(1, Number.parseInt(url.searchParams.get("maxResults") || "10", 10) || 10));
+  const query = (url.searchParams.get("q") || "in:inbox").trim();
+  if (query.length > 200) return errorResponse("Gmail search query is too long.", 422);
+  const accessToken = await getGoogleAccessToken(db, env, identity.id, fetchImpl);
+  const listUrl = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+  listUrl.search = new URLSearchParams({ maxResults: String(maxResults), q: query }).toString();
+  const listResponse = await fetchImpl(listUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+  const listData = await listResponse.json().catch(() => ({}));
+  if (!listResponse.ok) return errorResponse("Gmail could not retrieve messages. Check the granted Google permissions.", 502);
+  const messages = Array.isArray(listData.messages) ? listData.messages.slice(0, maxResults) : [];
+  const results = await Promise.all(messages.map(async message => {
+    const messageUrl = new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(message.id)}`);
+    const messageParams = new URLSearchParams({ format: "metadata" });
+    for (const name of ["From", "To", "Subject", "Date"]) messageParams.append("metadataHeaders", name);
+    messageUrl.search = messageParams.toString();
+    const response = await fetchImpl(messageUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => ({}));
+    const headers = Array.isArray(data.payload?.headers) ? data.payload.headers : [];
+    const header = name => headers.find(item => String(item.name).toLowerCase() === name.toLowerCase())?.value || "";
+    return {
+      id: String(data.id || message.id),
+      threadId: String(data.threadId || ""),
+      from: header("From").slice(0, 320),
+      to: header("To").slice(0, 320),
+      subject: header("Subject").slice(0, 500),
+      date: header("Date").slice(0, 120),
+      snippet: String(data.snippet || "").slice(0, 1000)
+    };
+  }));
+  return json({ messages: results.filter(Boolean), resultSizeEstimate: Number(listData.resultSizeEstimate || 0) });
+}
+
+async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetch) {
+  const maxResults = Math.min(50, Math.max(1, Number.parseInt(url.searchParams.get("maxResults") || "20", 10) || 20));
+  const now = new Date();
+  const timeMin = url.searchParams.get("timeMin") || now.toISOString();
+  const defaultMax = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const timeMax = url.searchParams.get("timeMax") || defaultMax;
+  if (!Number.isFinite(Date.parse(timeMin)) || !Number.isFinite(Date.parse(timeMax)) || Date.parse(timeMin) >= Date.parse(timeMax)) {
+    return errorResponse("Calendar timeMin and timeMax must be valid dates with timeMin before timeMax.", 422);
+  }
+  const accessToken = await getGoogleAccessToken(db, env, identity.id, fetchImpl);
+  const calendarUrl = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+  calendarUrl.search = new URLSearchParams({
+    maxResults: String(maxResults),
+    timeMin,
+    timeMax,
+    singleEvents: "true",
+    orderBy: "startTime"
+  }).toString();
+  const response = await fetchImpl(calendarUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return errorResponse("Google Calendar could not retrieve events. Check the granted Google permissions.", 502);
+  const events = (Array.isArray(data.items) ? data.items : []).slice(0, maxResults).map(event => ({
+    id: String(event.id || ""),
+    summary: String(event.summary || "(No title)").slice(0, 500),
+    description: String(event.description || "").slice(0, 1500),
+    location: String(event.location || "").slice(0, 500),
+    start: event.start?.dateTime || event.start?.date || null,
+    end: event.end?.dateTime || event.end?.date || null,
+    htmlLink: typeof event.htmlLink === "string" && event.htmlLink.startsWith("https://") ? event.htmlLink : null,
+    status: String(event.status || "")
+  }));
+  return json({ events });
 }
 
 async function handleApi(request, env, identity, url, options = {}) {
@@ -357,13 +585,55 @@ async function handleApi(request, env, identity, url, options = {}) {
   const method = request.method.toUpperCase();
 
   if (pathname === "/api/health" && method === "GET") {
-    return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, task_execution_enabled: false });
+    return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null, task_execution_enabled: false });
+  }
+  if (pathname === "/api/integrations/google/connect" && method === "GET") {
+    return startGoogleOAuth(request, env, identity, await requireDatabase(env));
+  }
+  if (pathname === "/api/integrations/google/callback" && method === "GET") {
+    return completeGoogleOAuth(request, env, await requireDatabase(env), identity, options.fetchImpl || fetch);
+  }
+  if (pathname === "/api/integrations/google/gmail/messages" && method === "GET") {
+    try { return await listGmailMessages(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Gmail request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/google/calendar/events" && method === "GET") {
+    try { return await listGoogleCalendarEvents(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Calendar request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/google/status" && method === "GET") {
+    const db = await requireDatabase(env);
+    const connection = await db.prepare(
+      "SELECT email, granted_scopes, connected_at, updated_at FROM google_connections WHERE owner_id = ?"
+    ).bind(identity.id).first();
+    return json({
+      configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_TOKEN_ENCRYPTION_KEY),
+      connected: Boolean(connection),
+      email: connection?.email || null,
+      scopes: connection?.granted_scopes ? connection.granted_scopes.split(" ") : [],
+      connected_at: connection?.connected_at || null
+    });
+  }
+  if (pathname === "/api/integrations/google" && method === "DELETE") {
+    const db = await requireDatabase(env);
+    await db.prepare("DELETE FROM google_connections WHERE owner_id = ?").bind(identity.id).run();
+    await db.prepare("DELETE FROM oauth_states WHERE owner_id = ?").bind(identity.id).run();
+    return json({ disconnected: true });
   }
   if (pathname === "/api/me" && method === "GET") {
     return json({ id: identity.id, email: identity.email });
   }
 
+  if (pathname === "/api/agents" && method === "GET") {
+    return json({ agents: listAgents(), routing: "keyword-assisted", external_tools_enabled: false });
+  }
   if (pathname === "/api/capabilities" && method === "GET") {
+    const googleConnection = env.DB
+      ? await env.DB.prepare(
+          "SELECT granted_scopes FROM google_connections WHERE owner_id = ?"
+        ).bind(identity.id).first()
+      : null;
+    const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
     return json({
       name: "Megan",
       mode: "online-first",
@@ -371,8 +641,21 @@ async function handleApi(request, env, identity, url, options = {}) {
       task_planning: true,
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
-      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "not_connected", google_calendar: "not_connected", slack: "not_connected" },
-      local_companion: "deferred"
+      integrations: {
+        web_research: env.AI ? "available_for_read_only_tasks" : "not_configured",
+        websites_apis: env.AI ? "available_for_read_only_tasks" : "not_configured",
+        gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
+        google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
+        google_drive: "not_connected",
+        github: "not_connected",
+        cloudflare: "not_connected",
+        supabase: "not_connected",
+        outlook: "not_connected",
+        whatsapp: "not_connected",
+        slack: "not_connected"
+      },
+      local_companion: "deferred",
+      windows_companion: "deferred"
     });
   }
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity);
@@ -381,6 +664,26 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   const db = await requireDatabase(env);
+
+  if (pathname === "/api/schedules" && method === "GET") {
+    return json(await listScheduledTasks({ db, identity }));
+  }
+  if (pathname === "/api/schedules" && method === "POST") {
+    const body = await readJson(request);
+    const task = await createScheduledTask({ db, identity, body });
+    return json(task, 201);
+  }
+  const scheduleRunsMatch = pathname.match(/^\/api\/schedules\/([a-f0-9-]+)\/runs$/i);
+  if (scheduleRunsMatch && method === "GET") {
+    const limit = Math.min(50, Math.max(1, Number.parseInt(searchParams.get("limit") || "20", 10) || 20));
+    return json(await listScheduledTaskRuns({
+      db, identity, scheduleId: scheduleRunsMatch[1], limit
+    }));
+  }
+  const scheduleMatch = pathname.match(/^\/api\/schedules\/([a-f0-9-]+)\/disable$/i);
+  if (scheduleMatch && method === "POST") {
+    return json(await disableScheduledTask({ db, identity, scheduleId: scheduleMatch[1] }));
+  }
 
   if (pathname === "/api/summary" && method === "GET") {
     const result = await db.prepare(
@@ -519,7 +822,8 @@ export async function handleRequest(request, env, authOptions = {}) {
     try {
       if (url.pathname.startsWith("/api/")) {
         return await handleApi(request, env, identity, url, {
-          researchFetchImpl: authOptions.researchFetchImpl || fetch
+          researchFetchImpl: authOptions.researchFetchImpl || fetch,
+          fetchImpl: authOptions.fetchImpl || fetch
         });
       }
       return await serveAsset(request, env);
@@ -535,5 +839,8 @@ export async function handleRequest(request, env, authOptions = {}) {
 export default {
   async fetch(request, env) {
     return handleRequest(request, env);
+  },
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runDueSchedules({ env }));
   }
 };

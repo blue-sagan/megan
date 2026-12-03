@@ -83,8 +83,9 @@ async function refresh() {
     serviceMode = health.mode === "cloudflare" ? "cloudflare" : "unavailable";
     $("#system-status").textContent = health.status === "ok" ? "Megan cloud core is running" : "Megan needs attention";
     $("#system-detail").textContent = MeganServiceMode.getServiceDetail(serviceMode);
-    $("#ai-status").textContent = health.ai_configured ? "Workers AI configured" : "Workers AI not configured";
-    $("#chat-status").textContent = health.ai_configured ? "Cloud AI ready" : "Cloud AI setup required";
+    const modelLabel = (value) => typeof value === "string" ? value.split("/").pop().replaceAll("-", " ") : "not configured";
+    $("#ai-status").textContent = health.ai_configured ? `Primary: ${modelLabel(health.model)} · backup: ${modelLabel(health.fallback_model)}` : "Workers AI not configured";
+    $("#chat-status").textContent = health.ai_configured ? `AI ready · ${modelLabel(health.model)} + backup ${health.fallback_model ? "ready" : "off"}` : "Cloud AI setup required";
     $("#agent-status").textContent = health.preparation_execution_enabled ? "Research & preparation enabled" : "Task planning queue ready";
     $("#metric-total").textContent = summary.total;
     $("#metric-pending").textContent = summary.pending_approval;
@@ -214,3 +215,8 @@ document.querySelectorAll(".quick-action").forEach(button => {
 updatePermissionPreview();
 refresh();
 setInterval(refresh, 20000);
+
+
+document.addEventListener("megan:toast", event => {
+  if (typeof event.detail === "string") showToast(event.detail);
+});

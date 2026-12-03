@@ -128,3 +128,26 @@ test("rejects unrecognized task types", async () => {
     /not an executable preparation task/
   );
 });
+
+test("routes draft preparation through a specialist and configured fallback model", async () => {
+  const calls = [];
+  const result = await prepareTask(
+    "prepare_booking",
+    "Plan a hotel booking",
+    "Draft an itinerary only.",
+    {
+      ai: { run: async (model) => {
+        calls.push(model);
+        if (model === "primary-model") throw new Error("primary unavailable");
+        return { response: "Draft itinerary prepared." };
+      }},
+      model: "primary-model",
+      fallbackModel: "fallback-model"
+    }
+  );
+  assert.deepEqual(calls, ["primary-model", "fallback-model"]);
+  assert.equal(result.agent, "planner");
+  assert.equal(result.model, "fallback-model");
+  assert.equal(result.fallback_used, true);
+  assert.equal(result.mode, "draft_only");
+});

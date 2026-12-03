@@ -25,3 +25,99 @@
 .task-result p{margin:7px 0;color:#475467;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .task-result-sources{margin:5px 0 0;padding-left:16px;display:grid;gap:4px}
 .task-result-sources a{color:#4e5f9a;text-decoration:underline;overflow-wrap:anywhere}
+
+.connector-connect,.google-load{margin-top:12px}.google-results{display:grid;gap:8px;margin-top:10px;max-height:320px;overflow:auto}.google-result{padding:10px;border:1px solid var(--line);border-radius:9px;background:#fafbfc}.google-result strong{display:block;font-size:12px;color:#263248}.google-result small{display:block;margin-top:4px;color:#8791a2;font-size:10px}.google-result p{margin:6px 0 0;color:#667085;font-size:11px;line-height:1.5}.google-result a{display:inline-block;margin-top:6px;font-size:11px}
+
+
+/* Scheduled research workspace */
+.schedules-panel{margin:0 0 16px}
+.schedule-form{display:grid;grid-template-columns:minmax(220px,1.5fr) minmax(150px,.65fr);gap:13px 15px;padding:15px;background:#f8f9fc;border:1px solid var(--line);border-radius:10px;margin:16px 0}
+.schedule-field{min-width:0}.schedule-field label{display:block;margin-bottom:7px;font-size:11px;font-weight:700;color:#475467}
+.schedule-field input,.schedule-field select,.schedule-field textarea{width:100%;border:1px solid #dfe4ec;border-radius:8px;padding:10px 11px;background:#fff;color:#344054;font:12px 'DM Sans',sans-serif;min-width:0}
+.schedule-field textarea{resize:vertical}.schedule-field input:focus,.schedule-field select:focus,.schedule-field textarea:focus{outline:2px solid #e4e2ff;border-color:#8984ed}
+.schedule-instructions{grid-column:1/-1}.schedule-submit{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.schedule-submit small{font-size:10px;color:#929baa}
+.schedule-notice{font-size:10px;color:#7d8797;margin:12px 2px}.schedule-notice.error{color:#b54754}
+.schedule-list{display:grid;gap:10px}
+.schedule-card{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.schedule-card-main{min-width:0;flex:1}.schedule-card-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.schedule-card-title strong{font-size:12px;overflow-wrap:anywhere}
+.schedule-state{font-size:9px;font-weight:700;border-radius:20px;padding:4px 8px}.schedule-state.active{background:#e8f7f0;color:#19835f}.schedule-state.disabled{background:#f1f2f5;color:#7c8492}
+.schedule-details{margin:7px 0;color:#778194;font-size:10px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.schedule-meta{display:flex;gap:7px 16px;flex-wrap:wrap;margin-top:9px;color:#8993a3;font-size:9px}
+.schedule-disable{height:32px;flex:none;color:#a34450;background:#fff0f1}
+.schedule-run{padding:8px 0;border-top:1px solid #e7eaf0}.schedule-run small{color:#778196;font-size:10px;text-transform:capitalize}.schedule-run p{margin:5px 0 0;font-size:11px;color:#475467}.schedule-result{margin-top:10px;font-size:10px;color:#687386}.schedule-result summary{cursor:pointer;color:#635fd5;font-weight:700}.schedule-result p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.schedule-result ul{padding-left:17px;display:grid;gap:5px}.schedule-result a{color:#4e5f9a;overflow-wrap:anywhere}
+@media(max-width:650px){.schedule-form{grid-template-columns:1fr}.schedule-instructions,.schedule-submit{grid-column:auto}.schedule-card{flex-direction:column}.schedule-disable{align-self:flex-end}.schedule-meta{display:grid;gap:6px}}
+
+/* JARVIS command-center visual system */
+:root{--ink:#edf4ff;--muted:#93a6c0;--line:rgba(139,174,210,.16);--surface:#111c2d;--canvas:#08111f;--nav:#060d18;--nav-muted:#91a4bf;--accent:#52d6cf;--accent-dark:#35b9b4;--green:#55d6a1;--amber:#e8bd78;--red:#f18491;--shadow:0 12px 36px rgba(0,0,0,.18)}
+body{background:radial-gradient(ellipse at 80% -10%,rgba(48,103,133,.18),transparent 36%),var(--canvas);color:var(--ink)}
+.sidebar{background:linear-gradient(180deg,#07101d,#0b1727 70%,#07101d);border-right:1px solid var(--line)}
+.brand-mark{background:linear-gradient(135deg,#50d8d0,#6c7cff);box-shadow:0 0 24px rgba(82,214,207,.18)}
+.brand small{color:#6fded8}
+.nav-item.active{background:rgba(74,211,205,.12);box-shadow:inset 3px 0 #58d9d1;color:#f4ffff}
+.nav-item:hover{background:rgba(126,160,196,.1)}
+.security-card{background:#102337;border-color:rgba(87,210,203,.2)}
+.profile-row{border-color:var(--line)}
+.avatar{background:#16374a;color:#7be2dc}
+.topbar{border-color:var(--line)}
+.breadcrumb{color:#8296b1}.breadcrumb strong{color:#e5efff}
+.icon-button,.menu-toggle{color:#a4b5ca}
+.page-intro h1{color:#f0f6ff}.page-intro h1 span{color:#91a7c1}
+.page-intro p,.panel-heading p,.quick-panel>p{color:#96a9c2}
+.eyebrow,.section-kicker{color:#62d9d1}
+.local-chip{background:rgba(58,198,170,.1);color:#76e1c2;border:1px solid rgba(88,213,190,.18)}
+.status-strip,.panel,.metric-card,.connector-card,.schedule-card,.google-result{background:linear-gradient(145deg,rgba(18,32,51,.96),rgba(12,23,38,.98));border-color:var(--line);color:var(--ink);box-shadow:var(--shadow)}
+.status-strip strong,.panel h2,.metric-card strong,.connector-card strong,.approval-item strong,.schedule-card-title strong{color:#edf5ff}
+.status-strip small,.metric-card small,.connector-card p,.connector-card small,.panel-heading p{color:#91a5c0}
+.status-divider{background:var(--line)}
+.pulse{background:#5adbd1;box-shadow:0 0 0 5px rgba(90,219,209,.1)}
+.metric-card{min-height:118px}
+.metric-value{color:#f2f7ff}
+.metric-symbol{color:#70dcd4}
+.accent-card{background:linear-gradient(140deg,rgba(38,72,91,.75),rgba(16,30,48,.98));border-color:rgba(91,213,207,.3)}
+.chat-messages{background:rgba(5,13,24,.55);border-color:var(--line)}
+.chat-message.assistant{background:#17283c;color:#dce9f8;border-color:var(--line)}
+.chat-message.user{background:#17444a;color:#e4ffff}
+.chat-form textarea,.memory-form textarea,.memory-form input,.schedule-field input,.schedule-field select,.schedule-field textarea,.modal input,.modal textarea,.modal select{background:#0b1728;border-color:#2b405a;color:#eaf3ff}
+.chat-form textarea::placeholder,.schedule-field input::placeholder,.schedule-field textarea::placeholder{color:#7187a2}
+.quick-action{background:#0d1b2d;border-color:var(--line);color:#e5efff}
+.quick-action:hover{background:#142941;border-color:rgba(90,219,209,.35)}
+.quick-action small,.quick-note,.chat-disclaimer{color:#8da2bc}
+.quick-note{background:rgba(91,157,183,.08);border-color:var(--line)}
+.approval-item,.memory-item{background:#0d1a2b;border-color:var(--line)}
+.approval-item p,.memory-item p{color:#92a7c1}
+.count-pill,.nav-count{background:rgba(84,212,205,.13);color:#7ce4dd}
+.secondary-button{background:#1b2c42;color:#d5e6f7;border:1px solid var(--line)}
+.primary-button{background:linear-gradient(110deg,#55d8d0,#7cc6ec);color:#06151d;box-shadow:0 5px 20px rgba(65,203,196,.12)}
+.primary-button:hover{background:linear-gradient(110deg,#6be6dc,#8bd4f2)}
+.text-button{color:#72dcd6}
+.table-wrap{border-color:var(--line)}
+th{color:#9db1ca;border-color:var(--line)}
+td{color:#c2d1e3;border-color:var(--line)}
+.table-empty{color:#8298b2}
+.type-badge{background:#1b2d45;color:#a9b8f5}
+.status-badge.pending_approval{background:rgba(232,189,120,.13);color:#f0c98b}
+.status-badge.queued,.status-badge.approved,.status-badge.executing{background:rgba(107,170,232,.13);color:#9dc8f5}
+.status-badge.completed{background:rgba(85,214,161,.12);color:#75e2b4}
+.status-badge.denied,.status-badge.failed{background:rgba(241,132,145,.12);color:#f59ca7}
+.schedule-form{background:#0b1728;border-color:var(--line)}
+.schedule-field label,.memory-form label{color:#c1d2e7}
+.schedule-field input,.schedule-field select,.schedule-field textarea{border-color:#2b405a}
+.schedule-notice{color:#91a6c0}
+.schedule-state.active{background:rgba(85,214,161,.12);color:#75e2b4}
+.schedule-state.disabled{background:#1c2b3f;color:#a0b2c9}
+.schedule-details,.schedule-meta,.schedule-run small{color:#8da2bc}
+.schedule-run{border-color:var(--line)}
+.schedule-run p,.schedule-result{color:#bdcce0}
+.connector-logo{background:#172b40;color:#79dcd7;border-color:var(--line)}
+.connector-status{color:#e8c98e}
+.connection-note{color:#8fa4be}
+.footer{color:#8298b2}
+.modal{background:#101d30;color:#eaf2ff;border:1px solid var(--line)}
+.modal h2{color:#f1f7ff}
+.modal input,.modal textarea,.modal select{background:#0a1627;color:#eaf3ff;border-color:#2b405a}
+.permission-preview{background:#0b1728;border:1px solid var(--line)}
+.permission-preview strong{color:#e8f2ff}.permission-preview small{color:#8ea3bd}
+.close-button{background:#1d2e45;color:#c7d7ea}
+.toast{background:#13263a;border:1px solid rgba(88,213,207,.2)}
+.footer .live-dot{background:#58d9d1}
+@media(max-width:760px){.sidebar{background:#07101d;border-right:1px solid var(--line)}}

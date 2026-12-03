@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createScheduledTask,
   listScheduledTasks,
+  listScheduledTaskRuns,
   disableScheduledTask,
   runDueSchedules
 } from "../src/schedule-runner.js";
@@ -91,7 +92,7 @@ test("cron runner executes only due read-only research and records a result", as
       AI: { run: async () => { modelCalls += 1; return { response: "No major changes were found." }; } }
     },
     now: Date.parse("2026-12-03T03:00:00.000Z"),
-    fetchImpl: async () => Response.json({}, { status: 200 })
+    fetchImpl: async () => new Response('<a class="result__a" href="https://developers.cloudflare.com/changelog/">Cloudflare Changelog</a><div class="result__snippet">Official release notes</div>', { status: 200 })
   });
   assert.deepEqual(result, { processed: 1, skipped: false });
   assert.equal(modelCalls, 1);
@@ -105,4 +106,25 @@ test("cron runner does not claim due schedules when AI is unavailable", async ()
   const result = await runDueSchedules({ env: { DB: db }, now: Date.now() });
   assert.equal(result.skipped, true);
   assert.equal(db.calls.length, 0);
+});
+
+test("lists run history only for the authenticated owner and parses each result", async () => {
+  const db = new FakeDb([{
+    id: "run-1",
+    status: "completed",
+    result: '{"text":"A useful update"}',
+    started_at: "2026-12-03T03:00:00.000Z",
+    finished_at: "2026-12-03T03:00:12.000Z"
+  }]);
+  const scheduleId = "550e8400-e29b-41d4-a716-446655440000";
+  const result = await listScheduledTaskRuns({
+    db,
+    identity: { id: "owner-123" },
+    scheduleId,
+    limit: 5
+  });
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].result, { text: "A useful update" });
+  assert.deepEqual(db.calls[0].values, [scheduleId, "owner-123", 5]);
+  assert.match(db.calls[0].sql, /r\.owner_id = \?/);
 });

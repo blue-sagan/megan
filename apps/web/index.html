@@ -14,12 +14,13 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><div class="brand-mark"><span></span><span></span><span></span></div><div><strong>MEGAN</strong><small>PERSONAL AI</small></div></div>
-      <div class="workspace-label">YOUR WORKSPACE</div>
+      <div class="brand"><div class="brand-mark"><span></span><span></span><span></span></div><div><strong>MEGAN</strong><small>JARVIS COMMAND</small></div></div>
+      <div class="workspace-label">JARVIS SYSTEMS</div>
       <nav class="main-nav" aria-label="Main navigation">
         <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
         <a class="nav-item" href="#approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
         <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
+        <a class="nav-item" href="#schedules"><span class="nav-icon">⟳</span> Scheduled research</a>
         <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
         <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
       </nav>
@@ -31,12 +32,12 @@
 
     <main class="main-content" id="overview">
       <header class="topbar">
-        <div class="topbar-left"><button class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">Megan <span>/</span> <strong>Overview</strong></div></div>
-        <div class="topbar-right"><span class="local-chip"><span class="live-dot"></span> Cloud workspace</span><button class="icon-button" id="refresh-btn" aria-label="Refresh">↻</button><div class="avatar small">S</div></div>
+        <div class="topbar-left"><button class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation">☰</button><div class="breadcrumb">MEGAN <span>/</span> <strong>JARVIS COMMAND CENTER</strong></div></div>
+        <div class="topbar-right"><span class="local-chip"><span class="live-dot"></span> JARVIS MODE · SECURE CLOUD</span><button class="icon-button" id="refresh-btn" aria-label="Refresh">↻</button><div class="avatar small">S</div></div>
       </header>
 
       <section class="page-intro">
-        <div><div class="eyebrow">YOUR ONLINE AI ASSISTANT</div><h1>Good evening. <span>What should we get done?</span></h1><p>Give Megan a goal. She can help plan the work, keep context and ask before consequential actions.</p></div>
+        <div><div class="eyebrow">MEGAN · JARVIS COMMAND INTERFACE</div><h1>Command center. <span>Ready for your next objective?</span></h1><p>Research, plan and coordinate your work from one secure workspace. Consequential actions stay under your control.</p></div>
         <button class="primary-button" id="new-task-top"><span>＋</span> Create task</button>
       </section>
 
@@ -49,10 +50,10 @@
       </section>
 
       <section class="panel chat-panel" id="chat">
-        <div class="panel-heading"><div><div class="section-kicker">MEGAN ASSISTANT</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status">Cloud AI checking</span></div>
+        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICELESS CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status" role="status" aria-live="polite">Cloud AI checking</span></div>
         <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
         <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
-        <small class="chat-disclaimer">Online AI chat · Live account access and external task execution are being connected in stages.</small>
+        <small class="chat-disclaimer">Gemma primary · Mistral backup activates automatically if the primary model fails. The status above shows which brain answered.</small>
       </section>
 
       <section class="metric-grid" aria-label="Task summary">
@@ -77,12 +78,34 @@
         </section>
       </div>
 
+            <section class="panel schedules-panel" id="schedules">
+        <div class="panel-heading">
+          <div><div class="section-kicker">AUTOMATED RESEARCH</div><h2>Scheduled research</h2><p>Run read-only web research on a recurring schedule. Megan never sends, submits or purchases.</p></div>
+          <span class="count-pill" id="schedule-count">Loading…</span>
+        </div>
+        <form id="schedule-form" class="schedule-form">
+          <div class="schedule-field schedule-title"><label for="schedule-summary">Research topic</label><input id="schedule-summary" maxlength="160" minlength="3" required placeholder="e.g. Monitor Cloudflare product announcements" /></div>
+          <div class="schedule-field"><label for="schedule-interval">Repeat every</label><select id="schedule-interval" required><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select></div>
+          <div class="schedule-field schedule-instructions"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="2" maxlength="2000" placeholder="Sources to prefer, specific details to track…"></textarea></div>
+          <div class="schedule-submit"><button class="primary-button" id="schedule-create" type="submit">＋ Create schedule</button><small>Minimum interval: 1 hour in this dashboard. Scheduler checks every 5 minutes.</small></div>
+        </form>
+        <div id="schedule-notice" class="schedule-notice" role="status" aria-live="polite">Loading your schedules…</div>
+        <div id="schedule-list" class="schedule-list"><div class="empty-state"><strong>Loading schedules</strong><p>Your recurring research tasks will appear here.</p></div></div>
+      </section>
+
       <section class="panel connections-panel" id="connections">
         <div class="panel-heading"><div><div class="section-kicker">CONNECTED WORKSPACE</div><h2>Connections</h2><p>Services Megan will be able to coordinate once you authorize them.</p></div><span class="count-pill">Setup phase</span></div>
         <div class="connector-grid">
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status">Not connected</span></div><strong>Gmail</strong><p>Summarise inbox threads, organise messages and prepare replies.</p><small>Read and draft first · send only with approval</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status">Not connected</span></div><strong>Google Calendar</strong><p>Review availability, prepare events and coordinate schedules.</p><small>Calendar changes require approval</small></article>
+          <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
+          <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status">Not connected</span></div><strong>GitHub</strong><p>Review repositories, issues and pull requests.</p><small>Repository authorization required</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status">Not connected</span></div><strong>Cloudflare</strong><p>Inspect Workers, deployments and account resources.</p><small>Scoped API authorization required</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status">Not connected</span></div><strong>Supabase</strong><p>Inspect project health and database metadata.</p><small>Project authorization required</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">D</span><span class="connector-status">Not connected</span></div><strong>Google Drive</strong><p>Find and read authorized workspace files.</p><small>Drive OAuth scope not enabled</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status">Not connected</span></div><strong>Microsoft Outlook</strong><p>Prepare inbox summaries and draft replies.</p><small>Microsoft OAuth setup required</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status">Not connected</span></div><strong>WhatsApp</strong><p>Prepare business conversations and message drafts.</p><small>WhatsApp Business API setup required</small></article>
+          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
         <p class="connection-note">No third-party account has been connected or granted access yet. Connectors will use limited permissions and revocable access.</p>
@@ -103,7 +126,7 @@
         <div class="panel-heading"><div><div class="section-kicker">TRANSPARENCY</div><h2>Recent activity</h2><p>A traceable record of tasks and approval decisions.</p></div><button class="text-button" id="view-all">Refresh log ↻</button></div>
         <div class="table-wrap"><table><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody id="activity-rows"><tr><td colspan="4" class="table-empty">No activity yet. Create a task to get started.</td></tr></tbody></table></div>
       </section>
-      <footer class="footer"><span>© 2026 Megan</span><span><span class="live-dot"></span> Online-first · Cloud account protection enabled</span></footer>
+      <footer class="footer"><span>© 2026 Megan · JARVIS COMMAND CENTER</span><span><span class="live-dot"></span> Online-first · Cloud account protection enabled</span></footer>
     </main>
   </div>
 
@@ -129,6 +152,6 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script>
+  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script><script src="/assets/schedules.js" defer></script>
 </body>
 </html>

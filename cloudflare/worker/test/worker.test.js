@@ -217,6 +217,7 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     ai_configured: false,
     preparation_execution_enabled: false,
     model: "@cf/google/gemma-4-26b-a4b-it",
+    fallback_model: null,
     task_execution_enabled: false
   });
 });
@@ -272,11 +273,19 @@ test("serves an online-first Megan capability manifest without claiming connecto
     preparation_execution: false,
     integrations: {
       web_research: "not_configured",
+      websites_apis: "not_configured",
       gmail: "not_connected",
       google_calendar: "not_connected",
+      google_drive: "not_connected",
+      github: "not_connected",
+      cloudflare: "not_connected",
+      supabase: "not_connected",
+      outlook: "not_connected",
+      whatsapp: "not_connected",
       slack: "not_connected"
     },
-    local_companion: "deferred"
+    local_companion: "deferred",
+    windows_companion: "deferred"
   });
 });
 
@@ -317,6 +326,8 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(response.status, 200);
   assert.equal(payload.conversation_id, "conversation-1");
   assert.equal(payload.reply, "Let's list your top priorities first.");
+  assert.equal(payload.agent.id, "planner");
+  assert.equal(payload.fallback_used, false);
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
@@ -325,6 +336,45 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(db.batches.length, 1);
   assert.equal(db.batches[0].length, 3);
   assert.ok(db.batches[0].every((statement) => statement.values.includes("user-subject-123")));
+});
+
+test("falls back to the configured backup brain when the primary chat model fails", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase({ conversations: ["conversation-backup"] });
+  const models = [];
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ conversation_id: "conversation-backup", message: "Explain this error and debug the code." })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      MEGAN_AI_FALLBACK_MODEL: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      AI: { run: async (model) => {
+        models.push(model);
+        if (model === "@cf/google/gemma-4-26b-a4b-it") throw new Error("primary unavailable");
+        return { response: "Backup brain is responding." };
+      }}
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.reply, "Backup brain is responding.");
+  assert.equal(payload.model, "@cf/mistralai/mistral-small-3.1-24b-instruct");
+  assert.equal(payload.fallback_used, true);
+  assert.equal(payload.agent.id, "engineering");
+  assert.deepEqual(models, [
+    "@cf/google/gemma-4-26b-a4b-it",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct"
+  ]);
 });
 
 test("fails cloud chat clearly when the Workers AI binding is absent", async () => {
@@ -494,4 +544,22 @@ test("does not run external message actions automatically", async () => {
   assert.equal(response.status, 201);
   assert.equal(action.status, "pending_approval");
   assert.equal(aiCalled, false);
+});
+
+test("exposes the specialist agent registry without granting tool execution", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/agents", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.routing, "keyword-assisted");
+  assert.equal(payload.external_tools_enabled, false);
+  assert.ok(payload.agents.some(agent => agent.id === "engineering"));
+  assert.ok(payload.agents.every(agent => agent.tools.length === 0));
 });

@@ -1,0 +1,122 @@
+(() => {
+  const gmailStatus = document.getElementById("gmail-connection-status");
+  const calendarStatus = document.getElementById("calendar-connection-status");
+  if (!gmailStatus || !calendarStatus) return;
+  let googleConnected = false;
+  let googleConfigured = false;
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[char]));
+
+  async function loadConnection() {
+    try {
+      const response = await fetch("/api/integrations/google/status", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Unable to check Google connection.");
+      const connected = data.connected === true;
+      const configured = data.configured === true;
+      googleConnected = connected;
+      googleConfigured = configured;
+      for (const service of ["gmail", "calendar"]) {
+        const status = document.getElementById(service + "-connection-status");
+        const detail = document.getElementById(service + "-connection-detail");
+        const card = document.querySelector('[data-google-connector="' + service + '"]');
+        const button = card?.querySelector("[data-google-connect]");
+        if (status) status.textContent = connected ? "Connected" : configured ? "Not connected" : "Setup required";
+        if (detail) detail.textContent = connected
+          ? (data.email ? "Connected as " + data.email + " · read-only" : "Google account connected · read-only")
+          : !configured
+            ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
+            : service === "gmail"
+              ? "Messages are read-only; Megan cannot send or modify email."
+              : "Calendar events are read-only; Megan cannot create or modify events.";
+        if (button) {
+          button.textContent = connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
+          button.dataset.googleDisconnect = connected ? "true" : "false";
+          button.disabled = !configured && !connected;
+        }
+      }
+    } catch (error) {
+      gmailStatus.textContent = "Unavailable";
+      calendarStatus.textContent = "Unavailable";
+      console.warn("Megan Google connection status:", error.message);
+    }
+  }
+
+
+  async function loadGooglePreview(service, button) {
+    const host = document.getElementById(service + "-results");
+    if (!host) return;
+    if (!googleConfigured) { host.textContent = "Google integration setup is incomplete. Configure the required Worker secrets in Cloudflare first."; return; }
+    if (!googleConnected) { host.textContent = "Connect your Google account first."; return; }
+    button.disabled = true;
+    host.textContent = "Loading securely…";
+    try {
+      const path = service === "gmail"
+        ? "/api/integrations/google/gmail/messages?maxResults=8"
+        : "/api/integrations/google/calendar/events?maxResults=15";
+      const response = await fetch(path, { credentials: "same-origin", headers: { Accept: "application/json" } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Unable to load Google data.");
+      if (service === "gmail") {
+        const items = Array.isArray(data.messages) ? data.messages : [];
+        host.innerHTML = items.length ? items.map(item =>
+          '<article class="google-result"><strong>' + escapeHtml(item.subject || "(No subject)") +
+          '</strong><small>' + escapeHtml(item.from || "Unknown sender") + ' · ' + escapeHtml(item.date) +
+          '</small><p>' + escapeHtml(item.snippet || "") + '</p></article>'
+        ).join("") : "<p>No matching inbox messages.</p>";
+      } else {
+        const items = Array.isArray(data.events) ? data.events : [];
+        host.innerHTML = items.length ? items.map(item =>
+          '<article class="google-result"><strong>' + escapeHtml(item.summary) +
+          '</strong><small>' + escapeHtml(item.start || "Time not set") + '</small>' +
+          (item.location ? '<p>' + escapeHtml(item.location) + '</p>' : "") +
+          (item.htmlLink ? '<a href="' + escapeHtml(item.htmlLink) + '" target="_blank" rel="noopener noreferrer">Open in Calendar</a>' : "") +
+          '</article>'
+        ).join("") : "<p>No upcoming events in the selected period.</p>";
+      }
+    } catch (error) {
+      host.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  document.addEventListener("click", async event => {
+    const loadButton = event.target.closest("[data-google-load]");
+    if (loadButton) { await loadGooglePreview(loadButton.dataset.googleLoad, loadButton); return; }
+    const button = event.target.closest("[data-google-connect]");
+    if (!button) return;
+    if (button.dataset.googleDisconnect !== "true") {
+      window.location.assign("/api/integrations/google/connect");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/integrations/google", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not disconnect Google.");
+      await loadConnection();
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("google") === "connected") {
+    window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    document.dispatchEvent(new CustomEvent("megan:toast", { detail: "Google account connected. Read-only permissions are active." }));
+  } else if (params.get("google") === "denied") {
+    window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+    document.dispatchEvent(new CustomEvent("megan:toast", { detail: "Google connection was cancelled." }));
+  }
+
+  loadConnection();
+})();

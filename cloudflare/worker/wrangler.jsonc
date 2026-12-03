@@ -3,11 +3,23 @@
   "name": "megan-assistant",
   "main": "src/index.js",
   "compatibility_date": "2026-12-03",
-  "workers_dev": true,
-  "ai": { "binding": "AI" },
-  "vars": { "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it" },
+  "workers_dev": false,
+  "preview_urls": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
+    "CF_ACCESS_TEAM_DOMAIN": "https://patient-lake-7e6a.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "9315a48cdf54b1833ccb86bce883f50f63dd4c582bfbdc99460a98a63e556e57"
+  },
   "observability": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
   },
   "assets": {
     "directory": "../../apps/web",
@@ -22,5 +34,25 @@
       "database_id": "325eeb06-f38e-477d-9300-0887038b49bb",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "previews": {
+    "ai": {
+      "binding": "AI"
+    },
+    "vars": {
+      "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+      "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "MEGAN_ENVIRONMENT": "preview",
+      "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
+      "CF_ACCESS_TEAM_DOMAIN": "https://patient-lake-7e6a.cloudflareaccess.com",
+      "CF_ACCESS_AUD": "65fd285a60f93f2fa0a6eb69488b2794cf4312386cc1084e3bd98a67797391e6"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "megan-assistant-preview",
+        "database_id": "514a4be3-7b0b-4fbc-b79b-04374e4b8260"
+      }
+    ]
+  }
 }

@@ -40,7 +40,10 @@ if (chatForm && chatInput && chatMessages && chatSend) {
       if (!response.ok) throw new Error(data.detail || "The cloud AI request failed.");
       conversationId = data.conversation_id || conversationId;
       waiting.textContent = data.reply;
-      if (chatStatus) chatStatus.textContent = `Cloud AI · ${data.model || "Megan"}`;
+      const specialist = typeof data.agent?.name === "string" ? data.agent.name : "Megan";
+      const modelLabel = data.model || "Cloud AI";
+      const fallbackLabel = data.fallback_used ? " · backup model" : "";
+      if (chatStatus) chatStatus.textContent = `${specialist} · ${modelLabel}${fallbackLabel}`;
     } catch (error) {
       waiting.textContent = `Sorry, I couldn't respond: ${error.message}`;
       waiting.classList.add("error");
