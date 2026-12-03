@@ -68,4 +68,4 @@ After the Worker is deployed with the migration and secrets:
 - Calendar reads event summaries, times, location and provider link only; it does not return descriptions or attendee lists.
 - Gmail sending and Calendar event creation/modification are not implemented.
 - Google API endpoints are GET-only in this release.
-- Disconnect deletes the stored encrypted credentials and outstanding OAuth states for the signed-in owner.
+- Disconnect attempts to revoke the provider refresh token, then deletes the stored encrypted credentials and outstanding OAuth states for the signed-in owner. If provider revocation fails, Megan reports that the remaining grant should be revoked from the Google Account security page.
