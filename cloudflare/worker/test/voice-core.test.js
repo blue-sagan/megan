@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const voice = require("../../../../apps/web/voice-core.js");
+const voice = require("../../../apps/web/voice-core.js");
 
 test("recognizes the Megan wake phrase without requiring exact capitalization", () => {
   assert.deepEqual(voice.parseWakePhrase("Hey Megan"), { activated: true, command: "" });
