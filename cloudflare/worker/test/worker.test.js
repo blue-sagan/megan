@@ -228,6 +228,11 @@ class FakeChatStatement {
   bind(...values) { this.values = values; return this; }
   async first() {
     this.db.reads.push({ sql: this.sql, values: this.values });
+    if (this.sql.includes("INSERT INTO ai_usage_minute")) return { request_count: 1 };
+    if (this.sql.includes("INSERT INTO ai_usage_daily")) return { request_count: 1 };
+    if (this.sql.includes("SELECT request_count, input_characters, output_characters")) {
+      return this.db.usage.get(this.values[0] + ":" + this.values[1]) || null;
+    }
     if (this.sql.includes("FROM conversations")) {
       return this.db.conversations.has(this.values[0]) && this.values[1] === "user-subject-123"
         ? { id: this.values[0] } : null;
@@ -240,11 +245,16 @@ class FakeChatStatement {
     if (this.sql.includes("FROM memories")) return { results: this.db.memories };
     return { results: [] };
   }
+  async run() {
+    this.db.reads.push({ sql: this.sql, values: this.values });
+    return { meta: { changes: 1 } };
+  }
 }
 class FakeChatDatabase {
   constructor({ history = [], memories = [], conversations = [] } = {}) {
     this.history = history; this.memories = memories;
     this.conversations = new Set(conversations); this.reads = []; this.batches = [];
+    this.usage = new Map();
   }
   prepare(sql) { return new FakeChatStatement(this, sql); }
   async batch(statements) {
@@ -287,6 +297,28 @@ test("serves an online-first Megan capability manifest without claiming connecto
     local_companion: "deferred",
     windows_companion: "deferred"
   });
+});
+
+test("returns AI usage quotas only for the authenticated owner", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/usage", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, DB: db },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.requests_today, 0);
+  assert.equal(payload.daily_limit, 500);
+  assert.equal(payload.remaining_today, 500);
+  assert.ok(db.reads.some(read =>
+    read.sql.includes("FROM ai_usage_daily") &&
+    read.values[0] === "user-subject-123"
+  ));
 });
 
 test("answers authenticated cloud chat with Workers AI and owner-scoped conversation context", async () => {

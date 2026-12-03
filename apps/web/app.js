@@ -75,10 +75,11 @@ async function request(path, options = {}) {
 }
 async function refresh() {
   try {
-    const [health, summary, actions] = await Promise.all([
+    const [health, summary, actions, usage] = await Promise.all([
       request("/api/health"),
       request("/api/summary"),
-      request("/api/actions?limit=100")
+      request("/api/actions?limit=100"),
+      request("/api/usage")
     ]);
     serviceMode = health.mode === "cloudflare" ? "cloudflare" : "unavailable";
     $("#system-status").textContent = health.status === "ok" ? "Megan cloud core is running" : "Megan needs attention";
@@ -86,6 +87,7 @@ async function refresh() {
     const modelLabel = (value) => typeof value === "string" ? value.split("/").pop().replaceAll("-", " ") : "not configured";
     $("#ai-status").textContent = health.ai_configured ? `Primary: ${modelLabel(health.model)} · backup: ${modelLabel(health.fallback_model)}` : "Workers AI not configured";
     $("#chat-status").textContent = health.ai_configured ? `AI ready · ${modelLabel(health.model)} + backup ${health.fallback_model ? "ready" : "off"}` : "Cloud AI setup required";
+    $("#usage-status").textContent = `${usage.requests_today}/${usage.daily_limit} requests today · ${usage.remaining_today} left`;
     $("#agent-status").textContent = health.preparation_execution_enabled ? "Research & preparation enabled" : "Task planning queue ready";
     $("#metric-total").textContent = summary.total;
     $("#metric-pending").textContent = summary.pending_approval;

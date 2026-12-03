@@ -1,6 +1,6 @@
 # MEGAN Build Status
 
-Last audited: 2026-12-03 (UTC)
+Last audited: 2026-12-03 (UTC)\nLatest feature branch: `feat/ai-usage-quotas` (usage controls implemented and tests green; awaiting review/merge/deployment).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -35,7 +35,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
 | Browser automation | NOT_STARTED | No authorized browser execution service |
 | Voice / wake word / speech output | NOT_STARTED | No voice pipeline present in repository |
-| Usage metering, quotas and abuse controls | NOT_STARTED | No per-user AI usage accounting/limits verified |
+| Usage metering, quotas and basic abuse controls | TESTED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; 79 Worker tests pass. Not yet merged/deployed. Global platform budget and customer billing remain unimplemented |
 | Durable queues / workflows | NOT_STARTED | Cron-backed research scheduling exists; no Queues/Workflows implementation verified |
 | R2 document storage / knowledge base | NOT_STARTED | No R2 binding or document indexing implementation verified |
 | Local FastAPI / Ollama service | IMPLEMENTED (separate local prototype) | FastAPI, SQLite and Ollama code/tests exist; not deployed as production AI brain |
@@ -84,7 +84,7 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 - [ ] Verify sign-in, sign-out, session expiry and rejected identities in a real browser.
 
 ### Phase B — production security and reliability
-- [ ] Add per-owner AI request/usage metering and configurable quotas.
+- [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
 - [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
 - [ ] Add explicit idempotency, retry, cancellation and recovery semantics to task execution.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.

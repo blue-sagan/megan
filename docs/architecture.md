@@ -62,3 +62,8 @@ Cloudflare Access and owner-scoped D1 isolate the private workspace. Memories ar
 ## Deferred local/offline phase
 
 The Windows companion, local Ollama runtime, PC control, offline buffering and local file access remain deferred. No local API is exposed publicly.
+
+
+## AI usage metering and request limits
+
+Chat requests reserve an owner-scoped daily allowance and per-minute window in D1 before model inference. Requests that exceed either limit receive HTTP 429. Accepted requests increment daily request and input-character totals; successful replies add output-character totals. The authenticated `GET /api/usage` endpoint returns the current UTC-day snapshot and remaining request allowance. Defaults are 500 requests per owner per UTC day and 30 per owner per minute, configurable with `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT`. Token counts are estimated from character totals and must not be treated as exact provider billing data. A global multi-tenant platform budget and billing ledger remain future work.
