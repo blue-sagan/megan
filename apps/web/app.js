@@ -214,3 +214,8 @@ document.querySelectorAll(".quick-action").forEach(button => {
 updatePermissionPreview();
 refresh();
 setInterval(refresh, 20000);
+
+
+document.addEventListener("megan:toast", event => {
+  if (typeof event.detail === "string") showToast(event.detail);
+});
