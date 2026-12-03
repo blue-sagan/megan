@@ -85,7 +85,7 @@ test("Google disconnect removes only the authenticated owner's connection", asyn
     { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { disconnected: false });
+  assert.deepEqual(await response.json(), { disconnected: true });
   assert.equal(db.calls.length, 2);
   assert.ok(db.calls.every(call => call.values[0] === "user-subject-123"));
 });
