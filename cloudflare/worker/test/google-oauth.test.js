@@ -4,7 +4,8 @@ import {
   buildGoogleAuthorizationUrl,
   createPkcePair,
   encryptSecret,
-  decryptSecret
+  decryptSecret,
+  refreshGoogleAccessToken
 } from "../src/google-oauth.js";
 
 test("builds a Google authorization URL with only read-only Gmail and Calendar scopes", () => {
@@ -64,4 +65,36 @@ test("does not expose a Google connection when required OAuth secrets are missin
   );
   assert.equal(response.status, 503);
   assert.match((await response.json()).detail, /client ID is not configured/);
+});
+
+test("refreshes a Google access token using the encrypted refresh token", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const encrypted = await encryptSecret("refresh-token", key);
+  let requested = null;
+  const token = await refreshGoogleAccessToken({
+    encryptedRefreshToken: encrypted,
+    encryptionKey: key,
+    clientId: "client-id",
+    clientSecret: "client-secret",
+    fetchImpl: async (url, init) => {
+      requested = { url, init };
+      return Response.json({ access_token: "short-lived-access-token", expires_in: 3600 });
+    }
+  });
+  assert.equal(token.access_token, "short-lived-access-token");
+  assert.equal(requested.url, "https://oauth2.googleapis.com/token");
+  assert.equal(new URLSearchParams(requested.init.body).get("refresh_token"), "refresh-token");
+  assert.equal(new URLSearchParams(requested.init.body).get("grant_type"), "refresh_token");
+});
+
+test("does not return access tokens when Google refresh fails", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const encrypted = await encryptSecret("refresh-token", key);
+  await assert.rejects(() => refreshGoogleAccessToken({
+    encryptedRefreshToken: encrypted,
+    encryptionKey: key,
+    clientId: "client-id",
+    clientSecret: "client-secret",
+    fetchImpl: async () => Response.json({ error: "invalid_grant" }, { status: 400 })
+  }), /Google token refresh failed/);
 });
