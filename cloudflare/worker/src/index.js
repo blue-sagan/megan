@@ -1,6 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret } from "./google-oauth.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -352,12 +353,145 @@ async function handleChat(request, env, identity) {
   return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model });
 }
 
+ 
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+}
+
+async function sha256Base64Url(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return base64Url(new Uint8Array(digest));
+}
+
+function randomOAuthState() {
+  return base64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function startGoogleOAuth(request, env, identity, db) {
+  if (!env.GOOGLE_CLIENT_ID) return errorResponse("Google OAuth client ID is not configured.", 503);
+  if (!env.GOOGLE_CLIENT_SECRET) return errorResponse("Google OAuth client secret is not configured.", 503);
+  if (!env.GOOGLE_TOKEN_ENCRYPTION_KEY) return errorResponse("Google token encryption key is not configured.", 503);
+  const url = new URL(request.url);
+  const redirectUri = `${url.origin}/api/integrations/google/callback`;
+  const state = randomOAuthState();
+  const pkce = await createPkcePair();
+  const timestamp = new Date();
+  const expiresAt = new Date(timestamp.getTime() + 10 * 60 * 1000).toISOString();
+  await db.prepare(
+    "INSERT INTO oauth_states (state_hash, owner_id, code_verifier, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(await sha256Base64Url(state), identity.id, pkce.verifier, timestamp.toISOString(), expiresAt).run();
+  const authorizationUrl = buildGoogleAuthorizationUrl({
+    clientId: env.GOOGLE_CLIENT_ID,
+    redirectUri,
+    state,
+    codeChallenge: pkce.challenge
+  });
+  return Response.redirect(authorizationUrl, 302);
+}
+
+async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  const providerError = url.searchParams.get("error");
+  if (providerError) return Response.redirect(`${url.origin}/?google=denied`, 302);
+  if (!state || !code || state.length > 256 || code.length > 4096) {
+    return errorResponse("Google OAuth callback is missing required parameters.", 400);
+  }
+  const stateHash = await sha256Base64Url(state);
+  const pending = await db.prepare(
+    "SELECT owner_id, code_verifier, expires_at FROM oauth_states WHERE state_hash = ?"
+  ).bind(stateHash).first();
+  if (!pending || !Number.isFinite(Date.parse(pending.expires_at)) || Date.parse(pending.expires_at) <= Date.now()) {
+    if (pending) await db.prepare("DELETE FROM oauth_states WHERE state_hash = ?").bind(stateHash).run();
+    return errorResponse("Google OAuth state is invalid or expired. Start the connection again.", 400);
+  }
+  await db.prepare("DELETE FROM oauth_states WHERE state_hash = ?").bind(stateHash).run();
+
+  const redirectUri = `${url.origin}/api/integrations/google/callback`;
+  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+      code_verifier: pending.code_verifier
+    })
+  });
+  const tokens = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || typeof tokens.access_token !== "string") {
+    return errorResponse("Google could not complete authorization. Check the OAuth client and redirect URI.", 502);
+  }
+  let encryptedRefreshToken = null;
+  if (typeof tokens.refresh_token === "string" && tokens.refresh_token) {
+    encryptedRefreshToken = await encryptSecret(tokens.refresh_token, decodeEncryptionKey(env.GOOGLE_TOKEN_ENCRYPTION_KEY));
+  }
+  const existing = await db.prepare(
+    "SELECT refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+  ).bind(pending.owner_id).first();
+  encryptedRefreshToken ||= existing?.refresh_token_encrypted || null;
+  if (!encryptedRefreshToken) {
+    return errorResponse("Google did not return a refresh token. Revoke Megan's Google access and connect again.", 409);
+  }
+
+  let email = null;
+  try {
+    const profileResponse = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json" }
+    });
+    if (profileResponse.ok) {
+      const profile = await profileResponse.json();
+      email = typeof profile.email === "string" ? profile.email.slice(0, 320) : null;
+    }
+  } catch { /* Account identity is optional; OAuth token storage remains authoritative. */ }
+
+  const grantedScopes = typeof tokens.scope === "string" ? tokens.scope : "";
+  const now = new Date().toISOString();
+  await db.prepare(
+    `INSERT INTO google_connections (owner_id, email, refresh_token_encrypted, granted_scopes, connected_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_id) DO UPDATE SET email = excluded.email,
+       refresh_token_encrypted = excluded.refresh_token_encrypted,
+       granted_scopes = excluded.granted_scopes, updated_at = excluded.updated_at`
+  ).bind(pending.owner_id, email, encryptedRefreshToken, grantedScopes, now, now).run();
+  return Response.redirect(`${url.origin}/?google=connected`, 302);
+}
+
 async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
 
   if (pathname === "/api/health" && method === "GET") {
     return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, task_execution_enabled: false });
+  }
+  if (pathname === "/api/integrations/google/connect" && method === "GET") {
+    return startGoogleOAuth(request, env, identity, await requireDatabase(env));
+  }
+  if (pathname === "/api/integrations/google/callback" && method === "GET") {
+    return completeGoogleOAuth(request, env, await requireDatabase(env), options.fetchImpl || fetch);
+  }
+  if (pathname === "/api/integrations/google/status" && method === "GET") {
+    const db = await requireDatabase(env);
+    const connection = await db.prepare(
+      "SELECT email, granted_scopes, connected_at, updated_at FROM google_connections WHERE owner_id = ?"
+    ).bind(identity.id).first();
+    return json({
+      connected: Boolean(connection),
+      email: connection?.email || null,
+      scopes: connection?.granted_scopes ? connection.granted_scopes.split(" ") : [],
+      connected_at: connection?.connected_at || null
+    });
+  }
+  if (pathname === "/api/integrations/google" && method === "DELETE") {
+    const db = await requireDatabase(env);
+    await db.prepare("DELETE FROM google_connections WHERE owner_id = ?").bind(identity.id).run();
+    await db.prepare("DELETE FROM oauth_states WHERE owner_id = ?").bind(identity.id).run();
+    return json({ disconnected: true });
   }
   if (pathname === "/api/me" && method === "GET") {
     return json({ id: identity.id, email: identity.email });
@@ -371,7 +505,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       task_planning: true,
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
-      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "not_connected", google_calendar: "not_connected", slack: "not_connected" },
+      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "google_oauth_readonly", google_calendar: "google_oauth_readonly", slack: "not_connected" },
       local_companion: "deferred"
     });
   }
@@ -519,7 +653,8 @@ export async function handleRequest(request, env, authOptions = {}) {
     try {
       if (url.pathname.startsWith("/api/")) {
         return await handleApi(request, env, identity, url, {
-          researchFetchImpl: authOptions.researchFetchImpl || fetch
+          researchFetchImpl: authOptions.researchFetchImpl || fetch,
+          fetchImpl: authOptions.fetchImpl || fetch
         });
       }
       return await serveAsset(request, env);
