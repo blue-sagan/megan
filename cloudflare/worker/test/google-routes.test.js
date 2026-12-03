@@ -50,10 +50,9 @@ test("Gmail read endpoint refreshes credentials and returns only message metadat
     }),
     env,
     {
-      fetchImpl: fixture.fetchImpl,
-      researchFetchImpl: fixture.fetchImpl,
       fetchImpl: async (url, init) => {
         const target = String(url);
+        if (target.includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
         urls.push(target);
         if (target === "https://oauth2.googleapis.com/token") {
           return Response.json({ access_token: "short-lived-token" });
@@ -92,7 +91,10 @@ test("Calendar read endpoint validates the time window before contacting Google"
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
     env,
-    { fetchImpl: async () => { requests += 1; return Response.json({}); } }
+    { fetchImpl: async (url, init) => {
+      if (String(url).includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
+      requests += 1; return Response.json({});
+    } }
   );
   assert.equal(response.status, 422);
   assert.equal(requests, 0);
@@ -107,8 +109,9 @@ test("Calendar read endpoint returns bounded primary-calendar event fields", asy
     }),
     env,
     {
-      fetchImpl: async url => {
+      fetchImpl: async (url, init) => {
         const target = String(url);
+        if (target.includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
         if (target === "https://oauth2.googleapis.com/token") {
           return Response.json({ access_token: "short-lived-token" });
         }
