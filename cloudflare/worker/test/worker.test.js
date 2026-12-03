@@ -272,11 +272,19 @@ test("serves an online-first Megan capability manifest without claiming connecto
     preparation_execution: false,
     integrations: {
       web_research: "not_configured",
+      websites_apis: "not_configured",
       gmail: "not_connected",
       google_calendar: "not_connected",
+      google_drive: "not_connected",
+      github: "not_connected",
+      cloudflare: "not_connected",
+      supabase: "not_connected",
+      outlook: "not_connected",
+      whatsapp: "not_connected",
       slack: "not_connected"
     },
-    local_companion: "deferred"
+    local_companion: "deferred",
+    windows_companion: "deferred"
   });
 });
 
