@@ -155,7 +155,8 @@ export async function runApiKeyProvider({ provider, apiKey, model, messages, fet
       messages: messages.filter(item => item.role !== "system")
     });
   } else {
-    endpoint = `${config.endpoint}/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    endpoint = `${config.endpoint}/${encodeURIComponent(selectedModel)}:generateContent`;
+    headers["x-goog-api-key"] = apiKey.trim();
     body = JSON.stringify({
       systemInstruction: { parts: [{ text: messages.find(item => item.role === "system")?.content || "" }] },
       contents: messages.filter(item => item.role !== "system").map(item => ({
