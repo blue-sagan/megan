@@ -56,19 +56,13 @@ Before enabling it in production:
 
 1. Create a Google OAuth 2.0 Web application client. Add `https://megan.melyqratech.site/api/integrations/google/callback` as an authorized redirect URI.
 2. Configure the OAuth consent screen and add the intended account as a test user if the app is in Testing.
-3. Set Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. Generate a base64url-encoded 32-byte key in PowerShell (keep it private):
-
-   ```powershell
-   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-   $bytes = New-Object byte[] 32
-   $rng.GetBytes($bytes)
-   $key = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
-   $key | Set-Clipboard
-   ```
-
-   From `cloudflare/worker`, run `npx wrangler secret put GOOGLE_CLIENT_ID`, `npx wrangler secret put GOOGLE_CLIENT_SECRET`, and `npx wrangler secret put GOOGLE_TOKEN_ENCRYPTION_KEY`; paste each value only at the secure terminal prompt. Never commit secrets or put them in `wrangler.jsonc`.
-4. Review and apply `0003_google_connections.sql` to the dedicated `megan-assistant` D1 database.
-5. Deploy the Worker and test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access.
+3. In Cloudflare, open **Workers & Pages → megan-assistant → Settings → Variables and Secrets**. Add these as encrypted Worker secrets (not plain-text variables):
+   - `GOOGLE_CLIENT_ID` — the Web OAuth client ID from Google Cloud.
+   - `GOOGLE_CLIENT_SECRET` — the matching Web OAuth client secret.
+   - `GOOGLE_TOKEN_ENCRYPTION_KEY` — a cryptographically random 32-byte key encoded as Base64URL. Keep a secure backup; Megan cannot recover it if lost.
+   Never put secret values in GitHub, Wrangler configuration, issue comments or ChatGPT.
+4. In **D1 → megan-assistant → Console**, review and apply the SQL from `cloudflare/worker/migrations/0003_google_connections.sql`.
+5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Production builds remain disabled until explicitly approved.
 
 The D1 migration and Worker deployment have deliberately not been applied by this change. The Google credentials and encryption key are not available in the repository, and production should not be changed until those secrets and the migration are configured.
 
