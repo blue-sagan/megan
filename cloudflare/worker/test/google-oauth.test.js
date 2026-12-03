@@ -155,3 +155,25 @@ test("does not consume a pending OAuth state when the callback belongs to anothe
   assert.equal(response.status, 403);
   assert.equal(stateConsumed, false);
 });
+
+
+test("reports Google setup as incomplete until all Worker OAuth secrets are configured", async () => {
+  const { handleRequest } = await import("../src/index.js");
+  const { createAccessFixture } = await import("./helpers.js");
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/status", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    {
+      ...fixture.env,
+      DB: { prepare() { return { bind() { return { async first() { return null; } }; } }; } }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  const status = await response.json();
+  assert.equal(status.connected, false);
+  assert.equal(status.configured, false);
+});
