@@ -3,6 +3,7 @@ import { classifyAction, personalityInstruction, normalizePersonality, normalize
 import { prepareTask } from "./research.js";
 import { startGoogleConnection, completeGoogleConnection, getGoogleConnectionStatus, disconnectGoogleConnection } from "./google-connections.js";
 import { listGmailMessages, listGoogleCalendarEvents } from "./google-api.js";
+import { createScheduledTask, listScheduledTasks, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -444,6 +445,19 @@ async function handleApi(request, env, identity, url, options = {}) {
     return json(result);
   }
 
+  if (pathname === "/api/schedules" && method === "GET") {
+    return json(await listScheduledTasks({ db, identity }));
+  }
+  if (pathname === "/api/schedules" && method === "POST") {
+    const body = await readJson(request);
+    const schedule = await createScheduledTask({ db, identity, body });
+    return json(schedule, 201);
+  }
+  const scheduleMatch = pathname.match(/^\\/api\\/schedules\\/([a-f0-9-]+)$/i);
+  if (scheduleMatch && method === "DELETE") {
+    return json(await disableScheduledTask({ db, identity, scheduleId: scheduleMatch[1] }));
+  }
+
   if (pathname === "/api/actions" && method === "GET") {
     const limit = Math.min(200, Math.max(1, Number.parseInt(searchParams.get("limit") || "100", 10) || 100));
     const status = searchParams.get("status");
@@ -580,5 +594,11 @@ export async function handleRequest(request, env, authOptions = {}) {
 export default {
   async fetch(request, env) {
     return handleRequest(request, env);
+  },
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runDueSchedules({
+      env,
+      now: Number.isFinite(controller?.scheduledTime) ? controller.scheduledTime : Date.now()
+    }));
   }
 };
