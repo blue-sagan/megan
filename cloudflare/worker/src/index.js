@@ -597,6 +597,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       "SELECT email, granted_scopes, connected_at, updated_at FROM google_connections WHERE owner_id = ?"
     ).bind(identity.id).first();
     return json({
+      configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_TOKEN_ENCRYPTION_KEY),
       connected: Boolean(connection),
       email: connection?.email || null,
       scopes: connection?.granted_scopes ? connection.granted_scopes.split(" ") : [],
