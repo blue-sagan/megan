@@ -12,7 +12,8 @@ import {
 import {
   startGoogleConnection,
   completeGoogleConnection,
-  getGoogleConnectionStatus
+  getGoogleConnectionStatus,
+  disconnectGoogleConnection
 } from "../src/google-connections.js";
 
 const cryptoImpl = webcrypto;
@@ -169,6 +170,32 @@ test("rejects and revokes tokens carrying permissions outside the read-only allo
   }), /permissions beyond Megan's read-only allowlist/);
   assert.equal(revoked, true);
   assert.equal(storedCredentials, false);
+});
+
+test("disconnect revokes the provider refresh token and removes local encrypted credentials", async () => {
+  const encryptedRefresh = await encryptSecret("provider-refresh-token", encryptionKey, cryptoImpl);
+  const calls = [];
+  const db = { prepare(sql) { return { bind(...values) { return {
+    first: async () => ({ encrypted_refresh_token: encryptedRefresh }),
+    run: async () => { calls.push({ sql, values }); return { success: true, meta: { changes: 1 } }; }
+  }; } }; } };
+  let revoked = false;
+  const result = await disconnectGoogleConnection({
+    db,
+    identity: { id: "owner-123" },
+    env: { GOOGLE_TOKEN_ENCRYPTION_KEY: encryptionKey },
+    cryptoImpl,
+    fetchImpl: async (url, options) => {
+      assert.equal(String(url), "https://oauth2.googleapis.com/revoke");
+      assert.equal(new URLSearchParams(options.body).get("token"), "provider-refresh-token");
+      revoked = true;
+      return new Response(null, { status: 200 });
+    }
+  });
+  assert.deepEqual(result, { disconnected: true, provider_revoked: true });
+  assert.equal(revoked, true);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => call.values[0] === "owner-123"));
 });
 
 test("connection status exposes service grants but never token material", async () => {
