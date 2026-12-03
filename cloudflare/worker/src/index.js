@@ -397,6 +397,10 @@ async function startGoogleOAuth(request, env, identity, db) {
 
 async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   const url = new URL(request.url);
+  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
+  if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
+    return errorResponse("Google OAuth callback hostname does not match the configured redirect URI.", 403);
+  }
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
   const providerError = url.searchParams.get("error");
@@ -412,10 +416,6 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
     return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
   }
 
-  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
-  if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
-    return errorResponse("Google OAuth callback hostname does not match the configured redirect URI.", 403);
-  }
   const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
