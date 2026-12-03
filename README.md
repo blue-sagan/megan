@@ -56,7 +56,17 @@ Before enabling it in production:
 
 1. Create a Google OAuth 2.0 Web application client. Add `https://megan.melyqratech.site/api/integrations/google/callback` as an authorized redirect URI.
 2. Configure the OAuth consent screen and add the intended account as a test user if the app is in Testing.
-3. Set Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. The encryption key must be a base64url-encoded 32-byte random key; never commit it or put it in `wrangler.jsonc`.
+3. Set Worker secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_TOKEN_ENCRYPTION_KEY`. Generate a base64url-encoded 32-byte key in PowerShell (keep it private):
+
+   ```powershell
+   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+   $bytes = New-Object byte[] 32
+   $rng.GetBytes($bytes)
+   $key = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+   $key | Set-Clipboard
+   ```
+
+   From `cloudflare/worker`, run `npx wrangler secret put GOOGLE_CLIENT_ID`, `npx wrangler secret put GOOGLE_CLIENT_SECRET`, and `npx wrangler secret put GOOGLE_TOKEN_ENCRYPTION_KEY`; paste each value only at the secure terminal prompt. Never commit secrets or put them in `wrangler.jsonc`.
 4. Review and apply `0003_google_connections.sql` to the dedicated `megan-assistant` D1 database.
 5. Deploy the Worker and test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access.
 
