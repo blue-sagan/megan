@@ -3,7 +3,7 @@ import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
-import { listAgents, selectAgent, runWithModelFallback } from "./ai-core.js";
+import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -331,11 +331,7 @@ async function handleChat(request, env, identity) {
   const generated = inference.output;
   const model = inference.model;
 
-  const reply = typeof generated === "string"
-    ? generated.trim()
-    : typeof generated?.response === "string"
-      ? generated.response.trim()
-      : "";
+  const reply = extractAssistantText(generated);
   if (!reply) {
     return errorResponse("Megan's cloud AI returned an empty response. Please try again.", 502);
   }
