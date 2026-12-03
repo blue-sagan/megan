@@ -85,7 +85,7 @@ async function refresh() {
     $("#system-detail").textContent = MeganServiceMode.getServiceDetail(serviceMode);
     $("#ai-status").textContent = health.ai_configured ? "Workers AI configured" : "Workers AI not configured";
     $("#chat-status").textContent = health.ai_configured ? "Cloud AI ready" : "Cloud AI setup required";
-    $("#agent-status").textContent = health.task_execution_enabled ? "Workflow runner enabled" : "Task planning queue ready";
+    $("#agent-status").textContent = health.preparation_execution_enabled ? "Research & preparation enabled" : "Task planning queue ready";
     $("#metric-total").textContent = summary.total;
     $("#metric-pending").textContent = summary.pending_approval;
     $("#metric-queued").textContent = summary.queued + summary.approved + summary.executing;
