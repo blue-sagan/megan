@@ -78,6 +78,28 @@ export async function listScheduledTasks({ db, identity }) {
   }));
 }
 
+export async function listScheduledTaskRuns({ db, identity, scheduleId, limit = 20 }) {
+  const ownerId = requireOwner(identity);
+  if (typeof scheduleId !== "string" || !/^[a-f0-9-]{1,80}$/i.test(scheduleId)) {
+    throw Object.assign(new Error("Invalid schedule ID."), { status: 422 });
+  }
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(String(limit), 10) || 20));
+  const result = await db.prepare(
+    `SELECT r.id, r.status, r.result, r.started_at, r.finished_at
+       FROM scheduled_task_runs r
+       INNER JOIN scheduled_tasks s
+         ON s.id = r.schedule_id AND s.owner_id = r.owner_id
+      WHERE r.schedule_id = ? AND r.owner_id = ?
+      ORDER BY r.started_at DESC
+      LIMIT ?`
+  ).bind(scheduleId, ownerId, safeLimit).all();
+
+  return (result.results || []).map((row) => ({
+    ...row,
+    result: parseJson(row.result)
+  }));
+}
+
 export async function disableScheduledTask({ db, identity, scheduleId, now = Date.now() }) {
   const ownerId = requireOwner(identity);
   const result = await db.prepare(
