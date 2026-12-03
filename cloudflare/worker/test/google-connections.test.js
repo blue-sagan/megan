@@ -90,7 +90,7 @@ test("start Google OAuth stores a hashed one-time state and returns a PKCE redir
   assert.match(calls[1].sql, /INSERT INTO google_oauth_states/);
   assert.equal(calls[1].values[1], "owner-123");
   assert.notEqual(calls[1].values[0], url.searchParams.get("state"));
-  assert.equal(calls[1].values[2], url.searchParams.get("code_challenge") === calls[1].values[2] ? "" : calls[1].values[2]);
+  assert.match(calls[1].values[2], /^[A-Za-z0-9_-]{43,128}$/);
   assert.equal(calls[1].values[3], "1970-01-01T00:10:01.000Z");
 });
 
