@@ -1,5 +1,5 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
-import { classifyAction } from "./policy.js";
+import { classifyAction, personalityInstruction } from "./policy.js";
 import { prepareTask } from "./research.js";
 
 const JSON_HEADERS = {
@@ -234,10 +234,11 @@ async function transitionAction(env, identity, actionId, nextStatus) {
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
-function buildMeganSystemPrompt(memoryRecords) {
+function buildMeganSystemPrompt(memoryRecords, personality = "balanced") {
   return [
     "You are Megan, an online-first personal AI assistant.",
     "Be practical, clear, thoughtful and honest about what is and is not connected.",
+    personalityInstruction(personality),
     "You can converse, help plan workflows and use the user-authorized memory supplied below.",
     "You can use dashboard task workflows for read-only web research and for preparing drafts. This chat itself does not browse the web or connect to Gmail, Calendar or Slack.",
     "Never claim you searched current websites in this chat, accessed a private account, sent a message, submitted a form, booked travel or completed a payment. Dashboard research tasks use retrieved search snippets and provide source links; they do not guarantee full-page access.",
@@ -253,6 +254,7 @@ function buildMeganSystemPrompt(memoryRecords) {
 async function handleChat(request, env, identity) {
   const body = await readJson(request);
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
+  const personality = typeof body.personality === "string" ? body.personality : "balanced";
   if (!userMessage || userMessage.length > 4000) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
@@ -308,7 +310,7 @@ async function handleChat(request, env, identity) {
   try {
     generated = await env.AI.run(model, {
       messages: [
-        { role: "system", content: buildMeganSystemPrompt(memoryRecords) },
+        { role: "system", content: buildMeganSystemPrompt(memoryRecords, personality) },
         ...history,
         { role: "user", content: userMessage }
       ],
