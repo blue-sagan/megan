@@ -1,82 +1,66 @@
-# Melyqra AI — personal super-agent
+# Megan — online personal AI assistant
 
-Melyqra AI is a standalone personal assistant built around a browser dashboard, a local AI runtime and a restricted Windows companion.
+Megan is an online-first personal AI assistant designed to research, plan and coordinate work across connected services, while keeping the user in control of consequential actions.
 
-## Current implementation
+The current implementation is a Cloudflare-based online foundation. The local FastAPI, Ollama and Windows companion code remains in the repository for a later offline milestone; it is not the active product direction.
 
-The checked-in application is a **local development prototype**:
+## Online architecture
 
-- FastAPI serves the dashboard and local API.
-- SQLite stores actions, approvals, audit events and saved memories.
-- Ollama provides local chat inference. Defaults are `http://127.0.0.1:11434` and `qwen2.5:1.5b`; set `OLLAMA_BASE_URL` and `OLLAMA_MODEL` environment variables to override them.
-- The Windows companion can launch only Notepad, Calculator, File Explorer or VS Code, and only after an approved `launch_app` task is claimed.
-- The permission policy automatically queues only the read/draft action types it recognizes, requires approval for selected modifying actions, and blocks unknown or high-risk action types.
+- **Cloudflare Access** protects the private workspace and authenticates the owner.
+- **Cloudflare Workers** hosts the authenticated API and policy checks.
+- **Workers Static Assets** serves the dashboard.
+- **Workers AI** provides online conversational inference through the `AI` binding.
+- **D1** stores owner-scoped tasks, memories, chat history and audit events.
+- **Connected services** (web research, Gmail, Google Calendar, Slack and others) will be added through explicit, revocable integrations.
 
-The FastAPI service remains a local development prototype and must stay bound to `127.0.0.1`. A separate Cloudflare Worker foundation now lives in `cloudflare/worker`; it is not deployed and has no provisioned D1 database or configured Access application yet.
+## Current state
 
-## Run on Windows
+- Cloudflare Access JWT verification and protected dashboard assets are implemented.
+- Task planning, default-deny policy, approvals, audit records and owner-scoped memory are implemented.
+- Cloud chat now calls the Workers AI binding and persists conversation history in owner-scoped D1 tables.
+- The dashboard is rebranded as Megan and describes the online-first product.
+- Gmail, Calendar, Slack, live web research and external task execution are **not connected yet**. The queue currently records plans and approval states; it does not execute external workflows.
+- Cloudflare resources have not been provisioned and the Worker has not been deployed.
 
-Requirements: Windows 10/11, Python 3.11 or newer, PowerShell and Ollama.
+## Capabilities and autonomy model
 
-1. Start Ollama and make sure the configured model is available:
-   ```powershell
-   ollama pull qwen2.5:1.5b
-   ```
-2. Open PowerShell in the project folder and run:
-   ```powershell
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-   .\launch-local.ps1
-   ```
-3. Open **http://127.0.0.1:8765**.
-4. In a second PowerShell window, run:
-   ```powershell
-   .\run-windows-agent.ps1
-   ```
-5. Create an allowlisted app-launch task in the dashboard, approve it, and verify the companion reports the result.
+| Capability | Intended behavior | Current status |
+|---|---|---|
+| Autonomous workflows | Plan research, comparisons, forms, bookings and expense reports | Task planning and policy only |
+| Proactive context | Use user-approved memory and explicitly connected activity | User-managed memory is available |
+| Multi-system orchestration | Coordinate email, calendar, chat and web services | Connectors not connected |
+| Cloud conversation | Secure online chat with persistent conversation history | Implemented; requires configured Cloudflare resources |
+| External actions | Send, submit, book or purchase after review | Approval queue exists; executors not enabled |
 
-Stop either process with `Ctrl+C`. Do not change the API bind address to `0.0.0.0`, port-forward it, or expose it publicly.
+Routine reading, research and preparation may be automated once the relevant connectors and workers exist. Sending messages, publishing, form submission, bookings and purchases must pause for explicit approval. Money transfers, arbitrary shell execution and destructive account actions remain blocked by default.
 
-## Run tests
+Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
 
-From the project root in PowerShell:
+## Cloudflare setup
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s services\api\tests -t services\api -v
+The Cloudflare Worker lives in `cloudflare/worker`. Before preview or deployment:
+
+1. Create a new dedicated D1 database named `megan-assistant` in the Cloudflare account used for this project.
+2. Apply `0001_initial.sql` and `0002_conversations.sql`.
+3. Replace the placeholder D1 ID in `cloudflare/worker/wrangler.jsonc`.
+4. Configure a Cloudflare Access application for the Megan hostname and set `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`.
+5. Confirm Workers AI availability and review usage billing before invoking chat.
+
+No Cloudflare resources are created and no deployment is performed by this repository change. Workers AI is usage-billed; review [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [the model catalog](https://developers.cloudflare.com/workers-ai/models/).
+
+## Tests
+
+Worker tests:
+
+```bash
+cd cloudflare/worker
+npm ci
+npm test
+npm run check
 ```
 
-## Project structure
+The local Python tests can still be run using the existing Windows instructions, but local and offline features are deferred until the online product is established.
 
-```text
-apps/
-  web/                 Browser dashboard
-  windows-agent/       Restricted local Windows companion
-services/api/
-  app/                 FastAPI routes, policy and SQLite store
-  tests/               Unit and API tests
-docs/                  Architecture and roadmap
-cloudflare/worker/      Cloud API, D1 migration and Access verification scaffold
-launch-local.ps1       Start local dashboard and API
-run-windows-agent.ps1  Start Windows companion
-```
+## Project boundaries
 
-## Planned Cloudflare architecture
-
-The selected cloud platform is the **Melyqra Cloudflare account**:
-
-- **Workers** for the cloud API and server-side business logic.
-- **Workers Static Assets** for dashboard delivery.
-- **D1** for cloud relational data.
-- **Cloudflare secrets** for server-side credentials.
-
-The Windows companion is intended to remain a local process and initiate authenticated outbound communication. The cloud service must never expose a listening port on the user's PC or gain unrestricted command execution.
-
-The repository now includes a Worker API scaffold, an owner-scoped D1 migration and Cloudflare Access JWT verification. The D1 database and Access application have not been created or configured, and the Worker has not been deployed. The cloud chat route and Windows companion bridge remain unfinished. No Cloudflare resources have been created or deployed. Cloud provisioning, applying migrations and production deployment require separate approval.
-
-## Security boundaries
-
-- No arbitrary shell execution or unrestricted desktop control.
-- Consequential external actions must require approval at execution time.
-- Destructive, credential-changing and financial actions remain blocked by default.
-- Browser content, messages and saved memories are untrusted data, not authority to change policy.
-- Never commit API tokens, passwords, OAuth refresh tokens or private keys.
-- Keep Melyqra AI separate from Melyqra Pay and iHotel databases, credentials and deployments.
+Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases, secrets, payment integrations or deployments.

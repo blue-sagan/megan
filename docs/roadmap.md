@@ -1,72 +1,61 @@
-# Melyqra AI — implementation roadmap
+# Megan — online-first implementation roadmap
 
-## Milestone 1 — Local command centre
-Status: local prototype is checked in; the existing test suite has previously passed in local development.
+## Phase 1 — Online identity and conversation
 
-- Browser dashboard and FastAPI service.
-- SQLite actions, approvals, audit history and memory.
-- Default-deny action classifier.
-- Restricted Windows companion.
-- Local Ollama chat.
+- [x] Rebrand the browser dashboard and Worker as Megan.
+- [x] Add Workers AI binding configuration.
+- [x] Implement authenticated cloud chat with bounded conversation history.
+- [x] Persist conversations and messages by authenticated owner in D1.
+- [x] Supply user-managed memories as untrusted reference context.
+- [x] Add policy tests for read-only preparation, approval-required actions and blocked operations.
+- [ ] Create the dedicated Megan D1 database and apply both migrations.
+- [ ] Configure Cloudflare Access for the chosen Megan hostname.
+- [ ] Review Workers AI usage billing and limits.
+- [ ] Deploy only after separate approval and test the protected cloud app end to end.
 
-## Milestone 2 — Cloudflare foundation
-Status: Worker foundation scaffolded and CI-tested; Cloudflare resources not provisioned and nothing deployed.
+## Phase 2 — Online research and task execution
 
-- [x] Worker API skeleton with same-origin mutation checks.
-- [x] Cloudflare Access JWT verification scaffold and protected static assets.
-- [x] Owner-scoped D1 schema for actions, memories and audit events.
-- [x] Default-deny action classification shared with the current local policy.
-- [ ] Create a dedicated D1 database in the MELYQRA account and apply the migration.
-- [ ] Create and restrict the Cloudflare Access application for the selected Melyqra AI hostname.
-- [ ] Configure the Access team domain and audience in Worker environment settings.
-- [ ] Implement the authenticated Windows companion bridge and cloud chat request flow.
-- [ ] Validate all database operations against D1 local/staging before production.
-- [ ] Deploy only after explicit approval.
-- Retain local SQLite until the cloud implementation has been tested and approved.
+- [ ] Add a server-side web search/retrieval connector with source URLs and citations.
+- [ ] Add durable task orchestration, retries, cancellation and idempotency.
+- [ ] Execute read-only research and price-comparison workflows.
+- [ ] Add structured form preparation and evidence capture.
+- [ ] Add an execution-time approval check; approving a task must not bypass current policy or connector permissions.
+- [ ] Verify task completion from provider responses before marking tasks completed.
 
-## Milestone 3 — Reliable conversational assistant
+## Phase 3 — Connected services
 
-- Make the Ollama endpoint and model configurable.
-- Handle malformed, empty, timed-out and unavailable model responses clearly.
-- Preserve user-controlled memory and conversation history.
-- Separate trusted system policy from untrusted user and memory content.
-- Add bounded tools for research, planning, writing and coding support.
-- Use structured tool inputs and server-side policy checks.
+- [ ] Gmail: least-privilege read/draft scopes first; send scope separately gated.
+- [ ] Google Calendar: availability/read access first; creating or changing events requires approval.
+- [ ] Slack: read/search and draft first; send/post requires approval.
+- [ ] Add per-connector connection status, scope visibility, disconnect and token revocation.
+- [ ] Keep provider secrets and OAuth refresh tokens server-side.
 
-## Milestone 4 — Secure Windows companion
+## Phase 4 — Personal context and proactive assistance
 
-- Register and revoke companion devices.
-- Add authenticated outbound polling or streaming.
-- Verify action authorization at claim and execution time.
-- Add heartbeat, retries, offline recovery and cancellation.
-- Preserve local execution allowlists and user visibility.
+- [x] User-managed memory with inspect/delete controls.
+- [ ] User-configurable daily/weekly briefings and reminders.
+- [ ] Use only explicitly authorized connected data.
+- [ ] Add retention, export and deletion controls.
+- [ ] Never infer emotional or sensitive traits from passive activity.
 
-## Milestone 5 — Browser and developer skills
+## Phase 5 — Reliable autonomous workflows
 
-- Use a dedicated browser profile for automation.
-- Add safe file tools scoped to user-selected directories.
-- Add GitHub read, branch, patch and test workflows.
-- Require explicit approval for external writes, commits and deployments.
+- [ ] Research-to-decision workflows with source tracking.
+- [ ] Travel planning and booking preparation; final booking confirmation requires approval.
+- [ ] Expense report preparation and submission; final submission requires approval.
+- [ ] Multi-system workflows across email, calendar and approved messaging channels.
+- [ ] Execution receipts, audit exports, error recovery and notifications.
 
-## Milestone 6 — Official integrations
+## Deferred — Local and offline assistant
 
-- Add official messaging, social, email and business APIs only after reviewing scopes, provider requirements and cost.
-- Default to drafts.
-- Require approval for sending, publishing and customer-facing replies.
-
-## Milestone 7 — Production readiness
-
-- Add idempotency, retries, alerting and dead-letter handling.
-- Add connector health, permission controls and audit exports.
-- Test prompt-injection resistance and action authorization.
-- Add backups, retention, secret rotation and incident recovery.
+The Windows companion, local Ollama runtime, PC control, offline buffering and local file access are intentionally deferred until the online product is established. Do not expose local services publicly or add arbitrary shell execution.
 
 ## Production exit criteria
 
-- Verified identity and workspace authorization on all private APIs.
-- Database access isolated by user/workspace.
-- No privileged credentials in client assets or logs.
-- Approval enforced again at execution time.
-- Companion uses authenticated outbound communication only.
-- Automated tests and end-to-end staging checks pass.
-- Deployment occurs only after explicit approval.
+- Access identity verified on all private routes.
+- D1 queries scoped to the authenticated owner.
+- OAuth tokens and model/provider secrets remain server-side.
+- External actions are re-authorized at execution time.
+- Chat history and memory have clear retention and deletion behavior.
+- Prompt-injection tests cover web pages, emails, documents and saved memories.
+- All CI checks pass and deployment is separately approved.
