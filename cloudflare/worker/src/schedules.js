@@ -24,7 +24,7 @@ export function validateScheduleInput(body) {
 }
 
 export function nextScheduleRun(now, intervalMinutes) {
-  const timestamp = now instanceof Date ? now.getTime() : Date.parse(now);
+  const timestamp = now instanceof Date ? now.getTime() : typeof now === "number" ? now : Date.parse(now);
   if (!Number.isFinite(timestamp) || !Number.isInteger(intervalMinutes) || intervalMinutes < 1) {
     throw new TypeError("A valid timestamp and positive interval are required.");
   }
