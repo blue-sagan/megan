@@ -31,7 +31,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Chat and preparation inference use the configured `MEGAN_AI_MODEL`; an optional `MEGAN_AI_FALLBACK_MODEL` is attempted only if the primary model fails.
 - Chat responses and prepared-task results report the selected specialist, actual model and whether fallback inference was used. Scheduled research uses the same model fallback policy.
 - Agent routing is currently deterministic keyword-assisted prompt routing, not autonomous tool execution. No connector permissions are granted by selecting an agent.
-- The model fallback is opt-in: configure `MEGAN_AI_FALLBACK_MODEL` as a Worker variable only after choosing and testing a model available to the account. No fallback model is assumed or silently enabled.
+- Production and Preview are configured with `@cf/mistralai/mistral-small-3.1-24b-instruct` as `MEGAN_AI_FALLBACK_MODEL`; Gemma 4 remains primary. Megan attempts Mistral only when primary inference fails, and reports the actual model and `fallback_used` status in chat/task responses. Both model IDs were smoke-tested against the connected Workers AI account.
 
 ## Current capabilities
 
