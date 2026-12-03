@@ -167,14 +167,40 @@ export async function getGoogleConnectionStatus({ db, identity }) {
   };
 }
 
-export async function disconnectGoogleConnection({ db, identity }) {
+export async function disconnectGoogleConnection({ db, identity, env = {}, fetchImpl = fetch, cryptoImpl = globalThis.crypto }) {
+  const existing = await db.prepare(
+    "SELECT encrypted_refresh_token FROM google_connections WHERE owner_id = ?"
+  ).bind(identity.id).first();
+
+  let providerRevoked = false;
+  if (existing?.encrypted_refresh_token && env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
+    try {
+      const refreshToken = await decryptSecret(
+        existing.encrypted_refresh_token,
+        env.GOOGLE_TOKEN_ENCRYPTION_KEY,
+        cryptoImpl
+      );
+      const response = await fetchImpl("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: refreshToken })
+      });
+      providerRevoked = response.ok;
+    } catch {
+      providerRevoked = false;
+    }
+  }
+
   const result = await db.prepare(
     "DELETE FROM google_connections WHERE owner_id = ?"
   ).bind(identity.id).run();
   await db.prepare(
     "DELETE FROM google_oauth_states WHERE owner_id = ?"
   ).bind(identity.id).run();
-  return { disconnected: Number(result.meta?.changes || 0) > 0 };
+  return {
+    disconnected: Number(result.meta?.changes || 0) > 0,
+    provider_revoked: providerRevoked
+  };
 }
 
 export async function getGoogleAccessToken({ db, identity, env, fetchImpl = fetch, cryptoImpl = globalThis.crypto, now = Date.now() }) {
