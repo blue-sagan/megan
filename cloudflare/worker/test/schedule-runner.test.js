@@ -91,7 +91,7 @@ test("cron runner executes only due read-only research and records a result", as
       AI: { run: async () => { modelCalls += 1; return { response: "No major changes were found." }; } }
     },
     now: Date.parse("2026-12-03T03:00:00.000Z"),
-    fetchImpl: async () => Response.json({}, { status: 200 })
+    fetchImpl: async () => new Response('<a class="result__a" href="https://developers.cloudflare.com/changelog/">Cloudflare Changelog</a><div class="result__snippet">Official release notes</div>', { status: 200 })
   });
   assert.deepEqual(result, { processed: 1, skipped: false });
   assert.equal(modelCalls, 1);
