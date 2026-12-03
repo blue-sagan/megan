@@ -607,10 +607,11 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/capabilities" && method === "GET") {
-    const db = await requireDatabase(env);
-    const googleConnection = await db.prepare(
-      "SELECT granted_scopes FROM google_connections WHERE owner_id = ?"
-    ).bind(identity.id).first();
+    const googleConnection = env.DB
+      ? await env.DB.prepare(
+          "SELECT granted_scopes FROM google_connections WHERE owner_id = ?"
+        ).bind(identity.id).first()
+      : null;
     const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
     return json({
       name: "Megan",
