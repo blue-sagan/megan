@@ -1,45 +1,51 @@
 # Megan — online-first technical architecture
 
-## Target architecture
+## Production deployment
+
+**Workspace:** `https://megan.melyqratech.site`  
+**Worker:** `megan-assistant`  
+**D1:** `megan-assistant`  
+**Access application:** `Megan — Personal AI Assistant`
 
 ```text
 Owner's browser
     |
-    | HTTPS + Cloudflare Access session
+    | HTTPS + Cloudflare Access one-time PIN session
     v
 Cloudflare Worker + Static Assets
-    | identity verification
+    | Access JWT signature / issuer / audience checks
     | conversation API -> Workers AI
     | task planner -> action policy -> approval inbox
-    | integration gateway (future)
-    | audit events
+    | audit trail
     |
     +----> D1: conversations, memories, tasks, approvals, audit
     |
     +----> OAuth providers / web research / service APIs (future)
 ```
 
-The cloud Worker is the active product target. Cloudflare Access verifies every request before the Worker serves private assets or API data. D1 access is scoped to the verified Access subject. Workers AI is called server-side through the `AI` binding; no model provider credential is placed in browser code.
+Cloudflare Access verifies each request before the Worker serves private assets or API data. The Access policy is restricted to the owner email address. The one-time PIN provider is explicitly enabled and is the only IdP allowed for the Megan Access app. D1 access is scoped to the verified Access subject. Workers AI is called server-side through the `AI` binding; no model provider credential is placed in browser code.
 
 ## Current implementation
 
-1. Cloudflare Access JWT verification and same-origin protection for mutations.
-2. Cloudflare Worker API and static dashboard assets.
-3. Owner-scoped task queue, approval states, audit records and personal memories.
-4. Workers AI chat endpoint with persisted, owner-scoped conversation history.
-5. Megan-branded online dashboard and connector status panel.
+1. Cloudflare Access JWT verification and same-origin protection for state-changing requests.
+2. Cloudflare Worker API and static dashboard assets deployed to the dedicated Megan Worker.
+3. Dedicated D1 database with both migrations applied.
+4. Owner-scoped task queue, approval states, audit records and personal memories.
+5. Workers AI chat endpoint with bounded, persisted, owner-scoped conversation history.
+6. Megan-branded dashboard deployed behind Access on `megan.melyqratech.site`.
+7. Workers AI model binding configured for `@cf/google/gemma-4-26b-a4b-it`.
 
-The D1 database and Cloudflare Access application are not provisioned/configured, the placeholder D1 ID has not been replaced, and the Worker has not been deployed. Workers AI calls are usage-billed, so usage and account limits must be reviewed before enabling a live deployment.
+The Cloudflare control plane confirms the worker is deployed, the custom domain is enabled, the D1 binding is attached, and the Access app and owner policy are configured. Final browser-side sign-in and chat acceptance should be verified by signing in with the allowlisted email and sending a short chat message.
 
 ## Capability layers
 
 ### 1. Autonomous task workflows
 
-The target task lifecycle is: understand goal → plan steps → gather information → prepare a draft or form → show evidence and risks → request approvals for consequential steps → execute through an authorized connector → verify result → record audit events.
+Target lifecycle: understand goal → plan steps → gather information → prepare a draft or form → show evidence and risks → request approval for consequential steps → execute through an authorized connector → verify result → record audit events.
 
 Read-only research, comparisons and preparation can be automated after the relevant connector exists. Sending, publishing, form submission, booking confirmation and purchases require approval at execution time. Money transfers, arbitrary shell commands and destructive account actions remain blocked.
 
-The current Worker can create tasks and record approval decisions. It does not yet execute queued actions.
+**Current limitation:** the Worker can create tasks and record approval decisions, but it does not execute queued actions or initiate external transactions.
 
 ### 2. Proactive context awareness
 
@@ -55,7 +61,7 @@ No third-party connector is currently connected. The dashboard labels them as no
 
 ### 4. Privacy and control
 
-The online release uses Cloudflare Access, server-side secrets and owner-scoped D1 data. The later offline/local companion is deferred. Online privacy controls include explicit memory management, clear connection status, scope review, revocation and an export/delete lifecycle.
+The online release uses Cloudflare Access, server-side bindings and owner-scoped D1 data. Memory is owner-managed. The later offline/local companion is deferred. Online privacy controls include explicit memory management, clear connection status, scope review, revocation and an export/delete lifecycle.
 
 ## Chat behavior
 
@@ -69,6 +75,15 @@ The cloud chat endpoint passes the current user message, a bounded recent conver
 - `conversations`: owner-scoped chat threads.
 - `conversation_messages`: user/assistant turns linked to an owner and conversation.
 
-## Deployment boundary
+## Deferred local/offline phase
 
-Only repository source is changed in this milestone. Do not create D1 resources, configure Access, apply migrations, set secrets, attach a production hostname or deploy without explicit approval. Keep Megan independent from Melyqra Pay and iHotel.
+The Windows companion, local Ollama runtime, PC control, offline buffering and local file access are intentionally deferred until the online product is established. Do not expose local services publicly or add arbitrary shell execution.
+
+## Deployment and trust boundaries
+
+- All private routes must verify Cloudflare Access identity.
+- D1 queries are scoped to the authenticated owner.
+- OAuth tokens and model/provider secrets remain server-side.
+- External actions are re-authorized at execution time.
+- Chat history and memory have bounded reads and user-controlled deletion.
+- Prompt-injection tests cover untrusted memories and model context; future connectors must extend this to web pages, emails and documents.
