@@ -371,6 +371,8 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: Boolean(env.AI),
       task_planning: true,
+      voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+      personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
       integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "not_connected", google_calendar: "not_connected", slack: "not_connected" },
