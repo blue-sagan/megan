@@ -585,7 +585,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   const method = request.method.toUpperCase();
 
   if (pathname === "/api/health" && method === "GET") {
-    return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, task_execution_enabled: false });
+    return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null, task_execution_enabled: false });
   }
   if (pathname === "/api/integrations/google/connect" && method === "GET") {
     return startGoogleOAuth(request, env, identity, await requireDatabase(env));
