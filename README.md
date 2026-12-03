@@ -28,8 +28,8 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 - A specialist-agent registry routes conversations to general, research, planning, engineering or analysis guidance.
 - The authenticated `/api/agents` endpoint exposes the registry and explicitly reports that external tools are not enabled by agent selection.
-- Chat inference uses the configured `MEGAN_AI_MODEL`; an optional `MEGAN_AI_FALLBACK_MODEL` is attempted only if the primary model fails.
-- Chat responses report the selected specialist, actual model and whether fallback inference was used.
+- Chat and preparation inference use the configured `MEGAN_AI_MODEL`; an optional `MEGAN_AI_FALLBACK_MODEL` is attempted only if the primary model fails.
+- Chat responses and prepared-task results report the selected specialist, actual model and whether fallback inference was used. Scheduled research uses the same model fallback policy.
 - Agent routing is currently deterministic keyword-assisted prompt routing, not autonomous tool execution. No connector permissions are granted by selecting an agent.
 - The model fallback is opt-in: configure `MEGAN_AI_FALLBACK_MODEL` as a Worker variable only after choosing and testing a model available to the account. No fallback model is assumed or silently enabled.
 
