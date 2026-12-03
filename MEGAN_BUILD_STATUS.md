@@ -24,11 +24,11 @@ This tracker records only repository and infrastructure facts verified during th
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
 | Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
-| Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces |
-| Landing/login page | DEPLOYED (preview URL) | Cloudflare Pages production branch is main; new sign-in design is deployed to Pages preview. Not yet the canonical custom hostname |
+| Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
+| Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
 | Gmail / Calendar OAuth implementation | IMPLEMENTED | Read-only scopes, PKCE, owner-bound state and encrypted refresh-token storage |
 | Gmail / Calendar live connection | BLOCKED | Required Google OAuth Worker secrets are not present; user authorization not completed |
-| Google sign-in through Cloudflare Access | BLOCKED | Current Access app permits only the configured one-time PIN provider; no Google identity provider exists |
+| Google sign-in through Cloudflare Access | BLOCKED | Email one-time PIN works. Google button remains setup-required because no Google identity provider is configured; owner must create a Google OAuth Web client and add it to Cloudflare Access |
 | GitHub / Cloudflare / Supabase / Outlook / WhatsApp / Drive connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
 | Specialist agent registry | IMPLEMENTED | Five prompt-routing specialists; no external tool grants or autonomous tool execution |
 | Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
@@ -56,18 +56,20 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8`.
+Latest main commit at audit: `6cf1186dd7bb738357e27887bd2a35215108661e`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
-- Megan Cloud Worker Tests: success (79 tests passed; Wrangler dry-run succeeded).
+- Megan Cloud Worker Tests: success (81 tests passed; Wrangler dry-run succeeded).
 - Cloudflare Worker tests: success.
 
 Latest production Worker deployment verified:
-- Deployment ID: `77d78724-212c-44cc-9b3a-517ee1d21d5f`
-- Active version: `d4d2bb7e-4080-4366-a3d2-de9864d5fa4b` (100%).
+- Deployment ID: `4ad3d967-a968-49f8-96ff-e7bd585f9e09`
+- Active version: `e27dee57-e72d-45d7-bdc3-2403d629b2f7` (100%).
 - D1 migration 0005 verified in production: `ai_usage_daily` and `ai_usage_minute` tables exist.
 - Worker and dashboard assets were deployed through the existing production workflow.
+- Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
+- Latest Pages redirect deployment: `f80fd1e8-197e-4cb8-8f8b-63239c7f14a0`, success, `https://f80fd1e8.megan-ai.pages.dev`.
 
 Verified Cloudflare Pages deployment for the sign-in UI:
 - Deployment ID: `53996c67-eedf-429b-9c17-c93bfee0dbb0`
