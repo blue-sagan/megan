@@ -107,3 +107,22 @@ The Windows companion, local Ollama runtime, PC control, offline buffering and l
 ## Project boundaries
 
 Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases, secrets, payment integrations or deployments.
+
+
+## Connecting external AI model providers
+
+Megan can use Cloudflare Workers AI or a provider API key stored as a Cloudflare Worker secret. Supported API-key providers are OpenAI, Anthropic, Google Gemini, Groq and OpenRouter. API keys are read only by the Worker and are never sent to the dashboard or written to browser storage.
+
+In Cloudflare Dashboard, open **Workers & Pages → megan-assistant → Settings → Variables and Secrets** and add the chosen provider key as an encrypted Secret:
+
+| Provider | Secret name | Default model |
+| --- | --- | --- |
+| OpenAI | `MEGAN_OPENAI_API_KEY` | `gpt-4o-mini` |
+| Anthropic | `MEGAN_ANTHROPIC_API_KEY` | `claude-3-5-haiku-latest` |
+| Google Gemini | `MEGAN_GEMINI_API_KEY` | `gemini-2.0-flash` |
+| Groq | `MEGAN_GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| OpenRouter | `MEGAN_OPENROUTER_API_KEY` | `openai/gpt-4o-mini` |
+
+Add a plain-text Worker variable named `MEGAN_AI_PROVIDER` with the value `openai`, `anthropic`, `gemini`, `groq`, `openrouter`, or `workers_ai` to choose the primary provider. Optional model overrides use `MEGAN_OPENAI_MODEL`, `MEGAN_ANTHROPIC_MODEL`, `MEGAN_GEMINI_MODEL`, `MEGAN_GROQ_MODEL`, or `MEGAN_OPENROUTER_MODEL`. Keep the existing Workers AI binding and fallback model configured: if an external provider fails, Megan falls back to the Cloudflare primary/backup models.
+
+The authenticated `GET /api/ai/providers` endpoint reports which providers are configured without exposing keys. Never put API keys in GitHub source files, dashboard HTML, chat messages, or ordinary Worker variables; use encrypted Secrets.
