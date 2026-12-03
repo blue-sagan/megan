@@ -115,5 +115,8 @@ export async function refreshGoogleAccessToken({
 export function hasGoogleReadScopes(scopeValue) {
   if (typeof scopeValue !== "string") return false;
   const granted = new Set(scopeValue.split(/\s+/).filter(Boolean));
-  return GOOGLE_SCOPES.every(scope => granted.has(scope));
+  return [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/calendar.readonly"
+  ].every(scope => granted.has(scope));
 }
