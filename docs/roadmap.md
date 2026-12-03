@@ -20,7 +20,8 @@
 - [x] Supply bounded source snippets to Workers AI and instruct it not to invent facts or sources.
 - [x] Save preparation results, failures and source links against the authenticated owner.
 - [x] Keep preparation tasks distinct from external send/submit/purchase actions.
-- [ ] Add provider failover, usage limits and stronger search anti-abuse controls.
+- [x] Add primary/backup model failover and owner-scoped daily/per-minute AI usage limits.
+- [ ] Add stronger search anti-abuse controls, including destination restrictions and request-level budgets.
 - [ ] Add durable task orchestration, retries, cancellation and idempotency.
 - [ ] Add structured form evidence capture and user review.
 
