@@ -126,3 +126,8 @@ In Cloudflare Dashboard, open **Workers & Pages → megan-assistant → Settings
 Add a plain-text Worker variable named `MEGAN_AI_PROVIDER` with the value `openai`, `anthropic`, `gemini`, `groq`, `openrouter`, or `workers_ai` to choose the primary provider. Optional model overrides use `MEGAN_OPENAI_MODEL`, `MEGAN_ANTHROPIC_MODEL`, `MEGAN_GEMINI_MODEL`, `MEGAN_GROQ_MODEL`, or `MEGAN_OPENROUTER_MODEL`. Keep the existing Workers AI binding and fallback model configured: if an external provider fails, Megan falls back to the Cloudflare primary/backup models.
 
 The authenticated `GET /api/ai/providers` endpoint reports which providers are configured without exposing keys. Never put API keys in GitHub source files, dashboard HTML, chat messages, or ordinary Worker variables; use encrypted Secrets.
+
+
+## AI usage guardrails
+
+The Worker records owner-scoped AI request counts and input/output character totals in additive D1 tables. The authenticated `GET /api/usage` endpoint powers the dashboard usage indicator. Default limits are 500 accepted AI requests per owner per UTC day and 30 per owner per minute. Set `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT` as non-secret Worker variables to adjust them. Invalid or out-of-range values fall back to safe defaults. The dashboard's token figure is an estimate based on characters, not a provider billing meter. These controls do not yet implement multi-customer billing or a platform-wide aggregate budget.
