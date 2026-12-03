@@ -4,6 +4,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
+  "triggers": { "crons": ["*/15 * * * *"] },
   "ai": { "binding": "AI" },
   "vars": { "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it" },
   "observability": {
