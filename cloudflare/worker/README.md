@@ -14,9 +14,9 @@ This is the cloud API and static-asset foundation for Melyqra AI. It is isolated
 
 1. Create a **new, dedicated D1 database named `melyqra-ai`** in the MELYQRA Cloudflare account. Do not reuse an existing database.
 2. Apply `migrations/0001_initial.sql` to that new database.
-3. Replace the placeholder `database_id` in `wrangler.jsonc` with the new database ID.
+3. Replace the UUID-shaped placeholder `database_id` in `wrangler.jsonc` with the actual new database ID. The placeholder is deliberately not a real database.
 4. Create a Cloudflare Access self-hosted application for the chosen Melyqra AI hostname. Restrict the policy to the intended account owner.
-5. Set `CF_ACCESS_TEAM_DOMAIN` to the HTTPS team domain and `CF_ACCESS_AUD` to that Access application's audience tag.
+5. Copy `.dev.vars.example` to `.dev.vars` for local development and fill in the Access team domain and audience tag. The real `.dev.vars` file is ignored by Git. For the deployed Worker, configure `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` as environment variables in the Worker settings.
 
 The Worker fails closed if the Access configuration is missing or invalid.
 
