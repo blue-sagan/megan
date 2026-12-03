@@ -177,3 +177,27 @@ test("rejects an OAuth callback started under a different Megan owner", async ()
   assert.equal(providerRequests, 0);
   assert.match((await response.json()).detail, /does not match the account/);
 });
+
+
+test("capability manifest lists requested integrations without claiming they are connected", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/capabilities", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, DB: { prepare() { return { bind() { return this; }, async first() { return null; } }; } } }
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.integrations.github, "not_connected");
+  assert.equal(data.integrations.cloudflare, "not_connected");
+  assert.equal(data.integrations.supabase, "not_connected");
+  assert.equal(data.integrations.gmail, "not_connected");
+  assert.equal(data.integrations.google_calendar, "not_connected");
+  assert.equal(data.integrations.outlook, "not_connected");
+  assert.equal(data.integrations.google_drive, "not_connected");
+  assert.equal(data.integrations.whatsapp, "not_connected");
+  assert.equal(data.integrations.websites_apis, "available_for_read_only_tasks");
+  assert.equal(data.local_companion, "deferred");
+});
