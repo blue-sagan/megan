@@ -2,7 +2,7 @@ name: Cloudflare Worker tests
 
 on:
   push:
-    branches: ["feat/**"]
+    branches: ["main", "feat/**"]
     paths:
       - "cloudflare/worker/**"
       - ".github/workflows/cloudflare-worker-tests.yml"
