@@ -825,6 +825,9 @@ async function serveAsset(request, env) {
   }
 
   const url = new URL(request.url);
+  if (url.pathname === "/login" || url.pathname === "/login/") {
+    url.pathname = "/login.html";
+  }
   if (url.pathname.startsWith("/assets/")) {
     url.pathname = url.pathname.slice("/assets".length);
   }
@@ -833,6 +836,17 @@ async function serveAsset(request, env) {
 }
 
 export async function handleRequest(request, env, authOptions = {}) {
+    const url = new URL(request.url);
+    const method = request.method.toUpperCase();
+    if ((url.pathname === "/login" || url.pathname === "/login/") && ["GET", "HEAD"].includes(method)) {
+      try {
+        return await serveAsset(request, env);
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 500;
+        return errorResponse(status === 503 ? error.message : "The public login page could not be served.", status);
+      }
+    }
+
     let identity;
     try {
       identity = await authenticateAccessRequest(request, env, authOptions);
@@ -843,8 +857,6 @@ export async function handleRequest(request, env, authOptions = {}) {
       return errorResponse("Authentication could not be verified.", 401);
     }
 
-    const url = new URL(request.url);
-    const method = request.method.toUpperCase();
     if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       const origin = request.headers.get("Origin");
       if (origin !== url.origin) {

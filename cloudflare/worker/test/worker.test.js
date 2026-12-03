@@ -22,6 +22,37 @@ test("requires Cloudflare Access before serving the dashboard", async () => {
   assert.equal(assetRequests, 0);
 });
 
+test("serves only the public login page without Access authentication", async () => {
+  let servedPath = null;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/login"),
+    {
+      ASSETS: {
+        fetch: async (request) => {
+          servedPath = new URL(request.url).pathname;
+          return new Response("Megan sign-in page");
+        }
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(servedPath, "/login.html");
+  assert.equal(await response.text(), "Megan sign-in page");
+});
+
+test("does not bypass Access for mutations to the public login path", async () => {
+  const fixture = await createAccessFixture();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/login", {
+      method: "POST",
+      headers: { "Origin": "https://agent.example.test" }
+    }),
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 401);
+});
+
 test("rejects a request without a signed Access assertion", async () => {
   const fixture = await createAccessFixture();
   const response = await handleRequest(
