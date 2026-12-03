@@ -39,10 +39,10 @@ export async function listGmailMessages({ db, identity, env, fetchImpl = fetch, 
   const details = await Promise.all(messages.map(async message => {
     if (typeof message.id !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(message.id)) return null;
     const detailUrl = new URL(`${GMAIL_API}/messages/${encodeURIComponent(message.id)}`);
-    detailUrl.search = new URLSearchParams({
-      format: "metadata",
-      metadataHeaders: ["From", "Subject", "Date"].join("&")
-    }).toString().replace("metadataHeaders=From%26Subject%26Date", "metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date");
+    detailUrl.searchParams.set("format", "metadata");
+    for (const header of ["From", "Subject", "Date"]) {
+      detailUrl.searchParams.append("metadataHeaders", header);
+    }
     const detail = await googleJson(detailUrl, accessToken, fetchImpl);
     return {
       id: message.id,
