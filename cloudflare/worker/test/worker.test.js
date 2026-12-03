@@ -503,3 +503,21 @@ test("does not run external message actions automatically", async () => {
   assert.equal(action.status, "pending_approval");
   assert.equal(aiCalled, false);
 });
+
+test("exposes the specialist agent registry without granting tool execution", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/agents", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    fixture.env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.routing, "keyword-assisted");
+  assert.equal(payload.external_tools_enabled, false);
+  assert.ok(payload.agents.some(agent => agent.id === "engineering"));
+  assert.ok(payload.agents.every(agent => agent.tools.length === 0));
+});
