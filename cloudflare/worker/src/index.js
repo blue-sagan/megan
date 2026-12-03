@@ -1,6 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { createScheduledTask, listScheduledTasks, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
 
 const JSON_HEADERS = {
@@ -606,6 +607,11 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/capabilities" && method === "GET") {
+    const db = await requireDatabase(env);
+    const googleConnection = await db.prepare(
+      "SELECT granted_scopes FROM google_connections WHERE owner_id = ?"
+    ).bind(identity.id).first();
+    const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
     return json({
       name: "Megan",
       mode: "online-first",
@@ -613,7 +619,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       task_planning: true,
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
-      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: "google_oauth_readonly", google_calendar: "google_oauth_readonly", slack: "not_connected" },
+      integrations: { web_research: env.AI ? "available_for_read_only_tasks" : "not_configured", gmail: googleConnected ? "google_oauth_readonly" : "not_connected", google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected", slack: "not_connected" },
       local_companion: "deferred"
     });
   }
@@ -623,6 +629,19 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   const db = await requireDatabase(env);
+
+  if (pathname === "/api/schedules" && method === "GET") {
+    return json(await listScheduledTasks({ db, identity }));
+  }
+  if (pathname === "/api/schedules" && method === "POST") {
+    const body = await readJson(request);
+    const task = await createScheduledTask({ db, identity, body });
+    return json(task, 201);
+  }
+  const scheduleMatch = pathname.match(/^\\/api\\/schedules\\/([a-f0-9-]+)\\/disable$/i);
+  if (scheduleMatch && method === "POST") {
+    return json(await disableScheduledTask({ db, identity, scheduleId: scheduleMatch[1] }));
+  }
 
   if (pathname === "/api/summary" && method === "GET") {
     const result = await db.prepare(
@@ -778,5 +797,8 @@ export async function handleRequest(request, env, authOptions = {}) {
 export default {
   async fetch(request, env) {
     return handleRequest(request, env);
+  },
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runDueSchedules({ env }));
   }
 };
