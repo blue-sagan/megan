@@ -3,6 +3,7 @@ import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
+import { listAgents, selectAgent, runWithModelFallback } from "./ai-core.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -236,10 +237,12 @@ async function transitionAction(env, identity, actionId, nextStatus) {
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
-function buildMeganSystemPrompt(memoryRecords) {
+function buildMeganSystemPrompt(memoryRecords, agent) {
   return [
     "You are Megan, an online-first personal AI assistant.",
     "Be practical, clear, thoughtful and honest about what is and is not connected.",
+    `Current specialist: ${agent.name}. ${agent.instruction}`,
+    "Specialist routing is advisory. You have no external tools in this chat unless an explicitly configured tool is supplied by the platform. Never imply that selecting a specialist grants account access or execution permissions.",
     "You can converse, help plan workflows and use the user-authorized memory supplied below.",
     "You can use dashboard task workflows for read-only web research and for preparing drafts. This chat itself does not browse the web or connect to Gmail, Calendar or Slack.",
     "Never claim you searched current websites in this chat, accessed a private account, sent a message, submitted a form, booked travel or completed a payment. Dashboard research tasks use retrieved search snippets and provide source links; they do not guarantee full-page access.",
@@ -302,24 +305,30 @@ async function handleChat(request, env, identity) {
     category: String(item.category || "").slice(0, 50),
     content: String(item.content || "").slice(0, 500)
   }));
-  const model = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
+  const primaryModel = typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
     ? env.MEGAN_AI_MODEL.trim()
     : DEFAULT_AI_MODEL;
+  const agent = selectAgent(userMessage);
 
-  let generated;
+  let inference;
   try {
-    generated = await env.AI.run(model, {
+    inference = await runWithModelFallback(env.AI, {
       messages: [
-        { role: "system", content: buildMeganSystemPrompt(memoryRecords) },
+        { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent) },
         ...history,
         { role: "user", content: userMessage }
       ],
       max_tokens: 900,
       temperature: 0.4
+    }, {
+      primaryModel,
+      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
     });
   } catch {
-    return errorResponse("Megan's cloud AI could not respond. Check Workers AI availability and try again.", 502);
+    return errorResponse("Megan's cloud AI could not respond. Check the configured Workers AI models and try again.", 502);
   }
+  const generated = inference.output;
+  const model = inference.model;
 
   const reply = typeof generated === "string"
     ? generated.trim()
@@ -351,7 +360,7 @@ async function handleChat(request, env, identity) {
   ).bind(timestamp, conversationId, identity.id));
   await db.batch(statements);
 
-  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model });
+  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: agent.id, fallback_used: inference.fallbackUsed });
 }
 
  
@@ -614,6 +623,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     return json({ id: identity.id, email: identity.email });
   }
 
+  if (pathname === "/api/agents" && method === "GET") {
+    return json({ agents: listAgents(), routing: "keyword-assisted", external_tools_enabled: false });
+  }
   if (pathname === "/api/capabilities" && method === "GET") {
     const googleConnection = env.DB
       ? await env.DB.prepare(
