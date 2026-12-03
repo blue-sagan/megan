@@ -11,3 +11,6 @@ data/
 # Cloudflare local Worker bindings and secrets
 .dev.vars*
 !**/.dev.vars.example
+
+# Node.js dependencies
+node_modules/
