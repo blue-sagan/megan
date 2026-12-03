@@ -86,6 +86,8 @@ export function resolveChatModel(value, env = {}) {
 export function modelAvailability(env = {}) {
   return Object.fromEntries(Object.entries(MODEL_ENV_KEYS).map(([key, envName]) => [
     key,
-    typeof env[envName] === "string" && env[envName].trim().length > 0
+    key === "general"
+      ? true
+      : typeof env[envName] === "string" && env[envName].trim().length > 0
   ]));
 }
