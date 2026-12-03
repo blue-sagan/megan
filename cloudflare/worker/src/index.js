@@ -402,13 +402,11 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   }
   const stateHash = await sha256Base64Url(state);
   const pending = await db.prepare(
-    "SELECT owner_id, code_verifier, expires_at FROM oauth_states WHERE state_hash = ?"
-  ).bind(stateHash).first();
-  if (!pending || !Number.isFinite(Date.parse(pending.expires_at)) || Date.parse(pending.expires_at) <= Date.now()) {
-    if (pending) await db.prepare("DELETE FROM oauth_states WHERE state_hash = ?").bind(stateHash).run();
-    return errorResponse("Google OAuth state is invalid or expired. Start the connection again.", 400);
+    "DELETE FROM oauth_states WHERE state_hash = ? AND expires_at > ? RETURNING owner_id, code_verifier, expires_at"
+  ).bind(stateHash, new Date().toISOString()).first();
+  if (!pending) {
+    return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
   }
-  await db.prepare("DELETE FROM oauth_states WHERE state_hash = ?").bind(stateHash).run();
 
   const redirectUri = `${url.origin}/api/integrations/google/callback`;
   const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
