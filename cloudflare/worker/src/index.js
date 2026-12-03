@@ -3,7 +3,7 @@ import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
-import { listAgents, selectAgent, runWithModelFallback } from "./ai-core.js";
+import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -256,15 +256,19 @@ function buildMeganSystemPrompt(memoryRecords, agent) {
   ].join("\n");
 }
 
-async function handleChat(request, env, identity) {
+async function handleChat(request, env, identity, fetchImpl = fetch) {
   const body = await readJson(request);
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
   if (!userMessage || userMessage.length > 4000) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
 
-  if (!env.AI || typeof env.AI.run !== "function") {
-    return errorResponse("Megan's Workers AI binding is not configured yet.", 503);
+  const providerKeys = { openai: env.MEGAN_OPENAI_API_KEY, groq: env.MEGAN_GROQ_API_KEY, openrouter: env.MEGAN_OPENROUTER_API_KEY, anthropic: env.MEGAN_ANTHROPIC_API_KEY, gemini: env.MEGAN_GEMINI_API_KEY };
+  const configuredProvider = typeof env.MEGAN_AI_PROVIDER === "string" ? env.MEGAN_AI_PROVIDER.trim().toLowerCase() : "workers_ai";
+  const externalProviderReady = Boolean(providerKeys[configuredProvider]);
+  const workersAiReady = Boolean(env.AI && typeof env.AI.run === "function");
+  if (!externalProviderReady && !workersAiReady) {
+    return errorResponse("No AI model is connected. Configure Workers AI or a provider API key in Cloudflare Worker secrets.", 503);
   }
 
   const db = await requireDatabase(env);
@@ -311,31 +315,36 @@ async function handleChat(request, env, identity) {
     : DEFAULT_AI_MODEL;
   const agent = selectAgent(userMessage);
 
+  const messages = [
+    { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent) },
+    ...history,
+    { role: "user", content: userMessage }
+  ];
   let inference;
-  try {
-    inference = await runWithModelFallback(env.AI, {
-      messages: [
-        { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent) },
-        ...history,
-        { role: "user", content: userMessage }
-      ],
-      max_tokens: 900,
-      temperature: 0.4
-    }, {
-      primaryModel,
-      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
-    });
-  } catch {
-    return errorResponse("Megan's cloud AI could not respond. Check the configured Workers AI models and try again.", 502);
+  if (externalProviderReady && configuredProvider !== "workers_ai") {
+    try {
+      const modelEnvName = "MEGAN_" + configuredProvider.toUpperCase() + "_MODEL";
+      const external = await runApiKeyProvider({ provider: configuredProvider, apiKey: providerKeys[configuredProvider], model: env[modelEnvName], messages, fetchImpl });
+      inference = { output: { response: external.text }, model: configuredProvider + ":" + external.model, fallbackUsed: false };
+    } catch {
+      if (!workersAiReady) return errorResponse("The connected AI API provider failed. Check its key, model access and account limits.", 502);
+      try {
+        inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
+        inference.fallbackUsed = true;
+      } catch {
+        return errorResponse("The connected API provider and Cloudflare backup models could not respond.", 502);
+      }
+    }
+  } else {
+    try {
+      inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
+    } catch {
+      return errorResponse("Megan's cloud AI could not respond. Check the configured Workers AI models and try again.", 502);
+    }
   }
   const generated = inference.output;
   const model = inference.model;
-
-  const reply = typeof generated === "string"
-    ? generated.trim()
-    : typeof generated?.response === "string"
-      ? generated.response.trim()
-      : "";
+  const reply = extractAssistantText(generated);
   if (!reply) {
     return errorResponse("Megan's cloud AI returned an empty response. Please try again.", 502);
   }
@@ -658,7 +667,11 @@ async function handleApi(request, env, identity, url, options = {}) {
       windows_companion: "deferred"
     });
   }
-  if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity);
+  if (pathname === "/api/ai/providers" && method === "GET") {
+    const keys = { openai: env.MEGAN_OPENAI_API_KEY, groq: env.MEGAN_GROQ_API_KEY, openrouter: env.MEGAN_OPENROUTER_API_KEY, anthropic: env.MEGAN_ANTHROPIC_API_KEY, gemini: env.MEGAN_GEMINI_API_KEY };
+    return json({ providers: listApiKeyProviders().map(provider => ({ ...provider, connected: Boolean(keys[provider.id]) })), active_provider: env.MEGAN_AI_PROVIDER || "workers_ai", workers_ai_connected: Boolean(env.AI) });
+  }
+  if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity, options.fetchImpl || fetch);
   if (pathname.startsWith("/api/agent/")) {
     return errorResponse("The local desktop companion is deferred from Megan's online-first release.", 501);
   }

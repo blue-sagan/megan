@@ -5,6 +5,14 @@ const chatSend = document.getElementById("chat-send");
 const chatStatus = document.getElementById("chat-status");
 
 if (chatForm && chatInput && chatMessages && chatSend) {
+  const providerStatus = document.getElementById("chat-provider-status");
+  fetch("/api/ai/providers").then(response => response.ok ? response.json() : Promise.reject())
+    .then(data => {
+      const connected = (data.providers || []).filter(provider => provider.connected).map(provider => provider.id);
+      const available = [...(data.workers_ai_connected ? ["workers AI"] : []), ...connected];
+      if (providerStatus) providerStatus.textContent = available.length ? `Connected: ${available.join(", ")}.` : "No AI provider keys connected yet.";
+    })
+    .catch(() => { if (providerStatus) providerStatus.textContent = "Provider status unavailable."; });
   let conversationId = null;
 
   function addMessage(role, content) {
