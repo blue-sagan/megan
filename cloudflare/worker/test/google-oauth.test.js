@@ -106,3 +106,52 @@ test("requires both read-only Google scopes before activating the connection", (
   assert.equal(hasGoogleReadScopes("openid email https://www.googleapis.com/auth/gmail.readonly"), false);
   assert.equal(hasGoogleReadScopes("openid email"), false);
 });
+
+
+test("does not consume a pending OAuth state when the callback belongs to another Access user", async () => {
+  const { handleRequest } = await import("../src/index.js");
+  const { createAccessFixture } = await import("./helpers.js");
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken({ sub: "different-user", email: "other@example.test" });
+  let stateConsumed = false;
+  const pendingState = {
+    owner_id: "user-subject-123",
+    code_verifier: "stored-pkce-verifier",
+    expires_at: new Date(Date.now() + 60_000).toISOString()
+  };
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async first() {
+              if (sql.startsWith("SELECT owner_id, code_verifier")) return pendingState;
+              if (sql.startsWith("DELETE FROM oauth_states")) {
+                stateConsumed = true;
+                return pendingState;
+              }
+              throw new Error("Unexpected SQL in OAuth state test.");
+            }
+          };
+        }
+      };
+    }
+  };
+  const env = {
+    ...fixture.env,
+    DB: db,
+    GOOGLE_CLIENT_ID: "client-id",
+    GOOGLE_CLIENT_SECRET: "client-secret",
+    GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64url"),
+    GOOGLE_REDIRECT_URI: "https://megan.melyqratech.site/api/integrations/google/callback"
+  };
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=opaque-state&code=authorization-code", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 403);
+  assert.equal(stateConsumed, false);
+});
