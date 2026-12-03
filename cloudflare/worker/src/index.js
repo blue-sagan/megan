@@ -2,6 +2,7 @@ import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { startGoogleConnection, completeGoogleConnection, getGoogleConnectionStatus, disconnectGoogleConnection } from "./google-connections.js";
+import { listGmailMessages, listGoogleCalendarEvents } from "./google-api.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -415,6 +416,29 @@ async function handleApi(request, env, identity, url, options = {}) {
       denied: counts.denied || 0,
       executing: counts.executing || 0
     });
+  }
+
+  if (pathname === "/api/google/gmail/messages" && method === "GET") {
+    const result = await listGmailMessages({
+      db,
+      identity,
+      env,
+      query: searchParams.get("q") || "",
+      maxResults: searchParams.get("maxResults") || 10
+    });
+    return json(result);
+  }
+
+  if (pathname === "/api/google/calendar/events" && method === "GET") {
+    const result = await listGoogleCalendarEvents({
+      db,
+      identity,
+      env,
+      timeMin: searchParams.get("timeMin") || undefined,
+      timeMax: searchParams.get("timeMax") || undefined,
+      maxResults: searchParams.get("maxResults") || 15
+    });
+    return json(result);
   }
 
   if (pathname === "/api/actions" && method === "GET") {
