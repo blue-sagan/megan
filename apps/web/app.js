@@ -114,6 +114,39 @@ function renderApprovals(items) {
       <div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="${escapeHtml(item.id)}">Approve</button><button class="deny-btn" data-action="deny" data-id="${escapeHtml(item.id)}">Decline</button></div>
     </article>`).join("");
 }
+function safeHttpUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+function renderTaskResult(item) {
+  if (!item.result) return "";
+  let result;
+  try {
+    result = JSON.parse(item.result);
+  } catch {
+    result = { text: String(item.result) };
+  }
+  const text = typeof result.text === "string"
+    ? result.text
+    : typeof result.error === "string" ? result.error : "";
+  const sources = Array.isArray(result.sources)
+    ? result.sources.map(source => ({
+        title: typeof source.title === "string" ? source.title : source.url,
+        url: safeHttpUrl(source.url)
+      })).filter(source => source.url)
+    : [];
+  if (!text && !sources.length) return "";
+  const links = sources.length
+    ? `<ul class="task-result-sources">${sources.map(source =>
+        `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
+      ).join("")}</ul>`
+    : "";
+  return `<details class="task-result"><summary>View result${sources.length ? ` · ${sources.length} sources` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}</details>`;
+}
 function renderActivity(items) {
   const host = $("#activity-rows");
   if (!items.length) {
@@ -121,7 +154,7 @@ function renderActivity(items) {
     return;
   }
   host.innerHTML = items.slice(0, 12).map(item => `
-    <tr><td><strong>${escapeHtml(item.summary)}</strong></td><td><span class="type-badge">${escapeHtml(labels[item.kind] || item.kind)}</span></td><td><span class="status-badge ${escapeHtml(item.status)}">${escapeHtml(item.status.replaceAll("_", " "))}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("");
+    <tr><td><strong>${escapeHtml(item.summary)}</strong>${renderTaskResult(item)}</td><td><span class="type-badge">${escapeHtml(labels[item.kind] || item.kind)}</span></td><td><span class="status-badge ${escapeHtml(item.status)}">${escapeHtml(item.status.replaceAll("_", " "))}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("");
 }
 async function createTask(event) {
   event.preventDefault();
@@ -136,7 +169,11 @@ async function createTask(event) {
     closeModal();
     showToast(task.status === "pending_approval"
       ? "Task created. It is waiting for your approval."
-      : "Task added to the planning queue. It has not executed yet.");
+      : task.status === "completed"
+        ? "Megan completed the preparation. Review the result and source links in Recent activity."
+        : task.status === "failed"
+          ? "Megan could not complete this task. Review its result in Recent activity."
+          : "Task added to the planning queue. It has not executed yet.");
     await refresh();
   } catch (error) {
     showToast(error.message);
