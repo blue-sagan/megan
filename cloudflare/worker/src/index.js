@@ -5,6 +5,7 @@ import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disable
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
+import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -103,16 +104,12 @@ async function getAction(db, ownerId, actionId) {
 
 
 
-async function executePreparationAction(db, ownerId, action, env, fetchImpl = fetch) {
-  const claimedAt = new Date().toISOString();
-  const claimed = await db.prepare(
-    `UPDATE actions
-        SET status = 'executing', updated_at = ?
-      WHERE id = ? AND owner_id = ? AND status = 'queued'
-      RETURNING id`
-  ).bind(claimedAt, action.id, ownerId).first();
+const MAX_PREPARATION_ATTEMPTS = 3;
+const QUEUED_PREPARATION_BATCH_SIZE = 5;
 
-  if (!claimed) {
+async function executePreparationAction(db, ownerId, action, env, fetchImpl = fetch) {
+  const lease = await claimAction(db, ownerId, action.id);
+  if (!lease) {
     return (await getAction(db, ownerId, action.id)) || action;
   }
 
@@ -131,27 +128,38 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
   } catch (error) {
     outcome = {
       error: error instanceof Error ? error.message : "Megan could not complete this preparation task.",
-      completed_at: new Date().toISOString()
+      completed_at: new Date().toISOString(),
+      retryable: lease.attemptCount < MAX_PREPARATION_ATTEMPTS
     };
-    nextStatus = "failed";
+    nextStatus = lease.attemptCount < MAX_PREPARATION_ATTEMPTS ? "queued" : "failed";
   }
 
   const serializedResult = JSON.stringify(outcome);
   const updatedAt = new Date().toISOString();
-  const updated = await db.prepare(
-    `UPDATE actions
-        SET status = ?, result = ?, updated_at = ?
-      WHERE id = ? AND owner_id = ? AND status = 'executing'
-      RETURNING id, kind, summary, details, payload_json, status, decision,
-                created_at, updated_at, result`
-  ).bind(nextStatus, serializedResult, updatedAt, action.id, ownerId).first();
+  const updated = await completeAction(db, ownerId, action.id, lease.token, nextStatus, serializedResult, updatedAt);
+  if (updated) return mapAction(updated);
+  return (await getAction(db, ownerId, action.id)) || action;
+}
 
-  return mapAction(updated) || {
-    ...action,
-    status: nextStatus,
-    result: serializedResult,
-    updated_at: updatedAt
-  };
+async function runQueuedPreparationActions(env, fetchImpl = fetch) {
+  if (!env.DB || !env.AI) return 0;
+  const kinds = [...PREPARATION_ACTIONS];
+  if (!kinds.length) return 0;
+  const placeholders = kinds.map(() => "?").join(", ");
+  const result = await env.DB.prepare(
+    `SELECT id, owner_id, kind, summary, details, payload_json, status, decision,
+            created_at, updated_at, result
+       FROM actions
+      WHERE status = 'queued' AND decision = 'auto' AND kind IN (${placeholders})
+      ORDER BY created_at ASC
+      LIMIT ?`
+  ).bind(...kinds, QUEUED_PREPARATION_BATCH_SIZE).all();
+  let processed = 0;
+  for (const row of result.results || []) {
+    await executePreparationAction(env.DB, row.owner_id, mapAction(row), env, fetchImpl);
+    processed += 1;
+  }
+  return processed;
 }
 
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
@@ -886,6 +894,16 @@ export default {
     return handleRequest(request, env);
   },
   async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(runDueSchedules({ env }));
+    ctx.waitUntil((async () => {
+      if (env.DB) {
+        try {
+          await recoverStaleActions(env.DB);
+          await runQueuedPreparationActions(env);
+        } catch {
+          console.error("Megan could not recover queued preparation tasks during this scheduled run.");
+        }
+      }
+      await runDueSchedules({ env });
+    })());
   }
 };
