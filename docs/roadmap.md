@@ -7,7 +7,9 @@
 - [x] Configure Workers AI and deploy cloud chat.
 - [x] Persist bounded conversation history by authenticated owner.
 - [x] Supply user-managed memories as untrusted reference context.
-- [x] Configure Cloudflare Access email one-time PIN sign-in and owner-only policy.\n- [x] Deploy the branded canonical `/login` page and secure Access sign-out.\n- [ ] Add Google as an Access identity provider (requires owner-created Google OAuth client credentials).
+- [x] Configure Cloudflare Access email one-time PIN sign-in and owner-only policy.
+- [x] Deploy the branded canonical `/login` page and secure Access sign-out.
+- [ ] Add Google as an Access identity provider (requires owner-created Google OAuth client credentials).
 - [x] Deploy the Worker and attach `megan.melyqratech.site`.
 - [x] Bind D1, Workers AI, static assets and Access configuration.
 - [x] Pass Worker tests and Wrangler dry-run in GitHub Actions.
@@ -22,7 +24,8 @@
 - [x] Keep preparation tasks distinct from external send/submit/purchase actions.
 - [x] Add primary/backup model failover and owner-scoped daily/per-minute AI usage limits.
 - [ ] Add stronger search anti-abuse controls, including destination restrictions and request-level budgets.
-- [x] Add D1-backed lease-safe retries and stale recovery for bounded preparation tasks.\n- [ ] Add full task dependency graphs, cancellation, idempotency and Cloudflare Queues/Workflows.
+- [x] Add D1-backed lease-safe retries and stale recovery for bounded preparation tasks.
+- [ ] Add full task dependency graphs, cancellation, idempotency and Cloudflare Queues/Workflows.
 - [ ] Add structured form evidence capture and user review.
 
 ## Phase 3 — Connected services
