@@ -85,7 +85,12 @@
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
-        <div class="google-connection-controls"><span id="google-account-status" class="connection-note">Google account not connected.</span><button class="text-button hidden" id="google-disconnect" type="button">Disconnect Google</button></div><p class="connection-note">Google access uses read-only Gmail and Calendar scopes. Sending emails, modifying calendar events and other external actions remain disabled. You can revoke access here or from your Google Account.</p>
+        <div class="google-connection-controls"><span id="google-account-status" class="connection-note">Google account not connected.</span><button class="text-button hidden" id="google-disconnect" type="button">Disconnect Google</button></div>
+        <div class="google-tools">
+          <button class="secondary-button" id="load-gmail" type="button" disabled>Preview inbox</button>
+          <button class="secondary-button" id="load-calendar" type="button" disabled>Upcoming calendar</button>
+        </div>
+        <div id="google-preview" class="google-preview" aria-live="polite"><p>Connect Google to preview your inbox and upcoming calendar events here.</p></div><p class="connection-note">Google access uses read-only Gmail and Calendar scopes. Sending emails, modifying calendar events and other external actions remain disabled. You can revoke access here or from your Google Account.</p>
       </section>
 
       <section class="panel memory-panel" id="memory">
