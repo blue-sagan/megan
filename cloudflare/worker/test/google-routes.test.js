@@ -134,3 +134,46 @@ test("Calendar read endpoint returns bounded primary-calendar event fields", asy
   assert.equal(data.events[0].start, "2026-12-04T09:00:00Z");
   assert.deepEqual(db.owners, ["user-subject-123"]);
 });
+
+test("rejects an OAuth callback started under a different Megan owner", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let providerRequests = 0;
+  const db = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async first() {
+          return {
+            owner_id: "some-other-owner",
+            code_verifier: "pkce-verifier",
+            expires_at: new Date(Date.now() + 60_000).toISOString()
+          };
+        }
+      };
+    }
+  };
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=state&code=authorization-code", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      GOOGLE_CLIENT_ID: "client-id",
+      GOOGLE_CLIENT_SECRET: "client-secret",
+      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64url"),
+      GOOGLE_REDIRECT_URI: "https://megan.melyqratech.site/api/integrations/google/callback"
+    },
+    {
+      fetchImpl: async (url, init) => {
+        if (String(url).includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
+        providerRequests += 1;
+        return Response.json({});
+      }
+    }
+  );
+  assert.equal(response.status, 403);
+  assert.equal(providerRequests, 0);
+  assert.match((await response.json()).detail, /does not match the account/);
+});
