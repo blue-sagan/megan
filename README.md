@@ -2,17 +2,17 @@
 
 Megan is an online-first personal AI assistant designed to research, plan and coordinate work across connected services, while keeping the user in control of consequential actions.
 
-**Public landing page:** https://megan-ai.pages.dev  
-**Production workspace:** https://megan.melyqratech.site  
+**Primary website and JARVIS workspace:** https://megan.melyqratech.site  
+**Legacy landing URL:** https://megan-ai.pages.dev (permanent redirect to the primary domain)  
 **Cloudflare Worker:** `megan-assistant`  
 **Cloudflare account:** MELYQRA  
 **GitHub source:** `blue-sagan/megan`
 
 ## Public website and command center
 
-- Public landing page deployed to Cloudflare Pages at `https://megan-ai.pages.dev`.
-- Search crawling is allowed through `robots.txt`; `sitemap.xml`, canonical metadata, Open Graph metadata, SoftwareApplication structured data and `llms.txt` are published.
-- The authenticated workspace uses a dark JARVIS-style command-center interface with chat, task metrics, approvals, scheduled research, connections, memory and activity history.
+- `https://megan.melyqratech.site` is the single canonical Megan website and authenticated JARVIS command center.
+- The former Cloudflare Pages landing URL permanently redirects to the primary domain, avoiding two competing entry points.
+- The JARVIS dashboard combines Megan chat, task metrics, approvals, scheduled research, connections, memory and activity history in one responsive dark command-center interface.
 
 ## Live cloud foundation
 
