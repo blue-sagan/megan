@@ -4,8 +4,13 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
-  "ai": { "binding": "AI" },
-  "vars": { "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it" },
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback"
+  },
   "observability": {
     "enabled": true
   },
