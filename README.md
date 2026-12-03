@@ -62,9 +62,9 @@ Before enabling it in production:
    - `GOOGLE_TOKEN_ENCRYPTION_KEY` — a cryptographically random 32-byte key encoded as Base64URL. Keep a secure backup; Megan cannot recover it if lost.
    Never put secret values in GitHub, Wrangler configuration, issue comments or ChatGPT.
 4. In **D1 → megan-assistant → Console**, review and apply the SQL from `cloudflare/worker/migrations/0003_google_connections.sql`.
-5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Production builds remain disabled until explicitly approved.
+5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Production auto-builds may run, but the production deploy command is intentionally locked to a no-op until explicitly approved. Feature-branch Preview builds use the isolated Preview D1 database and Cloudflare Access.
 
-The D1 migration and Worker deployment have deliberately not been applied by this change. The Google credentials and encryption key are not available in the repository, and production should not be changed until those secrets and the migration are configured.
+The production D1 migration and Worker deployment have deliberately not been applied by this change. The Google credentials and encryption key are not available in the repository, and production should not be changed until those secrets and the migration are configured.
 
 ## Cloudflare and model usage
 
