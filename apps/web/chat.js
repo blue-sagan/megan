@@ -34,6 +34,7 @@ if (chatForm && chatInput && chatMessages && chatSend) {
         body: JSON.stringify({
           message,
           personality: document.getElementById("assistant-personality")?.value || "balanced",
+          model_key: document.getElementById("assistant-model")?.value || "general",
           ...(conversationId ? { conversation_id: conversationId } : {})
         })
       });
