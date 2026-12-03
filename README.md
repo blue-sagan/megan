@@ -22,6 +22,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Authenticated cloud chat with owner-scoped conversation history.
 - Browser-based voice mode with the wake phrase “Hey Megan”, speech-to-text, spoken replies, selectable language/locale and a stop-speaking control (requires microphone permission, HTTPS and browser speech API support).
 - Six safe, built-in assistant personalities: balanced, friendly, concise, professional, coach and creative.
+- Allowlisted specialist model choices for general chat, reasoning, coding and multilingual responses. The default remains the configured Gemma model; Workers AI usage may be billable.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
