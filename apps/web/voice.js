@@ -13,6 +13,7 @@
   let recognition = null;
   let listening = false;
   let waitingForCommand = false;
+  let sessionActive = false;
   let speaking = false;
 
   function setStatus(message) {
@@ -26,6 +27,7 @@
   function stopListening() {
     listening = false;
     waitingForCommand = false;
+    sessionActive = false;
     if (recognition) {
       recognition.onend = null;
       recognition.stop();
@@ -53,6 +55,7 @@
     recognition.interimResults = true;
     listening = true;
     waitingForCommand = false;
+    sessionActive = false;
     button.classList.add("is-listening");
     button.setAttribute("aria-pressed", "true");
     setStatus('Listening for "Hey Megan"…');
@@ -72,14 +75,24 @@
           continue;
         }
 
-        if (waitingForCommand) {
+        if (sessionActive) {
+          const wake = core.parseWakePhrase(transcript);
+          if (wake.activated) {
+            if (wake.command) submitVoiceCommand(wake.command);
+            else {
+              waitingForCommand = true;
+              setStatus("I'm listening. What would you like me to do?");
+            }
+            continue;
+          }
           const command = core.normalizeSpeech(transcript);
-          if (command) submitVoiceCommand(command);
+          if (command && (waitingForCommand || command !== "hey megan")) submitVoiceCommand(command);
           continue;
         }
 
         const wake = core.parseWakePhrase(transcript);
         if (wake.activated) {
+          sessionActive = true;
           if (wake.command) submitVoiceCommand(wake.command);
           else {
             waitingForCommand = true;
@@ -116,6 +129,7 @@
 
   function submitVoiceCommand(command) {
     waitingForCommand = false;
+    sessionActive = true;
     input.value = command;
     setStatus("Sending your request to Megan…");
     form.requestSubmit();
@@ -131,7 +145,7 @@
       || voices.find((voice) => voice.lang.toLowerCase().startsWith(utterance.lang.split("-")[0].toLowerCase()));
     if (preferred) utterance.voice = preferred;
     utterance.onstart = () => { speaking = true; setStatus("Megan is speaking…"); };
-    utterance.onend = () => { speaking = false; if (listening) setStatus('Listening for "Hey Megan"…'); };
+    utterance.onend = () => { speaking = false; if (listening) setStatus("Voice conversation active · speak your next request"); };
     utterance.onerror = () => { speaking = false; };
     window.speechSynthesis.speak(utterance);
   }
