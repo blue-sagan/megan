@@ -361,7 +361,7 @@ async function handleChat(request, env, identity) {
   ).bind(timestamp, conversationId, identity.id));
   await db.batch(statements);
 
-  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: agent.id, fallback_used: inference.fallbackUsed });
+  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed });
 }
 
  
