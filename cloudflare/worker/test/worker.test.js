@@ -213,8 +213,9 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     service: "megan-cloud",
     status: "ok",
     mode: "cloudflare",
-    version: "0.2.0",
+    version: "0.3.0",
     ai_configured: false,
+    preparation_execution_enabled: false,
     model: "@cf/google/gemma-4-26b-a4b-it",
     task_execution_enabled: false
   });
@@ -268,8 +269,9 @@ test("serves an online-first Megan capability manifest without claiming connecto
     cloud_ai: false,
     task_planning: true,
     autonomous_execution: false,
+    preparation_execution: false,
     integrations: {
-      web_research: "not_connected",
+      web_research: "not_configured",
       gmail: "not_connected",
       google_calendar: "not_connected",
       slack: "not_connected"
@@ -318,7 +320,7 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
-  assert.match(modelMessages[0].content, /do not have live web search/);
+  assert.match(modelMessages[0].content, /chat itself does not browse the web/);
   assert.ok(db.reads.every((read) => read.values.includes("user-subject-123")));
   assert.equal(db.batches.length, 1);
   assert.equal(db.batches[0].length, 3);
@@ -367,4 +369,129 @@ test("does not allow an owner to resume another owner's conversation", async () 
   );
   assert.equal(response.status, 404);
   assert.equal(modelCalled, false);
+});
+
+
+test("executes a research preparation task and persists its cited result", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let aiCalled = false;
+  let searchCalled = false;
+  const statements = [];
+  const action = {
+    id: "task-123",
+    owner_id: "user-subject-123",
+    kind: "research_web",
+    summary: "Research online task automation",
+    details: "Prefer reliable sources.",
+    payload_json: "{}",
+    status: "queued",
+    decision: "auto",
+    created_at: "2026-12-03T00:00:00.000Z",
+    updated_at: "2026-12-03T00:00:00.000Z",
+    result: null
+  };
+  class Statement {
+    constructor(sql) { this.sql = sql; this.values = []; }
+    bind(...values) { this.values = values; return this; }
+    async first() {
+      statements.push({ sql: this.sql, values: this.values });
+      if (this.sql.includes("SET status = 'executing'")) {
+        action.status = "executing";
+        return { id: action.id };
+      }
+      if (this.sql.includes("SET status = ?, result = ?")) {
+        action.status = this.values[0];
+        action.result = this.values[1];
+        action.updated_at = this.values[2];
+        return { ...action };
+      }
+      return null;
+    }
+    async all() { return { results: [] }; }
+  }
+  const db = {
+    prepare: sql => new Statement(sql),
+    batch: async batches => {
+      assert.equal(batches.length, 2);
+      return batches.map(() => ({ success: true, meta: { changes: 1 } }));
+    }
+  };
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/actions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({
+        kind: "research_web",
+        summary: action.summary,
+        details: action.details
+      })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      AI: { run: async (_model, input) => {
+        aiCalled = true;
+        assert.match(input.messages[1].content, /https:\/\/example.com\/source/);
+        return { response: "Research summary. Source: https://example.com/source" };
+      }}
+    },
+    {
+      fetchImpl: fixture.fetchImpl,
+      researchFetchImpl: async () => {
+        searchCalled = true;
+        return new Response(
+          '<a class="result__a" href="https://example.com/source">Source</a><a class="result__snippet">A source snippet.</a>',
+          { status: 200 }
+        );
+      }
+    }
+  );
+
+  const payload = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(aiCalled, true);
+  assert.equal(searchCalled, true);
+  assert.equal(payload.status, "completed");
+  assert.equal(payload.decision, "auto");
+  assert.match(JSON.parse(payload.result).text, /Research summary/);
+  assert.equal(JSON.parse(payload.result).sources[0].url, "https://example.com/source");
+  assert.ok(statements.every(statement => statement.values.includes("user-subject-123")));
+});
+
+test("does not run external message actions automatically", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let aiCalled = false;
+  const db = new FakeDatabase();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/actions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({
+        kind: "send_message",
+        summary: "Send customer message",
+        details: "Must remain approval-gated"
+      })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      AI: { run: async () => { aiCalled = true; return { response: "sent" }; } }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "pending_approval");
+  assert.equal(aiCalled, false);
 });

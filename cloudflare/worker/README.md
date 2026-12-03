@@ -14,7 +14,7 @@ This is the authenticated online API and dashboard for Megan.
 - The Access app allows the owner email policy and email one-time PIN identity provider.
 - Cloudflare D1 stores owner-scoped tasks, memories, audit events and chat conversations.
 - Cloudflare Workers AI provides cloud inference through the `AI` binding.
-- The default chat model is `@cf/google/gemma-4-26b-a4b-it`.
+- The default model is `@cf/google/gemma-4-26b-a4b-it`.
 
 ## Provisioned configuration
 
@@ -27,28 +27,19 @@ This is the authenticated online API and dashboard for Megan.
 
 Do not reuse databases, credentials or Access policies belonging to Melyqra Pay or iHotel.
 
-## Deploy from source
-
-From this folder:
-
-```bash
-npm ci
-npm test
-npm run check
-npx wrangler deploy --config wrangler.jsonc
-```
-
-The `check` command runs a Wrangler dry-run only. A deploy command publishes the Worker and updates the configured deployment.
-
 ## Current capability status
 
 - **Cloud chat:** deployed against Workers AI; chat messages are stored in D1 and scoped to the authenticated Access subject.
 - **Memory:** user-managed, owner-scoped memory is supplied to chat as untrusted reference context.
-- **Task planning and approval:** supported by the API and D1.
-- **External execution:** not enabled yet. Approving a task records authorization; no Gmail, Calendar, Slack, web-search or booking executor runs today.
+- **Read-only research and price comparison:** automatically executes bounded DuckDuckGo search and AI summarization, storing source links and result text in D1.
+- **Draft preparation:** forms, booking details, expense reports, review summaries and replies can be prepared from supplied context only.
+- **External execution:** not enabled. Sending, publishing, form submission, booking confirmation and purchases remain approval-gated and have no executor.
+- **Gmail, Calendar and Slack:** not connected.
 - **Local/offline companion:** deferred from the online-first release.
 
-Workers AI inference is usage-billed by Cloudflare. The current model catalogue lists Gemma 4 at USD $0.10 per million input tokens, USD $0.30 per million output tokens and USD $0.05 per million cached input tokens. Review actual usage and limits before scaling chat traffic. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
+Research uses snippets rather than fetching full pages. Open the source links in the task result to verify details, particularly prices and availability. No form is submitted, booking confirmed or money paid by a preparation task.
+
+Workers AI inference is usage-billed by Cloudflare. Review actual usage and limits before scaling chat traffic. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
 
 ## Safety boundaries
 

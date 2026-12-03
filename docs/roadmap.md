@@ -3,27 +3,26 @@
 ## Phase 1 — Cloud identity and conversation
 
 - [x] Rebrand the dashboard and Worker as Megan.
-- [x] Create the dedicated D1 database in the MELYQRA account.
-- [x] Apply the actions, memories and audit migration.
-- [x] Apply the conversation and chat-history migration.
+- [x] Create and migrate the dedicated Megan D1 database.
 - [x] Configure Workers AI and deploy cloud chat.
 - [x] Persist bounded conversation history by authenticated owner.
 - [x] Supply user-managed memories as untrusted reference context.
-- [x] Configure Cloudflare Access for `megan.melyqratech.site`.
-- [x] Enable email one-time PIN sign-in and owner-only Access policy.
-- [x] Deploy the Worker and attach the custom hostname.
+- [x] Configure Cloudflare Access email one-time PIN sign-in and owner-only policy.
+- [x] Deploy the Worker and attach `megan.melyqratech.site`.
 - [x] Bind D1, Workers AI, static assets and Access configuration.
 - [x] Pass Worker tests and Wrangler dry-run in GitHub Actions.
 - [ ] Complete owner browser sign-in and live chat acceptance test.
 
-## Phase 2 — Online research and task execution
+## Phase 2 — Online research and preparation
 
-- [ ] Add a server-side web search/retrieval connector with source URLs and citations.
+- [x] Add a server-side web-search connector for read-only research and price comparison.
+- [x] Parse and validate source links; reject unsafe URL schemes and duplicate sources.
+- [x] Supply bounded source snippets to Workers AI and instruct it not to invent facts or sources.
+- [x] Save preparation results, failures and source links against the authenticated owner.
+- [x] Keep preparation tasks distinct from external send/submit/purchase actions.
+- [ ] Add provider failover, usage limits and stronger search anti-abuse controls.
 - [ ] Add durable task orchestration, retries, cancellation and idempotency.
-- [ ] Execute read-only research and price-comparison workflows.
-- [ ] Add structured form preparation and evidence capture.
-- [ ] Add an execution-time approval check; approving a task must not bypass current policy or connector permissions.
-- [ ] Verify task completion from provider responses before marking tasks completed.
+- [ ] Add structured form evidence capture and user review.
 
 ## Phase 3 — Connected services
 
@@ -44,8 +43,8 @@
 ## Phase 5 — Reliable autonomous workflows
 
 - [ ] Research-to-decision workflows with source tracking.
-- [ ] Travel planning and booking preparation; final booking confirmation requires approval.
-- [ ] Expense report preparation and submission; final submission requires approval.
+- [ ] Travel booking integration; final booking confirmation requires approval.
+- [ ] Expense systems integration; final submission requires approval.
 - [ ] Multi-system workflows across email, calendar and approved messaging channels.
 - [ ] Execution receipts, audit exports, error recovery and notifications.
 
