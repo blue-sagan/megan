@@ -102,6 +102,7 @@ test("does not return access tokens when Google refresh fails", async () => {
 
 test("requires both read-only Google scopes before activating the connection", () => {
   assert.equal(hasGoogleReadScopes("openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly"), true);
+  assert.equal(hasGoogleReadScopes("https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly"), true);
   assert.equal(hasGoogleReadScopes("openid email https://www.googleapis.com/auth/gmail.readonly"), false);
   assert.equal(hasGoogleReadScopes("openid email"), false);
 });
