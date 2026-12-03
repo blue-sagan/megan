@@ -5,7 +5,8 @@ import {
   createPkcePair,
   encryptSecret,
   decryptSecret,
-  refreshGoogleAccessToken
+  refreshGoogleAccessToken,
+  hasGoogleReadScopes
 } from "../src/google-oauth.js";
 
 test("builds a Google authorization URL with only read-only Gmail and Calendar scopes", () => {
@@ -97,4 +98,10 @@ test("does not return access tokens when Google refresh fails", async () => {
     clientSecret: "client-secret",
     fetchImpl: async () => Response.json({ error: "invalid_grant" }, { status: 400 })
   }), /Google token refresh failed/);
+});
+
+test("requires both read-only Google scopes before activating the connection", () => {
+  assert.equal(hasGoogleReadScopes("openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly"), true);
+  assert.equal(hasGoogleReadScopes("openid email https://www.googleapis.com/auth/gmail.readonly"), false);
+  assert.equal(hasGoogleReadScopes("openid email"), false);
 });
