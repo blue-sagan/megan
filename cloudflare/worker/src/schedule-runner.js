@@ -157,7 +157,8 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
         fetchImpl,
         model: typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
           ? env.MEGAN_AI_MODEL.trim()
-          : undefined
+          : undefined,
+        fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
       });
     } catch (error) {
       status = "failed";
