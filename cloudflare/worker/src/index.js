@@ -496,7 +496,9 @@ async function listGmailMessages(db, env, identity, url, fetchImpl = fetch) {
   const messages = Array.isArray(listData.messages) ? listData.messages.slice(0, maxResults) : [];
   const results = await Promise.all(messages.map(async message => {
     const messageUrl = new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(message.id)}`);
-    messageUrl.search = new URLSearchParams({ format: "metadata", metadataHeaders: ["From", "To", "Subject", "Date"].join("&metadataHeaders=") }).toString();
+    const messageParams = new URLSearchParams({ format: "metadata" });
+    for (const name of ["From", "To", "Subject", "Date"]) messageParams.append("metadataHeaders", name);
+    messageUrl.search = messageParams.toString();
     const response = await fetchImpl(messageUrl, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
     if (!response.ok) return null;
     const data = await response.json().catch(() => ({}));
