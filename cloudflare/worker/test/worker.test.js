@@ -325,6 +325,8 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(response.status, 200);
   assert.equal(payload.conversation_id, "conversation-1");
   assert.equal(payload.reply, "Let's list your top priorities first.");
+  assert.equal(payload.agent.id, "planner");
+  assert.equal(payload.fallback_used, false);
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
