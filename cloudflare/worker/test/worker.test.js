@@ -394,7 +394,7 @@ test("fails cloud chat clearly when the Workers AI binding is absent", async () 
     { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 503);
-  assert.match((await response.json()).detail, /Workers AI binding is not configured/);
+  assert.match((await response.json()).detail, /No AI model is connected/);
 });
 
 test("does not allow an owner to resume another owner's conversation", async () => {
