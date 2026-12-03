@@ -395,7 +395,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
   if (pathname === "/api/connections/google" && method === "DELETE") {
     const db = await requireDatabase(env);
-    return json(await disconnectGoogleConnection({ db, identity }));
+    return json(await disconnectGoogleConnection({ db, identity, env }));
   }
 
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity);
