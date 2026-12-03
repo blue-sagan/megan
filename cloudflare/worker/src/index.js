@@ -1,7 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
-import { createScheduledTask, listScheduledTasks, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
+import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
 
 const JSON_HEADERS = {
@@ -646,6 +646,13 @@ async function handleApi(request, env, identity, url, options = {}) {
     const body = await readJson(request);
     const task = await createScheduledTask({ db, identity, body });
     return json(task, 201);
+  }
+  const scheduleRunsMatch = pathname.match(/^\/api\/schedules\/([a-f0-9-]+)\/runs$/i);
+  if (scheduleRunsMatch && method === "GET") {
+    const limit = Math.min(50, Math.max(1, Number.parseInt(searchParams.get("limit") || "20", 10) || 20));
+    return json(await listScheduledTaskRuns({
+      db, identity, scheduleId: scheduleRunsMatch[1], limit
+    }));
   }
   const scheduleMatch = pathname.match(/^\/api\/schedules\/([a-f0-9-]+)\/disable$/i);
   if (scheduleMatch && method === "POST") {
