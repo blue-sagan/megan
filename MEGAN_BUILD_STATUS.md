@@ -16,14 +16,14 @@ This tracker records only repository and infrastructure facts verified during th
 | Cloudflare Worker API and static assets | DEPLOYED | Worker `megan-assistant`, Access-protected custom hostname |
 | Cloudflare Access authentication | DEPLOYED | Owner-only allow policy; email one-time PIN is the only configured user identity provider |
 | Cloudflare Access JWT validation | TESTED | RS256 signature, issuer, audience, expiry and subject checks covered by tests |
-| D1 production database | DEPLOYED | Dedicated `megan-assistant` database; 10 tables reported by Cloudflare |
-| D1 migrations 0001–0004 | DEPLOYED | Actions/audit/memories, conversations, Google OAuth state/connections, scheduled tasks |
+| D1 production database | DEPLOYED | Dedicated `megan-assistant` database; 12 tables after additive usage migration |
+| D1 migrations 0001–0006 | DEPLOYED | Actions/audit/memories, conversations, Google OAuth state/connections, scheduled tasks, AI usage, task execution leases |
 | Workers AI primary/backup | DEPLOYED | Gemma 4 primary; Mistral Small 3.1 fallback |
 | Chat and owner-scoped conversation history | TESTED | Worker tests cover chat, fallback, conversation ownership |
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
 | Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner 
-| Preparation task lease/recovery | TESTED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; feature branch awaiting merge/deployment |
+| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; feature branch awaiting merge/deployment |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
@@ -61,13 +61,13 @@ Latest main commit at audit: `6cf1186dd7bb738357e27887bd2a35215108661e`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
-- Megan Cloud Worker Tests: success (81 tests passed; Wrangler dry-run succeeded).
+- Megan Cloud Worker Tests: success (86 tests passed; Wrangler dry-run succeeded).
 - Cloudflare Worker tests: success.
 
 Latest production Worker deployment verified:
-- Deployment ID: `4ad3d967-a968-49f8-96ff-e7bd585f9e09`
-- Active version: `e27dee57-e72d-45d7-bdc3-2403d629b2f7` (100%).
-- D1 migration 0005 verified in production: `ai_usage_daily` and `ai_usage_minute` tables exist.
+- Deployment ID: `f242dceb-3f4c-4a54-aee9-8a7beb791f0c`
+- Active version: `335d6cb8-0753-4876-a652-63ff0ed68f1a` (100%).
+- D1 migrations 0005 and 0006 verified in production: `ai_usage_daily` and `ai_usage_minute` exist; `actions.execution_token` and `actions.attempt_count` columns are present.
 - Worker and dashboard assets were deployed through the existing production workflow.
 - Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
 - Latest Pages redirect deployment: `f80fd1e8-197e-4cb8-8f8b-63239c7f14a0`, success, `https://f80fd1e8.megan-ai.pages.dev`.
@@ -91,7 +91,7 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 ### Phase B — production security and reliability
 - [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
 - [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
-- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (feature branch; 86 Worker tests pass).\n- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
+- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 86 Worker tests pass).\n- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
 - [ ] Review CORS/Origin handling, request-size limits, security headers and API error disclosure.
 - [ ] Ensure the local FastAPI service remains loopback-only or add a strong device authentication boundary before any remote use.
