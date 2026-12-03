@@ -268,6 +268,13 @@ test("serves an online-first Megan capability manifest without claiming connecto
     mode: "online-first",
     cloud_ai: false,
     task_planning: true,
+    personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
+    chat_models: {
+      general: false,
+      reasoning: false,
+      coding: false,
+      multilingual: false
+    },
     autonomous_execution: false,
     preparation_execution: false,
     integrations: {
