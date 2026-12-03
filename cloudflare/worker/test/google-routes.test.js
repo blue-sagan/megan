@@ -186,7 +186,8 @@ test("capability manifest lists requested integrations without claiming they are
     new Request("https://agent.example.test/api/capabilities", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
-    { ...fixture.env, DB: { prepare() { return { bind() { return this; }, async first() { return null; } }; } } }
+    { ...fixture.env, DB: { prepare() { return { bind() { return this; }, async first() { return null; } }; } } },
+    { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 200);
   const data = await response.json();
