@@ -20,6 +20,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with owner-scoped conversation history.
+- Google Workspace OAuth foundation with owner-bound PKCE state, encrypted credentials, server-side refresh and read-only Gmail inbox and Calendar event preview APIs.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
@@ -36,13 +37,15 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 | Form preparation | Draft only, using information provided by the user |
 | Booking preparation | Draft only; no reservation or payment is made |
 | Expense report preparation | Draft only; no submission is made |
-| Gmail | Not connected |
-| Google Calendar | Not connected |
+| Gmail | Google OAuth implemented; read-only inbox preview after configuration and consent |
+| Google Calendar | Google OAuth implemented; read-only upcoming events after configuration and consent |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Local companion/offline mode | Deferred |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
+
+Google Workspace uses a server-side OAuth authorization-code flow with PKCE, one-time owner-bound state, AES-GCM encrypted tokens in the dedicated D1 database and read-only Gmail/Calendar scopes. See [Google Workspace setup](docs/google-workspace-setup.md) for the required Google Cloud client, Worker secrets and D1 migration.
 
 Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
 
