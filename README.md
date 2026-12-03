@@ -78,7 +78,7 @@ npm run check
 
 ## Scheduled research monitors
 
-Users can create recurring research or price-comparison monitors with intervals from 1 hour to 7 days. The Worker checks due schedules every 15 minutes, claims each due run once, stores the result and retains an owner-scoped run history. Scheduled task types are restricted to read-only research and price comparisons; messages, form submissions, bookings, purchases and shell commands cannot be scheduled. The schema is in migration `0004_scheduled_tasks.sql`.
+Users can create recurring research or price-comparison monitors with intervals from 1 hour to 7 days. The Worker checks due schedules every 15 minutes, claims each due run once, stores the result and retains an owner-scoped run history. Scheduled task types are restricted to read-only research and price comparisons; messages, form submissions, bookings, purchases and shell commands cannot be scheduled. The schema is in migration `0004_scheduled_tasks.sql`. See [scheduled monitor setup](docs/scheduled-monitors.md) before enabling the Cron runner.
 
 ## Deferred local/offline phase
 
