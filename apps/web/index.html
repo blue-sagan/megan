@@ -80,8 +80,8 @@
       <section class="panel connections-panel" id="connections">
         <div class="panel-heading"><div><div class="section-kicker">CONNECTED WORKSPACE</div><h2>Connections</h2><p>Services Megan will be able to coordinate once you authorize them.</p></div><span class="count-pill">Setup phase</span></div>
         <div class="connector-grid">
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status">Not connected</span></div><strong>Gmail</strong><p>Summarise inbox threads, organise messages and prepare replies.</p><small>Read and draft first · send only with approval</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status">Not connected</span></div><strong>Google Calendar</strong><p>Review availability, prepare events and coordinate schedules.</p><small>Calendar changes require approval</small></article>
+          <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button></article>
+          <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
@@ -129,6 +129,6 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script>
+  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script>
 </body>
 </html>
