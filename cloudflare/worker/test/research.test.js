@@ -73,7 +73,7 @@ test("runs bounded web research and passes the retrieved sources to cloud AI", a
   );
 
   assert.match(requestedUrl, /html\.duckduckgo\.com\/html/);
-  assert.match(decodeURIComponent(requestedUrl), /Research online-first personal assistants/);
+  assert.match(new URL(requestedUrl).searchParams.get("q"), /Research online-first personal assistants/);
   assert.equal(aiInput.model, "@cf/test/model");
   assert.match(aiInput.input.messages[0].content, /Do not invent sources/);
   assert.match(aiInput.input.messages[1].content, /https:\/\/example.com\/source/);

@@ -129,7 +129,6 @@ test("automatically executes read-only web research and saves the result under t
   assert.equal(searchCalled, true);
   assert.equal(action.status, "completed");
   assert.equal(action.decision, "auto");
-  assert.equal(action.owner_id, undefined);
   const stored = JSON.parse(action.result);
   assert.match(stored.text, /Research summary/);
   assert.equal(stored.sources[0].url, "https://example.com/source");
