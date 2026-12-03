@@ -327,6 +327,7 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
+  assert.equal(db.reads.some(read => read.sql.includes("FROM google_connections")), false);
   assert.match(modelMessages[0].content, /chat itself does not browse the web/);
   assert.ok(db.reads.every((read) => read.values.includes("user-subject-123")));
   assert.equal(db.batches.length, 1);
