@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleRequest } from "../src/index.js";
+import { encryptSecret } from "../src/google-oauth.js";
+import { createAccessFixture } from "./helpers.js";
+
+class GoogleDatabase {
+  constructor(encryptedToken) {
+    this.encryptedToken = encryptedToken;
+    this.owners = [];
+  }
+  prepare(sql) {
+    const db = this;
+    return {
+      values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        if (sql.includes("SELECT refresh_token_encrypted")) {
+          db.owners.push(this.values[0]);
+          return { refresh_token_encrypted: db.encryptedToken };
+        }
+        return null;
+      }
+    };
+  }
+}
+
+async function setup() {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const encryptedToken = await encryptSecret("refresh-token", key);
+  const db = new GoogleDatabase(encryptedToken);
+  const env = {
+    ...fixture.env,
+    DB: db,
+    GOOGLE_CLIENT_ID: "client-id",
+    GOOGLE_CLIENT_SECRET: "client-secret",
+    GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.from(key).toString("base64url")
+  };
+  return { fixture, token, db, env };
+}
+
+test("Gmail read endpoint refreshes credentials and returns only message metadata", async () => {
+  const { fixture, token, db, env } = await setup();
+  const urls = [];
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/gmail/messages?maxResults=1", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    {
+      fetchImpl: fixture.fetchImpl,
+      researchFetchImpl: fixture.fetchImpl,
+      fetchImpl: async (url, init) => {
+        const target = String(url);
+        urls.push(target);
+        if (target === "https://oauth2.googleapis.com/token") {
+          return Response.json({ access_token: "short-lived-token" });
+        }
+        if (target.includes("/messages?")) {
+          return Response.json({ messages: [{ id: "message-1" }], resultSizeEstimate: 1 });
+        }
+        if (target.includes("/messages/message-1?")) {
+          return Response.json({
+            id: "message-1",
+            threadId: "thread-1",
+            snippet: "Hello Megan",
+            payload: { headers: [
+              { name: "From", value: "sender@example.com" },
+              { name: "Subject", value: "Hello" }
+            ] }
+          });
+        }
+        throw new Error("Unexpected Google API URL: " + target);
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.messages[0].subject, "Hello");
+  assert.equal(data.messages[0].snippet, "Hello Megan");
+  assert.ok(urls.some(url => url.includes("gmail.googleapis.com")));
+  assert.deepEqual(db.owners, ["user-subject-123"]);
+});
+
+test("Calendar read endpoint validates the time window before contacting Google", async () => {
+  const { fixture, token, env } = await setup();
+  let requests = 0;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/calendar/events?timeMin=bad&timeMax=also-bad", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    { fetchImpl: async () => { requests += 1; return Response.json({}); } }
+  );
+  assert.equal(response.status, 422);
+  assert.equal(requests, 0);
+  assert.match((await response.json()).detail, /valid dates/);
+});
+
+test("Calendar read endpoint returns bounded primary-calendar event fields", async () => {
+  const { fixture, token, db, env } = await setup();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/calendar/events", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    {
+      fetchImpl: async url => {
+        const target = String(url);
+        if (target === "https://oauth2.googleapis.com/token") {
+          return Response.json({ access_token: "short-lived-token" });
+        }
+        if (target.includes("calendar/v3/calendars/primary/events")) {
+          return Response.json({ items: [{
+            id: "event-1",
+            summary: "Planning",
+            start: { dateTime: "2026-12-04T09:00:00Z" },
+            end: { dateTime: "2026-12-04T10:00:00Z" },
+            htmlLink: "https://calendar.google.com/calendar/event?eid=abc"
+          }] });
+        }
+        throw new Error("Unexpected Google API URL: " + target);
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.events[0].summary, "Planning");
+  assert.equal(data.events[0].start, "2026-12-04T09:00:00Z");
+  assert.deepEqual(db.owners, ["user-subject-123"]);
+});
