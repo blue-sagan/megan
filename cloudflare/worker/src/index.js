@@ -4,6 +4,7 @@ import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
+import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -272,6 +273,14 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   }
 
   const db = await requireDatabase(env);
+  const usageLimits = resolveAiUsageLimits(env);
+  const usageReservation = await reserveAiUsage(db, identity.id, userMessage.length, usageLimits);
+  if (!usageReservation.allowed) {
+    const message = usageReservation.reason === "daily_limit"
+      ? "Megan has reached this workspace’s daily AI request allowance. Try again after UTC midnight."
+      : `Megan is receiving requests too quickly. Please wait ${usageReservation.retryAfterSeconds} seconds and try again.`;
+    return json({ detail: message, reason: usageReservation.reason, retry_after_seconds: usageReservation.retryAfterSeconds }, 429);
+  }
   let conversationId;
   let isNewConversation = false;
 
@@ -347,6 +356,12 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   const reply = extractAssistantText(generated);
   if (!reply) {
     return errorResponse("Megan's cloud AI returned an empty response. Please try again.", 502);
+  }
+
+  try {
+    await recordAiUsageCompletion(db, identity.id, usageReservation.usageDate, reply.length);
+  } catch {
+    console.error("Megan could not persist completed AI usage metadata.");
   }
 
   const timestamp = new Date().toISOString();
@@ -670,6 +685,11 @@ async function handleApi(request, env, identity, url, options = {}) {
   if (pathname === "/api/ai/providers" && method === "GET") {
     const keys = { openai: env.MEGAN_OPENAI_API_KEY, groq: env.MEGAN_GROQ_API_KEY, openrouter: env.MEGAN_OPENROUTER_API_KEY, anthropic: env.MEGAN_ANTHROPIC_API_KEY, gemini: env.MEGAN_GEMINI_API_KEY };
     return json({ providers: listApiKeyProviders().map(provider => ({ ...provider, connected: Boolean(keys[provider.id]) })), active_provider: env.MEGAN_AI_PROVIDER || "workers_ai", workers_ai_connected: Boolean(env.AI) });
+  }
+  if (pathname === "/api/usage" && method === "GET") {
+    const db = await requireDatabase(env);
+    const limits = resolveAiUsageLimits(env);
+    return json(await getAiUsageSnapshot(db, identity.id, limits));
   }
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity, options.fetchImpl || fetch);
   if (pathname.startsWith("/api/agent/")) {
