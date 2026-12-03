@@ -32,6 +32,9 @@
     }
   ],
   "previews": {
+    "ai": {
+      "binding": "AI"
+    },
     "vars": {
       "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
       "MEGAN_ENVIRONMENT": "preview"
