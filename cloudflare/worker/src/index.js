@@ -319,6 +319,14 @@ export async function handleRequest(request, env, authOptions = {}) {
     }
 
     const url = new URL(request.url);
+    const method = request.method.toUpperCase();
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+      const origin = request.headers.get("Origin");
+      if (origin !== url.origin) {
+        return errorResponse("Cross-origin request blocked.", 403);
+      }
+    }
+
     try {
       if (url.pathname.startsWith("/api/")) {
         return await handleApi(request, env, identity, url);
