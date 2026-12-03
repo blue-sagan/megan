@@ -1,6 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { startGoogleConnection, completeGoogleConnection, getGoogleConnectionStatus, disconnectGoogleConnection } from "./google-connections.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -375,6 +376,23 @@ async function handleApi(request, env, identity, url, options = {}) {
       local_companion: "deferred"
     });
   }
+  if (pathname === "/api/connections/google/start" && method === "GET") {
+    const db = await requireDatabase(env);
+    return startGoogleConnection({ request, env, identity, db });
+  }
+  if (pathname === "/api/connections/google/callback" && method === "GET") {
+    const db = await requireDatabase(env);
+    return completeGoogleConnection({ request, env, identity, db });
+  }
+  if (pathname === "/api/connections/google" && method === "GET") {
+    const db = await requireDatabase(env);
+    return json(await getGoogleConnectionStatus({ db, identity }));
+  }
+  if (pathname === "/api/connections/google" && method === "DELETE") {
+    const db = await requireDatabase(env);
+    return json(await disconnectGoogleConnection({ db, identity }));
+  }
+
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity);
   if (pathname.startsWith("/api/agent/")) {
     return errorResponse("The local desktop companion is deferred from Megan's online-first release.", 501);
