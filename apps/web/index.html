@@ -20,6 +20,7 @@
         <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
         <a class="nav-item" href="#approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
         <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
+        <a class="nav-item" href="#schedules"><span class="nav-icon">⟳</span> Schedules</a>
         <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
         <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
       </nav>
@@ -110,6 +111,19 @@
           <button class="secondary-button" id="load-calendar" type="button" disabled>Upcoming calendar</button>
         </div>
         <div id="google-preview" class="google-preview" aria-live="polite"><p>Connect Google to preview your inbox and upcoming calendar events here.</p></div><p class="connection-note">Google access uses read-only Gmail and Calendar scopes. Sending emails, modifying calendar events and other external actions remain disabled. You can revoke access here or from your Google Account.</p>
+      </section>
+
+      <section class="panel schedules-panel" id="schedules">
+        <div class="panel-heading"><div><div class="section-kicker">PROACTIVE INTELLIGENCE</div><h2>Scheduled monitors</h2><p>Ask Megan to repeat read-only research and price comparisons on a schedule.</p></div><span class="count-pill">Read-only</span></div>
+        <form id="schedule-form" class="schedule-form">
+          <div><label for="schedule-kind">Monitor type</label><select id="schedule-kind" required><option value="research_web">Research a topic</option><option value="compare_prices">Compare prices</option></select></div>
+          <div><label for="schedule-interval">Repeat every</label><select id="schedule-interval" required><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select></div>
+          <div class="schedule-full"><label for="schedule-summary">What should Megan monitor?</label><input id="schedule-summary" maxlength="160" required placeholder="e.g. New Cloudflare AI model releases" /></div>
+          <div class="schedule-full"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="3" maxlength="2000" placeholder="Prefer official sources and report important changes…"></textarea></div>
+          <button type="submit" class="primary-button" id="schedule-save">Create monitor</button>
+        </form>
+        <div id="schedules-list" class="schedules-list" aria-live="polite"><div class="empty-state"><strong>No scheduled monitors</strong><p>Create a monitor to receive recurring research results in your workspace.</p></div></div>
+        <small class="chat-disclaimer">Megan runs these read-only workflows every 15 minutes when due. They never send messages, submit forms, book, buy or change external accounts.</small>
       </section>
 
       <section class="panel memory-panel" id="memory">
