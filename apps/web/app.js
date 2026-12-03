@@ -87,6 +87,8 @@ async function refreshGoogleConnection() {
       ? `Connected as ${connection.account_email || "Google account"}`
       : "Google account not connected.";
     disconnect.classList.toggle("hidden", !connected);
+    $("#load-gmail").disabled = !connection.services?.gmail;
+    $("#load-calendar").disabled = !connection.services?.calendar;
     document.querySelectorAll("[data-google-connect]").forEach(button => {
       button.textContent = connected ? "Google connected" : "Connect Google";
       button.disabled = connected;
@@ -96,6 +98,53 @@ async function refreshGoogleConnection() {
     calendar.textContent = "Setup required";
     account.textContent = error.message || "Google connection setup is not available yet.";
     disconnect.classList.add("hidden");
+  }
+}
+function renderGooglePreview(title, rows) {
+  const host = $("#google-preview");
+  if (!rows.length) {
+    host.innerHTML = `<p><strong>${escapeHtml(title)}</strong><br>No items found.</p>`;
+    return;
+  }
+  host.innerHTML = `<strong class="google-preview-title">${escapeHtml(title)}</strong>` + rows.map(row => row).join("");
+}
+async function loadGmailPreview() {
+  const button = $("#load-gmail");
+  button.disabled = true;
+  try {
+    const data = await request("/api/google/gmail/messages?maxResults=10&q=in%3Ainbox");
+    const rows = (data.messages || []).map(message => `
+      <article class="google-preview-item">
+        <div><strong>${escapeHtml(message.subject || "(no subject)")}</strong><small>${escapeHtml(message.from || "Unknown sender")} · ${escapeHtml(formatDate(message.date))}</small></div>
+        <p>${escapeHtml(message.snippet || "")}</p>
+        ${message.unread ? '<span class="google-unread">Unread</span>' : ""}
+      </article>`);
+    renderGooglePreview("Recent inbox messages", rows);
+  } catch (error) {
+    $("#google-preview").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function loadCalendarPreview() {
+  const button = $("#load-calendar");
+  button.disabled = true;
+  try {
+    const data = await request("/api/google/calendar/events?maxResults=15");
+    const rows = (data.events || []).map(event => {
+      const link = safeHttpUrl(event.html_link);
+      return `
+        <article class="google-preview-item">
+          <div><strong>${escapeHtml(event.summary || "(untitled event)")}</strong><small>${escapeHtml(formatDate(event.start))} – ${escapeHtml(formatDate(event.end))}</small></div>
+          <p>${escapeHtml(event.location || "No location")}</p>
+          ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open in Google Calendar</a>` : ""}
+        </article>`;
+    });
+    renderGooglePreview("Upcoming calendar events", rows);
+  } catch (error) {
+    $("#google-preview").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 }
 async function refresh() {
@@ -243,6 +292,8 @@ document.querySelectorAll("[data-google-connect]").forEach(button => {
     window.location.assign("/api/connections/google/start");
   });
 });
+$("#load-gmail").addEventListener("click", loadGmailPreview);
+$("#load-calendar").addEventListener("click", loadCalendarPreview);
 $("#google-disconnect").addEventListener("click", async () => {
   if (!window.confirm("Disconnect Google from Megan? This removes the stored Google tokens.")) return;
   const button = $("#google-disconnect");
