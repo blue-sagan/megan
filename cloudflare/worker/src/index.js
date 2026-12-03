@@ -1,7 +1,7 @@
 import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
-import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken } from "./google-oauth.js";
+import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -431,6 +431,9 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   const tokens = await tokenResponse.json().catch(() => ({}));
   if (!tokenResponse.ok || typeof tokens.access_token !== "string") {
     return errorResponse("Google could not complete authorization. Check the OAuth client and redirect URI.", 502);
+  }
+  if (!hasGoogleReadScopes(tokens.scope)) {
+    return errorResponse("Google did not grant all required read-only Gmail and Calendar permissions.", 403);
   }
   let encryptedRefreshToken = null;
   if (typeof tokens.refresh_token === "string" && tokens.refresh_token) {
