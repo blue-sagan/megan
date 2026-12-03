@@ -48,7 +48,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
-Google Workspace uses a server-side OAuth authorization-code flow with PKCE, one-time owner-bound state, AES-GCM encrypted tokens in the dedicated D1 database and read-only Gmail/Calendar scopes. See [Google Workspace setup](docs/google-workspace-setup.md) for the required Google Cloud client, Worker secrets and D1 migration.
+Google Workspace uses a server-side OAuth authorization-code flow with PKCE, one-time owner-bound state, AES-GCM encrypted tokens in the dedicated D1 database and read-only Gmail/Calendar scopes. Megan loads inbox or calendar context into chat only when the user explicitly asks about it; unrelated chat does not access private Google data. See [Google Workspace setup](docs/google-workspace-setup.md) for the required Google Cloud client, Worker secrets and D1 migration.
 
 Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
 
