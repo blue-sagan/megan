@@ -5,13 +5,11 @@
 **Workspace:** `https://megan.melyqratech.site`  
 **Worker:** `megan-assistant`  
 **D1:** `megan-assistant`  
-**Access:** owner-only policy with email one-time PIN sign-in
+**Access:** owner-only policy with email one-time PIN sign-in; a separate path-specific bypass exposes only the static `/login` page
 
 ```text
 Owner browser
-   |
-   | Cloudflare Access identity assertion
-   v
+   |\n   +----> Public GET/HEAD /login (static sign-in page only)\n   |\n   | Cloudflare Access identity assertion\n   v
 Cloudflare Worker + Static Assets
    | Access JWT verification
    | chat API -> Workers AI
