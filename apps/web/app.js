@@ -73,6 +73,31 @@ async function request(path, options = {}) {
   if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
   return data;
 }
+async function refreshGoogleConnection() {
+  const gmail = $("#gmail-status");
+  const calendar = $("#calendar-status");
+  const account = $("#google-account-status");
+  const disconnect = $("#google-disconnect");
+  try {
+    const connection = await request("/api/connections/google");
+    const connected = Boolean(connection.connected);
+    gmail.textContent = connection.services?.gmail ? "Connected" : "Not connected";
+    calendar.textContent = connection.services?.calendar ? "Connected" : "Not connected";
+    account.textContent = connected
+      ? `Connected as ${connection.account_email || "Google account"}`
+      : "Google account not connected.";
+    disconnect.classList.toggle("hidden", !connected);
+    document.querySelectorAll("[data-google-connect]").forEach(button => {
+      button.textContent = connected ? "Google connected" : "Connect Google";
+      button.disabled = connected;
+    });
+  } catch (error) {
+    gmail.textContent = "Setup required";
+    calendar.textContent = "Setup required";
+    account.textContent = error.message || "Google connection setup is not available yet.";
+    disconnect.classList.add("hidden");
+  }
+}
 async function refresh() {
   try {
     const [health, summary, actions] = await Promise.all([
@@ -94,6 +119,7 @@ async function refresh() {
     $("#approval-count").textContent = `${summary.pending_approval} pending`;
     renderApprovals(actions.filter(item => item.status === "pending_approval"));
     renderActivity(actions);
+    await refreshGoogleConnection();
   } catch {
     $("#system-status").textContent = "Megan cloud service is not reachable";
     $("#system-detail").textContent = "Sign in through the protected Megan cloud workspace.";
@@ -211,6 +237,29 @@ $("#menu-toggle").addEventListener("click", () => $("#sidebar").classList.toggle
 document.querySelectorAll(".quick-action").forEach(button => {
   button.addEventListener("click", () => openModal(button.dataset.kind));
 });
+document.querySelectorAll("[data-google-connect]").forEach(button => {
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    window.location.assign("/api/connections/google/start");
+  });
+});
+$("#google-disconnect").addEventListener("click", async () => {
+  if (!window.confirm("Disconnect Google from Megan? This removes the stored Google tokens.")) return;
+  const button = $("#google-disconnect");
+  button.disabled = true;
+  try {
+    await request("/api/connections/google", { method: "DELETE" });
+    showToast("Google account disconnected.");
+    await refreshGoogleConnection();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+const googleResult = new URLSearchParams(window.location.search).get("google");
+if (googleResult === "connected") showToast("Google account connected. Gmail and Calendar are linked with read-only access.");
+if (googleResult === "error") showToast("Google connection could not be completed.");
 updatePermissionPreview();
 refresh();
 setInterval(refresh, 20000);
