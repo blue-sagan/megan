@@ -299,6 +299,28 @@ test("serves an online-first Megan capability manifest without claiming connecto
   });
 });
 
+test("returns AI usage quotas only for the authenticated owner", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const db = new FakeChatDatabase();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/usage", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, DB: db },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.requests_today, 0);
+  assert.equal(payload.daily_limit, 500);
+  assert.equal(payload.remaining_today, 500);
+  assert.ok(db.reads.some(read =>
+    read.sql.includes("FROM ai_usage_daily") &&
+    read.values[0] === "user-subject-123"
+  ));
+});
+
 test("answers authenticated cloud chat with Workers AI and owner-scoped conversation context", async () => {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
