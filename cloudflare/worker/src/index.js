@@ -123,7 +123,8 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
       fetchImpl,
       model: typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
         ? env.MEGAN_AI_MODEL.trim()
-        : DEFAULT_AI_MODEL
+        : DEFAULT_AI_MODEL,
+      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
     });
     nextStatus = "completed";
   } catch (error) {
