@@ -453,7 +453,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     const schedule = await createScheduledTask({ db, identity, body });
     return json(schedule, 201);
   }
-  const scheduleMatch = pathname.match(/^\\/api\\/schedules\\/([a-f0-9-]+)$/i);
+  const scheduleMatch = pathname.match(/^\/api\/schedules\/([a-f0-9-]+)$/i);
   if (scheduleMatch && method === "DELETE") {
     return json(await disableScheduledTask({ db, identity, scheduleId: scheduleMatch[1] }));
   }
