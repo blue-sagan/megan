@@ -14,6 +14,9 @@
   "observability": {
     "enabled": true
   },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "assets": {
     "directory": "../../apps/web",
     "binding": "ASSETS",
