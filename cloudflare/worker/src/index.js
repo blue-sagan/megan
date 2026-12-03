@@ -373,8 +373,12 @@ async function startGoogleOAuth(request, env, identity, db) {
   if (!env.GOOGLE_CLIENT_ID) return errorResponse("Google OAuth client ID is not configured.", 503);
   if (!env.GOOGLE_CLIENT_SECRET) return errorResponse("Google OAuth client secret is not configured.", 503);
   if (!env.GOOGLE_TOKEN_ENCRYPTION_KEY) return errorResponse("Google token encryption key is not configured.", 503);
+  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
+  if (!redirectUri || redirectUri !== "https://megan.melyqratech.site/api/integrations/google/callback") {
+    return errorResponse("Google OAuth redirect URI is not configured for the production Megan hostname.", 503);
+  }
   const url = new URL(request.url);
-  const redirectUri = `${url.origin}/api/integrations/google/callback`;
+  if (url.origin !== new URL(redirectUri).origin) return errorResponse("Google OAuth must start from the production Megan hostname.", 403);
   const state = randomOAuthState();
   const pkce = await createPkcePair();
   const timestamp = new Date();
@@ -396,7 +400,7 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
   const providerError = url.searchParams.get("error");
-  if (providerError) return Response.redirect(`${url.origin}/?google=denied`, 302);
+  if (providerError) return Response.redirect("https://megan.melyqratech.site/?google=denied", 302);
   if (!state || !code || state.length > 256 || code.length > 4096) {
     return errorResponse("Google OAuth callback is missing required parameters.", 400);
   }
@@ -408,8 +412,11 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
     return errorResponse("Google OAuth state is invalid, expired or already used. Start the connection again.", 400);
   }
 
-  const redirectUri = `${url.origin}/api/integrations/google/callback`;
-  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token", {
+  const redirectUri = typeof env.GOOGLE_REDIRECT_URI === "string" ? env.GOOGLE_REDIRECT_URI.trim() : "";
+  if (!redirectUri || url.origin !== new URL(redirectUri).origin || url.pathname !== new URL(redirectUri).pathname) {
+    return errorResponse("Google OAuth callback hostname does not match the configured redirect URI.", 403);
+  }
+  const tokenResponse = await fetchImpl("https://oauth2.googleapis.com/token",
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams({
@@ -457,7 +464,7 @@ async function completeGoogleOAuth(request, env, db, fetchImpl = fetch) {
        refresh_token_encrypted = excluded.refresh_token_encrypted,
        granted_scopes = excluded.granted_scopes, updated_at = excluded.updated_at`
   ).bind(pending.owner_id, email, encryptedRefreshToken, grantedScopes, now, now).run();
-  return Response.redirect(`${url.origin}/?google=connected`, 302);
+  return Response.redirect("https://megan.melyqratech.site/?google=connected", 302);
 }
 
 
