@@ -23,17 +23,23 @@
         const detail = document.getElementById(service + "-connection-detail");
         const card = document.querySelector('[data-google-connector="' + service + '"]');
         const button = card?.querySelector("[data-google-connect]");
-        if (status) status.textContent = connected ? "Connected" : configured ? "Not connected" : "Setup required";
-        if (detail) detail.textContent = connected
+        const serviceConnected = service === "drive" ? connected && data.drive_enabled === true : connected;
+        const reconnectDrive = service === "drive" && connected && data.drive_enabled !== true;
+        if (status) status.textContent = serviceConnected ? "Connected" : reconnectDrive ? "Permission needed" : configured ? "Not connected" : "Setup required";
+        if (detail) detail.textContent = serviceConnected
           ? (data.email ? "Connected as " + data.email + " · read-only" : "Google account connected · read-only")
-          : !configured
-            ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
-            : service === "gmail"
-              ? "Messages are read-only; Megan cannot send or modify email."
-              : "Calendar events are read-only; Megan cannot create or modify events.";
+          : reconnectDrive
+            ? "Grant Drive read-only access by reconnecting Google. No files are changed."
+            : !configured
+              ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
+              : service === "gmail"
+                ? "Messages are read-only; Megan cannot send or modify email."
+                : service === "drive"
+                  ? "Drive file metadata is read-only; files are never modified."
+                  : "Calendar events are read-only; Megan cannot create or modify events.";
         if (button) {
-          button.textContent = connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
-          button.dataset.googleDisconnect = connected ? "true" : "false";
+          button.textContent = reconnectDrive ? "Enable Drive access" : connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
+          button.dataset.googleDisconnect = connected && !reconnectDrive ? "true" : "false";
           button.disabled = !configured && !connected;
         }
       }
