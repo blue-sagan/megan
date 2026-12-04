@@ -5,11 +5,11 @@ import { pathToFileURL } from "node:url";
 export async function smokeSite(origin, fetchImpl = fetch) {
   const base = new URL(origin);
   async function get(path) {
-    return fetchImpl(new URL(path, base), { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "Cache-Control": "no-cache" } });
+    return fetchImpl(new URL(path, base), { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "Cache-Control": "no-cache", "User-Agent": "Mozilla/5.0 (compatible; Megan-Production-Smoke/1.0)" } });
   }
   for (const path of ["/", "/landing", "/landing/"]) {
     const response = await get(path);
-    if (response.status !== 200) throw new Error(`${path} returned ${response.status}, expected landing page 200`);
+    if (response.status !== 200) throw new Error(`${path} returned ${response.status}, expected landing page 200 (server: ${response.headers.get("server") || "unknown"}, cf-mitigated: ${response.headers.get("cf-mitigated") || "none"}, content-type: ${response.headers.get("content-type") || "unknown"})`);
     if (!(await response.text()).includes('/auth/google')) throw new Error(`${path} is not the expected landing page`);
   }
   const asset = await get("/assets/app.js");
