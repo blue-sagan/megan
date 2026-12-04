@@ -1,7 +1,7 @@
 # MEGAN Build Status
 
 Last audited: 2026-12-04 (UTC)
-Latest main commit: `362c2bef3a8dba52a6f610e51ec2668d434cfb4a` (baseline browser security headers merged and deployed).
+Latest main commit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b` (Google Drive metadata-only connector merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -25,13 +25,13 @@ This tracker records only repository and infrastructure facts verified during th
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
 | Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
-| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 88 Worker tests pass; production migration and Worker deployment verified |
+| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 91 Worker tests pass; production migration and Worker deployment verified |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
 | Gmail / Calendar OAuth implementation | IMPLEMENTED | Read-only scopes, PKCE, owner-bound state and encrypted refresh-token storage |
 | Gmail / Calendar live connection | BLOCKED | Required Google OAuth Worker secrets are not present; user authorization not completed |
-| Google Drive read-only file metadata connector | IMPLEMENTED (pending merge/deploy and owner consent) | Adds `drive.metadata.readonly`, owner-scoped file listing with bounded metadata fields and HTTPS-only Drive links; no file contents are downloaded or modified. Requires Drive API enabled and fresh Google consent |
+| Google Drive read-only file metadata connector | DEPLOYED (awaiting owner consent) | Adds `drive.metadata.readonly`, owner-scoped file listing with bounded metadata fields and HTTPS-only Drive links; no file contents are downloaded or modified. Requires Drive API enabled and fresh Google consent |
 | Google sign-in through Cloudflare Access | BLOCKED | Email one-time PIN works. Google button remains setup-required because no Google identity provider is configured; owner must create a Google OAuth Web client and add it to Cloudflare Access |
 | Secure logout | DEPLOYED | Dashboard sign-out uses the Cloudflare Access application logout endpoint |
 | GitHub / Cloudflare / Supabase / Outlook / WhatsApp connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
@@ -61,17 +61,17 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `362c2bef3a8dba52a6f610e51ec2668d434cfb4a`.
+Latest main commit at audit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
-- Megan Cloud Worker Tests: success (86 tests passed; Wrangler dry-run succeeded).
-- Cloudflare Worker tests: success.
+- Megan Cloud Worker Tests: success (91 tests passed; Wrangler dry-run succeeded).
+- Cloudflare Worker tests: success (91 tests passed).
 
 Latest production Worker deployment verified:
-- Deployment ID: `a6c466b6-15b8-4268-a40b-0fcab51a6843`
-- Active version: `383321eb-7eb6-4ad9-bbd8-c6cf39fc562a` (100%).
-- Deployment workflow run: `47271750101`, success; production D1 migration step succeeded (no new migration required).
+- Deployment ID: `e7158a8c-bc71-4345-b18e-9a63dbcc999f`
+- Active version: `c0608dbf-1a4f-4f5c-a8dc-faa6ab12db34` (100%).
+- Deployment workflow run: `47272629749`, success; production D1 migration step succeeded (no new migration required).
 - D1 migrations 0005 and 0006 verified in production: `ai_usage_daily` and `ai_usage_minute` exist; `actions.execution_token` and `actions.attempt_count` columns are present.
 - Worker and dashboard assets were deployed through the existing production workflow.
 - Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
