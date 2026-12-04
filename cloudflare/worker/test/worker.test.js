@@ -59,6 +59,25 @@ test("serves dashboard JavaScript assets without requiring an application sessio
   assert.match(await response.text(), /meganAppLoaded/);
 });
 
+test("recovers a valid Google session when an expired duplicate session cookie is also present", async () => {
+  let sessionLookups = 0;
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/app", {
+      headers: { Cookie: "__Host-m3gan_session=expired; __Host-m3gan_session=valid" }
+    }),
+    {
+      DB: { prepare: () => ({ bind: () => ({ first: async () => {
+        sessionLookups += 1;
+        return sessionLookups === 1 ? null : { owner_id: "google:owner", email: "owner@example.com" };
+      } }) }) },
+      ASSETS: { fetch: async () => new Response("dashboard") }
+    }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "dashboard");
+  assert.equal(sessionLookups, 2);
+});
+
 test("redirects an unauthenticated dashboard launch to the Google login page", async () => {
   let assetRequests = 0;
   const response = await handleRequest(
