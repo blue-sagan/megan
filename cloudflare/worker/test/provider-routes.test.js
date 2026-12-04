@@ -43,6 +43,7 @@ async function setup() {
 
 test("stores a verified AI provider key encrypted and scoped to the signed-in tenant", async () => {
   const { token, db, env, fetchImpl } = await setup();
+  let requestError = null;
   const response = await handleRequest(
     new Request("https://agent.example.test/api/ai/providers", {
       method: "POST",
@@ -50,10 +51,10 @@ test("stores a verified AI provider key encrypted and scoped to the signed-in te
       body: JSON.stringify({ provider: "openai", api_key: "sk-private-test-key", model: "gpt-4o-mini" })
     }),
     env,
-    { fetchImpl }
+    { fetchImpl, onError: error => { requestError = error; } }
   );
   const payload = await response.json();
-  assert.equal(response.status, 201, JSON.stringify(payload));
+  assert.equal(response.status, 201, requestError?.stack || JSON.stringify(payload));
   assert.equal(payload.connected, true);
   assert.equal(payload.provider, "openai");
   assert.equal(JSON.stringify(payload).includes("sk-private-test-key"), false);
