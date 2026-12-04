@@ -53,7 +53,7 @@ test("stores a verified AI provider key encrypted and scoped to the signed-in te
     { fetchImpl }
   );
   const payload = await response.json();
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 201, JSON.stringify(payload));
   assert.equal(payload.connected, true);
   assert.equal(payload.provider, "openai");
   assert.equal(JSON.stringify(payload).includes("sk-private-test-key"), false);
