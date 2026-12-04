@@ -928,7 +928,7 @@ export async function handleRequest(request, env, authOptions = {}) {
   if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(googleLoginPage());
   if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/" || url.pathname === "/m3gan-logo.svg" || url.pathname.startsWith("/assets/"))) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
-  if (method === "GET" && url.pathname === "/api/integrations/google/callback") {
+  if (method === "GET" && url.pathname === "/api/integrations/google/callback" && (!request.headers.has("Cf-Access-Jwt-Assertion") || url.hostname === "megan.melyqratech.site")) {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
     const loginState = await env.DB?.prepare("SELECT state_hash FROM m3gan_login_states WHERE state_hash=? AND expires_at>?").bind(stateHash,new Date().toISOString()).first();
     if (loginState) return withSecurityHeaders(await finishLogin(request,env,authOptions.fetchImpl || fetch));
