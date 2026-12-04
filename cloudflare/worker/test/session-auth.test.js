@@ -63,7 +63,7 @@ async function signIn(db, claims, returnTo = "/app") {
     }
   );
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("Location"), "/app");
+  assert.equal(response.headers.get("Location"), returnTo.startsWith("/app?workspace_invite=") ? returnTo : "/app");
 }
 
 test("creates a separate personal workspace for each verified Google user", async () => {
