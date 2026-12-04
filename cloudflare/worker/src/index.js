@@ -303,8 +303,6 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   const db = await requireDatabase(env);
   const tenantProvider = await resolveTenantProvider({ db, tenantId: identity.id, env, fetchImpl });
   const configuredProvider = tenantProvider.provider;
-  const configuredModel = tenantProvider.model;
-  const workersAiReady = Boolean(env.AI && typeof env.AI.run === "function");
   if (!tenantProvider.connected) {
     return errorResponse(configuredProvider === "workers_ai"
       ? "No AI model is connected. Connect an AI provider in this workspace or enable Workers AI."
@@ -818,10 +816,14 @@ async function handleApi(request, env, identity, url, options = {}) {
       db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
     ]);
     const connected = new Set((credentials.results || []).map(row => row.provider));
+    const activeProvider = settings?.provider || "workers_ai";
+    const activeModel = settings?.model || (activeProvider === "workers_ai"
+      ? env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL
+      : listModelProviders().find(provider => provider.id === activeProvider)?.default_model || "");
     return json({
       providers: listModelProviders().map(provider => ({ ...provider, connected: connected.has(provider.id) })),
-      active_provider: settings?.provider || "workers_ai",
-      active_model: settings?.model || env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
+      active_provider: activeProvider,
+      active_model: activeModel,
       workers_ai_connected: Boolean(env.AI)
     });
   }
@@ -848,7 +850,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     const timestamp = new Date().toISOString();
     await db.prepare(
       "INSERT INTO tenant_ai_settings(tenant_id,provider,model,updated_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET provider=excluded.provider,model=excluded.model,updated_at=excluded.updated_at"
-    ).bind(identity.id, provider, model || (provider === "workers_ai" ? env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL : ""), timestamp).run();
+    ).bind(identity.id, provider, model || (provider === "workers_ai"
+      ? env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL
+      : listModelProviders().find(item => item.id === provider)?.default_model || ""), timestamp).run();
     return json({ active_provider: provider, active_model: model || null });
   }
   if (pathname === "/api/ai/providers" && method === "POST") {
