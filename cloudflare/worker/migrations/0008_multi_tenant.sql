@@ -57,15 +57,27 @@ CREATE TABLE IF NOT EXISTS tenant_ai_usage (
 
 INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
 SELECT owner_id, 'Personal workspace', MIN(created_at), MAX(created_at)
-FROM (
-  SELECT owner_id, created_at FROM actions
-  UNION ALL SELECT owner_id, created_at FROM memories
-  UNION ALL SELECT owner_id, created_at FROM conversations
-  UNION ALL SELECT owner_id, connected_at AS created_at FROM google_connections
-  UNION ALL SELECT owner_id, created_at FROM scheduled_tasks
-  UNION ALL SELECT owner_id, created_at FROM m3gan_google_accounts
-)
-GROUP BY owner_id;
+FROM actions GROUP BY owner_id;
+
+INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
+SELECT owner_id, 'Personal workspace', MIN(created_at), MAX(created_at)
+FROM memories GROUP BY owner_id;
+
+INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
+SELECT owner_id, 'Personal workspace', MIN(created_at), MAX(created_at)
+FROM conversations GROUP BY owner_id;
+
+INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
+SELECT owner_id, 'Personal workspace', MIN(connected_at), MAX(connected_at)
+FROM google_connections GROUP BY owner_id;
+
+INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
+SELECT owner_id, 'Personal workspace', MIN(created_at), MAX(created_at)
+FROM scheduled_tasks GROUP BY owner_id;
+
+INSERT OR IGNORE INTO tenants(id,name,created_at,updated_at)
+SELECT owner_id, 'Personal workspace', MIN(created_at), MAX(created_at)
+FROM m3gan_google_accounts GROUP BY owner_id;
 
 INSERT OR IGNORE INTO users(id,email,display_name,created_at,updated_at)
 SELECT google_sub,email,'',created_at,created_at FROM m3gan_google_accounts;
