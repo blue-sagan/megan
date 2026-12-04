@@ -52,7 +52,7 @@ test("sends unauthenticated dashboard visits straight to Google OAuth", async ()
 });
 
 test("landing page launch actions start Google OAuth without a separate login screen", async () => {
-  const html = await readFile(new URL("../../apps/web/landing.html", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../../apps/web/landing.html", import.meta.url), "utf8");
   assert.match(html, /href="\/auth\/google"/);
   assert.doesNotMatch(html, /href="\/app"/);
 });
