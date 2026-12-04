@@ -184,7 +184,8 @@ test("reports Google setup as incomplete until all Worker OAuth secrets are conf
 test("recognizes only the least-privilege Google Drive read-only scope", () => {
   assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.metadata.readonly"), true);
   assert.equal(hasGoogleDriveReadScope("openid email https://www.googleapis.com/auth/drive.metadata.readonly"), true);
-  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.file"), false);\n  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.readonly"), false);
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.file"), false);
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.readonly"), false);
   assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive"), false);
   assert.equal(hasGoogleDriveReadScope(""), false);
 });
