@@ -853,7 +853,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     ]);
     return json({ connected: true, provider, model: model || verified.model, message: "Provider verified and securely connected to this workspace." }, 201);
   }
-  const providerDelete = pathname.match(/^\\/api\\/ai\\/providers\\/([a-z0-9_-]+)$/);
+  const providerDelete = pathname.startsWith("/api/ai/providers/") ? pathname.slice("/api/ai/providers/".length).match(/^([a-z0-9_-]+)$/) : null;
   if (providerDelete && method === "DELETE") {
     const provider = providerDelete[1];
     if (!listModelProviders().some(item => item.id === provider)) return errorResponse("Unsupported AI provider.", 404);
