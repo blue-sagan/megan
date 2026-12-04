@@ -141,47 +141,45 @@ test("Calendar read endpoint returns bounded primary-calendar event fields", asy
   assert.deepEqual(db.owners, ["user-subject-123"]);
 });
 
-test("rejects an OAuth callback started under a different Megan owner", async () => {
-  const fixture = await createAccessFixture();
-  const token = await fixture.signToken();
-  let providerRequests = 0;
+test("rejects a Google account that is not the configured Megan owner", async () => {
+  const { finishLogin } = await import("../src/session-auth.js");
+  let sessionCreated = false;
   const db = {
-    prepare() {
-      return {
-        bind() { return this; },
-        async first() {
-          return {
-            owner_id: "some-other-owner",
-            code_verifier: "pkce-verifier",
-            expires_at: new Date(Date.now() + 60_000).toISOString()
-          };
-        }
-      };
+    prepare(sql) {
+      if (sql.startsWith("DELETE FROM m3gan_login_states")) {
+        return { bind() { return { async first() { return { code_verifier: "pkce-verifier" }; } }; } };
+      }
+      if (sql.startsWith("INSERT INTO m3gan_sessions")) {
+        sessionCreated = true;
+        return { bind() { return { async run() {} }; } };
+      }
+      throw new Error("Unexpected SQL in Google owner authorization test: " + sql);
     }
   };
-  const response = await handleRequest(
-    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=state&code=authorization-code", {
-      headers: { "Cf-Access-Jwt-Assertion": token }
-    }),
+  const response = await finishLogin(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=state&code=authorization-code"),
     {
-      ...fixture.env,
       DB: db,
       GOOGLE_CLIENT_ID: "client-id",
       GOOGLE_CLIENT_SECRET: "client-secret",
-      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64url"),
-      GOOGLE_REDIRECT_URI: "https://megan.melyqratech.site/api/integrations/google/callback"
+      MEGAN_OWNER_EMAIL: "owner@example.com"
     },
-    {
-      fetchImpl: async (url, init) => {
-        if (String(url).includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
-        providerRequests += 1;
-        return Response.json({});
+    async url => {
+      if (String(url).includes("/tokeninfo")) {
+        return Response.json({
+          aud: "client-id",
+          iss: "https://accounts.google.com",
+          email_verified: true,
+          sub: "google-subject",
+          email: "intruder@example.com"
+        });
       }
+      return Response.json({ id_token: "verified-id-token" });
     }
   );
   assert.equal(response.status, 403);
-  assert.equal(providerRequests, 0);
-  assert.match((await response.json()).detail, /does not match the account/);
+  assert.match(await response.text(), /not authorized for this Megan workspace/);
+  assert.equal(sessionCreated, false);
 });
 
 
