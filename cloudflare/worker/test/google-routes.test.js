@@ -238,7 +238,7 @@ test("Google Drive endpoint lists bounded file metadata only when read-only scop
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.files[0].name, "Project brief");
-  assert.equal(payload.files[0].webViewLink, "https://drive.google.com/file/d/file-1/view");
+  assert.equal(payload.files[0].web_view_link, "https://drive.google.com/file/d/file-1/view");
   assert.equal(payload.next_page_token, "next-page");
   const driveUrl = new URL(urls.find(url => url.startsWith("https://www.googleapis.com/drive/v3/files?")));
   assert.equal(driveUrl.searchParams.get("pageSize"), "2");
