@@ -3,7 +3,8 @@ const GOOGLE_SCOPES = Object.freeze([
   "openid",
   "email",
   "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/calendar.readonly"
+  "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/drive.readonly"
 ]);
 
 function toBase64Url(bytes) {
@@ -119,4 +120,11 @@ export function hasGoogleReadScopes(scopeValue) {
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/calendar.readonly"
   ].every(scope => granted.has(scope));
+}
+
+
+export function hasGoogleDriveReadScope(scopeValue) {
+  if (typeof scopeValue !== "string") return false;
+  return new Set(scopeValue.split(/\\s+/).filter(Boolean))
+    .has("https://www.googleapis.com/auth/drive.readonly");
 }
