@@ -125,6 +125,6 @@ export function hasGoogleReadScopes(scopeValue) {
 
 export function hasGoogleDriveReadScope(scopeValue) {
   if (typeof scopeValue !== "string") return false;
-  return new Set(scopeValue.split(/\\s+/).filter(Boolean))
+  return new Set(scopeValue.split(/\s+/).filter(Boolean))
     .has("https://www.googleapis.com/auth/drive.readonly");
 }
