@@ -36,12 +36,20 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with owner-scoped conversation history.
+- User-activated browser voice mode with the wake phrase “Hey Megan”, speech recognition and spoken replies (browser/language support varies; no always-on background microphone).
+- Six fixed, server-validated assistant personalities: balanced, friendly, concise, professional, coach and creative.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
 - Unknown and destructive actions, shell execution, financial transfers and desktop control remain blocked.
 - Sending, publishing, form submissions, booking confirmations and purchases remain approval-gated and are not executed because their connectors/executors are not connected.
+
+## Voice mode and personalities
+
+Voice recognition and speech synthesis run through browser Web Speech APIs. The user must click **Start voice** and grant microphone permission; Megan does not run an always-on background microphone. Wake phrase detection runs only while the user-initiated voice session is active. Speech recognition may be processed by the browser's selected speech service; continuous microphone audio is not uploaded to Megan's Cloudflare Worker. Browser, operating-system and installed-language support vary. The user can stop listening or stop spoken output at any time.
+
+Personality selection is a fixed server-side allowlist applied to the system prompt. Unrecognized personality values fall back to balanced and cannot replace Megan's safety instructions.
 
 ## Connected-service status
 
