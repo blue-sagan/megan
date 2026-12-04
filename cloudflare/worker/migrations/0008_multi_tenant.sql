@@ -86,4 +86,9 @@ INSERT OR IGNORE INTO tenant_memberships(tenant_id,user_id,role,status,created_a
 SELECT owner_id,google_sub,'owner','active',created_at FROM m3gan_google_accounts;
 
 ALTER TABLE m3gan_sessions ADD COLUMN user_id TEXT;
-UPDATE m3gan_sessions SET user_id = owner_id WHERE user_id IS NULL;
+UPDATE m3gan_sessions
+SET user_id = COALESCE(
+  (SELECT google_sub FROM m3gan_google_accounts WHERE owner_id = m3gan_sessions.owner_id),
+  owner_id
+)
+WHERE user_id IS NULL;
