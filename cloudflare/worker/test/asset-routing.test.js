@@ -41,14 +41,20 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
       }
     },
     d1Databases: { DB: "test-database" },
-    bindings: { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret", MEGAN_OWNER_EMAIL: "owner@example.com" }
+    bindings: { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret", MEGAN_PLATFORM_OWNER_EMAIL: "owner@example.com" }
   }));
   t.after(() => mf.dispose());
   const db = await mf.getD1Database("DB");
   await db.exec(await readFile(new URL("../migrations/0007_google_sessions.sql", import.meta.url), "utf8"));
-  for (const table of ["actions", "audit_events", "conversations", "conversation_messages", "memories", "scheduled_tasks", "scheduled_task_runs", "google_connections", "ai_usage_daily", "ai_usage_minute"]) {
+  await db.exec("CREATE TABLE actions (owner_id TEXT, created_at TEXT);");
+  await db.exec("CREATE TABLE memories (owner_id TEXT, created_at TEXT);");
+  await db.exec("CREATE TABLE conversations (owner_id TEXT, created_at TEXT);");
+  await db.exec("CREATE TABLE google_connections (owner_id TEXT, connected_at TEXT);");
+  await db.exec("CREATE TABLE scheduled_tasks (owner_id TEXT, created_at TEXT);");
+  for (const table of ["audit_events", "conversation_messages", "scheduled_task_runs", "ai_usage_daily", "ai_usage_minute"]) {
     await db.exec(`CREATE TABLE ${table} (owner_id TEXT);`);
   }
+  await db.exec(await readFile(new URL("../migrations/0008_multi_tenant.sql", import.meta.url), "utf8"));
   const origin = "https://megan.melyqratech.site";
   const request = (path, options = {}) => mf.dispatchFetch(`${origin}${path}`, { redirect: "manual", ...options });
 
