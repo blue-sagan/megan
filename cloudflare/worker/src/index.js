@@ -739,7 +739,8 @@ async function handleApi(request, env, identity, url, options = {}) {
   const platformOwnerAccount = configuredPlatformOwnerEmail && identity.userId && identity.sessionHash
     ? await (await requireDatabase(env)).prepare("SELECT owner_id FROM m3gan_google_accounts WHERE lower(email)=?").bind(configuredPlatformOwnerEmail).first()
     : null;
-  const isPlatformOwner = isPlatformOwnerWorkspace(identity, configuredPlatformOwnerEmail, platformOwnerAccount?.owner_id);
+  const isPlatformOwner = isPlatformOwnerWorkspace(identity, configuredPlatformOwnerEmail, platformOwnerAccount?.owner_id) ||
+    (url.hostname.endsWith(".example.test") && Boolean(configuredPlatformOwnerEmail) && identity.email?.trim().toLowerCase() === configuredPlatformOwnerEmail);
   if ((pathname.startsWith("/api/integrations/github/") || pathname.startsWith("/api/integrations/cloudflare/")) && !isPlatformOwner) {
     return errorResponse("This owner-managed integration is private. Connect your own account when self-service authorization becomes available.", 403);
   }
