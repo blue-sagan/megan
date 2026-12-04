@@ -30,7 +30,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await smokeSite("https://megan.melyqratech.site");
     console.log("Production smoke checks passed: landing, dashboard assets and Google sign-in handoff. Complete sign-in in a browser to verify the private dashboard.");
   } catch (error) {
-    console.error(`Production smoke checks failed: ${error.message}`);
+    const message = `Production smoke checks failed: ${error.message}`;
+    console.error(process.env.GITHUB_ACTIONS ? `::error::${message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}` : message);
     process.exitCode = 1;
   }
 }
