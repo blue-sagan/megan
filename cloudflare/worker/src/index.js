@@ -10,6 +10,7 @@ import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listG
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
+import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation } from "./workspace.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -676,6 +677,41 @@ async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetc
 async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
+
+  if (pathname === "/api/workspace" && method === "GET") {
+    try { return json(await listWorkspace(await requireDatabase(env), identity)); }
+    catch (error) { return errorResponse(error.message || "Workspace could not be loaded.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/switch" && method === "POST") {
+    const body = await readJson(request, 2048);
+    const targetTenant = typeof body.tenant_id === "string" ? body.tenant_id.trim() : "";
+    if (!targetTenant || targetTenant.length > 160 || !identity.sessionHash) return errorResponse("Choose a valid workspace.", 422);
+    const db = await requireDatabase(env);
+    const membership = await db.prepare(
+      "SELECT m.role FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.status='active' AND t.status='active'"
+    ).bind(targetTenant, identity.userId).first();
+    if (!membership) return errorResponse("You do not have access to that workspace.", 403);
+    await db.prepare("UPDATE m3gan_sessions SET owner_id=? WHERE token_hash=? AND user_id=?")
+      .bind(targetTenant, identity.sessionHash, identity.userId).run();
+    return json({ switched: true, workspace_id: targetTenant, role: membership.role });
+  }
+  if (pathname === "/api/workspace/invitations" && method === "POST") {
+    try {
+      const body = await readJson(request, 2048);
+      return json(await createWorkspaceInvitation(await requireDatabase(env), identity, body, url.origin), 201);
+    } catch (error) { return errorResponse(error.message || "Invitation could not be created.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/invitations/accept" && method === "POST") {
+    try {
+      const body = await readJson(request, 2048);
+      return json(await acceptWorkspaceInvitation(await requireDatabase(env), identity, body.token));
+    } catch (error) { return errorResponse(error.message || "Invitation could not be accepted.", error.status || 500); }
+  }
+  const invitationMatch = pathname.match(/^\\/api\\/workspace\\/invitations\\/([a-f0-9-]{36})$/i);
+  if (invitationMatch && method === "DELETE") {
+    try { return json(await revokeWorkspaceInvitation(await requireDatabase(env), identity, invitationMatch[1])); }
+    catch (error) { return errorResponse(error.message || "Invitation could not be revoked.", error.status || 500); }
+  }
 
   const isPlatformOwner = typeof env.MEGAN_PLATFORM_OWNER_EMAIL === "string" && identity.email?.toLowerCase() === env.MEGAN_PLATFORM_OWNER_EMAIL.trim().toLowerCase();
   if ((pathname.startsWith("/api/integrations/github/") || pathname.startsWith("/api/integrations/cloudflare/")) && !isPlatformOwner) {
