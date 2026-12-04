@@ -12,6 +12,7 @@ function createDatabase() {
   const db = {
     prepare(sql) {
       return {
+        sql,
         values: [],
         bind(...values) { this.values = values; return this; },
         async run() {
