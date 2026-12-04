@@ -1,3 +1,4 @@
+import { runWithModelFallback } from "./ai-core.js";
 const PROVIDERS = Object.freeze({
   openai: { name: "OpenAI", origin: "https://api.openai.com", modelsPath: "/v1/models", auth: "bearer", defaultModel: "gpt-4o-mini" },
   groq: { name: "Groq", origin: "https://api.groq.com", modelsPath: "/openai/v1/models", auth: "bearer", defaultModel: "llama-3.3-70b-versatile" },
@@ -107,4 +108,41 @@ export async function runTenantModel({ provider, apiKey, model, messages, fetchI
   else if (Array.isArray(data.candidates?.[0]?.content?.parts)) text = data.candidates[0].content.parts.map(x => x?.text || "").join("");
   if (!text.trim()) throw new Error("The selected AI model returned an empty response.");
   return { text: text.trim(), model: selectedModel, provider };
+}
+
+
+export async function resolveTenantProvider({ db, tenantId, env, fetchImpl = fetch }) {
+  const settings = await db.prepare(
+    "SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?"
+  ).bind(tenantId).first();
+  const provider = settings?.provider || "workers_ai";
+  const model = settings?.model || env.MEGAN_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
+  if (provider === "workers_ai") {
+    return { provider, model, connected: Boolean(env.AI && typeof env.AI.run === "function"), infer: null };
+  }
+  const credential = await db.prepare(
+    "SELECT encrypted_api_key FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?"
+  ).bind(tenantId, provider).first();
+  if (!credential?.encrypted_api_key) return { provider, model, connected: false, infer: null };
+  const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
+  const apiKey = await decryptProviderSecret(credential.encrypted_api_key, encryptionKey);
+  const infer = async options => {
+    try {
+      const result = await runTenantModel({ provider, apiKey, model, messages: options.messages, fetchImpl });
+      return {
+        output: { response: result.text },
+        model: provider + ":" + result.model,
+        fallbackUsed: false
+      };
+    } catch {
+      if (env.AI && typeof env.AI.run === "function") {
+        return runWithModelFallback(env.AI, options, {
+          primaryModel: env.MEGAN_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",
+          fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+        });
+      }
+      throw new Error("The workspace AI provider failed and no platform fallback is available.");
+    }
+  };
+  return { provider, model, connected: true, infer };
 }
