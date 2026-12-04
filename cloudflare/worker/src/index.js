@@ -927,7 +927,7 @@ export async function handleRequest(request, env, authOptions = {}) {
   }
   if (method === "GET" && url.pathname === "/auth/logout") return withSecurityHeaders(await endSession(request,env));
   let identity;
-  try { identity = await sessionIdentity(request,env,authOptions); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(Response.redirect("/",302)); } }
+  try { identity = await sessionIdentity(request,env,authOptions); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(Response.redirect(new URL("/", url.origin).toString(),302)); } }
   catch (error) { const status=Number.isInteger(error?.status)?error.status:503; return withSecurityHeaders(errorResponse(error?.message || "Your Google session could not be verified.",status)); }
   if (["POST","PUT","PATCH","DELETE"].includes(method) && request.headers.get("Origin") !== url.origin) return withSecurityHeaders(errorResponse("Cross-origin request blocked.",403));
   try {
