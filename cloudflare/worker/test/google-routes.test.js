@@ -141,7 +141,7 @@ test("Calendar read endpoint returns bounded primary-calendar event fields", asy
   assert.deepEqual(db.owners, ["user-subject-123"]);
 });
 
-test("rejects a Google subject already mapped to a different email", async () => {
+test("rejects a Google account that is not the configured Megan owner", async () => {
   const { finishLogin } = await import("../src/session-auth.js");
   let sessionCreated = false;
   const db = {
@@ -149,14 +149,11 @@ test("rejects a Google subject already mapped to a different email", async () =>
       if (sql.startsWith("DELETE FROM m3gan_login_states")) {
         return { bind() { return { async first() { return { code_verifier: "pkce-verifier" }; } }; } };
       }
-      if (sql.startsWith("SELECT owner_id,email FROM m3gan_google_accounts")) {
-        return { bind() { return { async first() { return { owner_id: "owner-1", email: "different@example.com" }; } }; } };
-      }
       if (sql.startsWith("INSERT INTO m3gan_sessions")) {
         sessionCreated = true;
         return { bind() { return { async run() {} }; } };
       }
-      throw new Error("Unexpected SQL in Google identity mapping test: " + sql);
+      throw new Error("Unexpected SQL in Google owner authorization test: " + sql);
     }
   };
   const response = await finishLogin(
@@ -165,7 +162,6 @@ test("rejects a Google subject already mapped to a different email", async () =>
       DB: db,
       GOOGLE_CLIENT_ID: "client-id",
       GOOGLE_CLIENT_SECRET: "client-secret",
-      GOOGLE_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64url"),
       MEGAN_OWNER_EMAIL: "owner@example.com"
     },
     async url => {
@@ -175,14 +171,14 @@ test("rejects a Google subject already mapped to a different email", async () =>
           iss: "https://accounts.google.com",
           email_verified: true,
           sub: "google-subject",
-          email: "owner@example.com"
+          email: "intruder@example.com"
         });
       }
       return Response.json({ id_token: "verified-id-token" });
     }
   );
   assert.equal(response.status, 403);
-  assert.match(await response.text(), /mapping does not match this email/);
+  assert.match(await response.text(), /not authorized for this Megan workspace/);
   assert.equal(sessionCreated, false);
 });
 
