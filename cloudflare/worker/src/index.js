@@ -6,6 +6,7 @@ import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encry
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
+import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 
@@ -698,6 +699,17 @@ async function handleApi(request, env, identity, url, options = {}) {
     try { return json(await listGitHubPullRequests(env, searchParams.get("repository"), options.fetchImpl || fetch)); }
     catch (error) { return errorResponse(error.message || "GitHub request failed.", error.status || 502); }
   }
+  if (pathname === "/api/integrations/cloudflare/status" && method === "GET") {
+    return json(cloudflareConnectionStatus(env));
+  }
+  if (pathname === "/api/integrations/cloudflare/workers" && method === "GET") {
+    try { return json(await listCloudflareWorkers(env, options.fetchImpl || fetch)); }
+    catch (error) { return errorResponse(error.message || "Cloudflare request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/cloudflare/deployments" && method === "GET") {
+    try { return json(await listCloudflareDeployments(env, searchParams.get("script"), options.fetchImpl || fetch)); }
+    catch (error) { return errorResponse(error.message || "Cloudflare request failed.", error.status || 502); }
+  }
   if (pathname === "/api/health" && method === "GET") {
     return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null, task_execution_enabled: false });
   }
@@ -769,7 +781,7 @@ async function handleApi(request, env, identity, url, options = {}) {
         google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
         github: githubConnectionStatus(env).connected ? "read_only" : "not_connected",
-        cloudflare: "not_connected",
+        cloudflare: cloudflareConnectionStatus(env).connected ? "read_only" : "not_connected",
         supabase: "not_connected",
         outlook: "not_connected",
         whatsapp: "not_connected",
