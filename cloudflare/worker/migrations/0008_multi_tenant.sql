@@ -61,8 +61,7 @@ FROM (
   SELECT owner_id, created_at FROM actions
   UNION ALL SELECT owner_id, created_at FROM memories
   UNION ALL SELECT owner_id, created_at FROM conversations
-  UNION ALL SELECT owner_id, created_at FROM google_connections
-  UNION ALL SELECT owner_id, created_at FROM ai_usage_daily
+  UNION ALL SELECT owner_id, connected_at AS created_at FROM google_connections
   UNION ALL SELECT owner_id, created_at FROM scheduled_tasks
   UNION ALL SELECT owner_id, created_at FROM m3gan_google_accounts
 )
