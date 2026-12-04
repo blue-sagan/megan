@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { build } from "esbuild";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { smokeSite } from "../scripts/smoke-production.mjs";
+
+// Use the actual Worker and Cloudflare's local asset runtime, not a mock fetch:
+// HTML canonicalization in the asset binding was the source of the redirect loop.
+test("landing, Google sign-in and authenticated dashboard use real asset routing without redirect loops", async (t) => {
+  const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+  // Inject only Google's responses; all routing, sessions and assets are real.
+  const bundle = await build({
+    stdin: {
+      contents: `import { handleRequest } from ${JSON.stringify(fileURLToPath(new URL("../src/index.js", import.meta.url)))};
+        export default { fetch(request, env) {
+          return handleRequest(request, env, { fetchImpl: async (url) => {
+            if (String(url) === "https://oauth2.googleapis.com/token") return Response.json({ id_token: "test-id-token" });
+            if (String(url).startsWith("https://oauth2.googleapis.com/tokeninfo?")) return Response.json({ aud: "test-client", iss: "https://accounts.google.com", email_verified: true, sub: "test-owner", email: "owner@example.com" });
+            throw new Error("Unexpected provider request");
+          }});
+        }};`,
+      resolveDir: fileURLToPath(new URL("..", import.meta.url)),
+      sourcefile: "test-entry.js"
+    },
+    bundle: true, format: "esm", platform: "browser", write: false
+  });
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: true,
+    script: bundle.outputFiles[0].text,
+    compatibilityDate: config.compatibility_date,
+    assets: {
+      directory: fileURLToPath(new URL("../../../apps/web/", import.meta.url)),
+      binding: config.assets.binding,
+      run_worker_first: config.assets.run_worker_first,
+      routerConfig: { has_user_worker: true },
+      assetConfig: {
+        html_handling: config.assets.html_handling,
+        not_found_handling: config.assets.not_found_handling
+      }
+    },
+    d1Databases: { DB: "test-database" },
+    bindings: { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret", MEGAN_OWNER_EMAIL: "owner@example.com" }
+  }));
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB");
+  await db.exec(await readFile(new URL("../migrations/0007_google_sessions.sql", import.meta.url), "utf8"));
+  for (const table of ["actions", "audit_events", "conversations", "conversation_messages", "memories", "scheduled_tasks", "scheduled_task_runs", "google_connections", "ai_usage_daily", "ai_usage_minute"]) {
+    await db.exec(`CREATE TABLE ${table} (owner_id TEXT);`);
+  }
+  const origin = "https://megan.melyqratech.site";
+  const request = (path, options = {}) => mf.dispatchFetch(`${origin}${path}`, { redirect: "manual", ...options });
+
+  for (const path of ["/", "/landing", "/landing/"]) {
+    const response = await request(path);
+    assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")} ${await response.clone().text()}`);
+    assert.match(await response.text(), /href="\/auth\/google"/);
+  }
+  for (const path of ["/", "/landing", "/landing/"]) {
+    const response = await request(path, { method: "HEAD" });
+    assert.equal(response.status, 200, path);
+  }
+  const legacy = await request("/login");
+  assert.equal(legacy.status, 302);
+  assert.equal(new URL(legacy.headers.get("location"), origin).pathname, "/");
+
+  let state;
+  for (const path of ["/auth/google", "/app", "/app/"]) {
+    const response = await request(path);
+    assert.equal(response.status, 302, path);
+    const destination = new URL(response.headers.get("location"));
+    assert.equal(destination.origin, "https://accounts.google.com");
+    assert.equal(destination.pathname, "/o/oauth2/v2/auth");
+    assert.ok(destination.searchParams.get("state"));
+    if (path === "/auth/google") state = destination.searchParams.get("state");
+  }
+
+  const callback = await request(`/api/integrations/google/callback?state=${encodeURIComponent(state)}&code=test-code`);
+  assert.equal(callback.status, 302, await callback.clone().text());
+  assert.equal(callback.headers.get("location"), "/app");
+  const cookie = callback.headers.get("set-cookie").split(";")[0];
+  assert.match(cookie, /^__Host-m3gan_session=/);
+  for (const path of ["/app", "/app/"]) {
+    const response = await request(path, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")}`);
+    assert.match(await response.text(), /<title>.*M[3E]GAN/i);
+  }
+  const head = await request("/app", { method: "HEAD", headers: { Cookie: cookie } });
+  assert.equal(head.status, 200);
+  const js = await request("/assets/app.js");
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get("content-type"), /javascript/);
+  const missing = await request("/does-not-exist", { headers: { Cookie: cookie } });
+  assert.equal(missing.status, 404);
+  await smokeSite(origin, (url, options) => mf.dispatchFetch(url.toString(), options));
+  const logout = await request("/auth/logout", { headers: { Cookie: cookie } });
+  assert.equal(logout.status, 302);
+  assert.equal(logout.headers.get("location"), "/");
+  const afterLogout = await request("/app", { headers: { Cookie: cookie } });
+  assert.equal(new URL(afterLogout.headers.get("location")).origin, "https://accounts.google.com");
+});
