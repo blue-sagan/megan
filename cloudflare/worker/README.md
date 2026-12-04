@@ -2,6 +2,8 @@
 
 This is the authenticated online API and dashboard for Megan.
 
+The Worker maps `/` and `/landing` to `landing.html`, and authenticated `/app` to `index.html`. Keep `assets.html_handling` set to `none` in `wrangler.jsonc`: Cloudflare's default HTML canonicalization redirects those file paths, causing a `/landing` redirect loop and redirecting the dashboard away from `/app`. The asset-routing integration test exercises these paths against Cloudflare's local asset runtime.
+
 **Production workspace:** https://megan.melyqratech.site  
 **Worker:** `megan-assistant`  
 **Dedicated D1 database:** `megan-assistant` in the MELYQRA account.

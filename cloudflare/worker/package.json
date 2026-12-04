@@ -8,6 +8,8 @@
     "dev": "wrangler dev --config wrangler.jsonc"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261129.0-beta",
     "wrangler": "^4.0.0"
   },
   "overrides": {

@@ -24,6 +24,7 @@
     "directory": "../../apps/web",
     "binding": "ASSETS",
     "run_worker_first": true,
+    "html_handling": "none",
     "not_found_handling": "404-page"
   },
   "d1_databases": [
