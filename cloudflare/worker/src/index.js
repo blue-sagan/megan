@@ -704,6 +704,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     return json({
       configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_TOKEN_ENCRYPTION_KEY),
       connected: Boolean(connection),
+      drive_enabled: hasGoogleDriveReadScope(connection?.granted_scopes),
       email: connection?.email || null,
       scopes: connection?.granted_scopes ? connection.granted_scopes.split(" ") : [],
       connected_at: connection?.connected_at || null
