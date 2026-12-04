@@ -40,6 +40,25 @@ test("serves only the public login page without Access authentication", async ()
   assert.equal(await response.text(), "Megan sign-in page");
 });
 
+test("serves the Google sign-in page directly for an unauthenticated dashboard request without redirecting", async () => {
+  let servedPath = null;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/app"),
+    {
+      ASSETS: {
+        fetch: async (request) => {
+          servedPath = new URL(request.url).pathname;
+          return new Response("Google sign-in page");
+        }
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Location"), null);
+  assert.equal(servedPath, "/login.html");
+  assert.equal(await response.text(), "Google sign-in page");
+});
+
 test("does not bypass Access for mutations to the public login path", async () => {
   const fixture = await createAccessFixture();
   const response = await handleRequest(
