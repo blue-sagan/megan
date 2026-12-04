@@ -202,3 +202,59 @@ test("capability manifest lists requested integrations without claiming they are
   assert.equal(data.integrations.websites_apis, "not_configured");
   assert.equal(data.local_companion, "deferred");
 });
+
+
+test("Google Drive endpoint lists bounded file metadata only when read-only scope is granted", async () => {
+  const { fixture, token, db, env } = await setup();
+  db.driveScopes = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/drive.readonly";
+  const urls = [];
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/drive/files?pageSize=2", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    {
+      fetchImpl: async (url, init) => {
+        const target = String(url);
+        if (target.includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
+        urls.push(target);
+        if (target === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "short-lived-token" });
+        if (target.startsWith("https://www.googleapis.com/drive/v3/files?")) {
+          return Response.json({ files: [{
+            id: "file-1", name: "Project brief", mimeType: "application/pdf",
+            modifiedTime: "2026-12-04T05:00:00Z", webViewLink: "https://drive.google.com/file/d/file-1/view"
+          }], nextPageToken: "next-page" });
+        }
+        throw new Error("Unexpected Google API URL: " + target);
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.files[0].name, "Project brief");
+  assert.equal(payload.files[0].webViewLink, "https://drive.google.com/file/d/file-1/view");
+  assert.equal(payload.next_page_token, "next-page");
+  const driveUrl = new URL(urls.find(url => url.startsWith("https://www.googleapis.com/drive/v3/files?")));
+  assert.equal(driveUrl.searchParams.get("pageSize"), "2");
+  assert.equal(driveUrl.searchParams.get("q"), "trashed = false");
+  assert.deepEqual(db.owners, ["user-subject-123"]);
+});
+
+test("Google Drive endpoint rejects missing Drive scope before calling Google", async () => {
+  const { fixture, token, env } = await setup();
+  let providerRequests = 0;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/integrations/google/drive/files", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    env,
+    { fetchImpl: async (url, init) => {
+      if (String(url).includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
+      providerRequests += 1;
+      return Response.json({});
+    } }
+  );
+  assert.equal(response.status, 403);
+  assert.equal(providerRequests, 0);
+  assert.match((await response.json()).detail, /Drive read-only permission/);
+});
