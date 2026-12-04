@@ -1,7 +1,7 @@
 # MEGAN Build Status
 
 Last audited: 2026-12-04 (UTC)
-Latest main commit: `1fb38794782844685dbc0702b5f9f4d151aa71d3` (browser voice and personality controls merged and deployed).
+Latest main commit: `011e1faf937e3365973fe673b64e612407f4e2a8` (browser voice assets added to CI syntax checks).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -61,7 +61,7 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `1fb38794782844685dbc0702b5f9f4d151aa71d3`.
+Latest main commit at audit: `011e1faf937e3365973fe673b64e612407f4e2a8`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
