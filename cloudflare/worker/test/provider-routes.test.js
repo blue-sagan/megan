@@ -16,9 +16,13 @@ class ProviderDatabase {
       },
       async first() {
         if (sql.includes("tenant_ai_settings")) return db.settings;
+        if (sql.includes("tenant_provider_credentials")) return db.credentials.find(row => row.provider === this.values[1]) || null;
         return null;
       },
-      async run() { return { meta: { changes: 1 } }; }
+      async run() {
+        if (sql.includes("INSERT INTO tenant_ai_settings")) db.settings = { provider: this.values[1], model: this.values[2] };
+        return { meta: { changes: 1 } };
+      }
     };
   }
   async batch(statements) {
@@ -151,4 +155,24 @@ test("uses only the active tenant's decrypted provider key for chat inference", 
   assert.equal(providerAuthorization, "Bearer tenant-one-secret");
   assert.ok(reads.every(read => read.values.includes("user-subject-123")));
   assert.ok(batches.flat().every(values => values.includes("user-subject-123")));
+});
+
+
+test("switches the active provider only when that tenant has connected credentials", async () => {
+  const { token, db, env, fetchImpl } = await setup();
+  db.credentials = [{ provider: "openai" }];
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/ai/providers/active", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "Origin": "https://agent.example.test", "Cf-Access-Jwt-Assertion": token },
+      body: JSON.stringify({ provider: "openai", model: "gpt-4o-mini" })
+    }),
+    env,
+    { fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.active_provider, "openai");
+  assert.equal(db.settings.provider, "openai");
+  assert.equal(db.settings.model, "gpt-4o-mini");
 });
