@@ -13,6 +13,27 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff"
 };
 
+const SECURITY_HEADERS = Object.freeze({
+  "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; upgrade-insecure-requests",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), payment=()",
+  "Strict-Transport-Security": "max-age=31536000"
+});
+
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 const PREPARATION_ACTIONS = new Set([
   "research_web",
   "compare_prices",
@@ -844,49 +865,53 @@ async function serveAsset(request, env) {
 }
 
 export async function handleRequest(request, env, authOptions = {}) {
-    const url = new URL(request.url);
-    const method = request.method.toUpperCase();
-    if ((url.pathname === "/login" || url.pathname === "/login/") && ["GET", "HEAD"].includes(method)) {
-      try {
-        return await serveAsset(request, env);
-      } catch (error) {
-        const status = Number.isInteger(error?.status) ? error.status : 500;
-        return errorResponse(status === 503 ? error.message : "The public login page could not be served.", status);
-      }
-    }
+  const url = new URL(request.url);
+  const method = request.method.toUpperCase();
 
-    let identity;
+  if ((url.pathname === "/login" || url.pathname === "/login/") && ["GET", "HEAD"].includes(method)) {
     try {
-      identity = await authenticateAccessRequest(request, env, authOptions);
-    } catch (error) {
-      if (error instanceof AccessAuthError) {
-        return errorResponse(error.message, error.status);
-      }
-      return errorResponse("Authentication could not be verified.", 401);
-    }
-
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-      const origin = request.headers.get("Origin");
-      if (origin !== url.origin) {
-        return errorResponse("Cross-origin request blocked.", 403);
-      }
-    }
-
-    try {
-      if (url.pathname.startsWith("/api/")) {
-        return await handleApi(request, env, identity, url, {
-          researchFetchImpl: authOptions.researchFetchImpl || fetch,
-          fetchImpl: authOptions.fetchImpl || fetch
-        });
-      }
-      return await serveAsset(request, env);
+      return withSecurityHeaders(await serveAsset(request, env));
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 500;
-      const detail = status >= 500
-        ? (status === 503 ? error.message : "The cloud service could not complete the request.")
-        : error.message;
-      return errorResponse(detail, status);
+      return withSecurityHeaders(errorResponse(
+        status === 503 ? error.message : "The public login page could not be served.",
+        status
+      ));
     }
+  }
+
+  let identity;
+  try {
+    identity = await authenticateAccessRequest(request, env, authOptions);
+  } catch (error) {
+    if (error instanceof AccessAuthError) {
+      return withSecurityHeaders(errorResponse(error.message, error.status));
+    }
+    return withSecurityHeaders(errorResponse("Authentication could not be verified.", 401));
+  }
+
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const origin = request.headers.get("Origin");
+    if (origin !== url.origin) {
+      return withSecurityHeaders(errorResponse("Cross-origin request blocked.", 403));
+    }
+  }
+
+  try {
+    const response = url.pathname.startsWith("/api/")
+      ? await handleApi(request, env, identity, url, {
+          researchFetchImpl: authOptions.researchFetchImpl || fetch,
+          fetchImpl: authOptions.fetchImpl || fetch
+        })
+      : await serveAsset(request, env);
+    return withSecurityHeaders(response);
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    const detail = status >= 500
+      ? (status === 503 ? error.message : "The cloud service could not complete the request.")
+      : error.message;
+    return withSecurityHeaders(errorResponse(detail, status));
+  }
 }
 
 export default {
