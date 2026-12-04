@@ -693,6 +693,10 @@ async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
 
+  const isPlatformOwner = typeof env.MEGAN_PLATFORM_OWNER_EMAIL === "string" && identity.email?.toLowerCase() === env.MEGAN_PLATFORM_OWNER_EMAIL.trim().toLowerCase();
+  if ((pathname.startsWith("/api/integrations/github/") || pathname.startsWith("/api/integrations/cloudflare/")) && !isPlatformOwner) {
+    return errorResponse("This owner-managed integration is private. Connect your own account when self-service authorization becomes available.", 403);
+  }
   if (pathname === "/api/integrations/github/status" && method === "GET") {
     return json(githubConnectionStatus(env));
   }
@@ -720,7 +724,21 @@ async function handleApi(request, env, identity, url, options = {}) {
     catch (error) { return errorResponse(error.message || "Cloudflare request failed.", error.status || 502); }
   }
   if (pathname === "/api/health" && method === "GET") {
-    return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null, task_execution_enabled: false });
+    const db = await requireDatabase(env);
+    const settings = await db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first();
+    const connected = settings?.provider && settings.provider !== "workers_ai"
+      ? await db.prepare("SELECT provider FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?").bind(identity.id, settings.provider).first()
+      : null;
+    const tenantAiReady = Boolean(connected || (settings?.provider !== "workers_ai" && env.AI));
+    return json({
+      service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.4.0",
+      ai_configured: tenantAiReady || Boolean(env.AI),
+      preparation_execution_enabled: Boolean(env.AI),
+      model: connected ? settings.provider + ":" + (settings.model || "default") : env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
+      provider: settings?.provider || "workers_ai",
+      fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null,
+      task_execution_enabled: false
+    });
   }
   if (pathname === "/api/integrations/google/connect" && method === "GET") {
     return startGoogleOAuth(request, env, identity, await requireDatabase(env));
