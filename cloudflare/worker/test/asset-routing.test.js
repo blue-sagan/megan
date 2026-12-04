@@ -57,7 +57,7 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   const tenantMigration = (await readFile(new URL("../migrations/0008_multi_tenant.sql", import.meta.url), "utf8"))
     .replace(/^\s*--.*$/gm, "");
   for (const statement of tenantMigration.split(";").map(value => value.trim()).filter(Boolean)) {
-    await db.exec(statement);
+    await db.prepare(statement).run();
   }
   const origin = "https://megan.melyqratech.site";
   const request = (path, options = {}) => mf.dispatchFetch(`${origin}${path}`, { redirect: "manual", ...options });
