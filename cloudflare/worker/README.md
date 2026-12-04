@@ -65,3 +65,15 @@ Configure `GITHUB_TOKEN` as a **Cloudflare Worker Secret** (never a plain-text v
 The connector exposes authenticated GET-only endpoints for repository metadata, open issues and open pull requests. Results are capped at 20 items per request. It does not create issues, edit files, push commits, merge pull requests, change settings or deploy Workers. The token is never returned to the browser, and provider error bodies are not forwarded to the dashboard.
 
 Once the feature is reviewed, merged and deployed, the Connections card will report whether the server-side token is configured and allow the owner to browse repositories, issues and pull requests.
+
+## Cloudflare read-only connector (preview)
+
+The Cloudflare connector is implemented in the Worker and Connections dashboard on the same feature branch. It is inactive until its account ID and API token are configured.
+
+Configure:
+- `CLOUDFLARE_ACCOUNT_ID` as a plain-text Worker variable.
+- `CLOUDFLARE_API_TOKEN` as a Cloudflare Worker Secret.
+
+Use a dedicated Cloudflare API token scoped to the single Megan account, with only Workers Scripts Read and Workers Scripts Deployments Read permissions. Do not use a Global API Key. The connector only lists Worker metadata and deployment history. It cannot edit Worker settings, upload scripts, change routes, create deployments, or manage DNS.
+
+The API token remains server-side. The dashboard displays setup-required until both values are configured. No production binding or secret is added by this code change.
