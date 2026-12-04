@@ -95,3 +95,55 @@ test("rejects arbitrary provider IDs before making any outbound request", async 
   assert.equal(outbound, false);
   assert.equal(db.batches.length, 0);
 });
+
+
+test("uses only the active tenant's decrypted provider key for chat inference", async () => {
+  const { token, env, fetchImpl } = await setup();
+  const { encryptProviderSecret } = await import("../src/provider-vault.js");
+  const encryptionKey = Uint8Array.from(Buffer.from(env.MEGAN_PROVIDER_ENCRYPTION_KEY, "base64url"));
+  const encrypted = await encryptProviderSecret("tenant-one-secret", encryptionKey);
+  const reads = [];
+  const batches = [];
+  const db = {
+    prepare(sql) {
+      return {
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          reads.push({ sql, values: this.values });
+          if (sql.includes("tenant_ai_settings")) return { provider: "openai", model: "gpt-4o-mini" };
+          if (sql.includes("tenant_provider_credentials")) return { encrypted_api_key: encrypted };
+          if (sql.includes("INSERT INTO ai_usage_minute")) return { request_count: 1 };
+          if (sql.includes("INSERT INTO ai_usage_daily")) return { request_count: 1 };
+          return null;
+        },
+        async all() { reads.push({ sql, values: this.values }); return { results: [] }; }
+      };
+    },
+    async batch(statements) { batches.push(statements.map(statement => statement.values)); return []; }
+  };
+  env.DB = db;
+  let providerAuthorization = "";
+  const chatFetch = async (url, init) => {
+    if (String(url).includes("/cdn-cgi/access/certs")) return fetchImpl(url, init);
+    assert.equal(String(url), "https://api.openai.com/v1/chat/completions");
+    providerAuthorization = init.headers.Authorization;
+    return Response.json({ choices: [{ message: { content: "Tenant-scoped model response." } }] });
+  };
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Origin": "https://agent.example.test", "Cf-Access-Jwt-Assertion": token },
+      body: JSON.stringify({ message: "Hello Megan" })
+    }),
+    env,
+    { fetchImpl: chatFetch }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.reply, "Tenant-scoped model response.");
+  assert.equal(payload.model, "openai:gpt-4o-mini");
+  assert.equal(providerAuthorization, "Bearer tenant-one-secret");
+  assert.ok(reads.every(read => read.values.includes("user-subject-123")));
+  assert.ok(batches.flat().every(values => values.includes("user-subject-123")));
+});
