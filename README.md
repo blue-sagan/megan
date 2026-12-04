@@ -10,17 +10,17 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 ## Public website and command center
 
-- `https://megan.melyqratech.site` is the authenticated JARVIS command center; `https://megan.melyqratech.site/login` is the branded public sign-in page.\n- The `/login` path is the only public Worker route and serves static HTML on GET/HEAD. The Worker continues to validate Cloudflare Access JWTs on the dashboard, API and static asset paths. A path-specific Access bypass applies only to `/login`.
+- `https://megan.melyqratech.site` is the public product landing page. Users sign in with Google and enter their private workspace at `/app`.\n- Static landing assets are public; dashboard APIs require a verified Google session. Each Google account receives an isolated personal workspace at first sign-in.
 - The former Cloudflare Pages landing URL permanently redirects to the primary domain, avoiding two competing entry points.
 - The JARVIS dashboard combines Megan chat, task metrics, approvals, scheduled research, connections, memory and activity history in one responsive dark command-center interface.
 
 ## Live cloud foundation
 
-- Cloudflare Access protects the workspace with email one-time PIN sign-in and an owner-only policy.
+- Google OAuth authenticates public customers; a verified Google identity is mapped to a user, tenant and membership record.
 - Cloudflare Workers serves the authenticated API and Megan dashboard.
 - Workers Static Assets serves the dashboard behind the Access boundary.
 - Workers AI provides conversation and task-preparation inference through the `AI` binding.
-- Dedicated D1 database `megan-assistant` stores owner-scoped tasks, memories, chat history and audit events.
+- Dedicated D1 database `megan-assistant` stores tenant-scoped tasks, memories, chat history, audit events, memberships and encrypted provider credentials.
 - Both D1 migrations are applied.
 - Custom hostname `megan.melyqratech.site` is attached to the Worker.
 
@@ -35,7 +35,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 ## Current capabilities
 
-- Authenticated cloud chat with owner-scoped conversation history.
+- Authenticated cloud chat with tenant-scoped conversation history and usage limits.
 - User-activated browser voice mode with the wake phrase “Hey Megan”, speech recognition and spoken replies (browser/language support varies; no always-on background microphone).
 - Six fixed, server-validated assistant personalities: balanced, friendly, concise, professional, coach and creative.
 - User-managed memory used as reference context in Megan's chat.
@@ -62,7 +62,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Expense report preparation | Draft only; no submission is made |
 | Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
-| Google Drive | Implemented: owner-scoped, metadata-only file listing with Google Drive `drive.metadata.readonly` scope; requires Drive API enablement, Worker OAuth secrets and user consent |
+| Google Drive | Metadata-only listing with `drive.metadata.readonly`; each signed-in user authorizes their own Google account |
 | GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
@@ -76,7 +76,7 @@ Megan must not infer a user's emotional or sensitive state from passive behavior
 
 ## Google Workspace connector setup
 
-The Google connector supports OAuth 2.0 authorization-code flow with PKCE, owner-bound single-use state, read-only Gmail and Calendar scopes plus Google Drive metadata-only scope, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets, upcoming primary-calendar events, and Drive file metadata/links. Drive file contents are not downloaded or modified. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
+The Google connector supports OAuth 2.0 authorization-code flow with PKCE, single-use state bound to the signed-in tenant, read-only Gmail and Calendar scopes plus Google Drive metadata-only scope, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets, upcoming primary-calendar events, and Drive file metadata/links. Drive file contents are not downloaded or modified. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
 
 Before enabling it in production:
 
@@ -88,9 +88,9 @@ Before enabling it in production:
    - `GOOGLE_TOKEN_ENCRYPTION_KEY` — a cryptographically random 32-byte key encoded as Base64URL. Keep a secure backup; Megan cannot recover it if lost.
    Never put secret values in GitHub, Wrangler configuration, issue comments or ChatGPT.
 4. In **D1 → megan-assistant → Console**, review and apply the SQL from `cloudflare/worker/migrations/0003_google_connections.sql`.
-5. After the secrets and migration are configured, test Connect, Gmail preview, Calendar preview and Disconnect while signed in through Cloudflare Access. Feature-branch Preview builds use the isolated Preview D1 database and Cloudflare Access. Production releases are manually controlled; the feature-preview trigger has been restored to `npx wrangler preview` after the approved release.
+5. After the OAuth secrets and migrations are configured, each user can connect their own Google account from Connections. OAuth refresh tokens are stored encrypted and scoped to that user's active workspace.
 
-The production D1 migrations `0001` through `0004` have been applied, including the additive Google OAuth tables. The Worker has been deployed to `https://megan.melyqratech.site` with its existing Cloudflare Access boundary and custom domain preserved. Google OAuth remains unavailable until the owner adds the three encrypted Worker secrets and completes Google authorization. The deployment does not make unconfigured connectors appear connected.
+The multi-tenant foundation is delivered as a reviewed code change and requires migration `0008_multi_tenant.sql` before deployment. Do not deploy the new authentication flow until the migration has been applied successfully and the Google sign-in flow has passed production verification.
 
 ## Cloudflare and model usage
 
@@ -119,9 +119,9 @@ Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases
 
 ## Connecting external AI model providers
 
-Megan can use Cloudflare Workers AI or a provider API key stored as a Cloudflare Worker secret. Supported API-key providers are OpenAI, Anthropic, Google Gemini, Groq and OpenRouter. API keys are read only by the Worker and are never sent to the dashboard or written to browser storage.
+Megan can use Cloudflare Workers AI or a customer's own API key from OpenAI, Anthropic, Google Gemini, Groq or OpenRouter. Each key is verified server-side, encrypted with AES-256-GCM and stored against the active tenant in D1. The dashboard never stores the key in browser storage or returns it from an API.
 
-In Cloudflare Dashboard, open **Workers & Pages → megan-assistant → Settings → Variables and Secrets** and add the chosen provider key as an encrypted Secret:
+In the Megan dashboard, open **Connections → Connect an AI model provider**, choose the provider, enter its API key and optional model ID, then choose **Verify & connect**. Megan checks the key against the provider's fixed API origin before saving it.
 
 | Provider | Secret name | Default model |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ The authenticated `GET /api/ai/providers` endpoint reports which providers are c
 
 ## AI usage guardrails
 
-The Worker records owner-scoped AI request counts and input/output character totals in additive D1 tables. The authenticated `GET /api/usage` endpoint powers the dashboard usage indicator. Default limits are 500 accepted AI requests per owner per UTC day and 30 per owner per minute. Set `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT` as non-secret Worker variables to adjust them. Invalid or out-of-range values fall back to safe defaults. The dashboard's token figure is an estimate based on characters, not a provider billing meter. These controls do not yet implement multi-customer billing or a platform-wide aggregate budget.
+The Worker records tenant-scoped AI request counts and input/output character totals. The authenticated `GET /api/usage` endpoint powers the dashboard usage indicator. Default limits are 500 accepted AI requests per tenant per UTC day and 30 per tenant per minute. Set `MEGAN_AI_DAILY_REQUEST_LIMIT` and `MEGAN_AI_PER_MINUTE_LIMIT` as non-secret Worker variables to adjust them. Invalid or out-of-range values fall back to safe defaults. The dashboard's token figure is an estimate based on characters, not a provider billing meter. These controls do not yet implement multi-customer billing or a platform-wide aggregate budget.
 
 
 ## Durable preparation task recovery
