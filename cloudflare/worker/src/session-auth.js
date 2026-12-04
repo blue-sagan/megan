@@ -26,15 +26,27 @@ export async function sessionIdentity(request, env, authOptions = {}) {
     try {
       const token = decodeURIComponent(cookie);
       const row = await env.DB.prepare(
-        "SELECT owner_id,user_id,email FROM m3gan_sessions WHERE token_hash=? AND expires_at>?"
+        "SELECT s.owner_id,s.user_id,s.email,s.token_hash FROM m3gan_sessions s JOIN tenant_memberships m ON m.tenant_id=s.owner_id AND m.user_id=s.user_id AND m.status='active' JOIN tenants t ON t.id=s.owner_id AND t.status='active' JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.token_hash=? AND s.expires_at>?"
       ).bind(await sha256(token), new Date().toISOString()).first();
-      if (row) return { id: row.owner_id, tenantId: row.owner_id, userId: row.user_id || row.owner_id, email: row.email };
+      if (row) return { id: row.owner_id, tenantId: row.owner_id, userId: row.user_id || row.owner_id, email: row.email, sessionHash: row.token_hash };
     } catch { continue; }
   }
   return null;
 }
 
-export async function beginLogin(env) {
+function safeLoginReturnTo(value) {
+  if (typeof value !== "string" || value.length > 512) return "/app";
+  try {
+    const target = new URL(value, "https://megan.melyqratech.site");
+    if (target.origin !== "https://megan.melyqratech.site" || target.pathname !== "/app") return "/app";
+    const token = target.searchParams.get("workspace_invite");
+    if (!token) return "/app";
+    if (!/^[A-Za-z0-9_-]{40,128}$/.test(token)) return "/app";
+    return "/app?workspace_invite=" + encodeURIComponent(token);
+  } catch { return "/app"; }
+}
+
+export async function beginLogin(env, returnTo = "/app") {
   if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     return new Response("Google sign-in is not configured.", { status: 503 });
   }
@@ -43,8 +55,8 @@ export async function beginLogin(env) {
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
   const now = new Date();
   await env.DB.prepare(
-    "INSERT INTO m3gan_login_states(state_hash,code_verifier,created_at,expires_at) VALUES(?,?,?,?)"
-  ).bind(await sha256(state), verifier, now.toISOString(), new Date(now.getTime() + 600000).toISOString()).run();
+    "INSERT INTO m3gan_login_states(state_hash,code_verifier,created_at,expires_at,return_to) VALUES(?,?,?,?,?)"
+  ).bind(await sha256(state), verifier, now.toISOString(), new Date(now.getTime() + 600000).toISOString(), safeLoginReturnTo(returnTo)).run();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   Object.entries({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: "code",
@@ -62,7 +74,7 @@ export async function finishLogin(request, env, fetcher = fetch) {
   if (!state || !code) return new Response("Incomplete Google callback.", { status: 400 });
 
   const loginState = await env.DB.prepare(
-    "DELETE FROM m3gan_login_states WHERE state_hash=? AND expires_at>? RETURNING code_verifier"
+    "DELETE FROM m3gan_login_states WHERE state_hash=? AND expires_at>? RETURNING code_verifier,return_to"
   ).bind(await sha256(state), new Date().toISOString()).first();
   if (!loginState) return new Response("Google login state expired. Try again.", { status: 400 });
 
@@ -140,7 +152,7 @@ export async function finishLogin(request, env, fetcher = fetch) {
   return new Response(null, {
     status: 302,
     headers: {
-      Location: "/app",
+      Location: safeLoginReturnTo(loginState.return_to),
       "Set-Cookie": COOKIE_NAME + "=" + encodeURIComponent(sessionToken) + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800",
       "Cache-Control": "no-store"
     }
