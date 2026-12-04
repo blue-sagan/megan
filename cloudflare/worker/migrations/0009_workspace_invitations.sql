@@ -15,3 +15,6 @@ CREATE TABLE IF NOT EXISTS workspace_invitations (
 );
 CREATE INDEX IF NOT EXISTS idx_workspace_invitations_tenant
   ON workspace_invitations(tenant_id,accepted_at,revoked_at,expires_at);
+
+-- Preserve an invitation link through the Google sign-in redirect.
+ALTER TABLE m3gan_login_states ADD COLUMN return_to TEXT NOT NULL DEFAULT '/app';
