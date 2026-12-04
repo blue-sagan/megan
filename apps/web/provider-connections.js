@@ -16,10 +16,18 @@
     try {
       const data = await request("/api/ai/providers");
       $("#ai-provider-active").textContent = data.active_provider === "workers_ai" ? "Workers AI" : (providerNames[data.active_provider] || data.active_provider);
-      list.innerHTML = data.providers.map(provider => `
+      const workersRow = `
+        <div class="provider-row">
+          <div><strong>Cloudflare Workers AI</strong><small>${data.workers_ai_connected ? "Available for this deployment" : "Not enabled"}${data.active_provider === "workers_ai" ? " · Active model" : ""}</small></div>
+          ${data.workers_ai_connected && data.active_provider !== "workers_ai" ? '<button type="button" class="text-button" data-provider-activate="workers_ai">Make active</button>' : data.active_provider === "workers_ai" ? '<span class="provider-active">Active</span>' : '<span class="provider-disconnected">Unavailable</span>'}
+        </div>`;
+      list.innerHTML = workersRow + data.providers.map(provider => `
         <div class="provider-row">
           <div><strong>${escapeHtml(provider.name)}</strong><small>${provider.connected ? "Connected to this workspace" : "Not connected"}${data.active_provider === provider.id ? " · Active model" : ""}</small></div>
-          ${provider.connected ? `<button type="button" class="text-button" data-provider-disconnect="${escapeHtml(provider.id)}">Disconnect</button>` : '<span class="provider-disconnected">Not connected</span>'}
+          <div class="provider-actions">
+            ${provider.connected && data.active_provider !== provider.id ? `<button type="button" class="text-button" data-provider-activate="${escapeHtml(provider.id)}" data-provider-model="${escapeHtml(provider.default_model)}">Make active</button>` : provider.connected ? '<span class="provider-active">Active</span>' : '<span class="provider-disconnected">Not connected</span>'}
+            ${provider.connected ? `<button type="button" class="text-button" data-provider-disconnect="${escapeHtml(provider.id)}">Disconnect</button>` : ""}
+          </div>
         </div>`).join("");
       notice.textContent = "Each workspace manages its own model credentials and active provider.";
     } catch (error) { notice.textContent = error.message; }
@@ -49,6 +57,22 @@
     }
   });
   list.addEventListener("click", async event => {
+    const activate = event.target.closest("[data-provider-activate]");
+    if (activate) {
+      activate.disabled = true;
+      try {
+        await request("/api/ai/providers/active", {
+          method: "PUT",
+          body: JSON.stringify({ provider: activate.dataset.providerActivate, model: activate.dataset.providerModel || "" })
+        });
+        notice.textContent = "Active AI provider updated for this workspace.";
+        await refresh();
+      } catch (error) {
+        notice.textContent = error.message;
+        activate.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest("[data-provider-disconnect]");
     if (!button) return;
     button.disabled = true;
