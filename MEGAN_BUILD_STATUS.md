@@ -31,9 +31,10 @@ This tracker records only repository and infrastructure facts verified during th
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
 | Gmail / Calendar OAuth implementation | IMPLEMENTED | Read-only scopes, PKCE, owner-bound state and encrypted refresh-token storage |
 | Gmail / Calendar live connection | BLOCKED | Required Google OAuth Worker secrets are not present; user authorization not completed |
+| Google Drive read-only file metadata connector | IMPLEMENTED (pending merge/deploy and owner consent) | Adds `drive.metadata.readonly`, owner-scoped file listing with bounded metadata fields and HTTPS-only Drive links; no file contents are downloaded or modified. Requires Drive API enabled and fresh Google consent |
 | Google sign-in through Cloudflare Access | BLOCKED | Email one-time PIN works. Google button remains setup-required because no Google identity provider is configured; owner must create a Google OAuth Web client and add it to Cloudflare Access |
 | Secure logout | DEPLOYED | Dashboard sign-out uses the Cloudflare Access application logout endpoint |
-| GitHub / Cloudflare / Supabase / Outlook / WhatsApp / Drive connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
+| GitHub / Cloudflare / Supabase / Outlook / WhatsApp connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
 | Specialist agent registry | IMPLEMENTED | Five prompt-routing specialists; no external tool grants or autonomous tool execution |
 | Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
 | Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
@@ -95,7 +96,7 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 ### Phase B — production security and reliability
 - [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
 - [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
-- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 86 Worker tests pass).
+- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 91 Worker tests pass).
 - [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
 - [x] Add baseline security headers to all Worker responses (CSP, HSTS, frame denial, referrer and permissions policy); regression tests cover authenticated APIs and the public login page.
@@ -105,7 +106,7 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 
 ### Phase C — genuine integrations
 - [ ] Complete Google OAuth owner setup and verify read-only Gmail and Calendar access.
-- [ ] Add Google Drive with least-privilege scopes and encrypted token storage.
+- [x] Implement Google Drive metadata-only listing with `drive.metadata.readonly` and the existing encrypted owner-bound Google OAuth token storage (owner API enablement and consent still required).
 - [ ] Implement GitHub connector with scoped OAuth and approval-gated writes/deployments.
 - [ ] Implement Cloudflare connector with scoped credentials, read-only first and approval-gated mutations.
 - [ ] Implement Supabase connector without exposing service-role keys to the browser.
