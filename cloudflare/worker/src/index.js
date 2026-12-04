@@ -3,7 +3,8 @@ import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
-import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
+import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
+import { listModelProviders, encryptProviderSecret, decryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, runTenantModel } from "./provider-vault.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
@@ -298,15 +299,22 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
 
-  const providerKeys = { openai: env.MEGAN_OPENAI_API_KEY, groq: env.MEGAN_GROQ_API_KEY, openrouter: env.MEGAN_OPENROUTER_API_KEY, anthropic: env.MEGAN_ANTHROPIC_API_KEY, gemini: env.MEGAN_GEMINI_API_KEY };
-  const configuredProvider = typeof env.MEGAN_AI_PROVIDER === "string" ? env.MEGAN_AI_PROVIDER.trim().toLowerCase() : "workers_ai";
-  const externalProviderReady = Boolean(providerKeys[configuredProvider]);
-  const workersAiReady = Boolean(env.AI && typeof env.AI.run === "function");
-  if (!externalProviderReady && !workersAiReady) {
-    return errorResponse("No AI model is connected. Configure Workers AI or a provider API key in Cloudflare Worker secrets.", 503);
-  }
-
   const db = await requireDatabase(env);
+  const providerSetting = await db.prepare(
+    "SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?"
+  ).bind(identity.id).first();
+  const configuredProvider = providerSetting?.provider || "workers_ai";
+  const configuredModel = providerSetting?.model || null;
+  const providerCredential = configuredProvider === "workers_ai" ? null : await db.prepare(
+    "SELECT encrypted_api_key FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?"
+  ).bind(identity.id, configuredProvider).first();
+  const workersAiReady = Boolean(env.AI && typeof env.AI.run === "function");
+  if (configuredProvider !== "workers_ai" && !providerCredential) {
+    return errorResponse("The selected AI provider is not connected to this workspace. Add its API key in Connections.", 503);
+  }
+  if (configuredProvider === "workers_ai" && !workersAiReady) {
+    return errorResponse("No AI model is connected. Connect an AI provider in this workspace or enable Workers AI.", 503);
+  }
   const usageLimits = resolveAiUsageLimits(env);
   const usageReservation = await reserveAiUsage(db, identity.id, userMessage.length, usageLimits);
   if (!usageReservation.allowed) {
@@ -364,18 +372,19 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     { role: "user", content: userMessage }
   ];
   let inference;
-  if (externalProviderReady && configuredProvider !== "workers_ai") {
+  if (configuredProvider !== "workers_ai" && providerCredential) {
     try {
-      const modelEnvName = "MEGAN_" + configuredProvider.toUpperCase() + "_MODEL";
-      const external = await runApiKeyProvider({ provider: configuredProvider, apiKey: providerKeys[configuredProvider], model: env[modelEnvName], messages, fetchImpl });
+      const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
+      const apiKey = await decryptProviderSecret(providerCredential.encrypted_api_key, encryptionKey);
+      const external = await runTenantModel({ provider: configuredProvider, apiKey, model: configuredModel, messages, fetchImpl });
       inference = { output: { response: external.text }, model: configuredProvider + ":" + external.model, fallbackUsed: false };
     } catch {
-      if (!workersAiReady) return errorResponse("The connected AI API provider failed. Check its key, model access and account limits.", 502);
+      if (!workersAiReady) return errorResponse("The workspace AI provider failed. Check its key, selected model, account limits and encryption configuration.", 502);
       try {
         inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
         inference.fallbackUsed = true;
       } catch {
-        return errorResponse("The connected API provider and Cloudflare backup models could not respond.", 502);
+        return errorResponse("The workspace provider and Cloudflare backup models could not respond.", 502);
       }
     }
   } else {
@@ -792,8 +801,50 @@ async function handleApi(request, env, identity, url, options = {}) {
     });
   }
   if (pathname === "/api/ai/providers" && method === "GET") {
-    const keys = { openai: env.MEGAN_OPENAI_API_KEY, groq: env.MEGAN_GROQ_API_KEY, openrouter: env.MEGAN_OPENROUTER_API_KEY, anthropic: env.MEGAN_ANTHROPIC_API_KEY, gemini: env.MEGAN_GEMINI_API_KEY };
-    return json({ providers: listApiKeyProviders().map(provider => ({ ...provider, connected: Boolean(keys[provider.id]) })), active_provider: env.MEGAN_AI_PROVIDER || "workers_ai", workers_ai_connected: Boolean(env.AI) });
+    const db = await requireDatabase(env);
+    const [credentials, settings] = await Promise.all([
+      db.prepare("SELECT provider,updated_at FROM tenant_provider_credentials WHERE tenant_id=?").bind(identity.id).all(),
+      db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
+    ]);
+    const connected = new Set((credentials.results || []).map(row => row.provider));
+    return json({
+      providers: listModelProviders().map(provider => ({ ...provider, connected: connected.has(provider.id) })),
+      active_provider: settings?.provider || "workers_ai",
+      active_model: settings?.model || env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
+      workers_ai_connected: Boolean(env.AI)
+    });
+  }
+  if (pathname === "/api/ai/providers" && method === "POST") {
+    const body = await readJson(request, 8192);
+    const provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "";
+    const apiKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    if (!listModelProviders().some(item => item.id === provider)) return errorResponse("Choose a supported AI provider.", 422);
+    if (!apiKey || apiKey.length > 4096) return errorResponse("Provider API key must contain 1 to 4096 characters.", 422);
+    if (model.length > 120 || /[\\r\\n]/.test(model)) return errorResponse("Model identifier must not exceed 120 characters or contain line breaks.", 422);
+    const verified = await testProviderConnection({ provider, apiKey, model, fetchImpl: options.fetchImpl || fetch });
+    if (!verified.connected) return json({ detail: verified.message, connected: false }, 422);
+    const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
+    const encrypted = await encryptProviderSecret(apiKey, encryptionKey);
+    const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(apiKey)))).slice(0,8).map(value => value.toString(16).padStart(2,"0")).join("");
+    const db = await requireDatabase(env);
+    const timestamp = new Date().toISOString();
+    await db.batch([
+      db.prepare("INSERT INTO tenant_provider_credentials(tenant_id,provider,encrypted_api_key,key_fingerprint,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,provider) DO UPDATE SET encrypted_api_key=excluded.encrypted_api_key,key_fingerprint=excluded.key_fingerprint,updated_at=excluded.updated_at").bind(identity.id,provider,encrypted,fingerprint,timestamp,timestamp),
+      db.prepare("INSERT INTO tenant_ai_settings(tenant_id,provider,model,updated_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET provider=excluded.provider,model=excluded.model,updated_at=excluded.updated_at").bind(identity.id,provider,model || verified.model,timestamp)
+    ]);
+    return json({ connected: true, provider, model: model || verified.model, message: "Provider verified and securely connected to this workspace." }, 201);
+  }
+  const providerDelete = pathname.match(/^\\/api\\/ai\\/providers\\/([a-z0-9_-]+)$/);
+  if (providerDelete && method === "DELETE") {
+    const provider = providerDelete[1];
+    if (!listModelProviders().some(item => item.id === provider)) return errorResponse("Unsupported AI provider.", 404);
+    const db = await requireDatabase(env);
+    await db.batch([
+      db.prepare("DELETE FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?").bind(identity.id,provider),
+      db.prepare("DELETE FROM tenant_ai_settings WHERE tenant_id=? AND provider=?").bind(identity.id,provider)
+    ]);
+    return json({ disconnected: true, provider });
   }
   if (pathname === "/api/usage" && method === "GET") {
     const db = await requireDatabase(env);
