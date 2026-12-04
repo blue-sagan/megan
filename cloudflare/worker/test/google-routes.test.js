@@ -15,6 +15,12 @@ class GoogleDatabase {
       values: [],
       bind(...values) { this.values = values; return this; },
       async first() {
+        if (sql.includes("SELECT granted_scopes")) {
+          return {
+            granted_scopes: db.driveScopes || "",
+            refresh_token_encrypted: db.encryptedToken
+          };
+        }
         if (sql.includes("SELECT refresh_token_encrypted")) {
           db.owners.push(this.values[0]);
           return { refresh_token_encrypted: db.encryptedToken };
