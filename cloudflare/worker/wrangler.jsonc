@@ -42,7 +42,7 @@
     },
     "vars": {
       "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
-      "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-instruct",
+      "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
       "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
       "MEGAN_ENVIRONMENT": "preview",
       "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
