@@ -22,22 +22,17 @@ test("serves the public landing page without authentication", async () => {
   assert.equal(assetRequests, 1);
 });
 
-test("serves only the public login page without Access authentication", async () => {
-  let servedPath = null;
+test("serves a self-contained Google login page without relying on asset redirects", async () => {
+  let assetRequests = 0;
   const response = await handleRequest(
     new Request("https://agent.example.test/login"),
     {
-      ASSETS: {
-        fetch: async (request) => {
-          servedPath = new URL(request.url).pathname;
-          return new Response("Megan sign-in page");
-        }
-      }
+      ASSETS: { fetch: async () => { assetRequests += 1; return Response.redirect("https://agent.example.test/login", 307); } }
     }
   );
   assert.equal(response.status, 200);
-  assert.equal(servedPath, "/login.html");
-  assert.equal(await response.text(), "Megan sign-in page");
+  assert.equal(assetRequests, 0);
+  assert.match(await response.text(), /Continue with Google/);
 });
 
 test("serves the Google sign-in page directly for an unauthenticated dashboard request without redirecting", async () => {
