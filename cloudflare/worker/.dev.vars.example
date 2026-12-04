@@ -1,4 +1,21 @@
 # Copy this file to .dev.vars for local Wrangler development.
-# Replace both placeholders with values from your Cloudflare Access setup.
+# Never commit actual secrets.
 CF_ACCESS_TEAM_DOMAIN=https://your-team.cloudflareaccess.com
 CF_ACCESS_AUD=replace-with-your-access-application-audience-tag
+
+# Google OAuth Web application credentials (use a dedicated local/test OAuth client).
+GOOGLE_CLIENT_ID=replace-with-google-web-client-id
+GOOGLE_CLIENT_SECRET=replace-with-google-web-client-secret
+GOOGLE_TOKEN_ENCRYPTION_KEY=replace-with-random-32-byte-base64url-key
+
+# Optional dedicated encryption key for tenant-owned AI provider API keys.
+# If omitted, GOOGLE_TOKEN_ENCRYPTION_KEY is used.
+MEGAN_PROVIDER_ENCRYPTION_KEY=
+
+# Platform operator boundary for existing platform-owned GitHub and Cloudflare tokens.
+MEGAN_PLATFORM_OWNER_EMAIL=owner@example.com
+
+# Optional local integration credentials. Never use production personal credentials here.
+# GITHUB_TOKEN=
+# CLOUDFLARE_API_TOKEN=
+# CLOUDFLARE_ACCOUNT_ID=
