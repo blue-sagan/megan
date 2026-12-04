@@ -4,7 +4,7 @@ import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
-import { listModelProviders, encryptProviderSecret, decryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, runTenantModel } from "./provider-vault.js";
+import { listModelProviders, encryptProviderSecret, testProviderConnection, resolveTenantProvider } from "./provider-vault.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
@@ -141,12 +141,13 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
   let outcome;
   let nextStatus;
   try {
+    const tenantProvider = await resolveTenantProvider({ db, tenantId: ownerId, env, fetchImpl });
+    if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
     outcome = await prepareTask(action.kind, action.summary, action.details, {
       ai: env.AI,
+      infer: tenantProvider.infer,
       fetchImpl,
-      model: typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
-        ? env.MEGAN_AI_MODEL.trim()
-        : DEFAULT_AI_MODEL,
+      model: tenantProvider.model || DEFAULT_AI_MODEL,
       fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
     });
     nextStatus = "completed";
@@ -167,7 +168,7 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
 }
 
 async function runQueuedPreparationActions(env, fetchImpl = fetch) {
-  if (!env.DB || !env.AI) return 0;
+  if (!env.DB) return 0;
   const kinds = [...PREPARATION_ACTIONS];
   if (!kinds.length) return 0;
   const placeholders = kinds.map(() => "?").join(", ");
@@ -241,7 +242,7 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     )
   ]);
 
-  if (status === "queued" && env.AI && PREPARATION_ACTIONS.has(kind)) {
+  if (status === "queued" && PREPARATION_ACTIONS.has(kind)) {
     const completed = await executePreparationAction(db, identity.id, action, env, researchFetchImpl);
     return json(completed, 201);
   }
@@ -300,20 +301,14 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   }
 
   const db = await requireDatabase(env);
-  const providerSetting = await db.prepare(
-    "SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?"
-  ).bind(identity.id).first();
-  const configuredProvider = providerSetting?.provider || "workers_ai";
-  const configuredModel = providerSetting?.model || null;
-  const providerCredential = configuredProvider === "workers_ai" ? null : await db.prepare(
-    "SELECT encrypted_api_key FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?"
-  ).bind(identity.id, configuredProvider).first();
+  const tenantProvider = await resolveTenantProvider({ db, tenantId: identity.id, env, fetchImpl });
+  const configuredProvider = tenantProvider.provider;
+  const configuredModel = tenantProvider.model;
   const workersAiReady = Boolean(env.AI && typeof env.AI.run === "function");
-  if (configuredProvider !== "workers_ai" && !providerCredential) {
-    return errorResponse("The selected AI provider is not connected to this workspace. Add its API key in Connections.", 503);
-  }
-  if (configuredProvider === "workers_ai" && !workersAiReady) {
-    return errorResponse("No AI model is connected. Connect an AI provider in this workspace or enable Workers AI.", 503);
+  if (!tenantProvider.connected) {
+    return errorResponse(configuredProvider === "workers_ai"
+      ? "No AI model is connected. Connect an AI provider in this workspace or enable Workers AI."
+      : "The selected AI provider is not connected to this workspace. Add its API key in Connections.", 503);
   }
   const usageLimits = resolveAiUsageLimits(env);
   const usageReservation = await reserveAiUsage(db, identity.id, userMessage.length, usageLimits);
@@ -372,20 +367,11 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     { role: "user", content: userMessage }
   ];
   let inference;
-  if (configuredProvider !== "workers_ai" && providerCredential) {
+  if (configuredProvider !== "workers_ai" && typeof tenantProvider.infer === "function") {
     try {
-      const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
-      const apiKey = await decryptProviderSecret(providerCredential.encrypted_api_key, encryptionKey);
-      const external = await runTenantModel({ provider: configuredProvider, apiKey, model: configuredModel, messages, fetchImpl });
-      inference = { output: { response: external.text }, model: configuredProvider + ":" + external.model, fallbackUsed: false };
+      inference = await tenantProvider.infer({ messages, max_tokens: 900, temperature: 0.4 });
     } catch {
-      if (!workersAiReady) return errorResponse("The workspace AI provider failed. Check its key, selected model, account limits and encryption configuration.", 502);
-      try {
-        inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
-        inference.fallbackUsed = true;
-      } catch {
-        return errorResponse("The workspace provider and Cloudflare backup models could not respond.", 502);
-      }
+      return errorResponse("The workspace AI provider and available fallback models could not respond.", 502);
     }
   } else {
     try {
