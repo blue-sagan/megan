@@ -1,18 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 460" role="img" aria-label="M3GAN">
 <defs>
- <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#b9c5d4"/><stop offset="1" stop-color="#63768d"/></linearGradient>
+ <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#b9c5d4"/><stop offset="1" stop-color="#63768d"/></linearGradient>
  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#38e5ff"/><stop offset="1" stop-color="#0874ff"/></linearGradient>
  <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff54ed"/><stop offset="1" stop-color="#681cff"/></linearGradient>
- <filter id="glow"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
 <rect width="1400" height="460" fill="#03060c"/>
-<g font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="330" letter-spacing="-18" text-anchor="middle" filter="url(#glow)" stroke-linejoin="round" stroke-width="7">
- <text x="700" y="330" fill="url(#silver)" stroke="url(#blue)">M</text>
- <text x="700" y="330" fill="url(#purple)" stroke="#c02cff" transform="translate(0 0)">3</text>
- <text x="700" y="330" fill="url(#silver)" stroke="url(#blue)" opacity="0">M3GAN</text>
-</g>
-<text x="700" y="330" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="330" font-weight="900" letter-spacing="-18" fill="url(#silver)" stroke="url(#blue)" stroke-width="7" paint-order="stroke fill">M</text>
-<text x="700" y="330" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="330" font-weight="900" letter-spacing="-18" fill="url(#purple)" stroke="#d63dff" stroke-width="7" paint-order="stroke fill" dx="0">3</text>
-<text x="700" y="330" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="330" font-weight="900" letter-spacing="-18" fill="url(#silver)" stroke="url(#blue)" stroke-width="7" paint-order="stroke fill" opacity="0">M3GAN</text>
-<path d="M90 365H1310" stroke="url(#blue)" stroke-width="5" filter="url(#glow)"/>
+<text x="700" y="315" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-size="260" font-weight="900" letter-spacing="8" fill="url(#silver)" stroke="url(#blue)" stroke-width="5" paint-order="stroke fill" filter="url(#glow)">M<tspan fill="url(#purple)" stroke="#d63dff">3</tspan>GAN</text>
+<path d="M105 365H1295" stroke="url(#blue)" stroke-width="5" filter="url(#glow)"/>
 </svg>
