@@ -46,8 +46,6 @@
       "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
       "MEGAN_ENVIRONMENT": "preview",
       "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
-      "CF_ACCESS_TEAM_DOMAIN": "https://patient-lake-7e6a.cloudflareaccess.com",
-      "CF_ACCESS_AUD": "65fd285a60f93f2fa0a6eb69488b2794cf4312386cc1084e3bd98a67797391e6"
     },
     "d1_databases": [
       {
