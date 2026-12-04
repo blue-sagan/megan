@@ -175,3 +175,5 @@ td{color:#c2d1e3;border-color:var(--line)}
 .workspace-notice.error{background:rgba(255,92,92,.08);color:#ffaaaa}
 .workspace-invite-row .text-button{white-space:nowrap}
 @media(max-width:760px){.workspace-columns{grid-template-columns:1fr}.workspace-switch-row{align-items:stretch;flex-direction:column}.workspace-switch-label{min-width:0}.workspace-invite-form .primary-button{width:100%}}
+
+#workspace-invite-form[hidden],#workspace-invite-link-wrap[hidden]{display:none!important}
