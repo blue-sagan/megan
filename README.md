@@ -123,18 +123,17 @@ Megan can use Cloudflare Workers AI or a customer's own API key from OpenAI, Ant
 
 In the Megan dashboard, open **Connections → Connect an AI model provider**, choose the provider, enter its API key and optional model ID, then choose **Verify & connect**. Megan checks the key against the provider's fixed API origin before saving it.
 
-| Provider | Secret name | Default model |
-| --- | --- | --- |
-| OpenAI | `MEGAN_OPENAI_API_KEY` | `gpt-4o-mini` |
-| Anthropic | `MEGAN_ANTHROPIC_API_KEY` | `claude-3-5-haiku-latest` |
-| Google Gemini | `MEGAN_GEMINI_API_KEY` | `gemini-2.0-flash` |
-| Groq | `MEGAN_GROQ_API_KEY` | `llama-3.3-70b-versatile` |
-| OpenRouter | `MEGAN_OPENROUTER_API_KEY` | `openai/gpt-4o-mini` |
+The supported providers and default models are:
 
-Add a plain-text Worker variable named `MEGAN_AI_PROVIDER` with the value `openai`, `anthropic`, `gemini`, `groq`, `openrouter`, or `workers_ai` to choose the primary provider. Optional model overrides use `MEGAN_OPENAI_MODEL`, `MEGAN_ANTHROPIC_MODEL`, `MEGAN_GEMINI_MODEL`, `MEGAN_GROQ_MODEL`, or `MEGAN_OPENROUTER_MODEL`. Keep the existing Workers AI binding and fallback model configured: if an external provider fails, Megan falls back to the Cloudflare primary/backup models.
+| Provider | Default model |
+| --- | --- |
+| OpenAI | `gpt-4o-mini` |
+| Anthropic | `claude-3-5-haiku-latest` |
+| Google Gemini | `gemini-2.0-flash` |
+| Groq | `llama-3.3-70b-versatile` |
+| OpenRouter | `openai/gpt-4o-mini` |
 
-The authenticated `GET /api/ai/providers` endpoint reports which providers are configured without exposing keys. Never put API keys in GitHub source files, dashboard HTML, chat messages, or ordinary Worker variables; use encrypted Secrets.
-
+The Worker requires `MEGAN_PROVIDER_ENCRYPTION_KEY` (a random 32-byte Base64URL secret); if not separately set, the existing `GOOGLE_TOKEN_ENCRYPTION_KEY` is used for the same AES-GCM vault. Keep the Workers AI binding available as a fallback. The authenticated `GET /api/ai/providers` endpoint reports the current tenant's connected providers and active model without exposing credentials. `POST /api/ai/providers` verifies and stores a tenant-owned key; `DELETE /api/ai/providers/:provider` disconnects it. Never put API keys in GitHub, Wrangler files, chat or ordinary Worker variables.
 
 ## AI usage guardrails
 
