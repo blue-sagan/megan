@@ -63,7 +63,7 @@ test("recovers a valid Google session when an expired duplicate session cookie i
   let sessionLookups = 0;
   const response = await handleRequest(
     new Request("https://megan.melyqratech.site/app", {
-      headers: { Cookie: "__Host-m3gan_session=expired; __Host-m3gan_session=valid" }
+      headers: { Cookie: "__Host-m3gan_session=expired; __Host-m3gan_session=valid", "Cf-Access-Jwt-Assertion": "obsolete-access-token" }
     }),
     {
       DB: { prepare: () => ({ bind: () => ({ first: async () => {
