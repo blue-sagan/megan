@@ -707,7 +707,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       return json(await acceptWorkspaceInvitation(await requireDatabase(env), identity, body.token));
     } catch (error) { return errorResponse(error.message || "Invitation could not be accepted.", error.status || 500); }
   }
-  const invitationMatch = pathname.match(/^\\/api\\/workspace\\/invitations\\/([a-f0-9-]{36})$/i);
+  const invitationMatch = pathname.match(/^\/api\/workspace\/invitations\/([a-f0-9-]{36})$/i);
   if (invitationMatch && method === "DELETE") {
     try { return json(await revokeWorkspaceInvitation(await requireDatabase(env), identity, invitationMatch[1])); }
     catch (error) { return errorResponse(error.message || "Invitation could not be revoked.", error.status || 500); }
