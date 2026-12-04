@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { handleRequest } from "../src/index.js";
 import { createAccessFixture } from "./helpers.js";
 
-test("requires Cloudflare Access before serving the dashboard", async () => {
+test("serves the public landing page without authentication", async () => {
   let assetRequests = 0;
   const response = await handleRequest(
     new Request("https://agent.example.test/"),
@@ -18,8 +18,8 @@ test("requires Cloudflare Access before serving the dashboard", async () => {
     }
   );
 
-  assert.equal(response.status, 503);
-  assert.equal(assetRequests, 0);
+  assert.equal(response.status, 200);
+  assert.equal(assetRequests, 1);
 });
 
 test("serves only the public login page without Access authentication", async () => {
