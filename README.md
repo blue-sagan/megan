@@ -119,7 +119,7 @@ Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases
 
 ## Connecting external AI model providers
 
-Megan can use Cloudflare Workers AI or a customer's own API key from OpenAI, Anthropic, Google Gemini, Groq or OpenRouter. Each key is verified server-side, encrypted with AES-256-GCM and stored against the active tenant in D1. The dashboard never stores the key in browser storage or returns it from an API.
+Megan can use Cloudflare Workers AI or a customer's own API key from OpenAI, Anthropic, Google Gemini, Groq or OpenRouter. Each key is verified server-side, encrypted with AES-256-GCM and stored against the active tenant in D1. The selected provider powers chat and tenant-scoped task preparation/scheduled research. The dashboard never stores the key in browser storage or returns it from an API.
 
 In the Megan dashboard, open **Connections → Connect an AI model provider**, choose the provider, enter its API key and optional model ID, then choose **Verify & connect**. Megan checks the key against the provider's fixed API origin before saving it.
 
