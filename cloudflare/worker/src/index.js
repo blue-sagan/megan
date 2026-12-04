@@ -10,7 +10,7 @@ import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listG
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
-import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation } from "./workspace.js";
+import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings } from "./workspace.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -677,6 +677,28 @@ async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetc
 async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
+
+  let workspaceRole = null;
+  if (identity.userId && identity.sessionHash) {
+    const membership = await (await requireDatabase(env)).prepare(
+      "SELECT role FROM tenant_memberships WHERE tenant_id=? AND user_id=? AND status='active'"
+    ).bind(identity.id, identity.userId).first();
+    if (!membership) return errorResponse("Your workspace membership is no longer active.", 403);
+    workspaceRole = membership.role;
+    const workspaceControlAction = pathname === "/api/workspace/switch" || pathname === "/api/workspace/invitations/accept";
+    if (["POST","PUT","PATCH","DELETE"].includes(method) && !canWriteWorkspace(workspaceRole) && !workspaceControlAction) {
+      return errorResponse("Your workspace role is read-only.", 403);
+    }
+    const sharedSettingsMutation =
+      (pathname === "/api/ai/providers" && method === "POST") ||
+      (pathname === "/api/ai/providers/active" && method === "PUT") ||
+      (pathname.startsWith("/api/ai/providers/") && method === "DELETE") ||
+      (pathname === "/api/integrations/google/connect" && method === "GET") ||
+      (pathname === "/api/integrations/google" && method === "DELETE");
+    if (sharedSettingsMutation && !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can change shared integrations or AI provider settings.", 403);
+    }
+  }
 
   if (pathname === "/api/workspace" && method === "GET") {
     try { return json(await listWorkspace(await requireDatabase(env), identity)); }
