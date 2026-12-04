@@ -1,6 +1,6 @@
 # MEGAN Build Status
 
-Last audited: 2026-12-03 (UTC)
+Last audited: 2026-12-04 (UTC)
 Latest main commit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8` (AI usage guardrails merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
@@ -17,6 +17,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Cloudflare Worker API and static assets | DEPLOYED | Worker `megan-assistant`, Access-protected custom hostname |
 | Cloudflare Access authentication | DEPLOYED | Owner-only allow policy; email one-time PIN is the only configured user identity provider |
 | Cloudflare Access JWT validation | TESTED | RS256 signature, issuer, audience, expiry and subject checks covered by tests |
+| Browser security headers | TESTED (pending production deployment) | Worker applies CSP, frame denial, MIME sniffing protection, strict referrer policy, microphone/camera/geolocation/payment permissions policy and HSTS to authenticated API/assets and the public login page; regression tests cover both response paths |
 | D1 production database | DEPLOYED | Dedicated `megan-assistant` database; 12 tables after additive usage migration |
 | D1 migrations 0001–0006 | DEPLOYED | Actions/audit/memories, conversations, Google OAuth state/connections, scheduled tasks, AI usage, task execution leases |
 | Workers AI primary/backup | DEPLOYED | Gemma 4 primary; Mistral Small 3.1 fallback |
@@ -59,7 +60,7 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `6cf1186dd7bb738357e27887bd2a35215108661e`.
+Latest main commit at audit: `afabd08a904c80968668b1ed74cf8f0aa113bfda`. Security-header change is isolated on `feat/security-response-headers` pending PR review and production deployment.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
@@ -96,7 +97,8 @@ Verified Cloudflare Pages deployment for the sign-in UI:
 - [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 86 Worker tests pass).
 - [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
 - [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
-- [ ] Review CORS/Origin handling, request-size limits, security headers and API error disclosure.
+- [x] Add baseline security headers to all Worker responses (CSP, HSTS, frame denial, referrer and permissions policy); regression tests cover authenticated APIs and the public login page.
+- [ ] Review CORS/Origin handling, request-size limits and API error disclosure.
 - [ ] Ensure the local FastAPI service remains loopback-only or add a strong device authentication boundary before any remote use.
 - [ ] Add backup/restore and documented rollback procedures for D1 and Worker releases.
 
