@@ -151,3 +151,23 @@ test("routes draft preparation through a specialist and configured fallback mode
   assert.equal(result.fallback_used, true);
   assert.equal(result.mode, "draft_only");
 });
+
+
+test("runs task preparation through the tenant-selected provider without Workers AI", async () => {
+  let inferenceRequest = null;
+  const result = await prepareTask(
+    "draft_reply",
+    "Draft a customer reply",
+    "Acknowledge the delay and apologise.",
+    {
+      infer: async request => {
+        inferenceRequest = request;
+        return { output: { response: "We apologise for the delay." }, model: "openai:gpt-4o-mini", fallbackUsed: false };
+      }
+    }
+  );
+  assert.equal(result.text, "We apologise for the delay.");
+  assert.equal(result.model, "openai:gpt-4o-mini");
+  assert.equal(result.fallback_used, false);
+  assert.ok(inferenceRequest.messages.some(message => message.role === "user"));
+});
