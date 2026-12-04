@@ -26,7 +26,7 @@ export async function sessionIdentity(request, env, authOptions = {}) {
     try {
       const token = decodeURIComponent(cookie);
       const row = await env.DB.prepare(
-        "SELECT owner_id,user_id,email,token_hash FROM m3gan_sessions WHERE token_hash=? AND expires_at>?"
+        "SELECT s.owner_id,s.user_id,s.email,s.token_hash FROM m3gan_sessions s JOIN tenant_memberships m ON m.tenant_id=s.owner_id AND m.user_id=s.user_id AND m.status='active' JOIN tenants t ON t.id=s.owner_id AND t.status='active' JOIN users u ON u.id=s.user_id AND u.status='active' WHERE s.token_hash=? AND s.expires_at>?"
       ).bind(await sha256(token), new Date().toISOString()).first();
       if (row) return { id: row.owner_id, tenantId: row.owner_id, userId: row.user_id || row.owner_id, email: row.email, sessionHash: row.token_hash };
     } catch { continue; }
