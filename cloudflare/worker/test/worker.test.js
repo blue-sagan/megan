@@ -78,14 +78,15 @@ test("recovers a valid Google session when an expired duplicate session cookie i
   assert.equal(sessionLookups, 2);
 });
 
-test("redirects an unauthenticated dashboard launch to the Google login page", async () => {
+test("shows the Google login page directly for an unauthenticated dashboard launch without redirecting", async () => {
   let assetRequests = 0;
   const response = await handleRequest(
     new Request("https://megan.melyqratech.site/app"),
     { ASSETS: { fetch: async () => { assetRequests += 1; return new Response("dashboard"); } } }
   );
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get("Location"), "https://megan.melyqratech.site/login");
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Continue with Google/);
+  assert.equal(response.headers.get("Location"), null);
   assert.equal(assetRequests, 0);
 });
 
