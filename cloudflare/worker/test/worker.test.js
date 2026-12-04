@@ -297,7 +297,10 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     new Request("https://agent.example.test/api/health", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
-    fixture.env,
+    {
+      ...fixture.env,
+      DB: { prepare: () => ({ bind() { return this; }, async first() { return null; } }) }
+    },
     { fetchImpl: fixture.fetchImpl }
   );
 
@@ -306,10 +309,11 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     service: "megan-cloud",
     status: "ok",
     mode: "cloudflare",
-    version: "0.3.0",
+    version: "0.4.0",
     ai_configured: false,
     preparation_execution_enabled: false,
     model: "@cf/google/gemma-4-26b-a4b-it",
+    provider: "workers_ai",
     fallback_model: null,
     task_execution_enabled: false
   });
