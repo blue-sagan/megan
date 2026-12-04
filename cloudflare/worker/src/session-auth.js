@@ -77,7 +77,7 @@ export async function finishLogin(request, env, fetcher = fetch) {
   if (!tokenResponse.ok) {
     const error = typeof tokenPayload.error === "string" ? tokenPayload.error : "unknown_error";
     const guidance = {
-      invalid_client: "Google rejected the OAuth client credentials. Use the matching Web application client ID and secret.",
+      invalid_client: "Google rejected the OAuth client credentials. The Worker client ID and client secret must come from the same Google Cloud Web application OAuth client.",
       redirect_uri_mismatch: "The authorized redirect URI must exactly match https://megan.melyqratech.site/api/integrations/google/callback.",
       invalid_grant: "The authorization code expired or was already used. Start a fresh sign-in."
     };
