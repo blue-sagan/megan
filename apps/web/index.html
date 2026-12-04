@@ -56,9 +56,19 @@
       </section>
 
       <section class="panel chat-panel" id="chat">
-        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICELESS CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status" role="status" aria-live="polite">Cloud AI checking</span></div>
+        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICE + TEXT CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status" role="status" aria-live="polite">Cloud AI checking</span></div>
         <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
         <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
+        <div class="voice-toolbar" aria-label="Voice and personality settings">
+          <div class="voice-settings">
+            <label for="assistant-personality">Personality</label>
+            <select id="assistant-personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
+            <label for="voice-language">Voice language</label>
+            <select id="voice-language"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option><option value="hi-IN">Hindi</option></select>
+          </div>
+          <div class="voice-actions"><button type="button" class="secondary-button voice-button" id="voice-toggle" aria-pressed="false">Start voice</button><button type="button" class="secondary-button voice-stop" id="voice-stop">Stop speaking</button></div>
+          <span id="voice-status" class="voice-status" role="status" aria-live="polite">Voice is off · Click Start voice, then say “Hey Megan”</span>
+        </div>
         <small class="chat-disclaimer">Megan uses platform-managed Cloudflare Workers AI by default. No personal model API key is required. <span id="chat-provider-status">Checking AI service status…</span> The status above shows which brain answered.</small>
       </section>
 
@@ -158,6 +168,6 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script><script src="/assets/schedules.js" defer></script>
+  <script src="/assets/service-mode.js" defer></script><script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script><script src="/assets/schedules.js" defer></script><script src="/assets/voice-core.js" defer></script><script src="/assets/voice.js" defer></script>
 </body>
 </html>

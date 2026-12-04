@@ -38,3 +38,25 @@ export function classifyAction(kind) {
   if (APPROVAL_ACTIONS.has(kind)) return "requires_approval";
   return "blocked";
 }
+
+
+const PERSONALITY_PROMPTS = Object.freeze({
+  balanced: "Use a balanced, natural tone with enough detail to be useful.",
+  friendly: "Use a warm, friendly and encouraging tone without being overly familiar.",
+  concise: "Prefer short, direct answers. Keep essential caveats and steps.",
+  professional: "Use a polished, professional tone and clear structure.",
+  coach: "Act as a practical coach: break goals into achievable steps and encourage progress without being patronising.",
+  creative: "Offer imaginative options while clearly separating facts from ideas."
+});
+
+export function normalizePersonality(value) {
+  return typeof value === "string" && Object.hasOwn(PERSONALITY_PROMPTS, value) ? value : "balanced";
+}
+
+export function personalityInstruction(value) {
+  return PERSONALITY_PROMPTS[normalizePersonality(value)];
+}
+
+export function availablePersonalities() {
+  return Object.keys(PERSONALITY_PROMPTS);
+}

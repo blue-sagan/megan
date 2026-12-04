@@ -310,6 +310,8 @@ test("serves an online-first Megan capability manifest without claiming connecto
     mode: "online-first",
     cloud_ai: false,
     task_planning: true,
+    voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+    personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
     autonomous_execution: false,
     preparation_execution: false,
     integrations: {
@@ -373,7 +375,7 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
         "Origin": "https://agent.example.test",
         "Cf-Access-Jwt-Assertion": token
       },
-      body: JSON.stringify({ conversation_id: "conversation-1", message: "Help me plan my day." })
+      body: JSON.stringify({ conversation_id: "conversation-1", message: "Help me plan my day.", personality: "friendly" })
     }),
     {
       ...fixture.env,
@@ -394,6 +396,7 @@ test("answers authenticated cloud chat with Workers AI and owner-scoped conversa
   assert.equal(modelUsed, "@cf/google/gemma-4-26b-a4b-it");
   assert.equal(modelMessages[1].content, "I prefer concise answers.");
   assert.match(modelMessages[0].content, /Prefers concise practical explanations/);
+  assert.match(modelMessages[0].content, /warm, friendly and encouraging tone/);
   assert.match(modelMessages[0].content, /chat itself does not browse the web/);
   assert.ok(db.reads.every((read) => read.values.includes("user-subject-123")));
   assert.equal(db.batches.length, 1);
