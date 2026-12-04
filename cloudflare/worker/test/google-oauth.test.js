@@ -202,5 +202,5 @@ test("reports the provider error code when Google rejects the login token exchan
   assert.equal(response.status, 502);
   const message = await response.text();
   assert.match(message, /invalid_client/);
-  assert.match(message, /same Google OAuth client/);
+  assert.match(message, /same Google Cloud Web application OAuth client/);
 });
