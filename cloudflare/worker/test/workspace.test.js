@@ -4,6 +4,8 @@ import {
   normalizeWorkspaceEmail,
   isWorkspaceInviteRole,
   canManageWorkspace,
+  canWriteWorkspace,
+  canManageWorkspaceSettings,
   createInvitationToken,
   hashInvitationToken
 } from "../src/workspace.js";
@@ -102,4 +104,11 @@ test("workspace invitations can only be accepted by the invited verified email",
   assert.deepEqual(result, { accepted:true,workspace_id:"tenant-1",role:"viewer" });
   assert.equal(allowed.writes.length, 2);
   assert.equal(allowed.writes[1].values[1], "invited-user");
+});
+
+test("viewer memberships are read-only and cannot change shared workspace settings", () => {
+  assert.equal(canWriteWorkspace("viewer"), false);
+  assert.equal(canWriteWorkspace("member"), true);
+  assert.equal(canManageWorkspaceSettings("member"), false);
+  assert.equal(canManageWorkspaceSettings("admin"), true);
 });
