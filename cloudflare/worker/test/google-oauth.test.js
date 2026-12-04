@@ -6,7 +6,8 @@ import {
   encryptSecret,
   decryptSecret,
   refreshGoogleAccessToken,
-  hasGoogleReadScopes
+  hasGoogleReadScopes,
+  hasGoogleDriveReadScope
 } from "../src/google-oauth.js";
 
 test("builds a Google authorization URL with only read-only Gmail and Calendar scopes", () => {
@@ -27,7 +28,8 @@ test("builds a Google authorization URL with only read-only Gmail and Calendar s
     "openid",
     "email",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/calendar.readonly"
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/drive.metadata.readonly"
   ]);
 });
 
@@ -176,4 +178,14 @@ test("reports Google setup as incomplete until all Worker OAuth secrets are conf
   const status = await response.json();
   assert.equal(status.connected, false);
   assert.equal(status.configured, false);
+});
+
+
+test("recognizes only the least-privilege Google Drive read-only scope", () => {
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.metadata.readonly"), true);
+  assert.equal(hasGoogleDriveReadScope("openid email https://www.googleapis.com/auth/drive.metadata.readonly"), true);
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.file"), false);
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive.readonly"), false);
+  assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive"), false);
+  assert.equal(hasGoogleDriveReadScope(""), false);
 });

@@ -18,22 +18,28 @@
       const configured = data.configured === true;
       googleConnected = connected;
       googleConfigured = configured;
-      for (const service of ["gmail", "calendar"]) {
+      for (const service of ["gmail", "calendar", "drive"]) {
         const status = document.getElementById(service + "-connection-status");
         const detail = document.getElementById(service + "-connection-detail");
         const card = document.querySelector('[data-google-connector="' + service + '"]');
         const button = card?.querySelector("[data-google-connect]");
-        if (status) status.textContent = connected ? "Connected" : configured ? "Not connected" : "Setup required";
-        if (detail) detail.textContent = connected
+        const serviceConnected = service === "drive" ? connected && data.drive_enabled === true : connected;
+        const reconnectDrive = service === "drive" && connected && data.drive_enabled !== true;
+        if (status) status.textContent = serviceConnected ? "Connected" : reconnectDrive ? "Permission needed" : configured ? "Not connected" : "Setup required";
+        if (detail) detail.textContent = serviceConnected
           ? (data.email ? "Connected as " + data.email + " · read-only" : "Google account connected · read-only")
-          : !configured
-            ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
-            : service === "gmail"
-              ? "Messages are read-only; Megan cannot send or modify email."
-              : "Calendar events are read-only; Megan cannot create or modify events.";
+          : reconnectDrive
+            ? "Grant Drive read-only access by reconnecting Google. No files are changed."
+            : !configured
+              ? "Add the Google OAuth secrets in Cloudflare Worker settings to enable this connection."
+              : service === "gmail"
+                ? "Messages are read-only; Megan cannot send or modify email."
+                : service === "drive"
+                  ? "Drive file metadata is read-only; files are never modified."
+                  : "Calendar events are read-only; Megan cannot create or modify events.";
         if (button) {
-          button.textContent = connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
-          button.dataset.googleDisconnect = connected ? "true" : "false";
+          button.textContent = reconnectDrive ? "Enable Drive access" : connected ? "Disconnect Google" : configured ? "Connect Google" : "Setup required";
+          button.dataset.googleDisconnect = connected && !reconnectDrive ? "true" : "false";
           button.disabled = !configured && !connected;
         }
       }
@@ -55,7 +61,9 @@
     try {
       const path = service === "gmail"
         ? "/api/integrations/google/gmail/messages?maxResults=8"
-        : "/api/integrations/google/calendar/events?maxResults=15";
+        : service === "drive"
+          ? "/api/integrations/google/drive/files?pageSize=15"
+          : "/api/integrations/google/calendar/events?maxResults=15";
       const response = await fetch(path, { credentials: "same-origin", headers: { Accept: "application/json" } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Unable to load Google data.");
@@ -66,6 +74,14 @@
           '</strong><small>' + escapeHtml(item.from || "Unknown sender") + ' · ' + escapeHtml(item.date) +
           '</small><p>' + escapeHtml(item.snippet || "") + '</p></article>'
         ).join("") : "<p>No matching inbox messages.</p>";
+      } else if (service === "drive") {
+        const items = Array.isArray(data.files) ? data.files : [];
+        host.innerHTML = items.length ? items.map(item =>
+          '<article class="google-result"><strong>' + escapeHtml(item.name) +
+          '</strong><small>' + escapeHtml(item.mime_type || "File") + ' · ' + escapeHtml(item.modified_time || "Modified time unavailable") + '</small>' +
+          (item.web_view_link ? '<a href="' + escapeHtml(item.web_view_link) + '" target="_blank" rel="noopener noreferrer">Open in Google Drive</a>' : "") +
+          '</article>'
+        ).join("") : "<p>No files found in Google Drive.</p>";
       } else {
         const items = Array.isArray(data.events) ? data.events : [];
         host.innerHTML = items.length ? items.map(item =>

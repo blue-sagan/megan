@@ -2,7 +2,7 @@ import { AccessAuthError, authenticateAccessRequest } from "./access.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
-import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes } from "./google-oauth.js";
+import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
@@ -599,6 +599,48 @@ async function listGmailMessages(db, env, identity, url, fetchImpl = fetch) {
   return json({ messages: results.filter(Boolean), resultSizeEstimate: Number(listData.resultSizeEstimate || 0) });
 }
 
+async function listGoogleDriveFiles(db, env, identity, url, fetchImpl = fetch) {
+  const pageSize = Math.min(25, Math.max(1, Number.parseInt(url.searchParams.get("pageSize") || "15", 10) || 15));
+  const pageToken = url.searchParams.get("pageToken") || "";
+  if (pageToken.length > 1024) return errorResponse("Google Drive page token is too long.", 422);
+
+  const connection = await db.prepare(
+    "SELECT granted_scopes FROM google_connections WHERE owner_id = ?"
+  ).bind(identity.id).first();
+  if (!connection) return errorResponse("Connect your Google account first.", 404);
+  if (!hasGoogleDriveReadScope(connection.granted_scopes)) {
+    return errorResponse("Google Drive read-only permission has not been granted. Reconnect Google to enable Drive access.", 403);
+  }
+
+  const accessToken = await getGoogleAccessToken(db, env, identity.id, fetchImpl);
+  const driveUrl = new URL("https://www.googleapis.com/drive/v3/files");
+  driveUrl.search = new URLSearchParams({
+    pageSize: String(pageSize),
+    orderBy: "modifiedTime desc",
+    q: "trashed = false",
+    spaces: "drive",
+    fields: "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,size)"
+  }).toString();
+  if (pageToken) driveUrl.searchParams.set("pageToken", pageToken);
+
+  const response = await fetchImpl(driveUrl, {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return errorResponse("Google Drive could not retrieve files. Check the granted Google permissions.", 502);
+  const files = (Array.isArray(data.files) ? data.files : []).slice(0, pageSize).map(file => ({
+    id: String(file.id || "").slice(0, 200),
+    name: String(file.name || "(Untitled file)").slice(0, 500),
+    mime_type: String(file.mimeType || "").slice(0, 200),
+    modified_time: typeof file.modifiedTime === "string" ? file.modifiedTime : null,
+    web_view_link: typeof file.webViewLink === "string" && file.webViewLink.startsWith("https://")
+      ? file.webViewLink
+      : null,
+    size: typeof file.size === "string" && /^\\d{1,20}$/.test(file.size) ? file.size : null
+  }));
+  return json({ files, next_page_token: typeof data.nextPageToken === "string" ? data.nextPageToken.slice(0, 1024) : null });
+}
+
 async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetch) {
   const maxResults = Math.min(50, Math.max(1, Number.parseInt(url.searchParams.get("maxResults") || "20", 10) || 20));
   const now = new Date();
@@ -650,6 +692,10 @@ async function handleApi(request, env, identity, url, options = {}) {
     try { return await listGmailMessages(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
     catch (error) { return errorResponse(error.message || "Gmail request failed.", error.status || 502); }
   }
+  if (pathname === "/api/integrations/google/drive/files" && method === "GET") {
+    try { return await listGoogleDriveFiles(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Google Drive request failed.", error.status || 502); }
+  }
   if (pathname === "/api/integrations/google/calendar/events" && method === "GET") {
     try { return await listGoogleCalendarEvents(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
     catch (error) { return errorResponse(error.message || "Calendar request failed.", error.status || 502); }
@@ -662,6 +708,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     return json({
       configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_TOKEN_ENCRYPTION_KEY),
       connected: Boolean(connection),
+      drive_enabled: hasGoogleDriveReadScope(connection?.granted_scopes),
       email: connection?.email || null,
       scopes: connection?.granted_scopes ? connection.granted_scopes.split(" ") : [],
       connected_at: connection?.connected_at || null
@@ -699,7 +746,7 @@ async function handleApi(request, env, identity, url, options = {}) {
         websites_apis: env.AI ? "available_for_read_only_tasks" : "not_configured",
         gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
-        google_drive: "not_connected",
+        google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
         github: "not_connected",
         cloudflare: "not_connected",
         supabase: "not_connected",
