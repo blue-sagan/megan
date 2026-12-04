@@ -29,6 +29,7 @@
         <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
         <a class="nav-item" href="#schedules"><span class="nav-icon">⟳</span> Scheduled research</a>
         <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
+        <a class="nav-item" href="#workspace-panel"><span class="nav-icon">♧</span> Team workspace</a>
         <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
       </nav>
       <div class="sidebar-bottom">
@@ -140,6 +141,28 @@
         <p class="connection-note">Your AI model credentials and Google account connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
       </section>
 
+      <section class="panel workspace-panel" id="workspace-panel">
+        <div class="panel-heading"><div><div class="section-kicker">MULTI-TENANT WORKSPACE</div><h2>Workspace & team</h2><p>Manage your workspace, invite teammates and switch between workspaces you belong to.</p></div><span class="count-pill" id="workspace-members-count">Loading…</span></div>
+        <div class="workspace-switch-row">
+          <div><strong id="workspace-current-name">Loading workspace…</strong><small>Your role: <span id="workspace-current-role">—</span></small></div>
+          <label class="workspace-switch-label" for="workspace-selector">Switch workspace<select id="workspace-selector" aria-label="Switch workspace"></select></label>
+        </div>
+        <div class="workspace-columns">
+          <div><div class="workspace-subheading">MEMBERS</div><div class="workspace-members" id="workspace-members"><p class="workspace-empty">Loading members…</p></div></div>
+          <div><div class="workspace-subheading">INVITE A TEAMMATE</div>
+            <form id="workspace-invite-form" class="workspace-invite-form" hidden>
+              <label for="workspace-invite-email">Email address</label><input id="workspace-invite-email" type="email" maxlength="320" autocomplete="email" required placeholder="teammate@example.com" />
+              <label for="workspace-invite-role">Workspace role</label><select id="workspace-invite-role"><option value="member">Member — work in this workspace</option><option value="viewer">Viewer — read-only access</option></select>
+              <button class="primary-button" id="workspace-invite-submit" type="submit">Create invitation</button>
+            </form>
+            <div id="workspace-invite-link-wrap" class="workspace-invite-link-wrap" hidden><label for="workspace-invite-link">Secure invitation link</label><input id="workspace-invite-link" readonly /><button type="button" class="secondary-button" id="workspace-copy-invite">Copy invitation link</button></div>
+            <div class="workspace-subheading workspace-pending-heading">PENDING INVITATIONS</div><div id="workspace-invitations" class="workspace-invitations"><p class="workspace-empty">No pending invitations.</p></div>
+          </div>
+        </div>
+        <div class="workspace-notice" id="workspace-notice" role="status" aria-live="polite">Loading workspace settings…</div>
+        <small class="chat-disclaimer">Invitations expire after seven days, can be revoked, and can only be accepted by the invited Google account. Invite links are shown once—share them only with the intended person.</small>
+      </section>
+
       <section class="panel memory-panel" id="memory">
         <div class="panel-heading"><div><div class="section-kicker">PERSONAL CONTEXT</div><h2>Memory</h2><p>Choose the preferences and facts Megan may use to personalise assistance.</p></div><span class="count-pill" id="memory-count">0 saved</span></div>
         <form id="memory-form" class="memory-form">
@@ -182,7 +205,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/assets/service-mode.js" defer></script><script src="/assets/provider-connections.js" defer></script><script src="/assets/github-connections.js" defer></script>
-<script src="/assets/cloudflare-connections.js" defer></script>
+<script src="/assets/cloudflare-connections.js" defer></script><script src="/assets/workspace-connections.js" defer></script>
 <script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script><script src="/assets/schedules.js" defer></script><script src="/assets/voice-core.js" defer></script><script src="/assets/voice.js" defer></script>
 </body>
 </html>
