@@ -212,7 +212,7 @@ test("capability manifest lists requested integrations without claiming they are
 
 test("Google Drive endpoint lists bounded file metadata only when read-only scope is granted", async () => {
   const { fixture, token, db, env } = await setup();
-  db.driveScopes = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/drive.readonly";
+  db.driveScopes = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/drive.metadata.readonly";
   const urls = [];
   const response = await handleRequest(
     new Request("https://agent.example.test/api/integrations/google/drive/files?pageSize=2", {
