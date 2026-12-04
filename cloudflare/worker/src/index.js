@@ -1026,7 +1026,6 @@ export async function handleRequest(request, env, authOptions = {}) {
     const response = url.pathname.startsWith("/api/") ? await handleApi(request,env,identity,url,{researchFetchImpl:authOptions.researchFetchImpl || fetch,fetchImpl:authOptions.fetchImpl || fetch}) : await serveAsset(request,env);
     return withSecurityHeaders(response);
   } catch (error) {
-    if (typeof authOptions.onError === "function") authOptions.onError(error);
     const status = Number.isInteger(error?.status) ? error.status : 500;
     return withSecurityHeaders(errorResponse(status === 503 ? error.message : "The cloud service could not complete the request.", status));
   }
