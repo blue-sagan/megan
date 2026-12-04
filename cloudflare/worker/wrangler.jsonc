@@ -12,9 +12,7 @@
     "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
-    "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
-    "CF_ACCESS_TEAM_DOMAIN": "https://patient-lake-7e6a.cloudflareaccess.com",
-    "CF_ACCESS_AUD": "9315a48cdf54b1833ccb86bce883f50f63dd4c582bfbdc99460a98a63e556e57"
+    "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback"
   },
   "observability": {
     "enabled": true
@@ -45,7 +43,7 @@
       "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
       "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
       "MEGAN_ENVIRONMENT": "preview",
-      "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
+      "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback"
     },
     "d1_databases": [
       {
