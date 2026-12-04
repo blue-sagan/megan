@@ -129,8 +129,10 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
       LIMIT ?`
   ).bind(nowIso, MAX_DUE_PER_TICK).all();
 
+  const tasks = (due.results || []).filter(task => task.kind === "research_web" && task.owner_id && task.id);
+  if (!env.AI && tasks.length === 0) return { processed: 0, skipped: true };
   let processed = 0;
-  for (const task of due.results || []) {
+  for (const task of tasks) {
     if (task.kind !== "research_web" || !task.owner_id || !task.id) continue;
 
     const runId = crypto.randomUUID();
