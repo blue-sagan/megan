@@ -23,6 +23,18 @@ export function canManageWorkspaceSettings(role) {
   return role === "owner" || role === "admin";
 }
 
+export function isPlatformOwnerWorkspace(identity, configuredEmail, ownerTenantId) {
+  return Boolean(
+    identity?.userId &&
+    identity?.sessionHash &&
+    typeof identity.email === "string" &&
+    typeof configuredEmail === "string" &&
+    identity.email.trim().toLowerCase() === configuredEmail.trim().toLowerCase() &&
+    typeof ownerTenantId === "string" &&
+    identity.id === ownerTenantId
+  );
+}
+
 export function createInvitationToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
