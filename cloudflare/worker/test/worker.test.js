@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { handleRequest } from "../src/index.js";
@@ -22,17 +23,38 @@ test("serves the public landing page without authentication", async () => {
   assert.equal(assetRequests, 1);
 });
 
-test("serves a self-contained Google login page without relying on asset redirects", async () => {
-  let assetRequests = 0;
+test("retires the separate login URL by returning visitors to the public landing page", async () => {
   const response = await handleRequest(
-    new Request("https://agent.example.test/login"),
+    new Request("https://megan.melyqratech.site/login"),
+    { ASSETS: { fetch: async () => new Response("landing") } }
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "https://megan.melyqratech.site/");
+});
+
+test("sends unauthenticated dashboard visits straight to Google OAuth", async () => {
+  let insertedState = null;
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/app"),
     {
-      ASSETS: { fetch: async () => { assetRequests += 1; return Response.redirect("https://agent.example.test/login", 307); } }
+      DB: { prepare: (sql) => ({ bind: (...values) => ({ run: async () => { insertedState = { sql, values }; } }) }) },
+      GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
+      GOOGLE_CLIENT_SECRET: "test-secret"
     }
   );
-  assert.equal(response.status, 200);
-  assert.equal(assetRequests, 0);
-  assert.match(await response.text(), /Continue with Google/);
+  assert.equal(response.status, 302);
+  const destination = new URL(response.headers.get("Location"));
+  assert.equal(destination.origin, "https://accounts.google.com");
+  assert.equal(destination.pathname, "/o/oauth2/v2/auth");
+  assert.equal(destination.searchParams.get("client_id"), "test-client.apps.googleusercontent.com");
+  assert.ok(destination.searchParams.get("state"));
+  assert.ok(insertedState?.sql.includes("m3gan_login_states"));
+});
+
+test("landing page launch actions start Google OAuth without a separate login screen", async () => {
+  const html = await readFile(new URL("../../apps/web/landing.html", import.meta.url), "utf8");
+  assert.match(html, /href="\/auth\/google"/);
+  assert.doesNotMatch(html, /href="\/app"/);
 });
 
 
@@ -78,17 +100,7 @@ test("recovers a valid Google session when an expired duplicate session cookie i
   assert.equal(sessionLookups, 2);
 });
 
-test("shows the Google login page directly for an unauthenticated dashboard launch without redirecting", async () => {
-  let assetRequests = 0;
-  const response = await handleRequest(
-    new Request("https://megan.melyqratech.site/app"),
-    { ASSETS: { fetch: async () => { assetRequests += 1; return new Response("dashboard"); } } }
-  );
-  assert.equal(response.status, 200);
-  assert.match(await response.text(), /Continue with Google/);
-  assert.equal(response.headers.get("Location"), null);
-  assert.equal(assetRequests, 0);
-});
+
 
 test("does not bypass Access for mutations to the public login path", async () => {
   const fixture = await createAccessFixture();
