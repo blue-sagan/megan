@@ -629,3 +629,21 @@ test("exposes the specialist agent registry without granting tool execution", as
   assert.ok(payload.agents.some(agent => agent.id === "engineering"));
   assert.ok(payload.agents.every(agent => agent.tools.length === 0));
 });
+
+
+test("serves the public M3GAN logo used by the landing page", async () => {
+  let servedPath = null;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/m3gan-logo.svg"),
+    {
+      ASSETS: {
+        fetch: async (request) => {
+          servedPath = new URL(request.url).pathname;
+          return new Response("<svg></svg>", { headers: { "Content-Type": "image/svg+xml" } });
+        }
+      }
+    }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(servedPath, "/m3gan-logo.svg");
+});
