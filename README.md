@@ -117,6 +117,16 @@ The Windows companion, local Ollama runtime, PC control, offline buffering and l
 Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases, secrets, payment integrations or deployments.
 
 
+## Workspace teams and multi-tenant access
+
+Each Google identity starts with a private personal workspace. Workspace owners can invite teammates from **Team workspace** in the dashboard and choose **Member** or **Viewer** access. Invitations are email-bound to the invited Google account, expire after seven days, can be revoked, and are stored as one-way token hashes. Megan currently creates a secure invitation link for the owner to share manually; automated invitation email delivery is not configured.
+
+After accepting an invitation while signed in with the invited Google account, the user can switch workspaces from the workspace selector. Each workspace keeps its own tasks, conversations, memories, schedules, Google connections, AI provider credentials and usage counters. A user's session is bound to one active workspace membership at a time. Removing or suspending that membership blocks the session on its next request.
+
+Invitations cannot grant owner or admin access. Only owners and admins can create or revoke invitations; invited users receive member or viewer access. Fine-grained per-feature permissions and member role editing are not yet exposed in the dashboard.
+
+Migration `0009_workspace_invitations.sql` adds the invitation table and safe OAuth return-path storage so a recipient can sign in and still complete the invitation flow.
+
 ## Connecting external AI model providers
 
 Megan can use Cloudflare Workers AI or a customer's own API key from OpenAI, Anthropic, Google Gemini, Groq or OpenRouter. Each key is verified server-side, encrypted with AES-256-GCM and stored against the active tenant in D1. The selected provider powers chat and tenant-scoped task preparation/scheduled research. The dashboard never stores the key in browser storage or returns it from an API.
