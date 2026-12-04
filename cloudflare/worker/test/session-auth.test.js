@@ -16,7 +16,7 @@ function createDatabase() {
         values: [],
         bind(...values) { this.values = values; return this; },
         async run() {
-          if (sql.includes("INSERT INTO m3gan_login_states")) states.set(this.values[0], this.values[1]);
+          if (sql.includes("INSERT INTO m3gan_login_states")) states.set(this.values[0], { code_verifier:this.values[1], return_to:this.values[4] });
           if (sql.includes("INSERT INTO m3gan_sessions")) sessions.push({
             token_hash: this.values[0], owner_id: this.values[1], email: this.values[2], user_id: this.values[5]
           });
@@ -26,7 +26,7 @@ function createDatabase() {
           if (sql.includes("DELETE FROM m3gan_login_states")) {
             const verifier = states.get(this.values[0]);
             states.delete(this.values[0]);
-            return verifier ? { code_verifier: verifier } : null;
+            return verifier || null;
           }
           if (sql.includes("SELECT owner_id,email FROM m3gan_google_accounts")) return accounts.get(this.values[0]) || null;
           return null;
@@ -47,9 +47,9 @@ function createDatabase() {
   return { db, accounts, users, tenants, memberships, sessions };
 }
 
-async function signIn(db, claims) {
+async function signIn(db, claims, returnTo = "/app") {
   const env = { DB: db, GOOGLE_CLIENT_ID: "megan-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "secret" };
-  const start = await beginLogin(env);
+  const start = await beginLogin(env, returnTo);
   const state = new URL(start.headers.get("Location")).searchParams.get("state");
   let call = 0;
   const response = await finishLogin(
@@ -90,4 +90,31 @@ test("keeps an existing Google account attached to its original tenant", async (
   assert.equal(state.tenants.size, 1);
   assert.equal(state.sessions[0].owner_id, "legacy-personal-workspace");
   assert.equal(state.sessions[0].user_id, "google-existing");
+});
+
+test("preserves a workspace invitation through Google login without allowing open redirects", async () => {
+  const state = createDatabase();
+  const token = "A".repeat(43);
+  await signIn(
+    state.db,
+    { aud:"megan-client.apps.googleusercontent.com",iss:"https://accounts.google.com",email_verified:"true",sub:"google-invitee",email:"invitee@example.com",name:"Invitee" },
+    "/app?workspace_invite=" + token
+  );
+  const stateKey = [...state.sessions][0];
+  assert.ok(stateKey);
+  const env = { DB: state.db, GOOGLE_CLIENT_ID: "megan-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "secret" };
+  const start = await beginLogin(env, "https://evil.example/steal");
+  const stateValue = new URL(start.headers.get("Location")).searchParams.get("state");
+  let call = 0;
+  const response = await finishLogin(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?code=auth-code&state="+encodeURIComponent(stateValue)),
+    env,
+    async () => {
+      call += 1;
+      return call === 1
+        ? Response.json({ id_token:"signed-google-id-token" })
+        : Response.json({ aud:"megan-client.apps.googleusercontent.com",iss:"https://accounts.google.com",email_verified:"true",sub:"google-invitee",email:"invitee@example.com",name:"Invitee" });
+    }
+  );
+  assert.equal(response.headers.get("Location"), "/app");
 });
