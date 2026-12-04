@@ -1,7 +1,7 @@
 # MEGAN Build Status
 
 Last audited: 2026-12-04 (UTC)
-Latest main commit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b` (Google Drive metadata-only connector merged and deployed).
+Latest main commit: `1fb38794782844685dbc0702b5f9f4d151aa71d3` (browser voice and personality controls merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -39,7 +39,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
 | Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
 | Browser automation | NOT_STARTED | No authorized browser execution service |
-| Browser voice / wake phrase / speech output | IMPLEMENTED (pending merge/deploy) | User must start session and grant microphone permission; browser Web Speech APIs handle recognition/synthesis; no always-on background microphone or continuous audio upload to Megan Worker. Six server-allowlisted personalities |
+| Browser voice / wake phrase / speech output | DEPLOYED | User must start session and grant microphone permission; browser Web Speech APIs handle recognition/synthesis; no always-on background microphone or continuous audio upload to Megan Worker. Six server-allowlisted personalities |
 | Usage metering, quotas and basic abuse controls | DEPLOYED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; migration 0005 applied and active Worker deployment verified. Global platform budget and customer billing remain unimplemented |
 | Durable queues / workflows | NOT_STARTED | Cron-backed research scheduling exists; no Queues/Workflows implementation verified |
 | R2 document storage / knowledge base | NOT_STARTED | No R2 binding or document indexing implementation verified |
@@ -61,7 +61,7 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b`. Voice/personality change is isolated on `feat/voice-and-personality` pending PR review and deployment.
+Latest main commit at audit: `1fb38794782844685dbc0702b5f9f4d151aa71d3`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
@@ -69,9 +69,9 @@ Verified GitHub Actions on that commit:
 - Cloudflare Worker tests: success (91 tests passed).
 
 Latest production Worker deployment verified:
-- Deployment ID: `e7158a8c-bc71-4345-b18e-9a63dbcc999f`
-- Active version: `c0608dbf-1a4f-4f5c-a8dc-faa6ab12db34` (100%).
-- Deployment workflow run: `47272629749`, success; production D1 migration step succeeded (no new migration required).
+- Deployment ID: `41170312-8128-4a09-935e-34a249866961`
+- Active version: `32c18105-6a58-4890-a8ea-8b7c471947d3` (100%).
+- Deployment workflow run: `47273210781`, success; production D1 migration step succeeded (no new migration required).
 - D1 migrations 0005 and 0006 verified in production: `ai_usage_daily` and `ai_usage_minute` exist; `actions.execution_token` and `actions.attempt_count` columns are present.
 - Worker and dashboard assets were deployed through the existing production workflow.
 - Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
