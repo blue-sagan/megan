@@ -58,7 +58,6 @@ The GitHub connector is implemented in the Worker and dashboard on the `feat/git
 Configure `GITHUB_TOKEN` as a **Cloudflare Worker Secret** (never a plain-text variable, browser setting or repository file). Use a fine-grained personal access token restricted to the repositories Megan should inspect, with only these repository permissions:
 
 - Metadata: Read-only
-- Contents: Read-only
 - Issues: Read-only
 - Pull requests: Read-only
 
