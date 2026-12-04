@@ -4,7 +4,7 @@ import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
-import { listModelProviders, encryptProviderSecret, testProviderConnection, resolveTenantProvider } from "./provider-vault.js";
+import { listModelProviders, encryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, resolveTenantProvider } from "./provider-vault.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
