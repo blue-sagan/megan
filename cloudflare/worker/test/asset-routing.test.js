@@ -59,6 +59,11 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   for (const statement of tenantMigration.split(";").map(value => value.trim()).filter(Boolean)) {
     await db.prepare(statement).run();
   }
+  const workspaceMigration = (await readFile(new URL("../migrations/0009_workspace_invitations.sql", import.meta.url), "utf8"))
+    .replace(/^\\s*--.*$/gm, "");
+  for (const statement of workspaceMigration.split(";").map(value => value.trim()).filter(Boolean)) {
+    await db.prepare(statement).run();
+  }
   const origin = "https://megan.melyqratech.site";
   const request = (path, options = {}) => mf.dispatchFetch(`${origin}${path}`, { redirect: "manual", ...options });
 
