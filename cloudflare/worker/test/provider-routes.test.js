@@ -38,7 +38,7 @@ async function setup() {
     assert.equal(String(url), "https://api.openai.com/v1/models");
     return Response.json({ data: [{ id: "gpt-4o-mini" }] });
   };
-  return { token, db, env, fetchImpl };
+  return { token, db, env, fetchImpl, fixture };
 }
 
 test("stores a verified AI provider key encrypted and scoped to the signed-in tenant", async () => {
@@ -80,7 +80,7 @@ test("lists only the current tenant's connected model providers", async () => {
 });
 
 test("rejects arbitrary provider IDs before making any outbound request", async () => {
-  const { token, db, env } = await setup();
+  const { token, db, env, fixture } = await setup();
   let outbound = false;
   const response = await handleRequest(
     new Request("https://agent.example.test/api/ai/providers", {
@@ -89,7 +89,11 @@ test("rejects arbitrary provider IDs before making any outbound request", async 
       body: JSON.stringify({ provider: "https://attacker.example", api_key: "key" })
     }),
     env,
-    { fetchImpl: async () => { outbound = true; return Response.json({}); } }
+    { fetchImpl: async (url, init) => {
+      if (String(url).includes("/cdn-cgi/access/certs")) return fixture.fetchImpl(url, init);
+      outbound = true;
+      return Response.json({});
+    } }
   );
   assert.equal(response.status, 422);
   assert.equal(outbound, false);
