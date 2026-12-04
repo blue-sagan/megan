@@ -696,3 +696,18 @@ test("serves the public M3GAN logo used by the landing page", async () => {
   assert.equal(response.status, 200);
   assert.equal(servedPath, "/m3gan-logo.svg");
 });
+
+
+test("logout revokes the individual Google session cookie and clears it", async () => {
+  let deletedTokenHash = null;
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/auth/logout", {
+      headers: { Cookie: "__Host-m3gan_session=valid-session-token" }
+    }),
+    { DB: { prepare: () => ({ bind: (...values) => ({ run: async () => { deletedTokenHash = values[0]; } }) }) } }
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "https://megan.melyqratech.site/");
+  assert.ok(typeof deletedTokenHash === "string" && deletedTokenHash.length > 20);
+  assert.equal(response.headers.get("Set-Cookie").includes("Max-Age=0"), true);
+});
