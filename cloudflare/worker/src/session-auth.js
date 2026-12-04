@@ -1,3 +1,4 @@
+import { authenticateAccessRequest } from "./access.js";
 const C="__Host-m3gan_session",R="https://megan.melyqratech.site/api/integrations/google/callback",E=new TextEncoder(),B=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""),H=async s=>B(new Uint8Array(await crypto.subtle.digest("SHA-256",E.encode(s)))),N=()=>B(crypto.getRandomValues(new Uint8Array(32)));
 function readCookie(req){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(C+"="))?.slice(C.length+1)||""}
 export async function sessionIdentity(req,env){const t=readCookie(req);if(!t||!env.DB)return null;const r=await env.DB.prepare("SELECT owner_id,email FROM m3gan_sessions WHERE token_hash=? AND expires_at>?").bind(await H(decodeURIComponent(t)),new Date().toISOString()).first();return r?{id:r.owner_id,email:r.email}:null}
