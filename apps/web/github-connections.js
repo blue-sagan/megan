@@ -95,7 +95,7 @@
     statusNode.textContent = status.connected ? "Connected · read-only" : "Setup required";
     detailNode.textContent = status.connected
       ? "Server-side token active · repository changes are disabled."
-      : "Add a fine-grained GitHub token as the Worker secret GITHUB_TOKEN with read-only Metadata, Contents, Issues and Pull requests permissions.";
+      : "Add a fine-grained GitHub token as the Worker secret GITHUB_TOKEN with read-only Metadata, Issues and Pull requests permissions.";
     loadButton.disabled = !status.connected;
   }).catch(error => {
     statusNode.textContent = "Status unavailable";
