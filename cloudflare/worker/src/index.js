@@ -1,4 +1,4 @@
-import { AccessAuthError, authenticateAccessRequest } from "./access.js";
+import { sessionIdentity, beginLogin, finishLogin, endSession } from "./session-auth.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
@@ -906,9 +906,9 @@ async function serveAsset(request, env) {
   }
 
   const url = new URL(request.url);
-  if (url.pathname === "/login" || url.pathname === "/login/") {
-    url.pathname = "/login.html";
-  }
+  if (url.pathname === "/") url.pathname = "/landing.html";
+  if (url.pathname === "/app" || url.pathname === "/app/") url.pathname = "/index.html";
+  if (url.pathname === "/login" || url.pathname === "/login/") url.pathname = "/login.html";
   if (url.pathname.startsWith("/assets/")) {
     url.pathname = url.pathname.slice("/assets".length);
   }
@@ -917,53 +917,23 @@ async function serveAsset(request, env) {
 }
 
 export async function handleRequest(request, env, authOptions = {}) {
-  const url = new URL(request.url);
-  const method = request.method.toUpperCase();
-
-  if ((url.pathname === "/login" || url.pathname === "/login/") && ["GET", "HEAD"].includes(method)) {
-    try {
-      return withSecurityHeaders(await serveAsset(request, env));
-    } catch (error) {
-      const status = Number.isInteger(error?.status) ? error.status : 500;
-      return withSecurityHeaders(errorResponse(
-        status === 503 ? error.message : "The public login page could not be served.",
-        status
-      ));
-    }
+  const url = new URL(request.url), method = request.method.toUpperCase();
+  if (method === "GET" && (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(await serveAsset(request, env));
+  if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
+  if (method === "GET" && url.pathname === "/api/integrations/google/callback") {
+    const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
+    const loginState = await env.DB?.prepare("SELECT state_hash FROM m3gan_login_states WHERE state_hash=? AND expires_at>?").bind(stateHash,new Date().toISOString()).first();
+    if (loginState) return withSecurityHeaders(await finishLogin(request,env,authOptions.fetchImpl || fetch));
   }
-
+  if (method === "GET" && url.pathname === "/auth/logout") return withSecurityHeaders(await endSession(request,env));
   let identity;
+  try { identity = await sessionIdentity(request,env); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(Response.redirect("/",302)); } }
+  catch { return withSecurityHeaders(errorResponse("Your Google session could not be verified.",503)); }
+  if (["POST","PUT","PATCH","DELETE"].includes(method) && request.headers.get("Origin") !== url.origin) return withSecurityHeaders(errorResponse("Cross-origin request blocked.",403));
   try {
-    identity = await authenticateAccessRequest(request, env, authOptions);
-  } catch (error) {
-    if (error instanceof AccessAuthError) {
-      return withSecurityHeaders(errorResponse(error.message, error.status));
-    }
-    return withSecurityHeaders(errorResponse("Authentication could not be verified.", 401));
-  }
-
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-    const origin = request.headers.get("Origin");
-    if (origin !== url.origin) {
-      return withSecurityHeaders(errorResponse("Cross-origin request blocked.", 403));
-    }
-  }
-
-  try {
-    const response = url.pathname.startsWith("/api/")
-      ? await handleApi(request, env, identity, url, {
-          researchFetchImpl: authOptions.researchFetchImpl || fetch,
-          fetchImpl: authOptions.fetchImpl || fetch
-        })
-      : await serveAsset(request, env);
+    const response = url.pathname.startsWith("/api/") ? await handleApi(request,env,identity,url,{researchFetchImpl:authOptions.researchFetchImpl || fetch,fetchImpl:authOptions.fetchImpl || fetch}) : await serveAsset(request,env);
     return withSecurityHeaders(response);
-  } catch (error) {
-    const status = Number.isInteger(error?.status) ? error.status : 500;
-    const detail = status >= 500
-      ? (status === 503 ? error.message : "The cloud service could not complete the request.")
-      : error.message;
-    return withSecurityHeaders(errorResponse(detail, status));
-  }
+  } catch (error) { const status=Number.isInteger(error?.status)?error.status:500; return withSecurityHeaders(errorResponse(status===503?error.message:"The cloud service could not complete the request.",status)); }
 }
 
 export default {
