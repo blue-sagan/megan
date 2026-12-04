@@ -117,7 +117,8 @@ test("uses only the active tenant's decrypted provider key for chat inference", 
           if (sql.includes("INSERT INTO ai_usage_daily")) return { request_count: 1 };
           return null;
         },
-        async all() { reads.push({ sql, values: this.values }); return { results: [] }; }
+        async all() { reads.push({ sql, values: this.values }); return { results: [] }; },
+        async run() { reads.push({ sql, values: this.values }); return { meta: { changes: 1 } }; }
       };
     },
     async batch(statements) { batches.push(statements.map(statement => statement.values)); return []; }
