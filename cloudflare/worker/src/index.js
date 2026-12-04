@@ -900,6 +900,13 @@ async function handleApi(request, env, identity, url, options = {}) {
   return errorResponse("Not found.", 404);
 }
 
+function googleLoginPage() {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Sign in · M3GAN</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 70% 15%,#1b3151,transparent 42%),#080d18;color:#f4f7fb;font:16px Arial}.card{width:min(440px,calc(100% - 40px));padding:42px;border:1px solid #293a53;border-radius:20px;background:#101a2b;text-align:center}.mark{font-size:42px;font-weight:800;letter-spacing:5px;background:linear-gradient(100deg,#6bdbd1,#b7a5ff);color:transparent;background-clip:text}p{color:#aab8cb;line-height:1.7}.btn{display:block;background:#f5f7fb;color:#101827;text-decoration:none;padding:16px;border-radius:10px;font-weight:bold;margin-top:26px}</style></head><body><main class="card"><div class="mark">M3GAN</div><h1>Sign in to Megan</h1><p>Use your Google account to securely open your private command center.</p><a class="btn" href="/auth/google">Continue with Google</a><p>Google is the only sign-in method.</p></main></body></html>`, {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+  });
+}
+
 async function serveAsset(request, env) {
   if (!env.ASSETS) {
     return errorResponse("The dashboard asset binding is not configured.", 503);
@@ -918,7 +925,8 @@ async function serveAsset(request, env) {
 
 export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
-  if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/" || url.pathname === "/m3gan-logo.svg")) return withSecurityHeaders(await serveAsset(request, env));
+  if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(googleLoginPage());
+  if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/m3gan-logo.svg")) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
   if (method === "GET" && url.pathname === "/api/integrations/google/callback" && !request.headers.has("Cf-Access-Jwt-Assertion")) {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
