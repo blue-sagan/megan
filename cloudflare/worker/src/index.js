@@ -913,7 +913,7 @@ async function serveAsset(request, env) {
   }
 
   const url = new URL(request.url);
-  if (url.pathname === "/") url.pathname = "/landing.html";
+  if (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/") url.pathname = "/landing.html";
   if (url.pathname === "/app" || url.pathname === "/app/") url.pathname = "/index.html";
   if (url.pathname === "/login" || url.pathname === "/login/") url.pathname = "/login.html";
   if (url.pathname.startsWith("/assets/")) {
@@ -926,7 +926,7 @@ async function serveAsset(request, env) {
 export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
   if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(googleLoginPage());
-  if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/m3gan-logo.svg")) return withSecurityHeaders(await serveAsset(request, env));
+  if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/" || url.pathname === "/m3gan-logo.svg" || url.pathname.startsWith("/assets/"))) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
   if (method === "GET" && url.pathname === "/api/integrations/google/callback" && !request.headers.has("Cf-Access-Jwt-Assertion")) {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
