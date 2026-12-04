@@ -141,47 +141,53 @@ test("Calendar read endpoint returns bounded primary-calendar event fields", asy
   assert.deepEqual(db.owners, ["user-subject-123"]);
 });
 
-test("rejects a Google account that is not the configured Megan owner", async () => {
+test("onboards a new verified Google account into its own isolated workspace", async () => {
   const { finishLogin } = await import("../src/session-auth.js");
-  let sessionCreated = false;
+  let sessionValues = null;
+  let batchValues = [];
   const db = {
     prepare(sql) {
-      if (sql.startsWith("DELETE FROM m3gan_login_states")) {
-        return { bind() { return { async first() { return { code_verifier: "pkce-verifier" }; } }; } };
-      }
-      if (sql.startsWith("INSERT INTO m3gan_sessions")) {
-        sessionCreated = true;
-        return { bind() { return { async run() {} }; } };
-      }
-      throw new Error("Unexpected SQL in Google owner authorization test: " + sql);
-    }
+      return {
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          if (sql.startsWith("DELETE FROM m3gan_login_states")) return { code_verifier: "pkce-verifier" };
+          if (sql.startsWith("SELECT owner_id,email FROM m3gan_google_accounts")) return null;
+          return null;
+        },
+        async run() {
+          if (sql.startsWith("INSERT INTO m3gan_sessions")) sessionValues = this.values;
+          return {};
+        }
+      };
+    },
+    async batch(statements) { batchValues = statements.map(statement => ({ sql: statement.sql, values: statement.values })); return []; }
   };
   const response = await finishLogin(
     new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=state&code=authorization-code"),
-    {
-      DB: db,
-      GOOGLE_CLIENT_ID: "client-id",
-      GOOGLE_CLIENT_SECRET: "client-secret",
-      MEGAN_OWNER_EMAIL: "owner@example.com"
-    },
+    { DB: db, GOOGLE_CLIENT_ID: "client-id", GOOGLE_CLIENT_SECRET: "client-secret" },
     async url => {
       if (String(url).includes("/tokeninfo")) {
         return Response.json({
-          aud: "client-id",
-          iss: "https://accounts.google.com",
-          email_verified: true,
-          sub: "google-subject",
-          email: "intruder@example.com"
+          aud: "client-id", iss: "https://accounts.google.com", email_verified: true,
+          sub: "new-google-subject", email: "new-user@example.com", name: "New User"
         });
       }
       return Response.json({ id_token: "verified-id-token" });
     }
   );
-  assert.equal(response.status, 403);
-  assert.match(await response.text(), /not authorized for this Megan workspace/);
-  assert.equal(sessionCreated, false);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "/app");
+  assert.ok(response.headers.get("Set-Cookie").includes("HttpOnly"));
+  assert.equal(batchValues.length, 4);
+  assert.equal(batchValues[0].values[0], "new-google-subject");
+  assert.equal(batchValues[1].values[0], "workspace:new-google-subject");
+  assert.equal(batchValues[2].values[0], "workspace:new-google-subject");
+  assert.equal(batchValues[2].values[1], "new-google-subject");
+  assert.equal(batchValues[3].values[2], "workspace:new-google-subject");
+  assert.equal(sessionValues[1], "workspace:new-google-subject");
+  assert.equal(sessionValues[5], "new-google-subject");
 });
-
 
 test("capability manifest lists requested integrations without claiming they are connected", async () => {
   const fixture = await createAccessFixture();

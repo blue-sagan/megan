@@ -171,6 +171,16 @@ class FakeStatement {
     this.db.lastStatement = { sql: this.sql, values: this.values };
     return { results: [] };
   }
+
+  async first() {
+    this.db.lastStatement = { sql: this.sql, values: this.values };
+    return null;
+  }
+
+  async run() {
+    this.db.lastStatement = { sql: this.sql, values: this.values };
+    return { meta: { changes: 1 } };
+  }
 }
 
 class FakeDatabase {
@@ -297,7 +307,10 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     new Request("https://agent.example.test/api/health", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
-    fixture.env,
+    {
+      ...fixture.env,
+      DB: { prepare: () => ({ bind() { return this; }, async first() { return null; } }) }
+    },
     { fetchImpl: fixture.fetchImpl }
   );
 
@@ -306,10 +319,11 @@ test("returns cloud mode from the authenticated health endpoint", async () => {
     service: "megan-cloud",
     status: "ok",
     mode: "cloudflare",
-    version: "0.3.0",
+    version: "0.4.0",
     ai_configured: false,
     preparation_execution_enabled: false,
     model: "@cf/google/gemma-4-26b-a4b-it",
+    provider: "workers_ai",
     fallback_model: null,
     task_execution_enabled: false
   });
@@ -518,7 +532,7 @@ test("fails cloud chat clearly when the Workers AI binding is absent", async () 
       },
       body: JSON.stringify({ message: "Hello Megan" })
     }),
-    fixture.env,
+    { ...fixture.env, DB: new FakeChatDatabase() },
     { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 503);

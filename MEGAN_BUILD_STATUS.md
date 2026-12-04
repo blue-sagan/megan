@@ -10,6 +10,12 @@ Production D1: `megan-assistant`
 
 This tracker records only repository and infrastructure facts verified during the audit. A feature is not marked DEPLOYED merely because a UI card or API placeholder exists.
 
+## Multi-tenant platform build — pending release
+
+A separate implementation is under review in [PR #23](https://github.com/blue-sagan/megan/pull/23). It is not merged or deployed. The branch adds public Google sign-up, per-account personal workspaces, tenant membership records, encrypted per-tenant AI provider credentials and UI, and owner-only protection for the existing platform GitHub/Cloudflare tokens. Migration 0008 must be reviewed and applied before the new Worker code is deployed. Team invites/workspace switching, role-specific authorization, customer-owned GitHub/Cloudflare OAuth, billing and platform-wide spend caps remain follow-on work.
+
+The older status rows below describe the previously deployed owner-only baseline and should not be read as evidence that PR #23 is already live.
+
 ## Verified production foundation
 
 | Area | Status | Evidence / notes |

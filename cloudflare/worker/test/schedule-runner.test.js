@@ -105,7 +105,9 @@ test("cron runner does not claim due schedules when AI is unavailable", async ()
   const db = new FakeDb([{ id: "schedule-1" }]);
   const result = await runDueSchedules({ env: { DB: db }, now: Date.now() });
   assert.equal(result.skipped, true);
-  assert.equal(db.calls.length, 0);
+  assert.equal(db.calls.length, 1);
+  assert.match(db.calls[0].sql, /SELECT id, owner_id/);
+  assert.equal(db.calls.some(call => call.sql.includes("UPDATE scheduled_tasks")), false);
 });
 
 test("lists run history only for the authenticated owner and parses each result", async () => {

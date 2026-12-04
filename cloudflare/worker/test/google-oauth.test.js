@@ -50,7 +50,8 @@ test("encrypts and decrypts refresh tokens without storing plaintext", async () 
 test("rejects tampered ciphertext and invalid encryption keys", async () => {
   const key = crypto.getRandomValues(new Uint8Array(32));
   const encrypted = await encryptSecret("refresh-token-example", key);
-  await assert.rejects(() => decryptSecret(encrypted.slice(0, -2) + "AA", key));
+  const tampered = (encrypted[0] === "A" ? "B" : "A") + encrypted.slice(1);
+  await assert.rejects(() => decryptSecret(tampered, key));
   await assert.rejects(() => encryptSecret("token", new Uint8Array(8)));
 });
 

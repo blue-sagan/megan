@@ -19,7 +19,10 @@ test("applies browser security headers to authenticated API responses", async ()
     new Request("https://agent.example.test/api/health", {
       headers: { "Cf-Access-Jwt-Assertion": token }
     }),
-    fixture.env,
+    {
+      ...fixture.env,
+      DB: { prepare: () => ({ bind() { return this; }, async first() { return null; } }) }
+    },
     { fetchImpl: fixture.fetchImpl }
   );
 

@@ -1,3 +1,4 @@
+import { resolveTenantProvider } from "./provider-vault.js";
 import { prepareTask } from "./research.js";
 
 const MIN_INTERVAL_MINUTES = 15;
@@ -114,7 +115,7 @@ export async function disableScheduledTask({ db, identity, scheduleId, now = Dat
 }
 
 export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch } = {}) {
-  if (!env?.DB || !env?.AI || typeof env.AI.run !== "function") {
+  if (!env?.DB) {
     return { processed: 0, skipped: true };
   }
 
@@ -128,8 +129,10 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
       LIMIT ?`
   ).bind(nowIso, MAX_DUE_PER_TICK).all();
 
+  const tasks = (due.results || []).filter(task => task.kind === "research_web" && task.owner_id && task.id);
+  if (!env.AI && tasks.length === 0) return { processed: 0, skipped: true };
   let processed = 0;
-  for (const task of due.results || []) {
+  for (const task of tasks) {
     if (task.kind !== "research_web" || !task.owner_id || !task.id) continue;
 
     const runId = crypto.randomUUID();
@@ -152,12 +155,13 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
     let outcome;
     let status = "completed";
     try {
+      const tenantProvider = await resolveTenantProvider({ db, tenantId: task.owner_id, env, fetchImpl });
+      if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
       outcome = await prepareTask(task.kind, task.summary, task.details, {
         ai: env.AI,
+        infer: tenantProvider.infer,
         fetchImpl,
-        model: typeof env.MEGAN_AI_MODEL === "string" && env.MEGAN_AI_MODEL.trim()
-          ? env.MEGAN_AI_MODEL.trim()
-          : undefined,
+        model: tenantProvider.model,
         fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
       });
     } catch (error) {
