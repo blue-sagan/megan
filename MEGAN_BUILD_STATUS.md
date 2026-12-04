@@ -1,7 +1,7 @@
 # MEGAN Build Status
 
 Last audited: 2026-12-04 (UTC)
-Latest main commit: `d04e8b2ce5765d50c6e549dc5b928c4f9b18b8a8` (AI usage guardrails merged and deployed).
+Latest main commit: `362c2bef3a8dba52a6f610e51ec2668d434cfb4a` (baseline browser security headers merged and deployed).
 Repository: `blue-sagan/megan`
 Production workspace: `https://megan.melyqratech.site`
 Cloudflare Worker: `megan-assistant`
@@ -17,7 +17,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Cloudflare Worker API and static assets | DEPLOYED | Worker `megan-assistant`, Access-protected custom hostname |
 | Cloudflare Access authentication | DEPLOYED | Owner-only allow policy; email one-time PIN is the only configured user identity provider |
 | Cloudflare Access JWT validation | TESTED | RS256 signature, issuer, audience, expiry and subject checks covered by tests |
-| Browser security headers | TESTED (pending production deployment) | Worker applies CSP, frame denial, MIME sniffing protection, strict referrer policy, microphone/camera/geolocation/payment permissions policy and HSTS to authenticated API/assets and the public login page; regression tests cover both response paths |
+| Browser security headers | DEPLOYED | Worker applies CSP, frame denial, MIME sniffing protection, strict referrer policy, microphone/camera/geolocation/payment permissions policy and HSTS to authenticated API/assets and the public login page; regression tests cover both response paths |
 | D1 production database | DEPLOYED | Dedicated `megan-assistant` database; 12 tables after additive usage migration |
 | D1 migrations 0001–0006 | DEPLOYED | Actions/audit/memories, conversations, Google OAuth state/connections, scheduled tasks, AI usage, task execution leases |
 | Workers AI primary/backup | DEPLOYED | Gemma 4 primary; Mistral Small 3.1 fallback |
@@ -25,7 +25,7 @@ This tracker records only repository and infrastructure facts verified during th
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
 | Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
-| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 86 Worker tests pass; production migration and Worker deployment verified |
+| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 88 Worker tests pass; production migration and Worker deployment verified |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
@@ -60,7 +60,7 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `afabd08a904c80968668b1ed74cf8f0aa113bfda`. Security-header change is isolated on `feat/security-response-headers` pending PR review and production deployment.
+Latest main commit at audit: `362c2bef3a8dba52a6f610e51ec2668d434cfb4a`.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
@@ -68,8 +68,9 @@ Verified GitHub Actions on that commit:
 - Cloudflare Worker tests: success.
 
 Latest production Worker deployment verified:
-- Deployment ID: `f242dceb-3f4c-4a54-aee9-8a7beb791f0c`
-- Active version: `335d6cb8-0753-4876-a652-63ff0ed68f1a` (100%).
+- Deployment ID: `a6c466b6-15b8-4268-a40b-0fcab51a6843`
+- Active version: `383321eb-7eb6-4ad9-bbd8-c6cf39fc562a` (100%).
+- Deployment workflow run: `47271750101`, success; production D1 migration step succeeded (no new migration required).
 - D1 migrations 0005 and 0006 verified in production: `ai_usage_daily` and `ai_usage_minute` exist; `actions.execution_token` and `actions.attempt_count` columns are present.
 - Worker and dashboard assets were deployed through the existing production workflow.
 - Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
