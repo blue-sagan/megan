@@ -920,7 +920,7 @@ export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
   if (method === "GET" && (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
-  if (method === "GET" && url.pathname === "/api/integrations/google/callback") {
+  if (method === "GET" && url.pathname === "/api/integrations/google/callback" && !request.headers.has("Cf-Access-Jwt-Assertion")) {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
     const loginState = await env.DB?.prepare("SELECT state_hash FROM m3gan_login_states WHERE state_hash=? AND expires_at>?").bind(stateHash,new Date().toISOString()).first();
     if (loginState) return withSecurityHeaders(await finishLogin(request,env,authOptions.fetchImpl || fetch));
@@ -928,7 +928,7 @@ export async function handleRequest(request, env, authOptions = {}) {
   if (method === "GET" && url.pathname === "/auth/logout") return withSecurityHeaders(await endSession(request,env));
   let identity;
   try { identity = await sessionIdentity(request,env,authOptions); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(Response.redirect("/",302)); } }
-  catch { return withSecurityHeaders(errorResponse("Your Google session could not be verified.",503)); }
+  catch (error) { const status=Number.isInteger(error?.status)?error.status:503; return withSecurityHeaders(errorResponse(error?.message || "Your Google session could not be verified.",status)); }
   if (["POST","PUT","PATCH","DELETE"].includes(method) && request.headers.get("Origin") !== url.origin) return withSecurityHeaders(errorResponse("Cross-origin request blocked.",403));
   try {
     const response = url.pathname.startsWith("/api/") ? await handleApi(request,env,identity,url,{researchFetchImpl:authOptions.researchFetchImpl || fetch,fetchImpl:authOptions.fetchImpl || fetch}) : await serveAsset(request,env);
