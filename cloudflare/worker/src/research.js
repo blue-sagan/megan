@@ -148,13 +148,14 @@ export async function prepareTask(kind, summary, details, {
   ai,
   fetchImpl = fetch,
   model = DEFAULT_AI_MODEL,
-  fallbackModel
+  fallbackModel,
+  infer
 } = {}) {
   if (!EXECUTABLE_PREPARATION_KINDS.has(kind)) {
     throw new Error("This action is not an executable preparation task.");
   }
-  if (!ai || typeof ai.run !== "function") {
-    throw new Error("Megan's Workers AI binding is not configured.");
+  if ((!ai || typeof ai.run !== "function") && typeof infer !== "function") {
+    throw new Error("No AI model is connected to this workspace.");
   }
 
   const task = {
@@ -182,7 +183,7 @@ export async function prepareTask(kind, summary, details, {
 
   let inference;
   try {
-    inference = await runWithModelFallback(ai, {
+    const request = {
       messages: [
         { role: "system", content: systemPrompt },
         {
@@ -192,7 +193,10 @@ export async function prepareTask(kind, summary, details, {
       ],
       max_tokens: 1200,
       temperature: 0.2
-    }, { primaryModel: model, fallbackModel });
+    };
+    inference = typeof infer === "function"
+      ? await infer(request)
+      : await runWithModelFallback(ai, request, { primaryModel: model, fallbackModel });
   } catch {
     throw new Error("Megan's cloud AI could not prepare this task. Please retry.");
   }
