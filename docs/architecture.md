@@ -33,6 +33,7 @@ Cloudflare Worker + Static Assets
 4. Read-only web search for `research_web` and `compare_prices` tasks.
 5. AI-based drafts for forms, booking details, expense reports, replies and review summaries.
 6. Persisted task results, failures and validated source links surfaced in the dashboard.
+7. Google Workspace read-only connectors for Gmail and Calendar, plus Google Drive metadata-only file listing (requires owner OAuth setup and consent).
 
 ## Research pipeline
 
@@ -55,7 +56,7 @@ Approval state is not permission for the model to execute arbitrary actions. At 
 
 ## Connected services
 
-Gmail, Google Calendar and Slack are not connected yet. Their future integrations must use server-side OAuth token storage, minimum scopes, per-user ownership, revocation and audit logs. Read and draft scopes should be enabled separately from send/modify scopes.
+Gmail and Google Calendar have read-only OAuth connectors; Google Drive has metadata-only listing using `drive.metadata.readonly`. These remain inactive until the owner configures Google OAuth Worker secrets, enables the Gmail/Calendar/Drive APIs, and authorizes the scopes. Drive file contents are not downloaded. Slack and other connectors are not implemented. Future integrations must use server-side OAuth token storage, minimum scopes, per-user ownership, revocation and audit logs. Read and draft scopes should be enabled separately from send/modify scopes.
 
 ## Privacy
 
