@@ -35,6 +35,30 @@ test("serves a self-contained Google login page without relying on asset redirec
   assert.match(await response.text(), /Continue with Google/);
 });
 
+
+test("serves the legacy /landing route as the public landing page", async () => {
+  let servedPath = null;
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/landing"),
+    { ASSETS: { fetch: async (request) => { servedPath = new URL(request.url).pathname; return new Response("<h1>M3GAN</h1>", { headers: { "Content-Type": "text/html" } }); } } }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(servedPath, "/landing.html");
+  assert.match(await response.text(), /M3GAN/);
+});
+
+test("serves dashboard JavaScript assets without requiring an application session", async () => {
+  let servedPath = null;
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/assets/app.js"),
+    { ASSETS: { fetch: async (request) => { servedPath = new URL(request.url).pathname; return new Response("window.meganAppLoaded = true;", { headers: { "Content-Type": "text/javascript" } }); } } }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(servedPath, "/app.js");
+  assert.match(response.headers.get("Content-Type"), /javascript/);
+  assert.match(await response.text(), /meganAppLoaded/);
+});
+
 test("redirects an unauthenticated dashboard launch to the Google login page", async () => {
   let assetRequests = 0;
   const response = await handleRequest(
