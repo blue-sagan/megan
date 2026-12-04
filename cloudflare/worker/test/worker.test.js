@@ -522,7 +522,7 @@ test("fails cloud chat clearly when the Workers AI binding is absent", async () 
       },
       body: JSON.stringify({ message: "Hello Megan" })
     }),
-    fixture.env,
+    { ...fixture.env, DB: new FakeChatDatabase() },
     { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 503);
