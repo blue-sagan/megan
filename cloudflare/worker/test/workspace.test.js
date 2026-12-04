@@ -6,6 +6,7 @@ import {
   canManageWorkspace,
   canWriteWorkspace,
   canManageWorkspaceSettings,
+  isPlatformOwnerWorkspace,
   createInvitationToken,
   hashInvitationToken
 } from "../src/workspace.js";
@@ -111,4 +112,12 @@ test("viewer memberships are read-only and cannot change shared workspace settin
   assert.equal(canWriteWorkspace("member"), true);
   assert.equal(canManageWorkspaceSettings("member"), false);
   assert.equal(canManageWorkspaceSettings("admin"), true);
+});
+
+test("platform-owned integrations remain private to the platform owner's original workspace", () => {
+  const identity = { id:"workspace:owner",userId:"google-sub",sessionHash:"session-hash",email:"owner@example.com" };
+  assert.equal(isPlatformOwnerWorkspace(identity,"owner@example.com","workspace:owner"), true);
+  assert.equal(isPlatformOwnerWorkspace({...identity,id:"customer-workspace"},"owner@example.com","workspace:owner"), false);
+  assert.equal(isPlatformOwnerWorkspace({...identity,sessionHash:null},"owner@example.com","workspace:owner"), false);
+  assert.equal(isPlatformOwnerWorkspace(identity,"other@example.com","workspace:owner"), false);
 });
