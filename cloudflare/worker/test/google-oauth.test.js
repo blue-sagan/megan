@@ -114,7 +114,7 @@ test("Google callback ignores stale Cloudflare Access assertions and requires it
   const { handleRequest } = await import("../src/index.js");
   const db = {
     prepare(sql) {
-      assert.match(sql, /DELETE FROM m3gan_login_states/);
+      assert.match(sql, /SELECT state_hash FROM m3gan_login_states/);
       return { bind() { return { async first() { return null; } }; } };
     }
   };
@@ -124,8 +124,8 @@ test("Google callback ignores stale Cloudflare Access assertions and requires it
     }),
     { DB: db, GOOGLE_CLIENT_ID: "client-id", GOOGLE_CLIENT_SECRET: "client-secret" }
   );
-  assert.equal(response.status, 400);
-  assert.match(await response.text(), /Google login state expired/);
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).detail, /Sign in with Google/);
 });
 
 
