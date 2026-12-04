@@ -918,7 +918,7 @@ async function serveAsset(request, env) {
 
 export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
-  if (method === "GET" && (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(await serveAsset(request, env));
+  if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/login" || url.pathname === "/login/" || url.pathname === "/m3gan-logo.svg")) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
   if (method === "GET" && url.pathname === "/api/integrations/google/callback" && !request.headers.has("Cf-Access-Jwt-Assertion")) {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
