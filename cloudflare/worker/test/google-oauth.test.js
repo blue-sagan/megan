@@ -200,6 +200,7 @@ test("reports the provider error code when Google rejects the login token exchan
     async () => Response.json({ error: "invalid_client" }, { status: 401 })
   );
   assert.equal(response.status, 502);
-  assert.match(await response.text(), /invalid_client/);
-  assert.match(await response.text(), /same Google OAuth client/);
+  const message = await response.text();
+  assert.match(message, /invalid_client/);
+  assert.match(message, /same Google OAuth client/);
 });
