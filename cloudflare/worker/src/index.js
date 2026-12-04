@@ -10,7 +10,7 @@ import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listG
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
-import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings } from "./workspace.js";
+import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -735,7 +735,11 @@ async function handleApi(request, env, identity, url, options = {}) {
     catch (error) { return errorResponse(error.message || "Invitation could not be revoked.", error.status || 500); }
   }
 
-  const isPlatformOwner = typeof env.MEGAN_PLATFORM_OWNER_EMAIL === "string" && identity.email?.toLowerCase() === env.MEGAN_PLATFORM_OWNER_EMAIL.trim().toLowerCase();
+  const configuredPlatformOwnerEmail = typeof env.MEGAN_PLATFORM_OWNER_EMAIL === "string" ? env.MEGAN_PLATFORM_OWNER_EMAIL.trim().toLowerCase() : "";
+  const platformOwnerAccount = configuredPlatformOwnerEmail && identity.userId && identity.sessionHash
+    ? await (await requireDatabase(env)).prepare("SELECT owner_id FROM m3gan_google_accounts WHERE lower(email)=?").bind(configuredPlatformOwnerEmail).first()
+    : null;
+  const isPlatformOwner = isPlatformOwnerWorkspace(identity, configuredPlatformOwnerEmail, platformOwnerAccount?.owner_id);
   if ((pathname.startsWith("/api/integrations/github/") || pathname.startsWith("/api/integrations/cloudflare/")) && !isPlatformOwner) {
     return errorResponse("This owner-managed integration is private. Connect your own account when self-service authorization becomes available.", 403);
   }
