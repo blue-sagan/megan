@@ -16,7 +16,7 @@ Megan supports customer-managed API credentials for OpenAI, Anthropic, Google Ge
 1. The signed-in user chooses a provider and optionally a model ID in Connections.
 2. The Worker validates the provider against a fixed allowlist and sends a credential check only to that provider's fixed API origin. Arbitrary base URLs are not accepted, preventing user-controlled server-side request forgery.
 3. The Worker encrypts the key with AES-256-GCM using MEGAN_PROVIDER_ENCRYPTION_KEY (or the existing GOOGLE_TOKEN_ENCRYPTION_KEY fallback) and stores only ciphertext and a non-reversible fingerprint in tenant_provider_credentials.
-4. tenant_ai_settings records the provider and model selected by that tenant. The active model is never selected by a global environment variable for customer API-key providers.
+4. tenant_ai_settings records the provider and model selected by that tenant. The selected provider is used for chat, immediate preparation tasks and scheduled research. The active model is never selected by a global environment variable for customer API-key providers.
 5. Chat loads the credential using the authenticated tenant ID, decrypts it only in Worker memory, and sends the request to the fixed adapter endpoint. Keys are never returned to the browser, written to logs, or stored in browser storage.
 6. Disconnect deletes only that tenant's credential and provider selection. Other tenants' keys and provider settings are unaffected.
 
