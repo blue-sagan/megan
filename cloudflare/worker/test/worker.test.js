@@ -171,6 +171,16 @@ class FakeStatement {
     this.db.lastStatement = { sql: this.sql, values: this.values };
     return { results: [] };
   }
+
+  async first() {
+    this.db.lastStatement = { sql: this.sql, values: this.values };
+    return null;
+  }
+
+  async run() {
+    this.db.lastStatement = { sql: this.sql, values: this.values };
+    return { meta: { changes: 1 } };
+  }
 }
 
 class FakeDatabase {
