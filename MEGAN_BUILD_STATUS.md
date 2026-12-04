@@ -25,7 +25,7 @@ This tracker records only repository and infrastructure facts verified during th
 | User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
 | Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
 | Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
-| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 91 Worker tests pass; production migration and Worker deployment verified |
+| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 96 Worker tests pass; production migration and Worker deployment verified |
 | Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
 | Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
 | Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
@@ -39,7 +39,7 @@ This tracker records only repository and infrastructure facts verified during th
 | Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
 | Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
 | Browser automation | NOT_STARTED | No authorized browser execution service |
-| Voice / wake word / speech output | NOT_STARTED | No voice pipeline present in repository |
+| Browser voice / wake phrase / speech output | IMPLEMENTED (pending merge/deploy) | User must start session and grant microphone permission; browser Web Speech APIs handle recognition/synthesis; no always-on background microphone or continuous audio upload to Megan Worker. Six server-allowlisted personalities |
 | Usage metering, quotas and basic abuse controls | DEPLOYED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; migration 0005 applied and active Worker deployment verified. Global platform budget and customer billing remain unimplemented |
 | Durable queues / workflows | NOT_STARTED | Cron-backed research scheduling exists; no Queues/Workflows implementation verified |
 | R2 document storage / knowledge base | NOT_STARTED | No R2 binding or document indexing implementation verified |
@@ -61,7 +61,7 @@ This tracker records only repository and infrastructure facts verified during th
 
 ## Test and deployment checkpoint
 
-Latest main commit at audit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b`.
+Latest main commit at audit: `b6635a9141d10b8bd9b5de5387305ddf2e621c4b`. Voice/personality change is isolated on `feat/voice-and-personality` pending PR review and deployment.
 
 Verified GitHub Actions on that commit:
 - Python tests: success.
