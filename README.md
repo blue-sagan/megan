@@ -54,7 +54,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 | Expense report preparation | Draft only; no submission is made |
 | Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
-| Google Drive | Not connected; read-only Drive scope and file browsing still to implement |
+| Google Drive | Implemented: owner-scoped, metadata-only file listing with Google Drive `drive.metadata.readonly` scope; requires Drive API enablement, Worker OAuth secrets and user consent |
 | GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
@@ -68,7 +68,7 @@ Megan must not infer a user's emotional or sensitive state from passive behavior
 
 ## Google Workspace connector setup
 
-The Google connector supports OAuth 2.0 authorization-code flow with PKCE, owner-bound single-use state, read-only Gmail and Calendar scopes, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets and upcoming primary-calendar events. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
+The Google connector supports OAuth 2.0 authorization-code flow with PKCE, owner-bound single-use state, read-only Gmail and Calendar scopes plus Google Drive metadata-only scope, encrypted refresh-token storage (AES-256-GCM), and explicit disconnect. Megan can list recent Gmail metadata/snippets, upcoming primary-calendar events, and Drive file metadata/links. Drive file contents are not downloaded or modified. It cannot send, delete, archive or modify email, and it cannot create or edit calendar events.
 
 Before enabling it in production:
 
