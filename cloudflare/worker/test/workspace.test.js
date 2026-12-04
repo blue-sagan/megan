@@ -55,7 +55,7 @@ function fakeWorkspaceDb(role = "owner", invitation = null) {
         if (sql.includes("SELECT m.status FROM tenant_memberships")) return null;
         if (sql.includes("SELECT id FROM workspace_invitations")) return null;
         if (sql.includes("SELECT id,tenant_id,email,role,expires_at,accepted_at,revoked_at")) return invitation;
-        if (sql.includes("UPDATE workspace_invitations SET accepted_at")) return { tenant_id: invitation?.tenant_id, role: invitation?.role };
+        if (sql.includes("UPDATE workspace_invitations SET accepted_at")) { writes.push({ sql, values: statement.values }); return { tenant_id: invitation?.tenant_id, role: invitation?.role }; }
         return null;
       };
       statement.run = async () => { writes.push({ sql, values: statement.values }); return { meta: { changes: 1 } }; };
