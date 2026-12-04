@@ -724,3 +724,24 @@ test("logout revokes the individual Google session cookie and clears it", async 
   assert.ok(typeof deletedTokenHash === "string" && deletedTokenHash.length > 20);
   assert.equal(response.headers.get("Set-Cookie").includes("Max-Age=0"), true);
 });
+
+
+test("processes the Google login callback even if Cloudflare adds an Access assertion header", async () => {
+  const db = {
+    prepare: (sql) => ({
+      bind: () => ({
+        first: async () => sql.includes("SELECT state_hash FROM m3gan_login_states")
+          ? { state_hash: "known-login-state" }
+          : null
+      })
+    })
+  };
+  const response = await handleRequest(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=known&code=known", {
+      headers: { "Cf-Access-Jwt-Assertion": "stale-access-assertion" }
+    }),
+    { DB: db }
+  );
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /Google login state expired/);
+});
