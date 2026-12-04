@@ -1,5 +1,4 @@
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 export function normalizeWorkspaceEmail(value) {
   if (typeof value !== "string") return null;
