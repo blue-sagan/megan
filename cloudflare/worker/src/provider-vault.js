@@ -116,10 +116,13 @@ export async function resolveTenantProvider({ db, tenantId, env, fetchImpl = fet
     "SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?"
   ).bind(tenantId).first();
   const provider = settings?.provider || "workers_ai";
-  const model = settings?.model || env.MEGAN_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
   if (provider === "workers_ai") {
+    const model = settings?.model || env.MEGAN_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
     return { provider, model, connected: Boolean(env.AI && typeof env.AI.run === "function"), infer: null };
   }
+  const providerConfig = PROVIDERS[provider];
+  if (!providerConfig) return { provider, model: settings?.model || "", connected: false, infer: null };
+  const model = settings?.model || providerConfig.defaultModel;
   const credential = await db.prepare(
     "SELECT encrypted_api_key FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?"
   ).bind(tenantId, provider).first();
