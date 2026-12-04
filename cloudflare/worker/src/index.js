@@ -825,6 +825,32 @@ async function handleApi(request, env, identity, url, options = {}) {
       workers_ai_connected: Boolean(env.AI)
     });
   }
+  if (pathname === "/api/ai/providers/active" && method === "PUT") {
+    const body = await readJson(request, 4096);
+    const provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "";
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    if (provider !== "workers_ai" && !listModelProviders().some(item => item.id === provider)) {
+      return errorResponse("Choose a supported AI provider.", 422);
+    }
+    if (model.length > 120 || model.includes(String.fromCharCode(13)) || model.includes(String.fromCharCode(10))) {
+      return errorResponse("Model identifier must not exceed 120 characters or contain line breaks.", 422);
+    }
+    const db = await requireDatabase(env);
+    if (provider === "workers_ai" && !(env.AI && typeof env.AI.run === "function")) {
+      return errorResponse("Workers AI is not enabled for this deployment.", 503);
+    }
+    if (provider !== "workers_ai") {
+      const credential = await db.prepare(
+        "SELECT provider FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?"
+      ).bind(identity.id, provider).first();
+      if (!credential) return errorResponse("Connect this provider to the workspace before selecting it.", 404);
+    }
+    const timestamp = new Date().toISOString();
+    await db.prepare(
+      "INSERT INTO tenant_ai_settings(tenant_id,provider,model,updated_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET provider=excluded.provider,model=excluded.model,updated_at=excluded.updated_at"
+    ).bind(identity.id, provider, model || (provider === "workers_ai" ? env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL : ""), timestamp).run();
+    return json({ active_provider: provider, active_model: model || null });
+  }
   if (pathname === "/api/ai/providers" && method === "POST") {
     const body = await readJson(request, 8192);
     const provider = typeof body.provider === "string" ? body.provider.trim().toLowerCase() : "";
