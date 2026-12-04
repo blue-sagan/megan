@@ -9,9 +9,9 @@
     "binding": "AI"
   },
   "vars": {
+    "MEGAN_PLATFORM_OWNER_EMAIL": "arnoldmunyi@gmail.com",
     "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-    "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
     "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
     "CLOUDFLARE_ACCOUNT_ID": "eb434b85f9078cd715f8970dbb66d97e",
     "GOOGLE_CLIENT_ID": "929736224588-pjk1j2511g7n5nde1m2cbaatqfcs7phc.apps.googleusercontent.com"
@@ -44,9 +44,9 @@
       "binding": "AI"
     },
     "vars": {
+      "MEGAN_PLATFORM_OWNER_EMAIL": "arnoldmunyi@gmail.com",
       "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
       "MEGAN_AI_FALLBACK_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      "MEGAN_OWNER_EMAIL": "arnoldmunyi@gmail.com",
       "MEGAN_ENVIRONMENT": "preview",
       "GOOGLE_REDIRECT_URI": "https://megan.melyqratech.site/api/integrations/google/callback",
       "CLOUDFLARE_ACCOUNT_ID": "eb434b85f9078cd715f8970dbb66d97e",
