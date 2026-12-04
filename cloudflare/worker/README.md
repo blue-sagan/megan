@@ -1,78 +1,81 @@
-# Megan cloud assistant — Cloudflare Worker
+# Megan Cloud Worker
 
-This is the authenticated online API and dashboard for Megan.
+This Worker serves Megan's public landing page, Google-authenticated application, tenant-scoped APIs and dashboard assets.
 
-The Worker maps `/` and `/landing` to `landing.html`, and authenticated `/app` to `index.html`. Keep `assets.html_handling` set to `none` in `wrangler.jsonc`: Cloudflare's default HTML canonicalization redirects those file paths, causing a `/landing` redirect loop and redirecting the dashboard away from `/app`. The asset-routing integration test exercises these paths against Cloudflare's local asset runtime.
+**Product:** https://megan.melyqratech.site  
+**Worker:** megan-assistant  
+**D1:** megan-assistant
 
-**Production workspace:** https://megan.melyqratech.site  
-**Worker:** `megan-assistant`  
-**Dedicated D1 database:** `megan-assistant` in the MELYQRA account.
+## Architecture
 
-## Deployed architecture
+- Google OAuth 2.0 sign-in with PKCE verifies the user's identity. First sign-in creates a personal workspace.
+- D1 stores users, tenants and memberships. Existing owner_id columns are interpreted as the active tenant partition key.
+- Tasks, approvals, memories, conversations, schedules, audit events, Google connections and AI usage are scoped to the active tenant.
+- Workers AI is available as the platform inference option and fallback.
+- Customers may connect their own OpenAI, Anthropic, Gemini, Groq or OpenRouter API key from Connections. Keys are verified against fixed provider origins, encrypted with AES-256-GCM and stored in D1 by tenant ID.
+- Existing platform GitHub and Cloudflare API tokens are restricted to MEGAN_PLATFORM_OWNER_EMAIL. Do not expose these owner credentials to customers; add per-customer OAuth or BYOK before enabling those integrations for other tenants.
+- Google Workspace refresh tokens are encrypted and tenant-scoped.
 
-- Cloudflare Workers runs the authenticated API.
-- Workers Static Assets serves the dashboard behind Cloudflare Access.
-- Cloudflare Access verifies the signed identity assertion for every private route.
-- The Access app allows the owner email policy and email one-time PIN identity provider.
-- Cloudflare D1 stores owner-scoped tasks, memories, audit events and chat conversations.
-- Cloudflare Workers AI provides cloud inference through the `AI` binding.
-- The default model is `@cf/google/gemma-4-26b-a4b-it`.
+The multi-tenant code requires migration 0008_multi_tenant.sql. This migration must be reviewed and applied before deploying the corresponding Worker code. Do not deploy the public sign-up flow without the migration.
 
-## Provisioned configuration
+## Required production configuration
 
-- D1 database ID: `325eeb06-f38e-477d-9300-0887038b49bb`.
-- Both `0001_initial.sql` and `0002_conversations.sql` have been applied.
-- Access application protects `megan.melyqratech.site`; its audience is configured in the Worker.
-- Access email one-time PIN is enabled, and only the owner email is included in the allow policy.
-- The Worker has D1, AI, ASSETS and Access environment bindings.
-- The custom Worker domain is enabled and DNS is proxied by Cloudflare.
+Worker variables:
+- MEGAN_PLATFORM_OWNER_EMAIL — verified email for the platform operator; protects existing platform-owned GitHub and Cloudflare integrations.
+- GOOGLE_CLIENT_ID — public OAuth Web application client ID.
+- MEGAN_AI_MODEL and MEGAN_AI_FALLBACK_MODEL — Workers AI model IDs.
+- CLOUDFLARE_ACCOUNT_ID — account identifier used by the platform operator's read-only Cloudflare integration.
 
-Do not reuse databases, credentials or Access policies belonging to Melyqra Pay or iHotel.
+Worker Secrets:
+- GOOGLE_CLIENT_SECRET — matching Google OAuth Web application client secret.
+- GOOGLE_TOKEN_ENCRYPTION_KEY — random 32-byte Base64URL key for Google OAuth refresh-token encryption.
+- MEGAN_PROVIDER_ENCRYPTION_KEY — optional separate random 32-byte Base64URL key for tenant-owned AI provider keys; if omitted, GOOGLE_TOKEN_ENCRYPTION_KEY is reused.
+- GITHUB_TOKEN and CLOUDFLARE_API_TOKEN — optional platform-owner-only read-only credentials. These are never shared with public tenants.
 
-## Current capability status
+Never commit secrets to GitHub, Wrangler configuration, HTML, chat messages or issue comments. Keep secure backups of encryption keys; losing a key makes its encrypted credentials unrecoverable.
 
-- **Cloud chat:** deployed against Workers AI; chat messages are stored in D1 and scoped to the authenticated Access subject.
-- **Memory:** user-managed, owner-scoped memory is supplied to chat as untrusted reference context.
-- **Read-only research and price comparison:** automatically executes bounded DuckDuckGo search and AI summarization, storing source links and result text in D1.
-- **Draft preparation:** forms, booking details, expense reports, review summaries and replies can be prepared from supplied context only.
-- **External execution:** not enabled. Sending, publishing, form submission, booking confirmation and purchases remain approval-gated and have no executor.
-- **Gmail, Calendar and Slack:** not connected.
-- **Local/offline companion:** deferred from the online-first release.
+## D1 migrations
 
-Research uses snippets rather than fetching full pages. Open the source links in the task result to verify details, particularly prices and availability. No form is submitted, booking confirmed or money paid by a preparation task.
+The migrations are additive. Migration 0008:
+- Creates users, tenants and tenant_memberships.
+- Backfills existing owner IDs into personal workspaces and existing Google account mappings into memberships.
+- Adds user_id to Google login sessions.
+- Creates tenant_provider_credentials and tenant_ai_settings for encrypted, tenant-specific model API credentials.
+- Adds a tenant-level AI usage table for future detailed provider metering.
 
-Workers AI inference is usage-billed by Cloudflare. Review actual usage and limits before scaling chat traffic. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and [Workers AI models](https://developers.cloudflare.com/workers-ai/models/).
+Review all migrations in cloudflare/worker/migrations before production use. Migration 0008 is a release prerequisite for this branch.
+
+## AI provider onboarding
+
+From the dashboard, open Connections → Connect an AI model provider:
+1. Select OpenAI, Anthropic, Google Gemini, Groq or OpenRouter.
+2. Optionally enter a provider model ID.
+3. Enter the API key and select Verify & connect.
+4. Megan verifies the key, encrypts it and stores it for the current tenant.
+5. The tenant's selected provider is used for chat. If it fails, Workers AI is used as fallback when configured.
+6. Disconnect removes only the active tenant's credential.
+
+Provider billing is paid directly to the provider by the customer. Megan's request quotas are not a monetary spend limit or exact provider token meter.
+
+## Development and checks
+
+Copy .dev.vars.example to .dev.vars and fill it with test credentials only.
+
+From this directory:
+
+```bash
+npm ci
+npm test
+npm run check
+```
+
+The check command runs JavaScript syntax checks, the full Node test suite and a Wrangler deployment dry-run. CI also runs Python service tests.
 
 ## Safety boundaries
 
-- No arbitrary shell, desktop control, silent purchases or money transfers.
-- Research and form/booking/expense preparation are read-only or draft actions.
-- Sending, publishing, form submission, booking confirmation and purchases require an approval state.
-- Saved memories and model output never override server-side authorization.
-- OAuth credentials and provider tokens must remain server-side; use least-privilege scopes and support revocation.
-
-## GitHub read-only connector (preview)
-
-The GitHub connector is implemented in the Worker and dashboard on the `feat/github-readonly-connector` branch. It is not active in production until a GitHub token is configured and the change is reviewed and deployed.
-
-Configure `GITHUB_TOKEN` as a **Cloudflare Worker Secret** (never a plain-text variable, browser setting or repository file). Use a fine-grained personal access token restricted to the repositories Megan should inspect, with only these repository permissions:
-
-- Metadata: Read-only
-- Issues: Read-only
-- Pull requests: Read-only
-
-The connector exposes authenticated GET-only endpoints for repository metadata, open issues and open pull requests. Results are capped at 20 items per request. It does not create issues, edit files, push commits, merge pull requests, change settings or deploy Workers. The token is never returned to the browser, and provider error bodies are not forwarded to the dashboard.
-
-Once the feature is reviewed, merged and deployed, the Connections card will report whether the server-side token is configured and allow the owner to browse repositories, issues and pull requests.
-
-## Cloudflare read-only connector (preview)
-
-The Cloudflare connector is implemented in the Worker and Connections dashboard on the same feature branch. It is inactive until its account ID and API token are configured.
-
-Configure:
-- `CLOUDFLARE_ACCOUNT_ID` as a plain-text Worker variable.
-- `CLOUDFLARE_API_TOKEN` as a Cloudflare Worker Secret.
-
-Use a dedicated Cloudflare API token scoped to the single Megan account, with only Workers Scripts Read and Workers Scripts Deployments Read permissions. Do not use a Global API Key. The connector only lists Worker metadata and deployment history. It cannot edit Worker settings, upload scripts, change routes, create deployments, or manage DNS.
-
-The API token remains server-side. The dashboard displays setup-required until both values are configured. No production binding or secret is added by this code change.
+- No arbitrary provider base URLs; provider API origins are fixed allowlists.
+- API keys and OAuth refresh tokens are never returned to the browser.
+- Customer data and credentials are scoped by the authenticated tenant ID.
+- Existing platform GitHub and Cloudflare credentials remain owner-only.
+- External messages, purchases, bookings, submissions, destructive actions and shell execution are not enabled by approval state alone.
+- Team invitations, workspace switching, role-specific permissions, customer-owned GitHub/Cloudflare OAuth, billing and platform-wide spend caps remain follow-on work.
