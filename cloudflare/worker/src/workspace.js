@@ -40,7 +40,7 @@ export async function listWorkspace(db, identity) {
     db.prepare("SELECT id,name,plan,created_at FROM tenants WHERE id=? AND status='active'").bind(identity.id).first(),
     db.prepare("SELECT role,status FROM tenant_memberships WHERE tenant_id=? AND user_id=?").bind(identity.id, identity.userId).first(),
     db.prepare(
-      "SELECT u.id,u.email,u.display_name,m.role,m.status,m.created_at FROM tenant_memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,m.created_at"
+      "SELECT u.id,u.email,u.display_name,m.role,m.status,m.created_at FROM tenant_memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.status='active' ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,m.created_at"
     ).bind(identity.id).all(),
     db.prepare(
       "SELECT t.id,t.name,t.plan,m.role FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY t.created_at"
