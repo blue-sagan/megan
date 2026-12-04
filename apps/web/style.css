@@ -143,3 +143,8 @@ td{color:#c2d1e3;border-color:var(--line)}
 .provider-row button{font-size:12px}
 @media(max-width:850px){.provider-form{grid-template-columns:1fr 1fr}.provider-key-field{grid-column:1/-1}.provider-form .primary-button{grid-column:1/-1}.provider-list{grid-template-columns:1fr}}
 @media(max-width:520px){.provider-onboarding{padding:16px}.provider-onboarding-heading{display:block}.provider-onboarding-heading .count-pill{display:inline-block;margin-top:10px}.provider-form{grid-template-columns:1fr}.provider-key-field,.provider-form .primary-button{grid-column:auto}}
+
+
+.provider-actions{display:flex;align-items:center;gap:10px}
+.provider-active{display:inline-flex;align-items:center;color:var(--success,#23865b);font-size:12px;font-weight:650}
+@media(max-width:520px){.provider-actions{flex-wrap:wrap;justify-content:flex-end}}
