@@ -28,7 +28,8 @@ test("builds a Google authorization URL with only read-only Gmail and Calendar s
     "openid",
     "email",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/calendar.readonly"
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/drive.readonly"
   ]);
 });
 
