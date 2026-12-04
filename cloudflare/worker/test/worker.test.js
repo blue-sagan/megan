@@ -42,7 +42,7 @@ test("redirects an unauthenticated dashboard launch to the Google login page", a
     { ASSETS: { fetch: async () => { assetRequests += 1; return new Response("dashboard"); } } }
   );
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("Location"), "/login");
+  assert.equal(response.headers.get("Location"), "https://megan.melyqratech.site/login");
   assert.equal(assetRequests, 0);
 });
 
