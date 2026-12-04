@@ -52,7 +52,7 @@ From the dashboard, open Connections → Connect an AI model provider:
 2. Optionally enter a provider model ID.
 3. Enter the API key and select Verify & connect.
 4. Megan verifies the key, encrypts it and stores it for the current tenant.
-5. The tenant's selected provider is used for chat. If it fails, Workers AI is used as fallback when configured.
+5. The tenant's selected provider is used for chat, immediate preparation tasks and scheduled research. If it fails, Workers AI is used as fallback when configured.
 6. Disconnect removes only the active tenant's credential.
 
 Provider billing is paid directly to the provider by the customer. Megan's request quotas are not a monetary spend limit or exact provider token meter.
