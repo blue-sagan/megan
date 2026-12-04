@@ -1,0 +1,110 @@
+const PROVIDERS = Object.freeze({
+  openai: { name: "OpenAI", origin: "https://api.openai.com", modelsPath: "/v1/models", auth: "bearer", defaultModel: "gpt-4o-mini" },
+  groq: { name: "Groq", origin: "https://api.groq.com", modelsPath: "/openai/v1/models", auth: "bearer", defaultModel: "llama-3.3-70b-versatile" },
+  openrouter: { name: "OpenRouter", origin: "https://openrouter.ai", modelsPath: "/api/v1/models", auth: "bearer", defaultModel: "openai/gpt-4o-mini" },
+  anthropic: { name: "Anthropic", origin: "https://api.anthropic.com", modelsPath: "/v1/models", auth: "anthropic", defaultModel: "claude-3-5-haiku-latest" },
+  gemini: { name: "Google Gemini", origin: "https://generativelanguage.googleapis.com", modelsPath: "/v1beta/models", auth: "google", defaultModel: "gemini-2.0-flash" }
+});
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function toBase64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function fromBase64Url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+function normalizeKey(key) {
+  if (!(key instanceof Uint8Array) || key.byteLength !== 32) throw new TypeError("A 256-bit encryption key is required.");
+  return key;
+}
+export function decodeProviderEncryptionKey(value) {
+  if (typeof value !== "string" || !value.trim()) throw new Error("The provider credential encryption key is not configured.");
+  const key = fromBase64Url(value.trim());
+  return normalizeKey(key);
+}
+export async function encryptProviderSecret(secret, encryptionKey) {
+  if (typeof secret !== "string" || !secret.trim()) throw new TypeError("A non-empty provider API key is required.");
+  const key = await crypto.subtle.importKey("raw", normalizeKey(encryptionKey), "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(secret.trim()));
+  return toBase64Url(new Uint8Array([...iv, ...new Uint8Array(ciphertext)]));
+}
+export async function decryptProviderSecret(value, encryptionKey) {
+  if (typeof value !== "string" || value.length < 24) throw new TypeError("Encrypted provider credential is invalid.");
+  const bytes = fromBase64Url(value);
+  const iv = bytes.slice(0, 12);
+  const ciphertext = bytes.slice(12);
+  const key = await crypto.subtle.importKey("raw", normalizeKey(encryptionKey), "AES-GCM", false, ["decrypt"]);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return decoder.decode(plaintext);
+}
+export function listModelProviders() {
+  return Object.entries(PROVIDERS).map(([id, provider]) => ({
+    id, name: provider.name, default_model: provider.defaultModel,
+    credential_mode: "bring_your_own_key", connected: false
+  }));
+}
+function providerHeaders(provider, apiKey) {
+  if (provider.auth === "anthropic") return { "x-api-key": apiKey, "anthropic-version": "2023-06-01" };
+  if (provider.auth === "google") return { "x-goog-api-key": apiKey };
+  return { Authorization: "Bearer " + apiKey };
+}
+function sanitizeProviderError(status) {
+  if (status === 401 || status === 403) return "Provider rejected the API credentials. Check the key and its account permissions.";
+  if (status === 429) return "Provider rate limit or billing quota reached. Check the provider account.";
+  return "Provider could not be reached or rejected the connection test.";
+}
+export async function testProviderConnection({ provider, apiKey, model, fetchImpl = fetch }) {
+  const config = PROVIDERS[provider];
+  if (!config) throw new Error("Unsupported AI model provider.");
+  if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("An AI provider API key is required.");
+  const url = config.origin + config.modelsPath;
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json", ...providerHeaders(config, apiKey.trim()) },
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch {
+    return { provider, model: model || config.defaultModel, connected: false, message: "Could not reach the provider. Try again shortly." };
+  }
+  if (!response.ok) return { provider, model: model || config.defaultModel, connected: false, message: sanitizeProviderError(response.status) };
+  return { provider, model: typeof model === "string" && model.trim() ? model.trim().slice(0,120) : config.defaultModel, connected: true, message: "Provider credentials verified." };
+}
+export async function runTenantModel({ provider, apiKey, model, messages, fetchImpl = fetch }) {
+  const config = PROVIDERS[provider];
+  if (!config) throw new Error("Unsupported AI model provider.");
+  const selectedModel = typeof model === "string" && model.trim() ? model.trim().slice(0,120) : config.defaultModel;
+  const headers = { "Content-Type": "application/json", ...providerHeaders(config, apiKey) };
+  let url = config.origin;
+  let body;
+  if (provider === "anthropic") {
+    url += "/v1/messages";
+    body = { model: selectedModel, max_tokens: 900, system: messages.find(m => m.role === "system")?.content || "", messages: messages.filter(m => m.role !== "system") };
+  } else if (provider === "gemini") {
+    url += "/v1beta/models/" + encodeURIComponent(selectedModel) + ":generateContent";
+    body = {
+      systemInstruction: { parts: [{ text: messages.find(m => m.role === "system")?.content || "" }] },
+      contents: messages.filter(m => m.role !== "system").map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+      generationConfig: { maxOutputTokens: 900, temperature: 0.4 }
+    };
+  } else {
+    url += provider === "openai" ? "/v1/chat/completions" : provider === "groq" ? "/openai/v1/chat/completions" : "/api/v1/chat/completions";
+    body = { model: selectedModel, messages, max_tokens: 900, temperature: 0.4 };
+  }
+  const response = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(sanitizeProviderError(response.status));
+  let text = "";
+  if (typeof data.response === "string") text = data.response;
+  else if (typeof data.content === "string") text = data.content;
+  else if (Array.isArray(data.content)) text = data.content.map(x => x?.text || "").join("");
+  else if (typeof data.choices?.[0]?.message?.content === "string") text = data.choices[0].message.content;
+  else if (Array.isArray(data.candidates?.[0]?.content?.parts)) text = data.candidates[0].content.parts.map(x => x?.text || "").join("");
+  if (!text.trim()) throw new Error("The selected AI model returned an empty response.");
+  return { text: text.trim(), model: selectedModel, provider };
+}
