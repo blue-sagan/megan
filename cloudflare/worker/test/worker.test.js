@@ -707,7 +707,7 @@ test("logout revokes the individual Google session cookie and clears it", async 
     { DB: { prepare: () => ({ bind: (...values) => ({ run: async () => { deletedTokenHash = values[0]; } }) }) } }
   );
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("Location"), "https://megan.melyqratech.site/");
+  assert.equal(response.headers.get("Location"), "/");
   assert.ok(typeof deletedTokenHash === "string" && deletedTokenHash.length > 20);
   assert.equal(response.headers.get("Set-Cookie").includes("Max-Age=0"), true);
 });
