@@ -6,6 +6,7 @@ import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encry
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
+import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -268,10 +269,11 @@ async function transitionAction(env, identity, actionId, nextStatus) {
 
 const DEFAULT_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
-function buildMeganSystemPrompt(memoryRecords, agent) {
+function buildMeganSystemPrompt(memoryRecords, agent, personality = "balanced") {
   return [
     "You are Megan, an online-first personal AI assistant.",
     "Be practical, clear, thoughtful and honest about what is and is not connected.",
+    personalityInstruction(personality),
     `Current specialist: ${agent.name}. ${agent.instruction}`,
     "Specialist routing is advisory. You have no external tools in this chat unless an explicitly configured tool is supplied by the platform. Never imply that selecting a specialist grants account access or execution permissions.",
     "You can converse, help plan workflows and use the user-authorized memory supplied below.",
@@ -289,6 +291,7 @@ function buildMeganSystemPrompt(memoryRecords, agent) {
 async function handleChat(request, env, identity, fetchImpl = fetch) {
   const body = await readJson(request);
   const userMessage = typeof body.message === "string" ? body.message.trim() : "";
+  const personality = normalizePersonality(body.personality);
   if (!userMessage || userMessage.length > 4000) {
     return errorResponse("Message must contain 1 to 4000 characters.", 422);
   }
@@ -354,7 +357,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   const agent = selectAgent(userMessage);
 
   const messages = [
-    { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent) },
+    { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent, personality) },
     ...history,
     { role: "user", content: userMessage }
   ];
@@ -739,6 +742,8 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: Boolean(env.AI),
       task_planning: true,
+      voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+      personalities: availablePersonalities(),
       autonomous_execution: false,
       preparation_execution: Boolean(env.AI),
       integrations: {
