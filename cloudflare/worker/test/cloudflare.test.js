@@ -73,3 +73,29 @@ test("does not leak Cloudflare provider error bodies", async () => {
     error => error.status === 502 && !error.message.includes("private provider diagnostic")
   );
 });
+
+
+test("GitHub and Cloudflare integration endpoints require an authenticated Google session", async () => {
+  const { handleRequest } = await import("../src/index.js");
+  const env = {
+    GITHUB_TOKEN: "github-token",
+    CLOUDFLARE_API_TOKEN: "cloudflare-token",
+    CLOUDFLARE_ACCOUNT_ID: "account-123"
+  };
+  const paths = [
+    "/api/integrations/github/status",
+    "/api/integrations/github/repos",
+    "/api/integrations/github/issues?repository=blue-sagan/megan",
+    "/api/integrations/github/pull-requests?repository=blue-sagan/megan",
+    "/api/integrations/cloudflare/status",
+    "/api/integrations/cloudflare/workers",
+    "/api/integrations/cloudflare/deployments?script=megan-assistant"
+  ];
+  for (const path of paths) {
+    const response = await handleRequest(
+      new Request("https://megan.melyqratech.site" + path),
+      env
+    );
+    assert.equal(response.status, 401, path + " must require a Google session");
+  }
+});
