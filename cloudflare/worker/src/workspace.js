@@ -37,17 +37,20 @@ async function requireManager(db, identity) {
 }
 
 export async function listWorkspace(db, identity) {
-  const [tenant, membership, members] = await Promise.all([
+  const [tenant, membership, members, workspaces] = await Promise.all([
     db.prepare("SELECT id,name,plan,created_at FROM tenants WHERE id=? AND status='active'").bind(identity.id).first(),
     db.prepare("SELECT role,status FROM tenant_memberships WHERE tenant_id=? AND user_id=?").bind(identity.id, identity.userId).first(),
     db.prepare(
       "SELECT u.id,u.email,u.display_name,m.role,m.status,m.created_at FROM tenant_memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,m.created_at"
-    ).bind(identity.id).all()
+    ).bind(identity.id).all(),
+    db.prepare(
+      "SELECT t.id,t.name,t.plan,m.role FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.status='active' AND t.status='active' ORDER BY t.created_at"
+    ).bind(identity.userId).all()
   ]);
   if (!tenant || membership?.status !== "active") {
     throw Object.assign(new Error("Workspace membership is unavailable."), { status: 403 });
   }
-  const result = { workspace: tenant, current_role: membership.role, members: members.results || [], invitations: [] };
+  const result = { workspace: tenant, current_role: membership.role, members: members.results || [], workspaces: workspaces.results || [], invitations: [] };
   if (canManageWorkspace(membership.role)) {
     const invitations = await db.prepare(
       "SELECT id,email,role,created_at,expires_at FROM workspace_invitations WHERE tenant_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC"
