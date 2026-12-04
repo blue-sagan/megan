@@ -32,7 +32,7 @@ test("applies browser security headers to authenticated API responses", async ()
   }
 });
 
-test("applies the same browser security headers to the public login document", async () => {
+test("retires the old login URL with browser security headers", async () => {
   const response = await handleRequest(
     new Request("https://agent.example.test/login"),
     {
@@ -44,7 +44,9 @@ test("applies the same browser security headers to the public login document", a
     }
   );
 
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "https://agent.example.test/");
+  /* retired login page no longer returns HTML */
   assert.match(response.headers.get("content-security-policy") || "", /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com/);
   for (const name of Object.keys(expectedHeaders)) {
     assert.ok(response.headers.has(name), name + " header is present");
