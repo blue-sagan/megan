@@ -41,6 +41,7 @@ if (chatForm && chatInput && chatMessages && chatSend) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
+          personality: document.getElementById("assistant-personality")?.value || "balanced",
           ...(conversationId ? { conversation_id: conversationId } : {})
         })
       });
@@ -48,6 +49,7 @@ if (chatForm && chatInput && chatMessages && chatSend) {
       if (!response.ok) throw new Error(data.detail || "The cloud AI request failed.");
       conversationId = data.conversation_id || conversationId;
       waiting.textContent = data.reply;
+      window.dispatchEvent(new CustomEvent("megan:reply", { detail: { reply: data.reply } }));
       const specialist = typeof data.agent?.name === "string" ? data.agent.name : "Megan";
       const modelLabel = data.model || "Cloud AI";
       const fallbackLabel = data.fallback_used ? " · backup model" : "";
