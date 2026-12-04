@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   listModelProviders,
+  decodeProviderEncryptionKey,
   encryptProviderSecret,
   decryptProviderSecret,
   testProviderConnection
@@ -61,4 +62,9 @@ test("reports provider authentication failures without returning provider respon
   assert.equal(result.connected, false);
   assert.match(result.message, /credentials/);
   assert.equal(JSON.stringify(result).includes("invalid key"), false);
+});
+
+
+test("decodes a 32-byte Base64URL provider encryption secret", () => {
+  assert.equal(decodeProviderEncryptionKey(encodedKey).byteLength, 32);
 });
