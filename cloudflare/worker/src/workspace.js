@@ -15,6 +15,14 @@ export function canManageWorkspace(role) {
   return role === "owner" || role === "admin";
 }
 
+export function canWriteWorkspace(role) {
+  return role === "owner" || role === "admin" || role === "member";
+}
+
+export function canManageWorkspaceSettings(role) {
+  return role === "owner" || role === "admin";
+}
+
 export function createInvitationToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
