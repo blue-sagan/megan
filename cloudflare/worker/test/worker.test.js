@@ -43,7 +43,7 @@ test("serves only the public login page without Access authentication", async ()
 test("serves the Google sign-in page directly for an unauthenticated dashboard request without redirecting", async () => {
   let servedPath = null;
   const response = await handleRequest(
-    new Request("https://agent.example.test/app"),
+    new Request("https://megan.melyqratech.site/app"),
     {
       ASSETS: {
         fetch: async (request) => {
