@@ -5,6 +5,7 @@ import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disable
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText, runApiKeyProvider, listApiKeyProviders } from "./ai-core.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
+import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 
@@ -682,6 +683,21 @@ async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
 
+  if (pathname === "/api/integrations/github/status" && method === "GET") {
+    return json(githubConnectionStatus(env));
+  }
+  if (pathname === "/api/integrations/github/repos" && method === "GET") {
+    try { return json(await listGitHubRepositories(env, options.fetchImpl || fetch)); }
+    catch (error) { return errorResponse(error.message || "GitHub request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/github/issues" && method === "GET") {
+    try { return json(await listGitHubIssues(env, searchParams.get("repository"), options.fetchImpl || fetch)); }
+    catch (error) { return errorResponse(error.message || "GitHub request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/github/pull-requests" && method === "GET") {
+    try { return json(await listGitHubPullRequests(env, searchParams.get("repository"), options.fetchImpl || fetch)); }
+    catch (error) { return errorResponse(error.message || "GitHub request failed.", error.status || 502); }
+  }
   if (pathname === "/api/health" && method === "GET") {
     return json({ service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.3.0", ai_configured: Boolean(env.AI), preparation_execution_enabled: Boolean(env.AI), model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL, fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null, task_execution_enabled: false });
   }
@@ -752,7 +768,7 @@ async function handleApi(request, env, identity, url, options = {}) {
         gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
-        github: "not_connected",
+        github: githubConnectionStatus(env).connected ? "read_only" : "not_connected",
         cloudflare: "not_connected",
         supabase: "not_connected",
         outlook: "not_connected",
