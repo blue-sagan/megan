@@ -35,23 +35,15 @@ test("serves a self-contained Google login page without relying on asset redirec
   assert.match(await response.text(), /Continue with Google/);
 });
 
-test("serves the Google sign-in page directly for an unauthenticated dashboard request without redirecting", async () => {
-  let servedPath = null;
+test("redirects an unauthenticated dashboard launch to the Google login page", async () => {
+  let assetRequests = 0;
   const response = await handleRequest(
     new Request("https://megan.melyqratech.site/app"),
-    {
-      ASSETS: {
-        fetch: async (request) => {
-          servedPath = new URL(request.url).pathname;
-          return new Response("Google sign-in page");
-        }
-      }
-    }
+    { ASSETS: { fetch: async () => { assetRequests += 1; return new Response("dashboard"); } } }
   );
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("Location"), null);
-  assert.equal(servedPath, "/login.html");
-  assert.equal(await response.text(), "Google sign-in page");
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "/login");
+  assert.equal(assetRequests, 0);
 });
 
 test("does not bypass Access for mutations to the public login path", async () => {
