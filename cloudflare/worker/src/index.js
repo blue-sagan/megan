@@ -839,7 +839,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     const model = typeof body.model === "string" ? body.model.trim() : "";
     if (!listModelProviders().some(item => item.id === provider)) return errorResponse("Choose a supported AI provider.", 422);
     if (!apiKey || apiKey.length > 4096) return errorResponse("Provider API key must contain 1 to 4096 characters.", 422);
-    if (model.length > 120 || /[\\r\\n]/.test(model)) return errorResponse("Model identifier must not exceed 120 characters or contain line breaks.", 422);
+    if (model.length > 120 || model.includes(String.fromCharCode(13)) || model.includes(String.fromCharCode(10))) return errorResponse("Model identifier must not exceed 120 characters or contain line breaks.", 422);
     const verified = await testProviderConnection({ provider, apiKey, model, fetchImpl: options.fetchImpl || fetch });
     if (!verified.connected) return json({ detail: verified.message, connected: false }, 422);
     const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
