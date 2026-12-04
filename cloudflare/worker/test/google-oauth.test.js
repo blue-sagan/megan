@@ -189,3 +189,17 @@ test("recognizes only the least-privilege Google Drive read-only scope", () => {
   assert.equal(hasGoogleDriveReadScope("https://www.googleapis.com/auth/drive"), false);
   assert.equal(hasGoogleDriveReadScope(""), false);
 });
+
+
+test("reports the provider error code when Google rejects the login token exchange", async () => {
+  const { finishLogin } = await import("../src/session-auth.js");
+  const db = { prepare() { return { bind() { return { async first() { return { code_verifier: "stored-verifier" }; } }; } }; } };
+  const response = await finishLogin(
+    new Request("https://megan.melyqratech.site/api/integrations/google/callback?state=state&code=code"),
+    { DB: db, GOOGLE_CLIENT_ID: "client-id", GOOGLE_CLIENT_SECRET: "client-secret" },
+    async () => Response.json({ error: "invalid_client" }, { status: 401 })
+  );
+  assert.equal(response.status, 502);
+  assert.match(await response.text(), /invalid_client/);
+  assert.match(await response.text(), /same Google OAuth client/);
+});
