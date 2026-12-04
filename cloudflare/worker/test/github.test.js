@@ -38,7 +38,7 @@ test("lists only safe repository metadata and never exposes credentials", async 
 test("rejects repository names outside the strict owner/repository form", async () => {
   await assert.rejects(
     () => listGitHubIssues({ GITHUB_TOKEN: "token" }, "../evil", async () => Response.json([])),
-    /valid owner/repository/
+    error => error.message.includes("valid owner/repository")
   );
 });
 
