@@ -18,7 +18,7 @@
       const configured = data.configured === true;
       googleConnected = connected;
       googleConfigured = configured;
-      for (const service of ["gmail", "calendar"]) {
+      for (const service of ["gmail", "calendar", "drive"]) {
         const status = document.getElementById(service + "-connection-status");
         const detail = document.getElementById(service + "-connection-detail");
         const card = document.querySelector('[data-google-connector="' + service + '"]');
@@ -55,7 +55,9 @@
     try {
       const path = service === "gmail"
         ? "/api/integrations/google/gmail/messages?maxResults=8"
-        : "/api/integrations/google/calendar/events?maxResults=15";
+        : service === "drive"
+          ? "/api/integrations/google/drive/files?pageSize=15"
+          : "/api/integrations/google/calendar/events?maxResults=15";
       const response = await fetch(path, { credentials: "same-origin", headers: { Accept: "application/json" } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Unable to load Google data.");
@@ -66,6 +68,14 @@
           '</strong><small>' + escapeHtml(item.from || "Unknown sender") + ' · ' + escapeHtml(item.date) +
           '</small><p>' + escapeHtml(item.snippet || "") + '</p></article>'
         ).join("") : "<p>No matching inbox messages.</p>";
+      } else if (service === "drive") {
+        const items = Array.isArray(data.files) ? data.files : [];
+        host.innerHTML = items.length ? items.map(item =>
+          '<article class="google-result"><strong>' + escapeHtml(item.name) +
+          '</strong><small>' + escapeHtml(item.mime_type || "File") + ' · ' + escapeHtml(item.modified_time || "Modified time unavailable") + '</small>' +
+          (item.web_view_link ? '<a href="' + escapeHtml(item.web_view_link) + '" target="_blank" rel="noopener noreferrer">Open in Google Drive</a>' : "") +
+          '</article>'
+        ).join("") : "<p>No files found in Google Drive.</p>";
       } else {
         const items = Array.isArray(data.events) ? data.events : [];
         host.innerHTML = items.length ? items.map(item =>
