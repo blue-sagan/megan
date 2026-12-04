@@ -692,7 +692,11 @@ async function handleApi(request, env, identity, url, options = {}) {
     try { return await listGmailMessages(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
     catch (error) { return errorResponse(error.message || "Gmail request failed.", error.status || 502); }
   }
-  if (pathname === "/api/integrations/google/drive/files" && method === "GET") {\n    try { return await listGoogleDriveFiles(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }\n    catch (error) { return errorResponse(error.message || "Google Drive request failed.", error.status || 502); }\n  }\n  if (pathname === "/api/integrations/google/calendar/events" && method === "GET") {
+  if (pathname === "/api/integrations/google/drive/files" && method === "GET") {
+    try { return await listGoogleDriveFiles(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
+    catch (error) { return errorResponse(error.message || "Google Drive request failed.", error.status || 502); }
+  }
+  if (pathname === "/api/integrations/google/calendar/events" && method === "GET") {
     try { return await listGoogleCalendarEvents(await requireDatabase(env), env, identity, url, options.fetchImpl || fetch); }
     catch (error) { return errorResponse(error.message || "Calendar request failed.", error.status || 502); }
   }
