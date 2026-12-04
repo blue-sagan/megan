@@ -39,3 +39,67 @@ test("invitation tokens are high entropy and stored as one-way hashes", async ()
   assert.notEqual(hash, first);
   assert.equal(hash, await hashInvitationToken(first));
 });
+
+import {
+  createWorkspaceInvitation,
+  acceptWorkspaceInvitation
+} from "../src/workspace.js";
+
+function fakeWorkspaceDb(role = "owner", invitation = null) {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      const statement = { sql, values: [], bind(...values) { this.values = values; return this; } };
+      statement.first = async () => {
+        if (sql.includes("SELECT role FROM tenant_memberships")) return role ? { role } : null;
+        if (sql.includes("SELECT m.status FROM tenant_memberships")) return null;
+        if (sql.includes("SELECT id FROM workspace_invitations")) return null;
+        if (sql.includes("SELECT id,tenant_id,email,role,expires_at,accepted_at,revoked_at")) return invitation;
+        if (sql.includes("UPDATE workspace_invitations SET accepted_at")) return { tenant_id: invitation?.tenant_id, role: invitation?.role };
+        return null;
+      };
+      statement.run = async () => { writes.push({ sql, values: statement.values }); return { meta: { changes: 1 } }; };
+      return statement;
+    }
+  };
+  return { db, writes };
+}
+
+test("workspace invitation creation is restricted to managers and stores only a token hash", async () => {
+  const denied = fakeWorkspaceDb("member");
+  await assert.rejects(
+    createWorkspaceInvitation(denied.db, { id:"tenant-1",userId:"user-2" }, { email:"new@example.com" }, "https://megan.example"),
+    error => error.status === 403
+  );
+
+  const allowed = fakeWorkspaceDb("owner");
+  const invitation = await createWorkspaceInvitation(
+    allowed.db, { id:"tenant-1",userId:"user-1" }, { email:" New@Example.com ",role:"member" }, "https://megan.example"
+  );
+  assert.equal(invitation.email, "new@example.com");
+  assert.match(invitation.invite_url, /^https:\/\/megan\.example\/app\?workspace_invite=/);
+  assert.equal(allowed.writes.length, 1);
+  assert.notEqual(allowed.writes[0].values[4], new URL(invitation.invite_url).searchParams.get("workspace_invite"));
+});
+
+test("workspace invitations can only be accepted by the invited verified email", async () => {
+  const token = createInvitationToken();
+  const invitation = {
+    id:"invite-1",tenant_id:"tenant-1",email:"invited@example.com",role:"viewer",
+    expires_at:new Date(Date.now()+60000).toISOString(),accepted_at:null,revoked_at:null
+  };
+  const denied = fakeWorkspaceDb(null, invitation);
+  await assert.rejects(
+    acceptWorkspaceInvitation(denied.db, { id:"personal",userId:"wrong-user",email:"other@example.com" }, token),
+    error => error.status === 403
+  );
+  assert.equal(denied.writes.length, 0);
+
+  const allowed = fakeWorkspaceDb(null, invitation);
+  const result = await acceptWorkspaceInvitation(
+    allowed.db, { id:"personal",userId:"invited-user",email:"INVITED@example.com" }, token
+  );
+  assert.deepEqual(result, { accepted:true,workspace_id:"tenant-1",role:"viewer" });
+  assert.equal(allowed.writes.length, 2);
+  assert.equal(allowed.writes[1].values[1], "invited-user");
+});
