@@ -719,7 +719,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     return json({
       service: "megan-cloud", status: "ok", mode: "cloudflare", version: "0.4.0",
       ai_configured: tenantAiReady || Boolean(env.AI),
-      preparation_execution_enabled: Boolean(env.AI),
+      preparation_execution_enabled: tenantAiReady || Boolean(env.AI),
       model: connected ? settings.provider + ":" + (settings.model || "default") : env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
       provider: settings?.provider || "workers_ai",
       fallback_model: env.MEGAN_AI_FALLBACK_MODEL || null,
@@ -778,23 +778,30 @@ async function handleApi(request, env, identity, url, options = {}) {
         ).bind(identity.id).first()
       : null;
     const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
+    const tenantSettings = env.DB
+      ? await env.DB.prepare("SELECT provider FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
+      : null;
+    const tenantCredential = tenantSettings?.provider && tenantSettings.provider !== "workers_ai" && env.DB
+      ? await env.DB.prepare("SELECT provider FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?").bind(identity.id, tenantSettings.provider).first()
+      : null;
+    const tenantAiAvailable = Boolean(env.AI || tenantCredential);
     return json({
       name: "Megan",
       mode: "online-first",
-      cloud_ai: Boolean(env.AI),
+      cloud_ai: tenantAiAvailable,
       task_planning: true,
       voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
-      preparation_execution: Boolean(env.AI),
+      preparation_execution: tenantAiAvailable,
       integrations: {
-        web_research: env.AI ? "available_for_read_only_tasks" : "not_configured",
-        websites_apis: env.AI ? "available_for_read_only_tasks" : "not_configured",
+        web_research: tenantAiAvailable ? "available_for_read_only_tasks" : "not_configured",
+        websites_apis: tenantAiAvailable ? "available_for_read_only_tasks" : "not_configured",
         gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
-        github: githubConnectionStatus(env).connected ? "read_only" : "not_connected",
-        cloudflare: cloudflareConnectionStatus(env).connected ? "read_only" : "not_connected",
+        github: isPlatformOwner && githubConnectionStatus(env).connected ? "read_only" : "not_connected",
+        cloudflare: isPlatformOwner && cloudflareConnectionStatus(env).connected ? "read_only" : "not_connected",
         supabase: "not_connected",
         outlook: "not_connected",
         whatsapp: "not_connected",
