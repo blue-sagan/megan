@@ -223,3 +223,13 @@ test("scheduled workflows refuse private integration steps even when the text me
   }), /private integration|not enabled|scheduled/i);
   assert.equal(reads, 0);
 });
+
+
+test("accepts read-only GitHub branch and commit inspection steps", () => {
+  for (const kind of ["read_github_branches", "read_github_commits"]) {
+    assert.equal(validateWorkflowPlan({
+      title: "Inspect repository history",
+      steps: [{ kind, summary: "Inspect repository", details: "Read the requested repository metadata." }]
+    }).valid, true, kind);
+  }
+});
