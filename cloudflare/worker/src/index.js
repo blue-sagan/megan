@@ -29,6 +29,7 @@ import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
+import { listWorkspaceFiles, readWorkspaceFile, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -260,7 +261,7 @@ async function runQueuedPreparationActions(env, fetchImpl = fetch) {
 }
 
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
-  const body = await readJson(request);
+  const body = await readJson(request, 64 * 1024);
   const kind = typeof body.kind === "string" ? body.kind : "";
   const db = await requireDatabase(env);
   const pcAction = PC_CONTROL_ACTIONS.includes(kind) || PC_CONTROL_RISK_ACTIONS.includes(kind);
@@ -322,6 +323,16 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
       return errorResponse("WhatsApp message text must contain 1 to 4000 characters.", 422);
     }
     payload = { to: recipient, text };
+  } else if (kind === "agent_tool_execution") {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
+    if (new TextEncoder().encode(JSON.stringify(supplied)).byteLength > 56 * 1024) return errorResponse("Workspace tool request is too large.", 413);
+    const tool = typeof supplied.tool === "string" ? supplied.tool : "";
+    try {
+      const args = validateWorkspaceToolRequest(tool, supplied.arguments || {});
+      payload = { tool, arguments: args };
+    } catch (error) {
+      return errorResponse(error.message || "Invalid workspace tool request.", error.status || 422);
+    }
   } else if (kind === "launch_app") {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
       ? body.payload
@@ -392,6 +403,57 @@ async function transitionAction(env, identity, actionId, nextStatus) {
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
+  return json(mapAction(updated));
+}
+
+async function executeApprovedWorkspaceToolAction(env, identity, actionId) {
+  const db = await requireDatabase(env);
+  const action = await getAction(db, identity.id, actionId);
+  if (!action) return errorResponse("Action not found.", 404);
+  if (action.kind !== "agent_tool_execution" || action.decision !== "requires_approval") {
+    return errorResponse("This executor only supports approval-required workspace tool actions.", 403);
+  }
+  if (action.status !== "approved") return errorResponse("Approve this workspace tool request before execution.", 409);
+
+  const lease = await claimApprovedAction(db, identity.id, actionId, new Date(), "agent_tool_execution");
+  if (!lease) return errorResponse("This workspace tool request is no longer available for execution.", 409);
+
+  const timestamp = new Date().toISOString();
+  await db.prepare(
+    "INSERT INTO audit_events (id,owner_id,action_id,event_type,details,created_at) VALUES (?,?,?,?,?,?)"
+  ).bind(crypto.randomUUID(), identity.id, actionId, "workspace_tool_started",
+    "Approved workspace tool execution started.", timestamp).run();
+
+  let status = "completed";
+  let outcome;
+  try {
+    const payload = action.payload && typeof action.payload === "object" ? action.payload : {};
+    outcome = await executeApprovedWorkspaceTool({
+      tool: payload.tool,
+      args: payload.arguments,
+      env,
+      ownerId: identity.id
+    });
+  } catch (error) {
+    status = "failed";
+    outcome = {
+      error: error instanceof Error ? error.message.slice(0, 400) : "Workspace tool execution failed.",
+      http_status: Number.isInteger(error?.status) ? error.status : 500
+    };
+  }
+
+  const completedAt = new Date().toISOString();
+  const updated = await completeAction(db, identity.id, actionId, lease.token, status, JSON.stringify(outcome), completedAt);
+  if (!updated) return errorResponse("Workspace tool execution finished but its final state could not be recorded.", 409);
+  try {
+    await db.prepare(
+      "INSERT INTO audit_events (id,owner_id,action_id,event_type,details,created_at) VALUES (?,?,?,?,?,?)"
+    ).bind(crypto.randomUUID(), identity.id, actionId,
+      status === "completed" ? "workspace_tool_completed" : "workspace_tool_failed",
+      JSON.stringify({ tool: action.payload?.tool, status }), completedAt).run();
+  } catch {
+    console.error("Megan could not persist the workspace tool completion audit event.");
+  }
   return json(mapAction(updated));
 }
 
@@ -1829,6 +1891,46 @@ async function handleApi(request, env, identity, url, options = {}) {
     ]);
     return json({ disconnected: true, provider });
   }
+  if (pathname === "/api/tools" && method === "GET") {
+    return json({
+      tools: listWorkspaceToolCapabilities({ ai: env.AI, files: env.FILES }),
+      storage: { provider: "private_cloudflare_r2", available: Boolean(env.FILES) },
+      windows_companion_required: false
+    });
+  }
+  if (pathname === "/api/workspace/files" && method === "GET") {
+    try {
+      const limit = Math.min(100, Math.max(1, Number.parseInt(searchParams.get("limit") || "50", 10) || 50));
+      const cursor = searchParams.get("cursor") || "";
+      return json(await listWorkspaceFiles({ files: env.FILES, ownerId: identity.id, limit, cursor }));
+    } catch (error) {
+      return errorResponse(error.message || "Workspace files could not be listed.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/files/read" && method === "GET") {
+    try {
+      return json(await readWorkspaceFile({ files: env.FILES, ownerId: identity.id, path: searchParams.get("path") || "" }));
+    } catch (error) {
+      return errorResponse(error.message || "Workspace file could not be read.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/tools/view-image" && method === "POST") {
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 7 * 1024 * 1024) return errorResponse("Image request must be no larger than seven megabytes.", 413);
+    try {
+      const body = await readJson(request, 7 * 1024 * 1024);
+      const result = await describeWorkspaceImage({
+        ai: env.AI,
+        imageBase64: body.image_base64,
+        mimeType: body.mime_type,
+        prompt: body.prompt
+      });
+      return json(result);
+    } catch (error) {
+      return errorResponse(error.message || "Image understanding failed.", error.status || 502);
+    }
+  }
+
   if (pathname === "/api/usage" && method === "GET") {
     const db = await requireDatabase(env);
     const limits = resolveAiUsageLimits(env);
@@ -1929,9 +2031,17 @@ async function handleApi(request, env, identity, url, options = {}) {
     return createAction(request, env, identity, options.researchFetchImpl || fetch);
   }
 
-  const executeWhatsAppMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute$/i);
-  if (executeWhatsAppMatch && method === "POST") {
-    return executeApprovedWhatsAppAction(env, identity, executeWhatsAppMatch[1], options.fetchImpl || fetch);
+  const executeActionMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute$/i);
+  if (executeActionMatch && method === "POST") {
+    const action = await getAction(db, identity.id, executeActionMatch[1]);
+    if (!action) return errorResponse("Action not found.", 404);
+    if (action.kind === "send_whatsapp_message") {
+      return executeApprovedWhatsAppAction(env, identity, executeActionMatch[1], options.fetchImpl || fetch);
+    }
+    if (action.kind === "agent_tool_execution") {
+      return executeApprovedWorkspaceToolAction(env, identity, executeActionMatch[1]);
+    }
+    return errorResponse("No approved executor is available for this action.", 403);
   }
 
   const actionMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/(approve|deny)$/i);
