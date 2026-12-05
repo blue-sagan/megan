@@ -156,7 +156,7 @@ export async function runBoundedWorkflow({
 
   const results = [];
   let previousContext = "";
-  const includesIntegrationStep = plan.steps.some(step => Boolean(INTEGRATION_STEP_SERVICES[step.kind]));
+  const includesIntegrationStep = plan.steps.some(step => Boolean(INTEGRATION_STEP_SERVICES[step.kind] || GOOGLE_INTEGRATION_STEP_SERVICES[step.kind]));
   const executionMode = includesIntegrationStep
     ? "bounded_preparation_and_explicit_read_only_integrations"
     : "bounded_preparation_only";
