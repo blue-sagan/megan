@@ -116,7 +116,33 @@
             <div class="google-results" id="workspace-microsoft-calendar" aria-live="polite"></div>
             <small class="chat-disclaimer">Create a Microsoft Entra app registration with a <strong>Web</strong> redirect URI of <code>https://megan.melyqratech.site/api/workspace/microsoft/callback</code>. Grant delegated <strong>Mail.Read</strong> for message previews and <strong>Calendars.ReadBasic</strong> only. No send-mail or calendar-write permission is requested. The client secret is encrypted per workspace and never shown again. <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Open Entra app registrations</a>.</small>
           </article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status">Not connected</span></div><strong>WhatsApp</strong><p>Prepare business conversations and message drafts.</p><small>WhatsApp Business API setup required</small></article>
+          <article class="connector-card" data-workspace-whatsapp>
+            <div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status" id="workspace-whatsapp-status">Checking…</span></div>
+            <strong>WhatsApp Business</strong>
+            <p>Connect an official Meta WhatsApp Business Cloud API number. Credentials are encrypted and scoped to this workspace.</p>
+            <small id="workspace-whatsapp-detail">Inbound messages are verified and encrypted. Outbound replies require approval and a separate send confirmation.</small>
+            <form id="workspace-whatsapp-connect-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-whatsapp-app-id">Meta App ID</label><input id="workspace-whatsapp-app-id" name="app_id" inputmode="numeric" maxlength="25" pattern="[0-9]{10,25}" autocomplete="off" required /></div>
+              <div class="provider-key-field"><label for="workspace-whatsapp-app-secret">Meta App Secret</label><input id="workspace-whatsapp-app-secret" name="app_secret" type="password" minlength="32" maxlength="128" pattern="[A-Fa-f0-9]{32,128}" autocomplete="new-password" required /></div>
+              <div class="provider-key-field"><label for="workspace-whatsapp-access-token">System-user access token</label><input id="workspace-whatsapp-access-token" name="access_token" type="password" maxlength="4096" autocomplete="new-password" required /></div>
+              <div class="provider-key-field"><label for="workspace-whatsapp-waba-id">WhatsApp Business Account ID</label><input id="workspace-whatsapp-waba-id" name="waba_id" inputmode="numeric" maxlength="25" pattern="[0-9]{8,25}" autocomplete="off" required /></div>
+              <div class="provider-key-field"><label for="workspace-whatsapp-phone-id">Phone Number ID</label><input id="workspace-whatsapp-phone-id" name="phone_number_id" inputmode="numeric" maxlength="25" pattern="[0-9]{8,25}" autocomplete="off" required /></div>
+              <button type="submit" class="secondary-button" id="workspace-whatsapp-connect-button">Verify & connect</button>
+            </form>
+            <div class="connector-actions">
+              <button type="button" class="secondary-button" id="workspace-whatsapp-load-messages" disabled>Load recent messages</button>
+              <button type="button" class="text-button" id="workspace-whatsapp-disconnect" disabled>Disconnect</button>
+            </div>
+            <div id="workspace-whatsapp-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div id="workspace-whatsapp-webhook" class="google-results" hidden></div>
+            <div id="workspace-whatsapp-messages" class="google-results" aria-live="polite"></div>
+            <form id="workspace-whatsapp-compose-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-whatsapp-to">Customer phone number (international format)</label><input id="workspace-whatsapp-to" name="to" type="tel" inputmode="tel" maxlength="24" placeholder="+2547…" required /></div>
+              <div class="provider-key-field"><label for="workspace-whatsapp-text">Reply message</label><textarea id="workspace-whatsapp-text" name="text" rows="3" maxlength="4000" required></textarea></div>
+              <button type="submit" class="secondary-button" id="workspace-whatsapp-prepare-send" disabled>Prepare message for approval</button>
+            </form>
+            <small class="chat-disclaimer">Meta webhook must be configured with the URL and verify token shown after connection. Free-form replies are limited to a recent inbound conversation (24-hour window); message templates outside that window are not enabled. STOP / UNSUBSCRIBE requests are honoured. Use the official <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta developer dashboard</a>.</small>
+          </article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
