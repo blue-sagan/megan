@@ -144,11 +144,13 @@
     renderFeed(actionList);
     renderAlerts(actionList);
     renderMemory(actionList);
-    const [github, cloudflare, supabase, whatsapp] = await Promise.all([
+    const [github, cloudflare, supabase, whatsapp, notion, slack] = await Promise.all([
       get("/api/workspace/github/status").catch(() => null),
       get("/api/workspace/cloudflare/status").catch(() => null),
       get("/api/integrations/supabase/status").catch(() => null),
-      get("/api/workspace/whatsapp/status").catch(() => null)
+      get("/api/workspace/whatsapp/status").catch(() => null),
+      get("/api/workspace/notion/status").catch(() => null),
+      get("/api/workspace/slack/status").catch(() => null)
     ]);
     renderPlatforms([
       {name:"Google",available:google !== null,connected:google?.connected === true},
@@ -156,7 +158,9 @@
       {name:"Cloudflare",available:cloudflare !== null,connected:cloudflare?.connected === true},
       {name:"Supabase",available:supabase !== null,connected:supabase?.connected === true},
       {name:"Microsoft",available:microsoft !== null,connected:microsoft?.connected === true},
-      {name:"WhatsApp",available:whatsapp !== null,connected:whatsapp?.connected === true}
+      {name:"WhatsApp",available:whatsapp !== null,connected:whatsapp?.connected === true},
+      {name:"Notion",available:notion !== null,connected:notion?.connected === true},
+      {name:"Slack",available:slack !== null,connected:slack?.connected === true}
     ]);
     const eventRequests = [];
     if (google?.connected) eventRequests.push(get("/api/integrations/google/calendar/events?maxResults=15").then(data => (data.events || []).map(event => ({summary:event.summary,start:event.start,location:event.location}))).catch(() => []));
