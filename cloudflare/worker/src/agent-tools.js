@@ -2,8 +2,8 @@ const TOOL_CATALOG = Object.freeze([
   { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool" },
   { id: "image_generation", name: "Image generation", description: "Generate images with the configured Cloudflare Workers AI image model.", approval: "required" },
   { id: "code_execution", name: "Code execution", description: "Run code inside a separately configured isolated execution sandbox; never in the Worker runtime.", approval: "required" },
-  { id: "file_access", name: "File access", description: "List and read files stored under the authenticated workspace prefix.", approval: "read_only" },
-  { id: "apply_patch", name: "Apply patch", description: "Apply a reviewed patch through the isolated code workspace adapter.", approval: "required" },
+  { id: "file_access", name: "File access", description: "List, read and write text files stored under the authenticated workspace prefix.", approval: "read_only" },
+  { id: "apply_patch", name: "Apply patch", description: "Apply an approved exact-match patch to a workspace text file.", approval: "required" },
   { id: "view_images", name: "View images", description: "Analyze a user-supplied image with the configured vision model.", approval: "read_only" },
   { id: "video_creation", name: "Video creation", description: "Create a video through a configured video-generation adapter.", approval: "required" }
 ]);
@@ -61,9 +61,9 @@ export function getAgentToolCapabilities(env = {}) {
     if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "code_execution" || tool.id === "apply_patch") {
-      available = Boolean(env.CODE_SANDBOX && (tool.id === "code_execution"
-        ? typeof env.CODE_SANDBOX.execute === "function"
-        : typeof env.CODE_SANDBOX.applyPatch === "function"));
+      available = tool.id === "code_execution"
+        ? Boolean(env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function")
+        : Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.put === "function");
     }
     if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function");
     return { ...tool, available };
@@ -135,10 +135,20 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
         uploaded: item.uploaded
       })) };
     }
-    if (operation !== "read") throw fail("File access supports only list and read operations.", 422);
     const path = typeof args.path === "string" ? args.path.trim() : "";
     if (!path || path.length > 300 || !SAFE_PATH.test(path)) throw fail("Invalid file path.", 422);
-    const object = await env.FILES.get(`${tenant}/${path}`);
+    const key = `${tenant}/${path}`;
+    if (operation === "write") {
+      if (typeof env.FILES.put !== "function") throw fail("Workspace file writing is not configured.", 503);
+      const content = typeof args.content === "string" ? args.content : "";
+      if (!content || new TextEncoder().encode(content).byteLength > MAX_FILE_BYTES) throw fail("Text file content must contain 1 byte to 1 megabyte.", 413);
+      const contentType = typeof args.content_type === "string" && /^(text\/(plain|markdown|csv)|application\/(json|xml|javascript))$/.test(args.content_type)
+        ? args.content_type : "text/plain; charset=utf-8";
+      await env.FILES.put(key, content, { httpMetadata: { contentType } });
+      return { path, written: true, size_bytes: new TextEncoder().encode(content).byteLength };
+    }
+    if (operation !== "read") throw fail("File access supports only list, read and write operations.", 422);
+    const object = await env.FILES.get(key);
     if (!object) throw fail("File not found in this workspace.", 404);
     if (Number(object.size || 0) > MAX_FILE_BYTES) throw fail("File exceeds the one-megabyte text-read limit.", 413);
     const contentType = object.httpMetadata?.contentType || "";
@@ -164,14 +174,31 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
 
   if (tool === "apply_patch") {
     requireApproval(approved, "applying a patch");
-    if (!env.CODE_SANDBOX || typeof env.CODE_SANDBOX.applyPatch !== "function") {
-      throw fail("The isolated code workspace patch adapter is not configured.", 503);
+    const tenant = cleanTenant(tenantId);
+    if (!env.FILES || typeof env.FILES.get !== "function" || typeof env.FILES.put !== "function") {
+      throw fail("Workspace file storage is not configured.", 503);
     }
-    const patch = typeof args.patch === "string" ? args.patch : "";
-    if (!patch.startsWith("*** Begin Patch") || patch.length > MAX_PATCH_CHARS) {
-      throw fail("Provide a supported patch of no more than 50000 characters.", 422);
+    const path = typeof args.path === "string" ? args.path.trim() : "";
+    const oldText = typeof args.old_text === "string" ? args.old_text : "";
+    const newText = typeof args.new_text === "string" ? args.new_text : "";
+    if (!path || path.length > 300 || !SAFE_PATH.test(path)) throw fail("Invalid patch target path.", 422);
+    if (!oldText || oldText.length > MAX_PATCH_CHARS || newText.length > MAX_PATCH_CHARS) {
+      throw fail("Patch text must contain a non-empty old_text and no more than 50000 characters per version.", 422);
     }
-    return env.CODE_SANDBOX.applyPatch({ tenantId: cleanTenant(tenantId), patch, dryRun: args.dry_run === true });
+    const key = `${tenant}/${path}`;
+    const object = await env.FILES.get(key);
+    if (!object) throw fail("Patch target file was not found in this workspace.", 404);
+    if (Number(object.size || 0) > MAX_FILE_BYTES) throw fail("Patch target exceeds the one-megabyte text-file limit.", 413);
+    const content = await object.text();
+    const first = content.indexOf(oldText);
+    if (first < 0 || content.indexOf(oldText, first + oldText.length) >= 0) {
+      throw fail("Patch must match exactly one occurrence of old_text. No file changes were made.", 409);
+    }
+    const updated = content.slice(0, first) + newText + content.slice(first + oldText.length);
+    if (new TextEncoder().encode(updated).byteLength > MAX_FILE_BYTES) throw fail("Patched file exceeds the one-megabyte text-file limit.", 413);
+    if (args.dry_run === true) return { path, applied: false, dry_run: true, preview: updated.slice(0, 12000) };
+    await env.FILES.put(key, updated, { httpMetadata: object.httpMetadata || { contentType: "text/plain; charset=utf-8" } });
+    return { path, applied: true, bytes: new TextEncoder().encode(updated).byteLength };
   }
 
   if (tool === "video_creation") {
