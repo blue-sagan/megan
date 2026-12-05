@@ -59,6 +59,15 @@
   }
 
   const DEFAULT_OPEN_VOICE = "elevenlabs:Fahco4VZzobUeiPqni1S";
+  const ELEVENLABS_VOICE_CATALOG = Object.freeze([
+    { id: "Fahco4VZzobUeiPqni1S", name: "Archer", accent: "British English", style: "Conversational male" },
+    { id: "VsQmyFHffusQDewmHB5v", name: "Edward Sterling", accent: "British English", style: "Mature, precise, authoritative male" },
+    { id: "s87qk6FXMZ7DioZFB0a8", name: "Alden", accent: "Received Pronunciation", style: "Warm, thoughtful, measured male" }
+  ].map(item => Object.freeze({ ...item })));
+
+  function elevenLabsVoiceCatalog() {
+    return ELEVENLABS_VOICE_CATALOG.map(item => ({ ...item }));
+  }
 
   function resolveSavedVoiceId(value) {
     const saved = String(value || "").trim();
@@ -181,7 +190,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ DEFAULT_OPEN_VOICE, resolveSavedVoiceId, normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice, fetchTranscriptionWithRetry });
+  const api = Object.freeze({ DEFAULT_OPEN_VOICE, elevenLabsVoiceCatalog, resolveSavedVoiceId, normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice, fetchTranscriptionWithRetry });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
