@@ -926,3 +926,80 @@ test("image understanding route calls Workers AI for an authenticated user image
   assert.equal(calledModel, "@cf/moondream/moondream3.1-9B-A2B");
   assert.equal(payload.description, "A simple test image.");
 });
+
+
+test("workspace uploads use the authenticated owner prefix and never overwrite files", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const form = new FormData();
+  form.append("file", new Blob(["hello upload"], { type: "text/plain" }), "hello.txt");
+  let storedKey = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files/upload", {
+      method: "POST",
+      headers: { "Cf-Access-Jwt-Assertion": token, Origin: "https://agent.example.test" },
+      body: form
+    }),
+    {
+      ...fixture.env,
+      FILES: {
+        async put(key, value, options) {
+          storedKey = key;
+          assert.equal(options.onlyIf.etagDoesNotMatch, "*");
+          assert.equal(options.httpMetadata.contentType, "text/plain");
+          assert.equal(new TextDecoder().decode(value), "hello upload");
+          return { etag: "new-etag" };
+        }
+      }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(storedKey, "user-subject-123/uploads/hello.txt");
+  assert.equal(payload.path, "uploads/hello.txt");
+  assert.equal(payload.uploaded, true);
+});
+
+test("workspace file downloads are private, attachment-only and owner-scoped", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files/download?path=uploads%2Freport.pdf", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    {
+      ...fixture.env,
+      FILES: {
+        async get(key) {
+          assert.equal(key, "user-subject-123/uploads/report.pdf");
+          return {
+            body: new Response("private pdf content").body,
+            size: 19,
+            httpMetadata: { contentType: "application/pdf" }
+          };
+        }
+      }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.match(response.headers.get("Content-Disposition"), /attachment/);
+  assert.equal(await response.text(), "private pdf content");
+});
+
+test("workspace upload endpoint rejects unauthenticated requests", async () => {
+  const fixture = await createAccessFixture();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files/upload", {
+      method: "POST",
+      headers: { Origin: "https://agent.example.test" },
+      body: new FormData()
+    }),
+    { ...fixture.env, FILES: { async put() {} } },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 401);
+});
