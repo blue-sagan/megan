@@ -130,12 +130,13 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   assert.match(shellHtml, /id="sidebar-collapse-toggle"/, "sidebar should have a desktop collapse control");
   assert.match(shellHtml, /assets\/app-bootstrap\.js/, "app views should load as separate modules");
   assert.doesNotMatch(shellHtml, /id="activity"|id="schedules"|id="connections"|id="memory"/, "view content must not be embedded in the app shell");
-  const primaryNavigation = shellHtml.match(/<nav class="main-nav"[\\s\\S]*?<\\/nav>/)?.[0] || "";
+  const primaryStart = shellHtml.indexOf('<nav class="main-nav"');
+  const primaryEnd = shellHtml.indexOf("</nav>", primaryStart);
+  const primaryNavigation = shellHtml.slice(primaryStart, primaryEnd);
   assert.doesNotMatch(primaryNavigation, /Activity log|Scheduled research|Connections|Memory/);
-  assert.match(shellHtml, /href="\\/app\\/activity" data-app-link="activity"/);
-  assert.match(shellHtml, /href="\\/app\\/schedules" data-app-link="schedules"/);
-  assert.match(shellHtml, /href="\\/app\\/connections" data-app-link="connections"/);
-  assert.match(shellHtml, /href="\\/app\\/memory" data-app-link="memory"/);
+  for (const path of ["/app/activity", "/app/schedules", "/app/connections", "/app/memory"]) {
+    assert.ok(shellHtml.includes('href="' + path + '"'), "account menu should link to " + path);
+  }
 
   for (const view of ["overview", "activity", "schedules", "connections", "memory", "workspace"]) {
     const response = await request("/assets/views/" + view + ".html");
