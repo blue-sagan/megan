@@ -161,7 +161,7 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
     if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
     outcome = action.kind === "workflow_run"
       ? await runBoundedWorkflow({
-          request: action.summary + "\n" + action.details,
+          request: (action.summary + "\n" + action.details).slice(0, 2000),
           ai: env.AI,
           infer: tenantProvider.infer,
           stepInfer: tenantProvider.infer,
