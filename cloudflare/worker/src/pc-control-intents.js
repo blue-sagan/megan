@@ -21,6 +21,8 @@ export function parsePcControlIntent(message) {
   if (!value || value.length > 4000) return null;
   let match = value.match(/\b(?:open|launch|start)\s+(?:the\s+)?(notepad|calculator|file explorer|explorer|visual studio code|vscode|microsoft edge|edge|google chrome|chrome|microsoft word|word|microsoft excel|excel|powerpoint|power point|outlook)\b/i);
   if (match) return action("launch_app", "Launch " + match[1] + " on Windows", { app_id: APPS[match[1].toLowerCase()] });
+  match = value.match(/\\b(?:open|browse|list|show)\\s+(?:my\\s+)?(Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\\s+folder)?\\b/i);
+  if (match) return action("list_directory", "List Windows folder " + match[1], { path: match[1] });
   match = value.match(/\b(?:open|visit|go to|navigate to)\s+(https?:\/\/[^\s"'<>]+|www\.[^\s"'<>]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s"'<>]*)?)(?:\s|$)/i);
   if (match) {
     let url = match[1].replace(/[),.;]+$/, "");
