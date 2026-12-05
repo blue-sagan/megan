@@ -130,3 +130,58 @@ test("lists run history only for the authenticated owner and parses each result"
   assert.deepEqual(db.calls[0].values, [scheduleId, "owner-123", 5]);
   assert.match(db.calls[0].sql, /r\.owner_id = \?/);
 });
+
+
+test("creates a recurring multi-step workflow for the authenticated owner", async () => {
+  const db = new FakeDb();
+  const task = await createScheduledTask({
+    db,
+    identity: { id: "owner-workflow" },
+    body: {
+      kind: "workflow_run",
+      summary: "Prepare a weekly product update",
+      details: "Research public release notes and prepare a concise draft.",
+      interval_minutes: 1440
+    },
+    now: Date.parse("2026-12-05T00:00:00.000Z")
+  });
+  assert.equal(task.kind, "workflow_run");
+  assert.equal(task.owner_id, "owner-workflow");
+  assert.equal(task.next_run_at, "2026-12-06T00:00:00.000Z");
+});
+
+test("cron runner executes scheduled bounded workflows without accessing private integrations", async () => {
+  const db = new FakeDb([{
+    id: "schedule-workflow",
+    owner_id: "owner-workflow",
+    kind: "workflow_run",
+    summary: "Prepare weekly product update",
+    details: "Research public release notes and prepare a concise draft.",
+    interval_minutes: 1440,
+    next_run_at: "2026-12-05T02:00:00.000Z"
+  }]);
+  let modelCalls = 0;
+  const result = await runDueSchedules({
+    env: {
+      DB: db,
+      AI: {
+        run: async (_model, input) => {
+          modelCalls += 1;
+          const system = input.messages?.[0]?.content || "";
+          if (system.includes("bounded workflow planner")) {
+            return { response: JSON.stringify({
+              title: "Prepare weekly product update",
+              steps: [{ kind: "draft_reply", summary: "Draft product update", details: "Write a short public update." }]
+            }) };
+          }
+          return { response: "A concise weekly product update draft." };
+        }
+      }
+    },
+    now: Date.parse("2026-12-05T03:00:00.000Z")
+  });
+  assert.deepEqual(result, { processed: 1, skipped: false });
+  assert.equal(modelCalls, 2);
+  assert.equal(db.batches.length, 1);
+  assert.equal(db.batches[0].length, 2);
+});
