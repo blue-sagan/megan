@@ -489,6 +489,7 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
     margin-top: 0;
     gap: 8px;
   }
+  .reference-bottom-grid .reference-model-panel { grid-column: 1 / -1; }
   .reference-panel { padding: 9px 11px; }
   .reference-rail { padding: 9px 10px; }
   .reference-rail>header, .reference-panel>header { padding-bottom: 6px; margin-bottom: 6px; }
