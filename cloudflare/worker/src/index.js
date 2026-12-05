@@ -1003,7 +1003,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     } catch (error) {
       return errorResponse(
         error instanceof Error ? error.message : "Cloud Browser Mode could not inspect this webpage.",
-        Number.isInteger(error?.status) ? error.status : 502
+        Number.isInteger(error?.status) ? error.status : (error instanceof TypeError ? 422 : 502)
       );
     }
   }
