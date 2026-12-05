@@ -160,13 +160,17 @@ function renderTaskResult(item) {
         url: safeHttpUrl(source.url)
       })).filter(source => source.url)
     : [];
-  if (!text && !sources.length) return "";
+  const imagePath = typeof result.image_path === "string" && /^generated-images\/[a-f0-9-]{36}\.jpg$/.test(result.image_path) ? result.image_path : "";
+  const imageLink = imagePath ? "<a href=\"/api/files?path=" + encodeURIComponent(imagePath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated image</a>" : "";
+  const videoUrl = safeHttpUrl(result.video || result.result?.video);
+  const videoLink = videoUrl ? "<a href=\"" + escapeHtml(videoUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated video</a>" : "";
+  if (!text && !sources.length && !imageLink && !videoLink) return "";
   const links = sources.length
     ? `<ul class="task-result-sources">${sources.map(source =>
         `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
       ).join("")}</ul>`
     : "";
-  return `<details class="task-result"><summary>View result${sources.length ? ` · ${sources.length} sources` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}</details>`;
+  return `<details class="task-result"><summary>View result${sources.length ? ` · ${sources.length} sources` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${imageLink}${videoLink}</details>`;
 }
 function renderActivity(items) {
   const host = $("#activity-rows");
