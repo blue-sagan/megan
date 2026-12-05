@@ -264,9 +264,11 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   const db = await requireDatabase(env);
   const pcAction = PC_CONTROL_ACTIONS.includes(kind) || PC_CONTROL_RISK_ACTIONS.includes(kind);
   let executionMode = "work";
+  let targetAgentId = null;
   if (pcAction) {
-    const paired = await db.prepare("SELECT execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
+    const paired = await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
     executionMode = normalizeExecutionMode(paired?.execution_mode);
+    targetAgentId = paired?.id || null;
   }
   const decision = classifyAction(kind, executionMode);
   if (decision === "blocked") {
@@ -342,11 +344,11 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   await db.batch([
     db.prepare(
       `INSERT INTO actions
-       (id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at, target_agent_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id, identity.id, kind, summary, details, JSON.stringify(payload),
-      status, decision, timestamp, timestamp
+      status, decision, timestamp, timestamp, targetAgentId
     ),
     db.prepare(
       `INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at)
