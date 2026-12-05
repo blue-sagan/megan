@@ -187,12 +187,18 @@ export async function exchangeDesktopCode(env, code, verifier) {
       typeof verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) {
     throw new Error("Desktop sign-in code is invalid or expired. Start again.");
   }
-  const codeRow = await env.DB.prepare(
-    "DELETE FROM m3gan_desktop_auth_codes WHERE code_hash=? AND expires_at>? RETURNING challenge_hash,user_id,tenant_id,email"
-  ).bind(await sha256(code), new Date().toISOString()).first();
-  if (!codeRow || await sha256(verifier) !== codeRow.challenge_hash) {
+  const codeHash = await sha256(code);
+  const now = new Date().toISOString();
+  const candidate = await env.DB.prepare(
+    "SELECT challenge_hash FROM m3gan_desktop_auth_codes WHERE code_hash=? AND expires_at>?"
+  ).bind(codeHash, now).first();
+  if (!candidate || await sha256(verifier) !== candidate.challenge_hash) {
     throw new Error("Desktop sign-in code is invalid or expired. Start again.");
   }
+  const codeRow = await env.DB.prepare(
+    "DELETE FROM m3gan_desktop_auth_codes WHERE code_hash=? AND expires_at>? RETURNING challenge_hash,user_id,tenant_id,email"
+  ).bind(codeHash, now).first();
+  if (!codeRow) throw new Error("Desktop sign-in code is invalid or expired. Start again.");
   const sessionToken = randomToken();
   const expiresAt = new Date(Date.now() + 604800000).toISOString();
   await env.DB.prepare(
