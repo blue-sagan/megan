@@ -26,6 +26,12 @@ APP_COMMANDS = {
     "calculator": ["calc.exe"],
     "explorer": ["explorer.exe"],
     "vscode": ["code"],
+    "edge": ["msedge.exe"],
+    "chrome": ["chrome.exe"],
+    "word": ["winword.exe"],
+    "excel": ["excel.exe"],
+    "powerpoint": ["powerpnt.exe"],
+    "outlook": ["outlook.exe"],
 }
 DEFAULT_API = "https://megan.melyqratech.site"
 MAX_POLL_SECONDS = 60
@@ -392,7 +398,7 @@ def execute_pc_action(
 ) -> str:
     if not isinstance(payload, dict):
         raise ValueError("Windows action payload must be an object.")
-    if kind in {"delete_file", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"} and decision != "requires_approval":
+    if kind in {"delete_file", "close_window", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"} and decision != "requires_approval":
         raise PermissionError("This sensitive Windows operation requires explicit approval.")
     if kind == "launch_app":
         app_id = payload.get("app_id")
@@ -444,7 +450,11 @@ def execute_pc_action(
             if not isinstance(query, str) or not query.strip() or len(query) > 120:
                 raise ValueError("Provide a search phrase of 1 to 120 characters.")
             matches = []
+            visited_directories = 0
             for current, directories, files in os.walk(path):
+                visited_directories += 1
+                if visited_directories > 2000:
+                    break
                 directories[:] = [name for name in directories if not name.startswith(".")][:100]
                 for name in files:
                     if query.casefold() in name.casefold():
