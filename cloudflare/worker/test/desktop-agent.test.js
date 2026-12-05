@@ -29,7 +29,7 @@ class DesktopDb {
           pairing.used_at = usedAt;
           return { tenant_id: pairing.tenant_id, user_id: pairing.user_id, device_name: pairing.device_name };
         }
-        if (sql.includes("FROM desktop_agents a JOIN tenants t ON t.id=a.tenant_id WHERE a.token_hash")) {
+        if (sql.includes("FROM desktop_agents a") && sql.includes("WHERE a.token_hash=?")) {
           const [tokenHash] = this.values;
           return [...db.agents.values()].find(agent =>
             agent.token_hash === tokenHash && !agent.revoked_at
