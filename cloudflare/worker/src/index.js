@@ -12,7 +12,7 @@ import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeploy
 import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, disconnectSupabase } from "./supabase.js";
 import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepositories, listWorkspaceGitHubIssues, listWorkspaceGitHubPullRequests, listWorkspaceGitHubBranches, listWorkspaceGitHubCommits, disconnectWorkspaceGitHub } from "./workspace-github.js";
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
-import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
+import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
 import { claimAction, claimApprovedAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
@@ -1293,6 +1293,47 @@ async function handleApi(request, env, identity, url, options = {}) {
       return errorResponse(error.message || "Outlook calendar events could not be loaded.", error.status || 500);
     }
   }
+  if (pathname === "/api/workspace/microsoft/todo/lists" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftTodoLists({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        top: searchParams.get("top") || 30, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft To Do lists could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/todo/tasks" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftTodoTasks({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        listId: searchParams.get("list_id") || "", top: searchParams.get("top") || 30,
+        fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft To Do tasks could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/contacts" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftContacts({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        top: searchParams.get("top") || 30, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft contacts could not be loaded.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/workspace/microsoft" && method === "DELETE") {
     try {
       return json(await disconnectWorkspaceMicrosoft({
@@ -1456,6 +1497,8 @@ async function handleApi(request, env, identity, url, options = {}) {
           : (isPlatformOwner && cloudflareConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+      outlook_tasks: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+      outlook_contacts: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
         whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },
