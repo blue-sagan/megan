@@ -31,7 +31,7 @@
         <article class="connector-card workspace-tools-card" data-workspace-tools>
           <div class="connector-top"><span class="connector-logo web">AI</span><span class="connector-status" id="workspace-tools-status">Checking…</span></div>
           <strong>Workspace files & visual tools</strong>
-          <p>Private cloud file storage, image understanding and image generation. These features work without installing the Windows companion.</p>
+          <p>Private cloud file storage, file uploads, image understanding and image generation. These features work without installing the Windows companion.</p>
           <div id="workspace-tools-capabilities" class="provider-notice" role="status" aria-live="polite">Checking available tools…</div>
           <div class="workspace-tool-section">
             <div class="workspace-tool-heading"><strong>Private workspace files</strong><button type="button" class="text-button" id="workspace-files-refresh">Refresh list</button></div>
@@ -45,6 +45,14 @@
               <label class="inline-check"><input id="workspace-file-overwrite" type="checkbox" /> Replace this file if it already exists</label>
               <button type="submit" class="secondary-button" id="workspace-file-write-submit">Prepare file write for approval</button>
               <div id="workspace-file-write-notice" class="provider-notice" role="status" aria-live="polite"></div>
+            </form>
+          </div>
+          <div class="workspace-tool-section">
+            <strong>Upload a private workspace file</strong>
+            <form id="workspace-file-upload-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-file-upload">Choose a file (text, PDF or image; max 10 MB, images max 5 MB)</label><input id="workspace-file-upload" type="file" accept=".txt,.md,.csv,.json,.xml,.js,.ts,.py,.html,.css,.pdf,.jpg,.jpeg,.png,.webp" required /></div>
+              <button type="submit" class="secondary-button" id="workspace-file-upload-submit">Upload to private workspace</button>
+              <div id="workspace-file-upload-notice" class="provider-notice" role="status" aria-live="polite"></div>
             </form>
           </div>
           <div class="workspace-tool-section">
