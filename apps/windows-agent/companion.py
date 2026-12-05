@@ -1,4 +1,4 @@
-"""Megan Windows companion: executes only human-approved, allowlisted app launches."""
+"""Megan Windows companion: executes typed, mode-gated local PC operations."""
 
 from __future__ import annotations
 
