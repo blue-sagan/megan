@@ -63,7 +63,10 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Drive | Metadata-only listing with `drive.metadata.readonly`; each signed-in user authorizes their own Google account |
-| GitHub | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |\n| Cloudflare | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |\n| Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |\n| Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
+| GitHub | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |
+| Cloudflare | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |
+| Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
+| Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
