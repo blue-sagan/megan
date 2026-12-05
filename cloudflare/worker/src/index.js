@@ -1146,6 +1146,18 @@ async function handleApi(request, env, identity, url, options = {}) {
         // Keep the capability manifest usable while an optional connector migration is not yet applied.
       }
     }
+    let workspaceMicrosoftApp = null;
+    let workspaceMicrosoftConnection = null;
+    if (env.DB) {
+      try {
+        [workspaceMicrosoftApp, workspaceMicrosoftConnection] = await Promise.all([
+          env.DB.prepare("SELECT client_id,encrypted_client_secret FROM tenant_microsoft_app_credentials WHERE tenant_id=?").bind(identity.id).first(),
+          env.DB.prepare("SELECT encrypted_refresh_token,email,display_name FROM tenant_microsoft_connections WHERE tenant_id=?").bind(identity.id).first()
+        ]);
+      } catch {
+        // Keep the capability manifest usable before the optional Microsoft migration is applied.
+      }
+    }
     const tenantSettings = env.DB
       ? await env.DB.prepare("SELECT provider FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
       : null;
