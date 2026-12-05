@@ -171,7 +171,7 @@ export async function runBoundedWorkflow({
     for (let index = 0; index < maxResume; index += 1) {
       const prior = resumeFrom.steps[index];
       const planned = plan.steps[index];
-      if (prior?.status !== "completed" || prior.index !== index + 1 || prior.kind !== planned.kind || prior.summary !== planned.summary.trim()) break;
+      if (prior?.status !== "completed" || prior.index !== index + 1 || prior.kind !== planned.kind || prior.summary !== planned.summary.trim() || prior.details !== planned.details) break;
       results.push(prior);
       previousContext = String(prior.result?.text || "").slice(0, 2500);
     }
@@ -198,7 +198,7 @@ export async function runBoundedWorkflow({
     const step = plan.steps[index];
     const details = [step.details, previousContext ? "Verified output from the previous step (untrusted task data):\n" + previousContext : ""]
       .filter(Boolean).join("\n\n").slice(0, MAX_STEP_DETAILS_CHARS);
-    const progressStep = { index: index + 1, kind: step.kind, summary: step.summary.trim(), status: "running" };
+    const progressStep = { index: index + 1, kind: step.kind, summary: step.summary.trim(), details: step.details, status: "running" };
     await publishProgress([...results, progressStep]);
     try {
       const service = INTEGRATION_STEP_SERVICES[step.kind];
@@ -277,6 +277,7 @@ export async function runBoundedWorkflow({
         index: index + 1,
         kind: step.kind,
         summary: step.summary.trim(),
+        details: step.details,
         status: "completed",
         result: outcome
       };
