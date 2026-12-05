@@ -18,6 +18,7 @@ import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, 
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
+import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
@@ -455,9 +456,30 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
       googleContext = "Google read-only lookup is temporarily unavailable. Continue without private Google data and tell the user the lookup could not be completed.";
     }
   }
+  const workspaceIntents = detectWorkspaceChatIntent(userMessage);
+  let workspaceContext = "";
+  if (workspaceIntents.length) {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      workspaceContext = await fetchWorkspaceChatContext({
+        intents: workspaceIntents,
+        message: userMessage,
+        db,
+        tenantId: identity.id,
+        encryptionKey,
+        fetchImpl
+      });
+    } catch (error) {
+      console.error("Megan workspace chat tool lookup failed:", error instanceof Error ? error.message : "unknown error");
+      workspaceContext = "The requested workspace integration lookup is temporarily unavailable. Continue without private integration data and tell the user the lookup could not be completed.";
+    }
+  }
   const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality));
+  const integrationContext = [googleContext, workspaceContext].filter(Boolean).join("\n\n");
   const messages = [
-    { role: "system", content: googleContext ? systemPrompt + "\n\n" + googleContext : systemPrompt },
+    { role: "system", content: integrationContext ? systemPrompt + "\n\n" + integrationContext : systemPrompt },
     ...history,
     { role: "user", content: userMessage }
   ];
