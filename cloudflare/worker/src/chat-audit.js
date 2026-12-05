@@ -1,4 +1,4 @@
-const ALLOWED_SERVICES = new Set(["gmail", "calendar", "drive", "github", "cloudflare", "supabase", "outlook", "whatsapp"]);
+const ALLOWED_SERVICES = new Set(["gmail", "calendar", "drive", "github", "cloudflare", "supabase", "outlook", "whatsapp", "workspace_files"]);
 
 export async function recordChatToolAccess({
   db,
