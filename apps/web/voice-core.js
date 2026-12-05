@@ -39,7 +39,7 @@
   }
 
   function splitSpeechText(value, maxChars = 900) {
-    const text = String(value ?? "").replace(/\\s+/g, " ").trim();
+    const text = String(value ?? "").replace(/\s+/g, " ").trim();
     if (!text) return [];
     const limit = Number.isSafeInteger(maxChars) ? Math.max(80, Math.min(2000, maxChars)) : 900;
     if (text.length <= limit) return [text];
@@ -47,7 +47,7 @@
     let remaining = text;
     while (remaining.length > limit) {
       const window = remaining.slice(0, limit);
-      const sentenceMatches = [...window.matchAll(/[.!?。！？](?=\\s|$)/g)];
+      const sentenceMatches = [...window.matchAll(/[.!?。！？](?=\s|$)/g)];
       const sentenceEnd = sentenceMatches.length ? sentenceMatches[sentenceMatches.length - 1].index + 1 : 0;
       let boundary = sentenceEnd >= Math.floor(limit * 0.55) ? sentenceEnd : window.lastIndexOf(" ");
       if (boundary < 1) boundary = limit;
