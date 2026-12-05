@@ -1,5 +1,5 @@
 <div class="app-view megan-reference-view" data-app-view="overview">
-  <section class="reference-command-center" aria-label="Megan AI command center">
+  <section class="reference-command-center" data-megan-dashboard aria-label="Megan AI command center">
     <header class="reference-topline">
       <div class="reference-clock-block">
         <span class="reference-date" id="dashboard-date">LOADING DATE</span>
@@ -82,7 +82,7 @@
     </section>
 
     <section class="reference-voice-dock" aria-label="Talk to Megan">
-      <div class="reference-voice-status"><i></i><span id="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
+      <div class="reference-voice-status"><i></i><span id="voice-status" class="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
       <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="reference-talk-icon">◉</span><span id="voice-launch-label">TALK TO MEGAN</span><span class="reference-talk-hint">START VOICE</span></button>
       <button type="button" class="reference-stop-button" id="voice-stop">STOP SPEAKING</button>
       <div class="reference-owner"><span>ACCOUNT OWNER</span><strong id="dashboard-owner">Loading account…</strong></div>
