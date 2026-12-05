@@ -28,6 +28,10 @@ test("detects explicit workspace integration requests and ignores unrelated or n
   assert.deepEqual(detectWorkspaceChatIntent("Show recent WhatsApp messages"), ["whatsapp"]);
   assert.deepEqual(detectWorkspaceChatIntent("Help me write a project plan"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Do not access GitHub"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Send a WhatsApp message to the customer"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Draft an Outlook reply"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Commit this change to GitHub"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Read my Outlook inbox and draft a reply"), ["outlook"]);
 });
 
 test("does not call connected services without explicit intent", async () => {
