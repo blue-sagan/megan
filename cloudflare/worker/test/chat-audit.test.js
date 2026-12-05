@@ -70,3 +70,15 @@ test("labels private integration access initiated by an autonomous workflow", as
   assert.equal(db.writes.length, 1);
   assert.deepEqual(JSON.parse(db.writes[0].values[3]), { source: "workflow", services: ["drive"] });
 });
+
+test("records workspace file-tool usage without storing file contents", async () => {
+  const db = fakeDb();
+  await recordChatToolAccess({
+    db,
+    ownerId: "tenant-files",
+    services: ["workspace_files"],
+    now: new Date("2026-12-06T20:00:00.000Z")
+  });
+  assert.equal(db.writes.length, 1);
+  assert.deepEqual(JSON.parse(db.writes[0].values[3]), { source: "chat", services: ["workspace_files"] });
+});
