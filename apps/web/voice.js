@@ -93,6 +93,13 @@
       || core.selectVoice(availableVoices(), selectedLanguage(), "");
   }
 
+  function prepareAudioOutput() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!speechAudioContext || speechAudioContext.state === "closed") speechAudioContext = new AudioContextClass();
+    if (speechAudioContext.state === "suspended") speechAudioContext.resume().catch(() => {});
+  }
+
   function setLaunchLabel(value) {
     const label = document.getElementById("voice-launch-label");
     if (label) label.textContent = value;
@@ -274,6 +281,7 @@
     if (listening) return;
     try {
       setStatus("Requesting microphone permission…");
+      prepareAudioOutput();
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
@@ -366,6 +374,11 @@
 
   async function speak(text) {
     if (!text) return;
+    window.speechSynthesis?.cancel();
+    if (speechAudioSource) {
+      try { speechAudioSource.onended = null; speechAudioSource.stop(); } catch {}
+      speechAudioSource = null;
+    }
     pauseMicrophoneForSpeech();
     try {
       const setting = selectedVoiceSetting();
@@ -393,7 +406,7 @@
     }
   }
 
-  function cancelSpeech() {
+  function cancelSpeech(resumeMicrophone = true) {
     window.speechSynthesis?.cancel();
     if (speechAudioSource) {
       const source = speechAudioSource;
@@ -401,7 +414,7 @@
       source.onended = null;
       try { source.stop(); } catch {}
     }
-    if (speaking) resumeMicrophoneAfterSpeech(250);
+    if (resumeMicrophone && speaking) resumeMicrophoneAfterSpeech(250);
   }
 
   button.addEventListener("click", () => listening ? stopListening() : startListening());
@@ -409,14 +422,15 @@
     try { localStorage.setItem(VOICE_STORAGE_KEY, voiceChoice.value); } catch {}
     setStatus("Megan’s voice selection saved on this device.");
   });
-  voicePreview?.addEventListener("click", () => speak("Hello. I'm Megan. This is the voice you selected for me."));
+  voicePreview?.addEventListener("click", () => { prepareAudioOutput(); speak("Hello. I'm Megan. This is the voice you selected for me."); });
   refreshVoiceChoices();
   window.speechSynthesis?.addEventListener?.("voiceschanged", refreshVoiceChoices);
   if (window.speechSynthesis && !availableVoices().length) {
     window.setTimeout?.(refreshVoiceChoices, 500);
   }
   stopButton?.addEventListener("click", () => {
-    cancelSpeech();
+    cancelSpeech(false);
+    clearTimeout(resumeTimer);
     speaking = false;
     if (listening) {
       stream?.getAudioTracks().forEach(track => { track.enabled = true; });
@@ -442,7 +456,7 @@
   });
   window.addEventListener("beforeunload", () => {
     stopListening();
-    cancelSpeech();
+    cancelSpeech(false);
     if (speechAudioContext && speechAudioContext.state !== "closed") speechAudioContext.close();
   });
 })();
