@@ -14,7 +14,7 @@ test("publishes the requested agent tool catalog with honest capability status",
 
 test("does not execute code when the isolated sandbox binding is missing", async () => {
   await assert.rejects(
-    executeAgentTool({ tool: "code_execution", args: { code: "1+1" }, env: {} }),
+    executeAgentTool({ tool: "code_execution", args: { code: "1+1" }, env: {}, approved: true, tenantId: "tenant-a" }),
     /isolated code sandbox is not configured/i
   );
 });
@@ -45,7 +45,9 @@ test("applies patches only through the isolated sandbox adapter", async () => {
   const result = await executeAgentTool({
     tool: "apply_patch",
     args: { patch: "*** Begin Patch\n*** End Patch" },
-    env: { CODE_SANDBOX: { applyPatch: async value => { patch = value; return { applied: true }; } } }
+    env: { CODE_SANDBOX: { applyPatch: async value => { patch = value; return { applied: true }; } } },
+    approved: true,
+    tenantId: "tenant-a"
   });
   assert.equal(patch, "*** Begin Patch\n*** End Patch");
   assert.deepEqual(result, { applied: true });
