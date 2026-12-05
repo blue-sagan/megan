@@ -1091,7 +1091,7 @@ async function serveAsset(request, env) {
 
   const url = new URL(request.url);
   if (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/") url.pathname = "/landing.html";
-  if (url.pathname === "/app" || url.pathname === "/app/") url.pathname = "/index.html";
+  if (url.pathname === "/app" || url.pathname === "/app/" || url.pathname.startsWith("/app/")) url.pathname = "/index.html";
   if (url.pathname === "/login" || url.pathname === "/login/") url.pathname = "/login.html";
   if (url.pathname.startsWith("/assets/")) {
     url.pathname = url.pathname.slice("/assets".length);
