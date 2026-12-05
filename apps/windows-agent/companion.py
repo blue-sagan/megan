@@ -258,14 +258,7 @@ def pair_device(
 def default_user_roots() -> list[Path]:
     home = Path.home()
     names = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
-    roots = []
-    for name in names:
-        candidate = home / name
-        if candidate.exists() and candidate.is_dir():
-            roots.append(candidate.resolve())
-    if not roots:
-        roots.append(home.resolve())
-    return roots
+    return [(home / name).resolve(strict=False) for name in names]
 
 
 def resolve_user_path(value: str, roots: list[Path] | None = None) -> Path:
