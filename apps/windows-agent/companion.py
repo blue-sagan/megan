@@ -266,7 +266,11 @@ def resolve_user_path(value: str, roots: list[Path] | None = None) -> Path:
         raise ValueError("A valid absolute path is required.")
     candidate = Path(value).expanduser()
     if not candidate.is_absolute():
-        raise ValueError("Use an absolute path inside your Windows user folders.")
+        normalized = value.replace("/", "\\").lstrip("\\")
+        first = normalized.split("\\", 1)[0].casefold()
+        if first not in {"desktop", "documents", "downloads", "pictures", "music", "videos"}:
+            raise ValueError("Use an absolute path or a path relative to Desktop, Documents, Downloads, Pictures, Music or Videos.")
+        candidate = Path.home() / normalized
     resolved = candidate.resolve(strict=False)
     allowed = [Path(root).resolve(strict=False) for root in (roots or default_user_roots())]
     if not any(resolved == root or root in resolved.parents for root in allowed):
