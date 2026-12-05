@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  createDesktopAgentPairing,
+  pairDesktopAgent,
+  authenticateDesktopAgent,
+  claimApprovedDesktopAction,
+  completeDesktopAction,
+  revokeDesktopAgent
+} from "../src/desktop-agent.js";
+
+class DesktopDb {
+  constructor() {
+    this.pairings = new Map();
+    this.agents = new Map();
+    this.action = null;
+  }
+
+  prepare(sql) {
+    const db = this;
+    return {
+      values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        if (sql.includes("UPDATE desktop_agent_pairing_codes")) {
+          const [usedAt, codeHash, now] = this.values;
+          const pairing = db.pairings.get(codeHash);
+          if (!pairing || pairing.used_at || pairing.expires_at <= now) return null;
+          pairing.used_at = usedAt;
+          return { tenant_id: pairing.tenant_id, user_id: pairing.user_id, device_name: pairing.device_name };
+        }
+        if (sql.includes("FROM desktop_agents WHERE token_hash")) {
+          const [tokenHash] = this.values;
+          return [...db.agents.values()].find(agent =>
+            agent.token_hash === tokenHash && !agent.revoked_at
+          ) || null;
+        }
+        if (sql.includes("UPDATE actions") && sql.includes("RETURNING id, kind")) {
+          const [leaseToken, agentId, updatedAt, tenantId] = this.values;
+          const action = db.action;
+          if (!action || action.owner_id !== tenantId || action.kind !== "launch_app" ||
+              action.decision !== "requires_approval" || action.status !== "approved") return null;
+          Object.assign(action, {
+            status: "executing", execution_token: leaseToken,
+            execution_agent_id: agentId, updated_at: updatedAt,
+            attempt_count: (action.attempt_count || 0) + 1
+          });
+          return { ...action };
+        }
+        if (sql.includes("UPDATE actions") && sql.includes("execution_agent_id")) {
+          const [status, result, updatedAt, actionId, tenantId, agentId, leaseToken] = this.values;
+          const action = db.action;
+          if (!action || action.id !== actionId || action.owner_id !== tenantId ||
+              action.kind !== "launch_app" || action.status !== "executing" ||
+              action.execution_agent_id !== agentId || action.execution_token !== leaseToken) return null;
+          Object.assign(action, {
+            status, result, updated_at: updatedAt,
+            execution_agent_id: null, execution_token: null
+          });
+          return { ...action };
+        }
+        return null;
+      },
+      async run() {
+        const v = this.values;
+        if (sql.includes("INSERT INTO desktop_agent_pairing_codes")) {
+          db.pairings.set(v[0], {
+            code_hash:v[0],tenant_id:v[1],user_id:v[2],device_name:v[3],
+            created_at:v[4],expires_at:v[5],used_at:null
+          });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT INTO desktop_agents")) {
+          db.agents.set(v[0], {
+            id:v[0],tenant_id:v[1],user_id:v[2],device_name:v[3],
+            token_hash:v[4],created_at:v[5],last_seen_at:v[6],revoked_at:null
+          });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.includes("UPDATE desktop_agents SET last_seen_at")) {
+          const [lastSeen,id] = v;
+          const agent=db.agents.get(id);
+          if (agent && !agent.revoked_at) agent.last_seen_at=lastSeen;
+          return { meta: { changes: agent && !agent.revoked_at ? 1 : 0 } };
+        }
+        if (sql.includes("UPDATE desktop_agents SET revoked_at")) {
+          const [revokedAt,tenantId,id] = v;
+          const agent=db.agents.get(id);
+          if (agent && agent.tenant_id===tenantId) agent.revoked_at=revokedAt;
+          return { meta: { changes: agent && agent.tenant_id===tenantId ? 1 : 0 } };
+        }
+        return { meta: { changes: 0 } };
+      },
+      async all() { return { results: [...db.agents.values()] }; }
+    };
+  }
+}
+
+test("creates a short-lived one-time pairing code without storing its plaintext", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const result = await createDesktopAgentPairing({
+    db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now
+  });
+  assert.equal(result.expires_at, "2026-12-05T12:10:00.000Z");
+  assert.match(result.code, /^[A-Za-z0-9_-]{40,64}$/);
+  assert.equal(db.pairings.size, 1);
+  assert.equal(db.pairings.has(result.code), false);
+});
+
+test("consumes a pairing code once and returns a random device credential whose hash alone is stored", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({
+    db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now
+  });
+  const agent = await pairDesktopAgent({
+    db, pairingCode:pairing.code, deviceName:"Office PC", now
+  });
+  assert.ok(agent.id);
+  assert.match(agent.token, /^[A-Za-z0-9_-]{40,64}$/);
+  assert.equal(db.agents.size, 1);
+  const stored = db.agents.get(agent.id);
+  assert.notEqual(stored.token_hash, agent.token);
+  assert.equal(stored.tenant_id, "workspace-1");
+  await assert.rejects(() => pairDesktopAgent({
+    db, pairingCode:pairing.code, deviceName:"Second PC", now
+  }), error => error.status === 401);
+});
+
+test("paired devices authenticate by token hash and revoked devices are rejected", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({
+    db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now
+  });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const auth = await authenticateDesktopAgent({ db, token:paired.token, now });
+  assert.equal(auth.id, paired.id);
+  assert.equal(await authenticateDesktopAgent({ db, token:"invalid", now }), null);
+  await revokeDesktopAgent({ db, tenantId:"workspace-1", agentId:paired.id, now });
+  assert.equal(await authenticateDesktopAgent({ db, token:paired.token, now }), null);
+});
+
+test("paired device claims only an approved allowlisted launch and reports only with its lease", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({
+    db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now
+  });
+  const agent = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  db.action = {
+    id:"action-1",owner_id:"workspace-1",kind:"launch_app",decision:"requires_approval",
+    status:"approved",payload_json:JSON.stringify({app_id:"notepad"}),attempt_count:0
+  };
+  const claimed = await claimApprovedDesktopAction({ db, agent, now });
+  assert.equal(claimed.payload.app_id, "notepad");
+  assert.ok(claimed.lease_token);
+  assert.equal(await claimApprovedDesktopAction({ db, agent, now }), null);
+  assert.equal(await completeDesktopAction({
+    db,agent,actionId:"action-1",leaseToken:"wrong-token",success:true,result:"Started",now
+  }), null);
+  const completed = await completeDesktopAction({
+    db,agent,actionId:"action-1",leaseToken:claimed.lease_token,
+    success:true,result:"Started allowlisted application: notepad.",now
+  });
+  assert.equal(completed.status,"completed");
+  assert.equal(db.action.execution_token,null);
+});
