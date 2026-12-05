@@ -39,7 +39,12 @@
   }
 
   function selectedLanguage() {
-    return language?.value || navigator.language || "en-US";
+    const selected = language?.value || "";
+    return !selected || selected === "auto" ? (navigator.language || "en-US") : selected;
+  }
+
+  function transcriptionLanguage() {
+    return language?.value === "auto" ? "auto" : selectedLanguage();
   }
 
   function savedVoiceId() {
@@ -202,7 +207,7 @@
         credentials: "same-origin",
         headers: {
           "Content-Type": blob.type || "audio/webm",
-          "X-Megan-Voice-Language": selectedLanguage()
+          "X-Megan-Voice-Language": transcriptionLanguage()
         },
         body: blob,
         signal: controller.signal
