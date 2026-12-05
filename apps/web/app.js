@@ -21,7 +21,7 @@ const labels = {
 };
 const approvalKinds = new Set([
   "send_message", "send_whatsapp_message", "launch_app", "submit_form", "book_travel", "submit_expense_report",
-  "purchase_item", "publish_post", "reply_review"
+  "purchase_item", "publish_post", "reply_review", "agent_tool_execution"
 ]);
 const $ = (selector) => document.querySelector(selector);
 const modal = $("#task-modal");
