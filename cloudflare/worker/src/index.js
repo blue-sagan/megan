@@ -574,7 +574,13 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
 
   let pendingToolAction = null;
   const proposedTool = parseAgentToolRequest(reply);
-  if (proposedTool && availableTools.has(proposedTool.tool)) {
+  const toolRequestAvailable = proposedTool && (proposedTool.tool === "programmatic_tool_calling"
+    ? proposedTool.arguments.calls.every(call => availableTools.has(call.tool))
+    : availableTools.has(proposedTool.tool));
+  if (proposedTool && !toolRequestAvailable) {
+    reply = "That tool is not currently configured for this deployment. I have not created or executed an action.";
+  }
+  if (toolRequestAvailable) {
     const summary = proposedTool.tool === "programmatic_tool_calling"
       ? "Run " + proposedTool.arguments.calls.length + " approved tool calls"
       : "Run " + proposedTool.tool.replaceAll("_", " ");
