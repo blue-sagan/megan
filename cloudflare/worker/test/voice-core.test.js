@@ -67,3 +67,11 @@ test("maps Kokoro voice identifiers to their supported speech locales", () => {
   assert.equal(voice.kokoroLanguageForVoice("hm_omega"), "hi");
   assert.equal(voice.kokoroLanguageForVoice("unknown"), null);
 });
+
+test("uses a Kokoro voice only when it matches the selected speech language", () => {
+  assert.equal(voice.canUseKokoroVoice("af_heart", "en-KE"), true);
+  assert.equal(voice.canUseKokoroVoice("bf_emma", "en-GB"), true);
+  assert.equal(voice.canUseKokoroVoice("ef_dora", "es-ES"), true);
+  assert.equal(voice.canUseKokoroVoice("af_heart", "sw-KE"), false);
+  assert.equal(voice.canUseKokoroVoice("ff_siwis", "en-US"), false);
+});
