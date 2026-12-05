@@ -1,7 +1,9 @@
 import {
   listWorkspaceGitHubRepositories,
   listWorkspaceGitHubIssues,
-  listWorkspaceGitHubPullRequests
+  listWorkspaceGitHubPullRequests,
+  listWorkspaceGitHubBranches,
+  listWorkspaceGitHubCommits
 } from "./workspace-github.js";
 import { listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments } from "./workspace-cloudflare.js";
 import { listSupabaseProjects } from "./supabase.js";
@@ -9,7 +11,7 @@ import { listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, l
 import { listWorkspaceWhatsAppMessages } from "./whatsapp-cloud.js";
 
 const CONNECTORS = Object.freeze({
-  github: { repositories: listWorkspaceGitHubRepositories, issues: listWorkspaceGitHubIssues, pullRequests: listWorkspaceGitHubPullRequests },
+  github: { repositories: listWorkspaceGitHubRepositories, issues: listWorkspaceGitHubIssues, pullRequests: listWorkspaceGitHubPullRequests, branches: listWorkspaceGitHubBranches, commits: listWorkspaceGitHubCommits },
   cloudflare: { workers: listWorkspaceCloudflareWorkers, deployments: listWorkspaceCloudflareDeployments },
   supabase: { projects: listSupabaseProjects },
   outlook: { messages: listWorkspaceMicrosoftMessages, events: listWorkspaceMicrosoftCalendarEvents, todoLists: listWorkspaceMicrosoftTodoLists, todoTasks: listWorkspaceMicrosoftTodoTasks, contacts: listWorkspaceMicrosoftContacts },
@@ -24,7 +26,7 @@ export function detectWorkspaceChatIntent(message) {
   const accountContext = /\b(my|our|workspace|connected|account)\b/i.test(value);
   if (writeOnly && !readVerb) return intents;
   if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(github|cloudflare|supabase|outlook|microsoft 365|office 365|whatsapp|whats app)\b/i.test(value)) return intents;
-  if ((/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) || (Boolean(extractRepository(value)) && /\b(issues?|pull requests?|prs?)\b/i.test(value))) intents.push("github");
+  if ((/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) || (Boolean(extractRepository(value)) && /\b(issues?|pull requests?|prs?|branches|commits)\b/i.test(value))) intents.push("github");
   if (/\bcloudflare\b/i.test(value) && (accountContext || (readVerb && /\b(workers?|scripts?|deployments?)\b/i.test(value)) || (extractWorkerName(value) && /\bdeployments?\b/i.test(value)))) intents.push("cloudflare");
   if (/\bsupabase\b/i.test(value) && (accountContext || (readVerb && /\bprojects?\b/i.test(value)))) intents.push("supabase");
   if (/\b(outlook|microsoft 365|office 365|microsoft to do|microsoft todo)\b/i.test(value) && (accountContext || (readVerb && /\b(inbox|emails?|mail|messages?|calendar|meetings?|events?|tasks?|to-do|todo|contacts?)\b/i.test(value)))) intents.push("outlook");
@@ -71,7 +73,11 @@ export async function fetchWorkspaceChatContext({
     try {
       if (service === "github") {
         const repository = extractRepository(message);
-        if (repository && (resourceKind === "read_github_pull_requests" || (!resourceKind && /\b(pull requests?|prs?)\b/i.test(message)))) {
+        if (repository && resourceKind === "read_github_branches") {
+          output.github = await connectors.github.branches({ ...options, repository });
+        } else if (repository && resourceKind === "read_github_commits") {
+          output.github = await connectors.github.commits({ ...options, repository });
+        } else if (repository && (resourceKind === "read_github_pull_requests" || (!resourceKind && /\b(pull requests?|prs?)\b/i.test(message)))) {
           output.github = await connectors.github.pullRequests({ ...options, repository });
         } else if (repository && (resourceKind === "read_github_issues" || (!resourceKind && /\bissues?\b/i.test(message)))) {
           output.github = await connectors.github.issues({ ...options, repository });
