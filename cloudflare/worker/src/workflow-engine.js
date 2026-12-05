@@ -149,6 +149,7 @@ export async function runBoundedWorkflow({
         const context = await fetchContext({
           intents: [service],
           message: cleanRequest,
+          resourceKind: step.kind,
           db,
           tenantId,
           encryptionKey,
