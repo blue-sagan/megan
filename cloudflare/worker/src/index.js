@@ -18,6 +18,7 @@ import { notionConnectionStatus, connectWorkspaceNotion, searchWorkspaceNotion, 
 import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry, setDesktopAgentExecutionMode } from "./desktop-agent.js";
 import { PC_CONTROL_ACTIONS, PC_CONTROL_RISK_ACTIONS, normalizeExecutionMode } from "./execution-mode.js";
+import { parsePcControlIntent } from "./pc-control-intents.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
@@ -485,6 +486,57 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   } else {
     conversationId = crypto.randomUUID();
     isNewConversation = true;
+  }
+
+  const pcIntent = parsePcControlIntent(userMessage);
+  if (pcIntent) {
+    const pairedDevice = await db.prepare(
+      "SELECT id, device_name, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1"
+    ).bind(identity.id).first();
+    if (!pairedDevice) {
+      return errorResponse("Pair your Windows companion in Connections before asking Megan to control this PC.", 409);
+    }
+    const actionResponse = await createAction(new Request("https://megan.melyqratech.site/api/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pcIntent)
+    }), env, identity, fetchImpl);
+    const actionData = await actionResponse.json().catch(() => ({}));
+    if (!actionResponse.ok) return errorResponse(actionData.detail || "Megan could not prepare the Windows operation.", actionResponse.status);
+    const executionMode = normalizeExecutionMode(pairedDevice.execution_mode);
+    const sensitive = actionData.decision === "requires_approval";
+    const reply = executionMode === "work"
+      ? "Work Mode: I prepared “" + actionData.summary + "” for " + pairedDevice.device_name + ". It is waiting in your approval inbox; nothing has run yet."
+      : sensitive
+        ? "X-Mode is active, but this operation is sensitive. I placed “" + actionData.summary + "” in your approval inbox; nothing will run until you approve it."
+        : "X-Mode is active on " + pairedDevice.device_name + ". I queued “" + actionData.summary + "” for direct execution and will report the result when the companion finishes.";
+    try {
+      await recordAiUsageCompletion(db, identity.id, usageReservation.usageDate, 0);
+    } catch { console.error("Megan could not persist Windows action usage metadata."); }
+    const timestamp = new Date().toISOString();
+    const statements = [];
+    if (isNewConversation) {
+      statements.push(db.prepare(
+        "INSERT INTO conversations (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind(conversationId, identity.id, userMessage.slice(0, 80), timestamp, timestamp));
+    }
+    statements.push(db.prepare(
+      "INSERT INTO conversation_messages (id, conversation_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'user', ?, ?)"
+    ).bind(crypto.randomUUID(), conversationId, identity.id, userMessage, timestamp));
+    statements.push(db.prepare(
+      "INSERT INTO conversation_messages (id, conversation_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)"
+    ).bind(crypto.randomUUID(), conversationId, identity.id, reply, timestamp));
+    statements.push(db.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND owner_id=?")
+      .bind(timestamp, conversationId, identity.id));
+    await db.batch(statements);
+    return json({
+      conversation_id: conversationId,
+      reply,
+      model: "windows-companion",
+      agent: { id: "windows-control", name: "Megan Windows Control", description: "Approval-aware local Windows companion", capabilities: ["pc_control", "file_operations", "desktop_automation"] },
+      fallback_used: false,
+      action: actionData
+    });
   }
 
   const [historyResult, memoriesResult] = await Promise.all([
