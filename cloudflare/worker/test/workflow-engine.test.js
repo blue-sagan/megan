@@ -125,6 +125,7 @@ test("runs a read-only connected-service step only after explicit service intent
   });
   assert.equal(received.tenantId, "tenant-1");
   assert.deepEqual(received.intents, ["outlook"]);
+  assert.equal(received.resourceKind, "read_outlook_todo");
   assert.equal(result.status, "completed");
   assert.match(result.steps[0].result.text, /prepare the release tomorrow/i);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE CONNECTED TASK RECORD/);
