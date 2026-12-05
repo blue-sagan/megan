@@ -1,4 +1,4 @@
-const viewNames = ["overview", "schedules", "connections", "workspace", "memory", "activity"];
+const viewNames = ["overview", "approvals", "schedules", "connections", "workspace", "memory", "activity"];
 const scripts = [
   "service-mode.js",
   "provider-connections.js",
@@ -38,6 +38,7 @@ async function loadScripts() {
 
 const routeForView = {
   overview: "/app",
+  approvals: "/app/approvals",
   activity: "/app/activity",
   schedules: "/app/schedules",
   connections: "/app/connections",
@@ -61,13 +62,14 @@ function showView(name, options = {}) {
   });
   document.querySelectorAll("[data-app-link]").forEach((link) => {
     const linkView = link.dataset.appLink;
-    link.classList.toggle("active", linkView === selected || (selected === "overview" && linkView === "approvals"));
+    link.classList.toggle("active", linkView === selected);
     if (linkView === selected) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   if (!options.preserveScroll) window.scrollTo({ top: 0, behavior: "auto" });
   const title = {
     overview: "JARVIS COMMAND CENTER",
+    approvals: "APPROVAL INBOX",
     activity: "ACTIVITY LOG",
     schedules: "SCHEDULED RESEARCH",
     connections: "CONNECTIONS & SETUP",
@@ -76,20 +78,10 @@ function showView(name, options = {}) {
   }[selected];
   const breadcrumb = document.querySelector(".breadcrumb strong");
   if (breadcrumb) breadcrumb.textContent = title;
-  if (selected === "overview" && window.location.hash === "#approvals") {
-    requestAnimationFrame(() => document.querySelector("#approvals")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
   document.querySelector("#sidebar")?.classList.remove("open");
 }
 
 function navigate(name, options = {}) {
-  if (name === "approvals") {
-    if (!options.popstate) history.pushState({ view: "overview" }, "", "/app#approvals");
-    else if (window.location.hash !== "#approvals") history.replaceState({ view: "overview" }, "", "/app#approvals");
-    showView("overview", { preserveScroll: true });
-    requestAnimationFrame(() => document.querySelector("#approvals")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    return;
-  }
   const target = routeForView[name] || routeForView.overview;
   if (!options.popstate && window.location.pathname !== target) history.pushState({ view: name }, "", target);
   showView(name);

@@ -4,7 +4,7 @@ import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
-import { listModelProviders, encryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, resolveTenantProvider } from "./provider-vault.js";
+import { listModelProviders, encryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, resolveTenantProvider, listProviderModels, decryptProviderSecret } from "./provider-vault.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
@@ -369,8 +369,9 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   if (configuredProvider !== "workers_ai" && typeof tenantProvider.infer === "function") {
     try {
       inference = await tenantProvider.infer({ messages, max_tokens: 900, temperature: 0.4 });
-    } catch {
-      return errorResponse("The workspace AI provider and available fallback models could not respond.", 502);
+    } catch (error) {
+      console.error("Megan chat provider inference failed:", error instanceof Error ? error.message : "unknown provider error");
+      return errorResponse(error instanceof Error ? error.message.slice(0, 240) : "The workspace AI provider and available fallback models could not respond.", 502);
     }
   } else {
     try {
@@ -887,8 +888,29 @@ async function handleApi(request, env, identity, url, options = {}) {
       providers: listModelProviders().map(provider => ({ ...provider, connected: connected.has(provider.id) })),
       active_provider: activeProvider,
       active_model: activeModel,
-      workers_ai_connected: Boolean(env.AI)
+      workers_ai_model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
+      workers_ai_connected: Boolean(env.AI && typeof env.AI.run === "function")
     });
+  }
+  if (pathname === "/api/ai/providers/models" && method === "GET") {
+    const provider = (searchParams.get("provider") || "").trim().toLowerCase();
+    if (provider === "workers_ai") {
+      if (!(env.AI && typeof env.AI.run === "function")) return errorResponse("Workers AI is not enabled for this deployment.", 503);
+      const configured = env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL;
+      return json({ provider, models: [{ id: configured, name: configured + " · deployment default" }], source: "deployment" });
+    }
+    if (!listModelProviders().some(item => item.id === provider)) return errorResponse("Choose a supported AI provider.", 422);
+    const db = await requireDatabase(env);
+    const credential = await db.prepare("SELECT encrypted_api_key FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?").bind(identity.id, provider).first();
+    if (!credential?.encrypted_api_key) return errorResponse("Connect this provider before loading its models.", 404);
+    const encryptionKey = decodeProviderEncryptionKey(env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY);
+    const apiKey = await decryptProviderSecret(credential.encrypted_api_key, encryptionKey);
+    try {
+      const models = await listProviderModels({ provider, apiKey, fetchImpl: options.fetchImpl || fetch });
+      return json({ provider, models, source: "provider_api" });
+    } catch (error) {
+      return errorResponse(error.message || "The provider model list could not be loaded.", 502);
+    }
   }
   if (pathname === "/api/ai/providers/active" && method === "PUT") {
     const body = await readJson(request, 4096);

@@ -120,9 +120,11 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
     assert.match(appHtml, /href="\/m3gan-app-logo\.webp"/);
     assert.match(appHtml, /src="\/m3gan-app-logo\.webp"/);
   }
-  const deepAppRoute = await request("/app/activity", { headers: { Cookie: cookie } });
-  assert.equal(deepAppRoute.status, 200, "deep app routes must resolve to the authenticated app shell");
-  assert.match(await deepAppRoute.text(), /data-app-root/);
+  for (const path of ["/app/activity", "/app/approvals"]) {
+    const deepAppRoute = await request(path, { headers: { Cookie: cookie } });
+    assert.equal(deepAppRoute.status, 200, path + " must resolve to the authenticated app shell");
+    assert.match(await deepAppRoute.text(), /data-app-root/);
+  }
 
   const appShell = await request("/app", { headers: { Cookie: cookie } });
   const shellHtml = await appShell.text();
@@ -134,17 +136,17 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   const primaryEnd = shellHtml.indexOf("</nav>", primaryStart);
   const primaryNavigation = shellHtml.slice(primaryStart, primaryEnd);
   assert.doesNotMatch(primaryNavigation, /Activity log|Scheduled research|Connections|Memory/);
-  for (const path of ["/app/activity", "/app/schedules", "/app/connections", "/app/memory"]) {
+  for (const path of ["/app/approvals", "/app/activity", "/app/schedules", "/app/connections", "/app/memory"]) {
     assert.ok(shellHtml.includes('href="' + path + '"'), "account menu should link to " + path);
   }
 
-  for (const view of ["overview", "activity", "schedules", "connections", "memory", "workspace"]) {
+  for (const view of ["overview", "approvals", "activity", "schedules", "connections", "memory", "workspace"]) {
     const response = await request("/assets/views/" + view + ".html");
     assert.equal(response.status, 200, view + " view fragment should be independently served");
     assert.match(response.headers.get("content-type"), /text\/html/);
     const fragment = await response.text();
     assert.match(fragment, new RegExp('data-app-view="' + view + '"'));
-    const expectedSection = { overview:"chat", activity:"activity", schedules:"schedules", connections:"connections", memory:"memory", workspace:"workspace-panel" }[view];
+    const expectedSection = { overview:"voice-console", approvals:"approvals", activity:"activity", schedules:"schedules", connections:"connections", memory:"memory", workspace:"workspace-panel" }[view];
     assert.ok(fragment.includes('id="' + expectedSection + '"'), view + " fragment should contain its own view section");
   }
 

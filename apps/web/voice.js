@@ -34,6 +34,8 @@
     }
     button.classList.remove("is-listening");
     button.setAttribute("aria-pressed", "false");
+    const label = document.getElementById("voice-launch-label");
+    if (label) label.textContent = "Start talking";
     setStatus("Voice is off");
   }
 
@@ -65,6 +67,8 @@
     sessionActive = false;
     button.classList.add("is-listening");
     button.setAttribute("aria-pressed", "true");
+    const label = document.getElementById("voice-launch-label");
+    if (label) label.textContent = "Listening · tap to stop";
     setStatus('Listening for "Hey Megan"…');
 
     recognition.onresult = (event) => {
@@ -101,6 +105,8 @@
         setStatus("Microphone permission was denied. Allow microphone access in your browser.");
       } else if (event.error === "no-speech") {
         setStatus('Still listening for "Hey Megan"…');
+      } else if (event.error === "network") {
+        setStatus("Your browser voice service is unavailable. Check internet access or use text chat while it reconnects.");
       } else if (event.error !== "aborted") {
         setStatus("Voice recognition stopped: " + event.error);
       }
@@ -150,6 +156,7 @@
   window.addEventListener("megan:reply", event => {
     if (listening && event.detail?.reply) speak(event.detail.reply);
   });
+  window.addEventListener("megan:chat-error", event => { if (listening && event.detail?.message) setStatus(event.detail.message); });
   window.addEventListener("beforeunload", () => {
     stopListening();
     window.speechSynthesis?.cancel();

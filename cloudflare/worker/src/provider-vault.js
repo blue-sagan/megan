@@ -58,6 +58,33 @@ function sanitizeProviderError(status) {
   if (status === 429) return "Provider rate limit or billing quota reached. Check the provider account.";
   return "Provider could not be reached or rejected the connection test.";
 }
+export function normalizeProviderModels(provider, payload) {
+  let rows = [];
+  if (provider === "gemini") {
+    rows = (Array.isArray(payload?.models) ? payload.models : [])
+      .filter(item => Array.isArray(item.supportedGenerationMethods) && item.supportedGenerationMethods.includes("generateContent"))
+      .map(item => ({ id: String(item.name || "").replace("models/", ""), name: String(item.displayName || item.name || "") }));
+  } else {
+    const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
+    rows = source.map(item => ({ id: String(item.id || item.name || ""), name: String(item.name || item.display_name || item.id || item.name || "") }));
+  }
+  const excluded = /embedding|whisper|tts|dall-e|moderation|text-ada|text-babbage|text-davinci/i;
+  return rows.filter(item => item.id && item.id.length <= 120 && !excluded.test(item.id))
+    .map(item => ({ id: item.id, name: item.name || item.id }))
+    .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 250);
+}
+export async function listProviderModels({ provider, apiKey, fetchImpl = fetch }) {
+  const config = PROVIDERS[provider];
+  if (!config) throw new Error("Unsupported AI model provider.");
+  const response = await fetchImpl(config.origin + config.modelsPath, {
+    method: "GET",
+    headers: { Accept: "application/json", ...providerHeaders(config, apiKey) },
+    signal: AbortSignal.timeout(10000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(sanitizeProviderError(response.status));
+  return normalizeProviderModels(provider, payload);
+}
 export async function testProviderConnection({ provider, apiKey, model, fetchImpl = fetch }) {
   const config = PROVIDERS[provider];
   if (!config) throw new Error("Unsupported AI model provider.");
