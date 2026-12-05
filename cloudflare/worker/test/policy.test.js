@@ -81,3 +81,7 @@ test("requires approval for supported destructive Windows actions", () => {
   assert.equal(classifyAction("delete_file"), "requires_approval");
   assert.equal(classifyAction("close_window"), "requires_approval");
 });
+
+test("requires approval for workspace file writes, patches and image generation", () => {
+  assert.equal(classifyAction("agent_tool_execution"), "requires_approval");
+});
