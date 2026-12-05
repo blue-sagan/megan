@@ -55,8 +55,11 @@
       input.value = data.url || url;
       result.textContent = data.markdown || "No readable text was returned.";
       result.hidden = false;
-      notice.textContent = "Page inspected · read-only · " +
-        (data.truncated ? "output shortened to protect the workspace." : "page text is ready to review.");
+      const usage = Number.isFinite(Number(data.browser_time_ms)) && data.browser_time_ms !== null
+        ? " Browser time: " + (Number(data.browser_time_ms) / 1000).toFixed(2) + "s."
+        : "";
+      notice.textContent = "Page inspected · read-only." + usage + " " +
+        (data.truncated ? "Output shortened to protect the workspace." : "Page text is ready to review.");
     } catch (error) {
       notice.textContent = error.message;
     } finally {
