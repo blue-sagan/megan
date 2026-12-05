@@ -131,3 +131,38 @@ test("runs a read-only connected-service step only after explicit service intent
   assert.match(result.steps[0].result.text, /prepare the release tomorrow/i);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE CONNECTED TASK RECORD/);
 });
+
+
+test("publishes safe per-step progress while a workflow executes", async () => {
+  const progress = [];
+  const result = await runBoundedWorkflow({
+    request: "Research the topic and draft a reply.",
+    infer: async () => ({ output: { response: JSON.stringify(validPlan) } }),
+    onProgress: async snapshot => { progress.push(snapshot); },
+    fetchImpl: async () => new Response(
+      '<a class="result__a" href="https://example.com/source">Source</a><a class="result__snippet">Grounded evidence.</a>',
+      { status: 200 }
+    ),
+    stepInfer: async () => ({ output: { response: "Prepared summary." } })
+  });
+  assert.equal(result.status, "completed");
+  assert.ok(progress.some(item => item.steps.some(step => step.status === "running")));
+  assert.equal(progress.at(-1).completed_steps, 2);
+  assert.equal(progress.at(-1).steps.every(step => step.status === "completed"), true);
+  assert.equal(JSON.stringify(progress).includes("PRIVATE CONNECTED"), false);
+});
+
+test("reports a failed step in progress without marking later steps completed", async () => {
+  const progress = [];
+  const result = await runBoundedWorkflow({
+    request: "Research then draft",
+    infer: async () => ({ output: { response: JSON.stringify(validPlan) } }),
+    onProgress: async snapshot => { progress.push(snapshot); },
+    fetchImpl: async () => new Response("<html>no results</html>", { status: 200 }),
+    stepInfer: async () => ({ output: { response: "draft" } })
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(progress.at(-1).steps.length, 1);
+  assert.equal(progress.at(-1).steps[0].status, "failed");
+  assert.equal(progress.at(-1).completed_steps, 0);
+});
