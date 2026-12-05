@@ -1597,6 +1597,21 @@ async function handleApi(request, env, identity, url, options = {}) {
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
   }
+  if (pathname === "/api/tools/view-image" && method === "POST") {
+    const body = await readJson(request, 7 * 1024 * 1024);
+    try {
+      const result = await executeAgentTool({
+        tool: "view_images",
+        args: { image_base64: body.image_base64, mime_type: body.mime_type, prompt: body.prompt },
+        env,
+        tenantId: identity.id,
+        fetchImpl: options.fetchImpl || fetch
+      });
+      return json(result);
+    } catch (error) {
+      return errorResponse(error.message || "Image analysis failed.", error.status || 502);
+    }
+  }
   if (pathname === "/api/tools" && method === "GET") {
     return json({ tools: listAgentTools(), capabilities: getAgentToolCapabilities(env) });
   }
