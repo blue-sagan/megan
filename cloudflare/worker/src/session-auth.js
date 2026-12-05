@@ -40,6 +40,7 @@ function safeLoginReturnTo(value) {
     const target = new URL(value, "https://megan.melyqratech.site");
     const allowedPaths = new Set([
       "/app",
+      "/app/approvals",
       "/app/activity",
       "/app/schedules",
       "/app/connections",
