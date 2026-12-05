@@ -57,3 +57,16 @@ test("rejects unknown service names rather than logging arbitrary values", async
   );
   assert.equal(db.writes.length, 0);
 });
+
+
+test("labels private integration access initiated by an autonomous workflow", async () => {
+  const db = fakeDb();
+  await recordChatToolAccess({
+    db,
+    ownerId: "tenant-workflow",
+    services: ["drive"],
+    source: "workflow"
+  });
+  assert.equal(db.writes.length, 1);
+  assert.deepEqual(JSON.parse(db.writes[0].values[3]), { source: "workflow", services: ["drive"] });
+});
