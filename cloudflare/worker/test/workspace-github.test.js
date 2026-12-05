@@ -94,19 +94,22 @@ test("reports GitHub as connected only for the selected workspace", () => {
 
 test("verifies and encrypts a fine-grained token using the fixed GitHub repository endpoint", async () => {
   const db = new GitHubDatabase();
-  let captured;
+  const captured = [];
   const result = await connectWorkspaceGitHub({
     db, tenantId: "tenant-one", accessToken: token, encryptionKey: key,
     fetchImpl: async (url, init) => {
-      captured = { url: String(url), init };
+      captured.push({ url: String(url), init });
       return responseFor(url);
     }
   });
-  assert.equal(captured.url, "https://api.github.com/user/repos?per_page=100&sort=updated&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member");
-  assert.equal(captured.init.method, "GET");
-  assert.equal(captured.init.redirect, "error");
-  assert.equal(captured.init.headers.Authorization, "Bearer " + token);
-  assert.equal(captured.init.headers["X-GitHub-Api-Version"], "2022-11-28");
+  assert.equal(captured[0].url, "https://api.github.com/user");
+  assert.equal(captured[1].url, "https://api.github.com/user/repos?per_page=100&sort=updated&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member");
+  assert.equal(captured[0].init.redirect, "error");
+  assert.equal(captured[0].init.headers.Authorization, "Bearer " + token);
+  assert.equal(captured[1].init.method, "GET");
+  assert.equal(captured[1].init.redirect, "error");
+  assert.equal(captured[1].init.headers.Authorization, "Bearer " + token);
+  assert.equal(captured[1].init.headers["X-GitHub-Api-Version"], "2022-11-28");
   const stored = db.credentials.get("tenant-one");
   assert.notEqual(stored.encrypted_access_token, token);
   assert.equal(await decryptProviderSecret(stored.encrypted_access_token, key), token);
