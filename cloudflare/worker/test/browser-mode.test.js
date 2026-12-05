@@ -37,7 +37,7 @@ test("returns bounded rendered markdown as untrusted page content", async () => 
       calls.push({ action, options });
       return new Response(JSON.stringify({ success: true, result: "# Page title\n\nPublic page body" }), {
         status: 200,
-        headers: { "Content-Type": "application/json" }
+        headers: { "Content-Type": "application/json", "X-Browser-Ms-Used": "842" }
       });
     }
   };
@@ -50,6 +50,11 @@ test("returns bounded rendered markdown as untrusted page content", async () => 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].action, "markdown");
   assert.equal(calls[0].options.url, "https://example.com/article");
+  assert.deepEqual(calls[0].options.allowResourceTypes, ["document"]);
+  assert.equal(calls[0].options.setJavaScriptEnabled, false);
+  assert.deepEqual(calls[0].options.gotoOptions, { waitUntil: "domcontentloaded", timeout: 15000 });
+  assert.deepEqual(calls[0].options.allowRequestPattern, [" /^https:\\/\\/example.com(?::443)?(?:[/?#]|$)/".trim()]);
+  assert.equal(result.browser_time_ms, 842);
 });
 
 test("returns a clear unavailable response when Browser Run is not configured", async () => {
