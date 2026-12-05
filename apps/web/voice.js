@@ -486,6 +486,7 @@
     setStatus("Megan is speaking with Archer…");
     await new Promise((resolve, reject) => {
       audio.onended = resolve;
+      audio.onpause = () => resolve();
       audio.onerror = () => reject(new Error("Archer audio playback failed."));
       audio.play().catch(reject);
     });
@@ -531,6 +532,8 @@
     if (!text) return;
     const generation = ++speechGeneration;
     window.speechSynthesis?.cancel();
+    if (elevenLabsAudio) { elevenLabsAudio.pause(); elevenLabsAudio.src = ""; elevenLabsAudio = null; }
+    if (elevenLabsAudioUrl) { URL.revokeObjectURL(elevenLabsAudioUrl); elevenLabsAudioUrl = ""; }
     if (speechAudioSource) {
       try { speechAudioSource.stop(); } catch {}
       speechAudioSource = null;
