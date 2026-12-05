@@ -42,16 +42,22 @@ class LeaseDb {
       },
       async run() {
         db.last = { sql, values };
-        if (sql.includes("SET status = 'queued'") && sql.includes("execution_token = NULL")) {
+        if (sql.includes("SET status = CASE WHEN decision = 'requires_approval' THEN 'failed' ELSE 'queued' END")) {
           const [updatedAt, cutoff] = values;
           let changes = 0;
           for (const row of db.actions.values()) {
-            if (row.status === "executing" && row.execution_token && row.updated_at < cutoff) {
+            if (row.status !== "executing" || !row.execution_token || row.updated_at >= cutoff) continue;
+            if (row.decision === "requires_approval") {
+              row.status = "failed";
+              row.result = JSON.stringify({
+                error: "Execution timed out; delivery status is unknown. Check the WhatsApp conversation before sending again."
+              });
+            } else {
               row.status = "queued";
-              row.execution_token = null;
-              row.updated_at = updatedAt;
-              changes += 1;
             }
+            row.execution_token = null;
+            row.updated_at = updatedAt;
+            changes += 1;
           }
           return { meta: { changes } };
         }
@@ -100,11 +106,16 @@ test("accepts completion only from the worker holding the current lease", async 
   assert.equal(completed.execution_token, null);
 });
 
-test("requeues only stale executing actions and leaves fresh leases untouched", async () => {
+test("requeues stale automatic actions but fails closed for stale approved external actions", async () => {
   const db = new LeaseDb();
   db.actions.set("stale", {
     id: "stale", owner_id: "owner-1", status: "executing",
     execution_token: "stale-token", attempt_count: 1, updated_at: "2026-12-03T00:00:00.000Z"
+  });
+  db.actions.set("stale-approved", {
+    id: "stale-approved", owner_id: "owner-1", status: "executing",
+    execution_token: "approved-token", decision: "requires_approval",
+    kind: "send_whatsapp_message", attempt_count: 1, updated_at: "2026-12-03T00:00:00.000Z"
   });
   db.actions.set("fresh", {
     id: "fresh", owner_id: "owner-1", status: "executing",
@@ -114,8 +125,11 @@ test("requeues only stale executing actions and leaves fresh leases untouched", 
     now: new Date("2026-12-03T01:20:00.000Z"),
     leaseMilliseconds: 15 * 60 * 1000
   });
-  assert.equal(recovered, 1);
+  assert.equal(recovered, 2);
   assert.equal(db.actions.get("stale").status, "queued");
   assert.equal(db.actions.get("stale").execution_token, null);
+  assert.equal(db.actions.get("stale-approved").status, "failed");
+  assert.equal(db.actions.get("stale-approved").execution_token, null);
+  assert.match(db.actions.get("stale-approved").result, /delivery status is unknown/);
   assert.equal(db.actions.get("fresh").status, "executing");
 });
