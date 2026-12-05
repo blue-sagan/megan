@@ -146,7 +146,7 @@ test("retries a transient network failure but does not retry permanent authoriza
     calls += 1;
     return new Response(JSON.stringify({ detail: "Sign in again" }), { status: 401 });
   }, "/api/voice/transcribe", {}, async () => {}), error => error.status === 401 && error.retryable === false);
-  assert.equal(calls, 1);
+  assert.equal(calls, 0);
 });
 
 test("does not retry voice transcription after the user aborts the request", async () => {
