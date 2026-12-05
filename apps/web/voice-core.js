@@ -58,6 +58,14 @@
     return chunks;
   }
 
+  const DEFAULT_OPEN_VOICE = "kokoro:bm_george";
+
+  function resolveSavedVoiceId(value) {
+    const saved = String(value || "").trim();
+    if (!saved || saved === "kokoro:af_heart" || saved === "af_heart") return DEFAULT_OPEN_VOICE;
+    return saved;
+  }
+
   const OPEN_VOICE_CATALOG = Object.freeze([
     { id: "af_heart", name: "Heart", language: "en-US", accent: "American English", style: "Warm, natural female" },
     { id: "af_bella", name: "Bella", language: "en-US", accent: "American English", style: "Expressive female" },
@@ -74,7 +82,7 @@
     { id: "bf_emma", name: "Emma", language: "en-GB", accent: "British English", style: "Warm female" },
     { id: "bf_isabella", name: "Isabella", language: "en-GB", accent: "British English", style: "Refined female" },
     { id: "bf_alice", name: "Alice", language: "en-GB", accent: "British English", style: "Clear female" },
-    { id: "bm_george", name: "George", language: "en-GB", accent: "British English", style: "Classic male" },
+    { id: "bm_george", name: "JARVIS", language: "en-GB", accent: "British English", style: "Refined, measured male" },
     { id: "bm_fable", name: "Fable", language: "en-GB", accent: "British English", style: "Expressive male" },
     { id: "ef_dora", name: "Dora", language: "es-ES", accent: "Spanish", style: "Female" },
     { id: "ff_siwis", name: "Siwis", language: "fr-FR", accent: "French", style: "Female" },
@@ -173,7 +181,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice, fetchTranscriptionWithRetry });
+  const api = Object.freeze({ DEFAULT_OPEN_VOICE, resolveSavedVoiceId, normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice, fetchTranscriptionWithRetry });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
