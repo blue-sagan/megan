@@ -28,6 +28,7 @@ import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspac
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
+import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -984,6 +985,29 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/browser/status" && method === "GET") {
+    return json({
+      available: Boolean(env.BROWSER && typeof env.BROWSER.quickAction === "function"),
+      provider: "cloudflare_browser_run",
+      mode: "read_only",
+      requires_windows_companion: false,
+      requires_browser_extension: false,
+      limits: BROWSER_MODE_LIMITS
+    });
+  }
+  if (pathname === "/api/browser/inspect" && method === "POST") {
+    try {
+      const body = await readJson(request, 4096);
+      const result = await inspectPublicPage({ browser: env.BROWSER, url: body.url });
+      return json(result);
+    } catch (error) {
+      return errorResponse(
+        error instanceof Error ? error.message : "Cloud Browser Mode could not inspect this webpage.",
+        Number.isInteger(error?.status) ? error.status : 502
+      );
+    }
+  }
+
   if (pathname === "/api/workspace" && method === "GET") {
     try { return json(await listWorkspace(await requireDatabase(env), identity)); }
     catch (error) { return errorResponse(error.message || "Workspace could not be loaded.", error.status || 500); }
@@ -1702,8 +1726,14 @@ async function handleApi(request, env, identity, url, options = {}) {
         whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },
-      local_companion: "deferred",
-      windows_companion: "deferred"
+      browser_mode: {
+        provider: "cloudflare_browser_run",
+        status: env.BROWSER && typeof env.BROWSER.quickAction === "function" ? "available" : "not_configured",
+        mode: "read_only",
+        requires_windows_companion: false
+      },
+      local_companion: "optional",
+      windows_companion: "optional"
     });
   }
   if (pathname === "/api/ai/providers" && method === "GET") {
