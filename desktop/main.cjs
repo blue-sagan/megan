@@ -102,12 +102,12 @@ if (!gotLock) {
       return { action: "deny" };
     });
     const guardNavigation = (event, target) => {
-      if (target.startsWith(APP_ORIGIN) || target.startsWith("file://")) return;
       if (target.startsWith(APP_ORIGIN + "/auth/google")) {
         event.preventDefault();
         void startLogin().catch(error => showLogin(error.message));
         return;
       }
+      if (target.startsWith(APP_ORIGIN) || target.startsWith("file://")) return;
       event.preventDefault();
       if (target.startsWith("https://")) void shell.openExternal(target);
     };
