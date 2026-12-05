@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const overview = await readFile(resolve(process.cwd(), "../../apps/web/views/overview.html"), "utf8");
-const dashboard = await readFile(new URL("../../../../apps/web/dashboard.js", import.meta.url), "utf8");
-const theme = await readFile(new URL("../../../../apps/web/jarvis-theme.css", import.meta.url), "utf8");
+const dashboard = await readFile(resolve(process.cwd(), "../../apps/web/dashboard.js"), "utf8");
+const theme = await readFile(resolve(process.cwd(), "../../apps/web/jarvis-theme.css"), "utf8");
 
 test("overview contains the requested command dashboard regions", () => {
   for (const id of ["dashboard-system", "dashboard-model-count", "dashboard-active-models", "dashboard-platforms", "dashboard-events", "dashboard-owner", "dashboard-alerts", "dashboard-core", "dashboard-waveform"]) {
