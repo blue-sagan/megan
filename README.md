@@ -36,7 +36,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with tenant-scoped conversation history and usage limits.
-- User-activated browser voice mode with the wake phrase “Hey Megan”, speech recognition and spoken replies (browser/language support varies; no always-on background microphone).
+- User-activated voice mode with the wake phrase “Hey Megan”, segmented Cloudflare Workers AI Whisper transcription and browser speech-synthesis replies. Microphone use starts only after the user clicks Start voice and grants permission.
 - Six fixed, server-validated assistant personalities: balanced, friendly, concise, professional, coach and creative.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
@@ -47,7 +47,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 
 ## Voice mode and personalities
 
-Voice recognition and speech synthesis run through browser Web Speech APIs. The user must click **Start voice** and grant microphone permission; Megan does not run an always-on background microphone. Wake phrase detection runs only while the user-initiated voice session is active. Speech recognition may be processed by the browser's selected speech service; continuous microphone audio is not uploaded to Megan's Cloudflare Worker. Browser, operating-system and installed-language support vary. The user can stop listening or stop spoken output at any time.
+Voice input uses the browser's getUserMedia and MediaRecorder APIs to capture short segments (up to 4.5 seconds) after the user clicks **Start voice** and grants microphone permission. Each segment is sent to Megan's authenticated Cloudflare Worker and transcribed by Workers AI Whisper large-v3-turbo; segments are not stored as recordings. The “Hey Megan” wake phrase is detected from those transcripts only while that user-started session remains active. Spoken replies use the browser's Speech Synthesis API, so available voices and languages depend on the browser and operating system. There is no always-on or background microphone. The user can stop listening or stop spoken output at any time.
 
 Personality selection is a fixed server-side allowlist applied to the system prompt. Unrecognized personality values fall back to balanced and cannot replace Megan's safety instructions.
 
@@ -63,7 +63,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Drive | Metadata-only listing with `drive.metadata.readonly`; each signed-in user authorizes their own Google account |
-| GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
+| GitHub | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |\n| Cloudflare | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |\n| Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; each workspace owner must connect a scoped token |\n| Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Windows companion/offline mode | Deferred |
@@ -92,6 +92,19 @@ Before enabling it in production:
 
 The multi-tenant foundation is delivered as a reviewed code change and requires migration `0008_multi_tenant.sql` before deployment. Do not deploy the new authentication flow until the migration has been applied successfully and the Google sign-in flow has passed production verification.
 
+## Supabase read-only connector
+
+Megan can connect a Supabase account separately for each workspace using a scoped Supabase Personal Access Token. The token is verified against the fixed Supabase Management API projects endpoint before it is stored, encrypted with AES-256-GCM in D1 and scoped to the active workspace. The Connections screen can list project name, reference, organization, region, status and database version. It does not read table rows, run SQL, change schemas, edit project settings, deploy functions or expose Supabase service-role keys.
+
+To connect:
+
+1. In Supabase, create a **scoped** Personal Access Token for the intended account. Grant only **Projects: Read** (account-wide read-only) permission, and restrict the token's organization/project scope as narrowly as the Supabase token UI allows. Do not use a classic full-access token.
+2. In Megan, open **Account → Connections → Supabase**, paste the token and select **Verify & connect**. Megan will test it before storing it. The browser input is cleared after a successful connection and the token is never returned to the dashboard.
+3. Select **Load projects** to view only the project metadata available to that token. Use **Disconnect** to remove the encrypted token for that workspace.
+
+The connector uses the authenticated GET /api/integrations/supabase/status and GET /api/integrations/supabase/projects routes, plus owner/admin-only POST /api/integrations/supabase/connect and DELETE /api/integrations/supabase credential-management routes. Migration 0010_supabase_connections.sql adds the tenant-scoped encrypted credential record. The Worker uses MEGAN_INTEGRATION_ENCRYPTION_KEY when configured, otherwise it reuses MEGAN_PROVIDER_ENCRYPTION_KEY or GOOGLE_TOKEN_ENCRYPTION_KEY. These are 32-byte Base64URL encryption keys. Existing Worker secrets can be reused; a new key is not required when a compatible key is already configured. Never put tokens or encryption keys in Git, browser storage, ordinary variables or chat.
+
+Supabase documentation: [scoped Personal Access Tokens](https://supabase.com/docs/guides/platform/personal-access-tokens), [list projects API](https://supabase.com/docs/reference/api/v1-list-all-projects).
 ## Cloudflare and model usage
 
 The Worker source and deployment configuration live in `cloudflare/worker`. Production uses a dedicated Megan D1 database, a restricted Access app and the AI binding. No Melyqra Pay or iHotel resources are reused.
