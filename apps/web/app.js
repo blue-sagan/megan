@@ -87,8 +87,8 @@ async function refresh() {
     const coreState = $("#core-state");
     coreState.classList.remove("offline");
     coreState.innerHTML = '<span class="live-dot"></span> ' + (health.status === "ok" ? "SYSTEM ONLINE" : "SYSTEM ATTENTION");
-    $("#core-model").textContent = health.ai_configured ? "ACTIVE BRAIN · " + modelLabel(health.model) : "AI MODEL NOT CONFIGURED";
     const modelLabel = (value) => typeof value === "string" ? value.split("/").pop().replaceAll("-", " ") : "not configured";
+    $("#core-model").textContent = health.ai_configured ? "ACTIVE BRAIN · " + modelLabel(health.model) : "AI MODEL NOT CONFIGURED";
     $("#ai-status").textContent = health.ai_configured ? `Primary: ${modelLabel(health.model)} · backup: ${modelLabel(health.fallback_model)}` : "Workers AI not configured";
     $("#chat-status").textContent = health.ai_configured ? `AI ready · ${modelLabel(health.model)} + backup ${health.fallback_model ? "ready" : "off"}` : "Cloud AI setup required";
     $("#usage-status").textContent = `${usage.requests_today}/${usage.daily_limit} requests today · ${usage.remaining_today} left`;
