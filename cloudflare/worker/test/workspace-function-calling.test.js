@@ -21,6 +21,7 @@ test("exposes a small schema-bound workspace tool set", () => {
 test("detects likely workspace operations without matching unrelated chats", () => {
   assert.equal(shouldUseWorkspaceFunctionCalling("List the files in my workspace"), true);
   assert.equal(shouldUseWorkspaceFunctionCalling("Create an image of a green robot"), true);
+  assert.equal(shouldUseWorkspaceFunctionCalling("Read project/notes.md"), true);
   assert.equal(shouldUseWorkspaceFunctionCalling("What is the capital of Kenya?"), false);
 });
 
