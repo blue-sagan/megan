@@ -27,6 +27,7 @@ class WhatsAppDatabase {
     this.statements = [];
     this.action = null;
     this.optedOut = new Set();
+    this.failOutboundInsert = false;
   }
   prepare(sql) {
     const db = this;
@@ -95,6 +96,7 @@ class WhatsAppDatabase {
         }
         if (sql.includes("DELETE FROM tenant_whatsapp_messages")) db.messages.clear();
         if (sql.includes("INSERT OR IGNORE INTO tenant_whatsapp_messages")) {
+          if (v[3] === "outbound" && db.failOutboundInsert) throw new Error("simulated D1 write failure");
           const key = v[1];
           if (!db.messages.has(key)) {
             db.messages.set(key, {
@@ -255,6 +257,25 @@ test("verifies X-Hub-Signature-256, stores inbound text encrypted and deduplicat
   assert.equal(stored.contact_name, "Alex");
 });
 
+test("rejects oversized webhook bodies while reading the request stream", async () => {
+  const db = new WhatsAppDatabase();
+  const connected = await connectWorkspaceWhatsApp({
+    db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
+    webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
+  });
+  const webhookKey = connected.webhook_url.split("/").pop();
+  const response = await handleWorkspaceWhatsAppWebhook({
+    request: new Request(connected.webhook_url, {
+      method: "POST",
+      headers: { "X-Hub-Signature-256": "sha256=" + "a".repeat(64) },
+      body: "x".repeat(128_001)
+    }),
+    db, webhookKey, encryptionKey, now
+  });
+  assert.equal(response.status, 413);
+  assert.equal(db.messages.size, 0);
+});
+
 test("rejects an invalid webhook signature without storing the message", async () => {
   const db = new WhatsAppDatabase();
   const connected = await connectWorkspaceWhatsApp({
@@ -390,4 +411,25 @@ test("requires a current tenant-owned approved action lease before contacting Me
     fetchImpl:async()=>{calls++;return metaResponse("send");}
   }), error => error.status === 403);
   assert.equal(calls,0);
+});
+
+test("marks accepted sends with failed local delivery logging as uncertain and never retries automatically", async () => {
+  const db = new WhatsAppDatabase();
+  await connectWorkspaceWhatsApp({
+    db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
+    webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
+  });
+  db.action = {
+    id:"action-db-failure", owner_id:tenantId, kind:"send_whatsapp_message",
+    decision:"requires_approval", status:"executing", execution_token:"lease-db-failure"
+  };
+  db.failOutboundInsert = true;
+  let calls = 0;
+  await assert.rejects(() => sendApprovedWhatsAppText({
+    db, tenantId, actionId:"action-db-failure", leaseToken:"lease-db-failure",
+    payload:{to:"15551234567",text:"Hello"}, encryptionKey, now,
+    fetchImpl:async(url,init)=>{calls++;return metaResponse(url,init);}
+  }), error => error.status === 504 && /Check the conversation/.test(error.message));
+  assert.equal(calls, 1, "Meta is contacted only once");
+  assert.equal(db.messages.size, 0, "failed local write is not reported as a stored message");
 });
