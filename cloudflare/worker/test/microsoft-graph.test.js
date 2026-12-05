@@ -20,8 +20,8 @@ class MicrosoftDatabase {
   prepare(sql){const db=this;return{values:[],bind(...v){this.values=v;return this;},async first(){
     const v=this.values;
     if(sql.includes("FROM tenant_microsoft_app_credentials"))return db.apps.get(v[0])||null;
+    if(sql.startsWith("DELETE FROM tenant_microsoft_oauth_states")){const row=db.states.get(v[0]);if(!row||row.tenant_id!==v[1]||row.started_by!==v[2])return null;db.states.delete(v[0]);return row;}
     if(sql.includes("FROM tenant_microsoft_oauth_states"))return db.states.get(v[0])||null;
-    if(sql.includes("DELETE FROM tenant_microsoft_oauth_states")){const row=db.states.get(v[0]);if(!row||row.tenant_id!==v[1])return null;db.states.delete(v[0]);return row;}
     if(sql.includes("FROM tenant_microsoft_connections"))return db.connections.get(v[0])||null;
     return null;
   },async run(){
@@ -92,7 +92,7 @@ test("rejects OAuth state from a different signed-in user before exchanging toke
  const db=new MicrosoftDatabase();
  const started=await startWorkspaceMicrosoftOAuth({db,tenantId:tenant,userId:user,clientId,clientSecret,authority:"common",encryptionKey:key});
  const state=new URL(started.authorization_url).searchParams.get("state");let calls=0;
- await assert.rejects(()=>completeWorkspaceMicrosoftOAuth({request:new Request("https://megan.melyqratech.site/api/workspace/microsoft/callback?code=code&state="+state),db,tenantId:tenant,userId:"another-user",encryptionKey:key,fetchImpl:async()=>{calls++;return Response.json({});}}),e=>e.status===403);
+ await assert.rejects(()=>completeWorkspaceMicrosoftOAuth({request:new Request("https://megan.melyqratech.site/api/workspace/microsoft/callback?code=code&state="+state),db,tenantId:tenant,userId:"another-user",encryptionKey:key,fetchImpl:async()=>{calls++;return Response.json({});}}),e=>e.status===400);
  assert.equal(calls,0);
 });
 test("loads sanitized read-only Outlook messages and calendar events",async()=>{
