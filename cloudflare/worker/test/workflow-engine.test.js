@@ -131,3 +131,20 @@ test("runs a read-only connected-service step only after explicit service intent
   assert.match(result.steps[0].result.text, /prepare the release tomorrow/i);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE CONNECTED TASK RECORD/);
 });
+
+
+test("reports the connected-service execution mode when a workflow reads private integrations", async () => {
+  const result = await runBoundedWorkflow({
+    request: "Show my Microsoft To Do tasks.",
+    db: {},
+    tenantId: "tenant-1",
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Review tasks",
+      steps: [{ kind: "read_outlook_todo", summary: "Read tasks", details: "List tasks." }]
+    }) } }),
+    fetchContext: async () => "One task: Prepare release.",
+    stepInfer: async () => ({ output: { response: "You have one task: prepare release." } })
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.execution_mode, "bounded_preparation_and_explicit_read_only_integrations");
+});
