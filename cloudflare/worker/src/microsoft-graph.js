@@ -180,13 +180,9 @@ export async function completeWorkspaceMicrosoftOAuth({
   if (!state || state.length > 256) throw fail("Microsoft OAuth state is missing or invalid.", 400);
   const stateHash = await hashState(state);
   const pending = await db.prepare(
-    "SELECT tenant_id,started_by,encrypted_code_verifier,expires_at FROM tenant_microsoft_oauth_states WHERE state_hash=? AND tenant_id=? AND expires_at>?"
-  ).bind(stateHash, tenantId, now.toISOString()).first();
-  if (!pending) throw fail("Microsoft OAuth state is invalid, expired or already used. Start the connection again.", 400);
-  if (pending.started_by !== userId) throw fail("Microsoft OAuth session does not match the user who started the connection.", 403);
-  await db.prepare(
-    "DELETE FROM tenant_microsoft_oauth_states WHERE state_hash=? AND tenant_id=?"
-  ).bind(stateHash, tenantId).run();
+    "DELETE FROM tenant_microsoft_oauth_states WHERE state_hash=? AND tenant_id=? AND started_by=? AND expires_at>? RETURNING tenant_id,started_by,encrypted_code_verifier,expires_at"
+  ).bind(stateHash, tenantId, userId, now.toISOString()).first();
+  if (!pending) throw fail("Microsoft OAuth state is invalid, expired, already used or belongs to another signed-in user. Start the connection again.", 400);
 
   if (providerError) return Response.redirect(APP_ORIGIN + "/app?microsoft=denied", 302);
   if (!code || code.length > 4096) throw fail("Microsoft OAuth callback is missing the authorization code.", 400);
