@@ -234,7 +234,7 @@ export async function runBoundedWorkflow({
         completed_steps: results.filter(item => item.status === "completed").length,
         total_steps: plan.steps.length,
         steps: results,
-        execution_mode: "bounded_preparation_and_explicit_read_only_integrations"
+        execution_mode: executionMode
       };
     }
   }
