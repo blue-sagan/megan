@@ -21,7 +21,7 @@ export function parsePcControlIntent(message) {
   if (!value || value.length > 4000) return null;
   let match = value.match(/\b(?:open|launch|start)\s+(?:the\s+)?(notepad|calculator|file explorer|explorer|visual studio code|vscode|microsoft edge|edge|google chrome|chrome|microsoft word|word|microsoft excel|excel|powerpoint|power point|outlook)\b/i);
   if (match) return action("launch_app", "Launch " + match[1] + " on Windows", { app_id: APPS[match[1].toLowerCase()] });
-  match = value.match(/\\b(?:open|browse|list|show)\\s+(?:my\\s+)?(Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\\s+folder)?\\b/i);
+  match = value.match(/\b(?:open|browse|list|show)\s+(?:my\s+)?(Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\s+folder)?\b/i);
   if (match) return action("list_directory", "List Windows folder " + match[1], { path: match[1] });
   match = value.match(/\b(?:open|visit|go to|navigate to)\s+(https?:\/\/[^\s"'<>]+|www\.[^\s"'<>]+|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s"'<>]*)?)(?:\s|$)/i);
   if (match) {
@@ -36,9 +36,9 @@ export function parsePcControlIntent(message) {
   match = value.match(/\b(?:set|turn)\s+(?:the\s+)?(?:speaker\s+)?volume\s+(?:to\s+)?(\d{1,3})\s*%?\b/i);
   if (match) return action("set_volume", "Set Windows speaker volume", { level: Number(match[1]) });
 
-  match = value.match(new RegExp("\\b(?:search|find)\\s+(?:for\\s+)?(.+?)\\s+in\\s+(" + PATH + "[^\\r\\n]+)$", "i"));
+  match = value.match(new RegExp("\b(?:search|find)\s+(?:for\s+)?(.+?)\s+in\s+(" + PATH + "[^\\r\\n]+)$", "i"));
   if (match) return action("search_files", "Search Windows files for " + match[1].slice(0, 80), { path: pathValue(match[2]), query: clean(match[1], 120) });
-  match = value.match(new RegExp("\\b(?:list|show|browse|open)\\s+(?:the\\s+)?(?:files|contents|folder|directory)\\s+(?:in|at|of)?\\s*(" + PATH + "[^\\r\\n]*)$", "i"));
+  match = value.match(new RegExp("\b(?:list|show|browse|open)\s+(?:the\s+)?(?:files|contents|folder|directory)\s+(?:in|at|of)?\s*(" + PATH + "[^\\r\\n]*)$", "i"));
   if (match) return action("list_directory", "List Windows folder " + pathValue(match[1]).slice(0, 100), { path: pathValue(match[1]) });
   match = value.match(/\b(?:read|show me)\s+(?:the\s+)?file\s+(.+)$/i);
   if (match) return action("read_file", "Read Windows file " + pathValue(match[1]).slice(0, 100), { path: pathValue(match[1]) });
