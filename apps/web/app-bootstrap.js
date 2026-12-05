@@ -62,7 +62,7 @@ function showView(name, options = {}) {
   });
   document.querySelectorAll("[data-app-link]").forEach((link) => {
     const linkView = link.dataset.appLink;
-    link.classList.toggle("active", linkView === selected || (selected === "overview" && linkView === "approvals"));
+    link.classList.toggle("active", linkView === selected);
     if (linkView === selected) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
@@ -78,9 +78,6 @@ function showView(name, options = {}) {
   }[selected];
   const breadcrumb = document.querySelector(".breadcrumb strong");
   if (breadcrumb) breadcrumb.textContent = title;
-  if (selected === "overview" && window.location.hash === "#approvals") {
-    requestAnimationFrame(() => document.querySelector("#approvals")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
   document.querySelector("#sidebar")?.classList.remove("open");
 }
 
