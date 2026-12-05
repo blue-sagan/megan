@@ -92,7 +92,7 @@ export async function runBoundedWorkflow({
         content: [
           "You are Megan's bounded workflow planner.",
           "Convert the user's request into a small ordered workflow of at most five steps.",
-          "Return only valid JSON with this exact shape: {\\"title\\":\\"...\\",\\"steps\\":[{\\"kind\\":\\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews\\",\\"summary\\":\\"...\\",\\"details\\":\\"...\\"}]}",
+          "Return only valid JSON with this exact shape: {\"title\":\"...\",\"steps\":[{\"kind\":\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews\",\"summary\":\"...\",\"details\":\"...\"}]}",
           "Only use the listed step kinds. Every step must be research, read-only analysis, or draft preparation.",
           "Never plan sending messages, accessing private accounts, changing files, running commands, booking, submitting forms, purchasing, publishing, deleting, or changing production systems.",
           "Keep the plan minimal and order dependent steps logically. Do not include markdown fences or commentary."
