@@ -110,13 +110,14 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
       ? args.prompt.trim().slice(0, 1000)
       : "Describe this image and answer the user's question.";
     if (!env.AI || typeof env.AI.run !== "function") throw fail("A vision-capable Workers AI binding is not configured.", 503);
-    const output = await env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", {
-      image: [...image],
-      prompt
+    const mime = typeof args.mime_type === "string" && ["image/png", "image/jpeg", "image/webp"].includes(args.mime_type) ? args.mime_type : "image/png";
+    const imageDataUri = `data:${mime};base64,${bytesToBase64(image)}`;
+    const output = await env.AI.run("@cf/moondream/moondream3.1-9B-A2B", {
+      task: "query", image: imageDataUri, question: prompt, reasoning: false, max_tokens: 1200
     });
-    const description = output?.description || output?.response || output?.text;
+    const description = output?.answer || output?.description || output?.response || output?.text;
     if (typeof description !== "string" || !description.trim()) throw fail("The vision model returned no image description.", 502);
-    return { description: description.slice(0, 6000), model: "@cf/llava-hf/llava-1.5-7b-hf" };
+    return { description: description.slice(0, 6000), model: "@cf/moondream/moondream3.1-9B-A2B" };
   }
 
   if (tool === "file_access") {
