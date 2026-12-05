@@ -9,6 +9,13 @@ on:
       - "cloudflare/worker/src/index.js"
       - "cloudflare/worker/migrations/**"
       - ".github/workflows/build-windows-desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "cloudflare/worker/src/session-auth.js"
+      - "cloudflare/worker/src/index.js"
+      - "cloudflare/worker/migrations/**"
+      - ".github/workflows/build-windows-desktop.yml"
   workflow_dispatch:
 
 permissions:
@@ -35,7 +42,15 @@ jobs:
       - name: Build Windows x64 installer
         working-directory: desktop
         run: npm run dist
+      - name: Upload installer build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Megan-Setup-1.0.0-win-x64
+          path: desktop/dist/Megan-Setup-1.0.0-win-x64.exe
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish installer as a GitHub release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-v1.0.0
