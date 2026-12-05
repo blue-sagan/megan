@@ -129,7 +129,11 @@ export async function runWorkspaceFunctionCalls({
         continue;
       }
       if (call.name === "read_workspace_file") {
-        const value = await readWorkspaceFile({ files, ownerId, path: call.arguments.path });
+        const requestedPath = typeof call.arguments.path === "string" ? call.arguments.path : "";
+        if (!requestedPath || !userMessage.toLowerCase().includes(requestedPath.toLowerCase())) {
+          throw Object.assign(new Error("For privacy, Megan can only open a workspace file when you provide its exact path in your message."), { status: 403 });
+        }
+        const value = await readWorkspaceFile({ files, ownerId, path: requestedPath });
         results.push({
           tool: call.name,
           ok: true,
