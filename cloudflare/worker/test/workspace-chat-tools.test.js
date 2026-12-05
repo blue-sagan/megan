@@ -16,7 +16,8 @@ const fakeConnectors = {
   outlook: {
     messages: async () => ({ messages: [{ subject: "Invoice", preview: "Please review this", from: "finance@example.com" }] }),
     events: async () => ({ events: [{ subject: "Meeting", start: "2026-12-06T09:00:00Z" }] })
-  }
+  },
+  whatsapp: { messages: async () => ({ messages: [{ direction: "inbound", contact_name: "Customer", text: "Can I book a room?", status: "received" }] }) }
 };
 
 test("detects explicit workspace integration requests and ignores unrelated or negative mentions", () => {
@@ -24,6 +25,7 @@ test("detects explicit workspace integration requests and ignores unrelated or n
   assert.deepEqual(detectWorkspaceChatIntent("List my Cloudflare Workers"), ["cloudflare"]);
   assert.deepEqual(detectWorkspaceChatIntent("Check my Supabase projects"), ["supabase"]);
   assert.deepEqual(detectWorkspaceChatIntent("Show my Outlook inbox"), ["outlook"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Show recent WhatsApp messages"), ["whatsapp"]);
   assert.deepEqual(detectWorkspaceChatIntent("Help me write a project plan"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Do not access GitHub"), []);
 });
@@ -76,4 +78,17 @@ test("limits Cloudflare and Supabase context to metadata", async () => {
   assert.match(result, /Megan DB/);
   assert.match(result, /project metadata only/);
   assert.match(result, /Worker source code, secrets and production configuration are not accessible/);
+});
+
+test("reads bounded WhatsApp history without exposing phone numbers or sending messages", async () => {
+  let received;
+  const connectors = { ...fakeConnectors, whatsapp: { messages: async input => { received = input; return { messages: [{ direction: "inbound", wa_id: "254700000000", contact_name: "Customer", text: "Can I book a room?", status: "received" }] }; } } };
+  const result = await fetchWorkspaceChatContext({
+    intents: ["whatsapp"], message: "Show recent WhatsApp messages",
+    db: {}, tenantId: "tenant-1", connectors
+  });
+  assert.match(result, /Can I book a room/);
+  assert.doesNotMatch(result, /254700000000/);
+  assert.equal(received.limit, 8);
+  assert.equal(received.tenantId, "tenant-1");
 });
