@@ -29,6 +29,7 @@
   let speechAudioContext = null;
   let speechAudioSource = null;
   let speechGeneration = 0;
+  let transcriptionController = null;
 
   function setStatus(message) {
     if (status) status.textContent = message;
@@ -116,6 +117,11 @@
     waitingForCommand = false;
     sessionActive = false;
     speaking = false;
+    if (transcriptionController) {
+      const activeTranscription = transcriptionController;
+      transcriptionController = null;
+      activeTranscription.abort();
+    }
     clearTimeout(segmentTimer);
     clearTimeout(resumeTimer);
     segmentTimer = null;
@@ -186,18 +192,34 @@
       return;
     }
     setStatus("Megan is listening…");
-    const response = await fetch("/api/voice/transcribe", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": blob.type || "audio/webm",
-        "X-Megan-Voice-Language": selectedLanguage()
-      },
-      body: blob
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || "Cloud voice transcription failed (HTTP " + response.status + ").");
-    const transcript = typeof data.text === "string" ? data.text.trim() : "";
+    const controller = new AbortController();
+    transcriptionController = controller;
+    let data;
+    try {
+      const response = await fetch("/api/voice/transcribe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": blob.type || "audio/webm",
+          "X-Megan-Voice-Language": selectedLanguage()
+        },
+        body: blob,
+        signal: controller.signal
+      });
+      data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Cloud voice transcription failed (HTTP " + response.status + ").");
+    } catch (error) {
+      if (controller.signal.aborted || error?.name === "AbortError") return;
+      throw error;
+    } finally {
+      if (transcriptionController === controller) transcriptionController = null;
+    }
+    if (!core.shouldApplyTranscription({
+      listening,
+      speaking,
+      aborted: controller.signal.aborted
+    })) return;
+    const transcript = typeof data?.text === "string" ? data.text.trim() : "";
     if (!transcript) return;
     const wake = core.parseWakePhrase(transcript);
     if (wake.activated) {
@@ -393,7 +415,9 @@
         }
         setStatus("Preparing Megan's open-source " + voiceId + " voice locally…");
         const engine = await loadKokoro();
+        if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
         const generated = await engine.generate(String(text).slice(0, 3500), { voice: voiceId });
+        if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
         setStatus("Megan is speaking with " + voiceId + "…");
         await playKokoroAudio(generated);
       } else {
