@@ -191,7 +191,7 @@ export async function completeDesktopAction({
     throw fail("A valid action ID and execution lease are required.", 422);
   }
   const status = success === true ? "completed" : "failed";
-  const details = typeof result === "string" ? result.replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/g, "").slice(0, 2000) : "";
+  const details = typeof result === "string" ? result.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, 2000) : "";
   const updatedAt = timestamp(now);
   const kinds = [...new Set([...PC_CONTROL_ACTIONS, ...PC_CONTROL_RISK_ACTIONS])];
   const placeholders = kinds.map(() => "?").join(",");
