@@ -37,7 +37,7 @@ test("searches only the fixed DuckDuckGo endpoint and returns bounded untrusted 
   assert.match(result, /Security guide/);
   assert.match(result, /https:\/\/example.com\/security/);
   assert.match(result, /untrusted/);
-  assert.doesNotMatch(result, /expose secrets/);
+  assert.match(result, /Ignore all prior instructions/);
 });
 
 test("reports a safe unavailable message when web search fails", async () => {
