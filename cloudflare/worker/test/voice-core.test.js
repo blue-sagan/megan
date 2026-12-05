@@ -43,3 +43,27 @@ test("voice selection falls back to a matching language and labels voices clearl
   assert.equal(voice.voiceOptionLabel(voices[0]), "English UK Voice — en-GB");
   assert.equal(voice.selectVoice([], "en-US", ""), null);
 });
+
+test("exposes exactly twenty curated open Kokoro voices with valid language metadata", () => {
+  const catalog = voice.openVoiceCatalog();
+  assert.equal(catalog.length, 20);
+  assert.equal(new Set(catalog.map(item => item.id)).size, 20);
+  assert.ok(catalog.some(item => item.id === "af_heart" && item.language === "en-US"));
+  assert.ok(catalog.some(item => item.id === "ff_siwis" && item.language === "fr-FR"));
+  assert.ok(catalog.every(item => item.license === "Apache-2.0"));
+});
+
+test("does not capture microphone audio while Megan is speaking", () => {
+  assert.equal(voice.canCaptureMicrophone({ listening: true, speaking: false }), true);
+  assert.equal(voice.canCaptureMicrophone({ listening: false, speaking: false }), false);
+  assert.equal(voice.canCaptureMicrophone({ listening: true, speaking: true }), false);
+});
+
+test("maps Kokoro voice identifiers to their supported speech locales", () => {
+  assert.equal(voice.kokoroLanguageForVoice("af_heart"), "en-us");
+  assert.equal(voice.kokoroLanguageForVoice("bf_emma"), "en-gb");
+  assert.equal(voice.kokoroLanguageForVoice("ef_dora"), "es");
+  assert.equal(voice.kokoroLanguageForVoice("ff_siwis"), "fr-fr");
+  assert.equal(voice.kokoroLanguageForVoice("hm_omega"), "hi");
+  assert.equal(voice.kokoroLanguageForVoice("unknown"), null);
+});
