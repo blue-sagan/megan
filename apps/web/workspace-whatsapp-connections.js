@@ -144,7 +144,7 @@
       $("#workspace-whatsapp-messages").replaceChildren();
       showWebhook(null);
       await loadStatus();
-      notice("WhatsApp disconnected. Credentials, stored messages and opt-out records were removed.");
+      notice("WhatsApp disconnected. Credentials and stored message history were removed; opt-out records remain so STOP requests are still honoured if you reconnect.");
     } catch (error) {
       notice(error.message, true);
       button.disabled = false;
