@@ -133,19 +133,32 @@ test("stores generated images in the current workspace R2 prefix", async () => {
 test("routes approved video creation through Cloudflare AI Gateway", async () => {
   let modelName = "";
   let input;
+  let savedKey = "";
   const result = await executeAgentTool({
     tool: "video_creation",
     args: { prompt: "A cinematic product reveal with soft studio lighting", duration_seconds: 8 },
     tenantId: "tenant-a",
     approved: true,
-    env: { AI: { run: async (model, args) => {
-      modelName = model;
-      input = args;
-      return { state: "Completed", result: { video: "https://example.com/video.mp4" } };
-    } } }
+    env: {
+      AI: { run: async (model, args) => {
+        modelName = model;
+        input = args;
+        return { state: "Completed", result: { video: "https://examples.aig.cloudflare.com/video.mp4" } };
+      } },
+      FILES: { put: async (key, bytes, options) => {
+        savedKey = key;
+        assert.equal(new TextDecoder().decode(bytes), "video-data");
+        assert.equal(options.httpMetadata.contentType, "video/mp4");
+      } }
+    },
+    fetchImpl: async url => {
+      assert.equal(String(url), "https://examples.aig.cloudflare.com/video.mp4");
+      return new Response("video-data", { headers: { "Content-Type": "video/mp4", "Content-Length": "10" } });
+    }
   });
   assert.equal(modelName, "black-forest-labs/flux-3-video");
   assert.equal(input.duration, 8);
   assert.equal(input.mode, "t2v");
-  assert.equal(result.result.video, "https://example.com/video.mp4");
+  assert.match(savedKey, /^tenant-a\/generated-videos\/[a-f0-9-]{36}\.mp4$/);
+  assert.match(result.video_path, /^generated-videos\//);
 });
