@@ -18,8 +18,8 @@ export function normalizePublicPageUrl(value) {
     throw new TypeError("Enter a valid public HTTPS webpage URL.");
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
-  const isIpv4Literal = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
+  const host = parsed.hostname.toLowerCase().replace(/\\.$/, "");
+  const isIpv4Literal = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host);
   const isIpv6Literal = host.startsWith("[") && host.endsWith("]");
   const blockedSuffix = BLOCKED_HOST_SUFFIXES.some(suffix => host === suffix.slice(1) || host.endsWith(suffix));
 
@@ -46,14 +46,10 @@ export async function inspectPublicPage({ browser, url, now = new Date() } = {})
     throw browserError("Cloud Browser Mode is not enabled on this deployment. The Windows companion is not required.", 503);
   }
 
-  const host = new URL(normalizedUrl).hostname.replace(/[.*+?^${}()|[\]\\]/g, "\\  let response;
-  try {
-    response = await browser.quickAction("markdown", {
-      url: normalizedUrl,
-      gotoOptions: { waitUntil: "domcontentloaded" }
-    });
-  } catch {");
+  // DNS hostnames contain no regex metacharacters; URL normalization converts IDNs to punycode.
+  const host = new URL(normalizedUrl).hostname.toLowerCase();
   const requestAllowlist = [`/^https:\\/\\/${host}(?::443)?(?:[/?#]|$)/`];
+
   let response;
   try {
     response = await browser.quickAction("markdown", {
@@ -92,12 +88,18 @@ export async function inspectPublicPage({ browser, url, now = new Date() } = {})
       : "";
   if (!markdown.trim()) throw browserError("The webpage did not provide readable text.", 422);
 
+  const browserTimeHeader = response?.headers?.get?.("X-Browser-Ms-Used");
+  const browserTimeMs = typeof browserTimeHeader === "string" && /^\\d+$/.test(browserTimeHeader)
+    ? Number(browserTimeHeader)
+    : null;
+
   return {
     url: normalizedUrl,
     markdown: markdown.slice(0, MAX_MARKDOWN_LENGTH),
     truncated: markdown.length > MAX_MARKDOWN_LENGTH,
     captured_at: new Date(now).toISOString(),
     source: "cloud_browser_run",
+    browser_time_ms: browserTimeMs,
     untrusted_content: true,
     mode: "read_only"
   };
@@ -108,6 +110,8 @@ export const BROWSER_MODE_LIMITS = Object.freeze({
   max_markdown_chars: MAX_MARKDOWN_LENGTH,
   accepted_protocol: "https:",
   read_only: true,
+  javascript_enabled: false,
+  allowed_resource_types: ["document"],
   requires_windows_companion: false,
   requires_browser_extension: false
 });
