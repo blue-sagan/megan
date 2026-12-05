@@ -30,6 +30,7 @@
   let speechAudioSource = null;
   let speechGeneration = 0;
   let transcriptionController = null;
+  let transcriptionFailureCount = 0;
 
   function setStatus(message) {
     if (status) status.textContent = message;
@@ -196,7 +197,7 @@
     transcriptionController = controller;
     let data;
     try {
-      const response = await fetch("/api/voice/transcribe", {
+      const response = await core.fetchTranscriptionWithRetry(fetch, "/api/voice/transcribe", {
         method: "POST",
         credentials: "same-origin",
         headers: {
@@ -205,9 +206,9 @@
         },
         body: blob,
         signal: controller.signal
-      });
+      }, milliseconds => new Promise(resolve => window.setTimeout(resolve, milliseconds)));
       data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || "Cloud voice transcription failed (HTTP " + response.status + ").");
+      transcriptionFailureCount = 0;
     } catch (error) {
       if (controller.signal.aborted || error?.name === "AbortError") return;
       throw error;
@@ -274,6 +275,16 @@
           await transcribe(new Blob(chunks, { type: nextRecorder.mimeType || "audio/webm" }));
         }
       } catch (error) {
+        if (error?.retryable && listening && !speaking) {
+          transcriptionFailureCount += 1;
+          const delay = Math.min(30_000, 1_000 * (2 ** Math.min(transcriptionFailureCount - 1, 5)));
+          setStatus("Cloud voice is temporarily unavailable. Retrying in " + Math.ceil(delay / 1000) + " seconds…");
+          clearTimeout(resumeTimer);
+          resumeTimer = window.setTimeout(() => {
+            if (canCaptureMicrophone()) startSegment();
+          }, delay);
+          return;
+        }
         if (listening && !speaking) {
           stopListening();
           setStatus(error.message || "Megan's cloud voice service is unavailable. You can still use text chat.");
