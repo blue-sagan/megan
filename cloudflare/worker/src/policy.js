@@ -1,3 +1,5 @@
+import { classifyPcControlAction, PC_CONTROL_ACTIONS } from "./execution-mode.js";
+
 const AUTOMATIC_ACTIONS = new Set([
   "read_messages",
   "summarize_reviews",
@@ -34,7 +36,9 @@ const BLOCKED_ACTIONS = new Set([
   "run_tests"
 ]);
 
-export function classifyAction(kind) {
+export function classifyAction(kind, executionMode = "work") {
+  if (kind === "pc_control") return "blocked";
+  if (PC_CONTROL_ACTIONS.includes(kind)) return classifyPcControlAction(executionMode, kind);
   if (typeof kind !== "string" || BLOCKED_ACTIONS.has(kind)) return "blocked";
   if (AUTOMATIC_ACTIONS.has(kind)) return "auto";
   if (APPROVAL_ACTIONS.has(kind)) return "requires_approval";
