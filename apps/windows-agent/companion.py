@@ -344,6 +344,22 @@ def _capture_screenshot(roots: list[Path] | None = None) -> str:
     if platform.system() != "Windows":
         raise RuntimeError("Screen capture is available only on Windows.")
     user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    user32.GetDC.argtypes = [ctypes.c_void_p]
+    user32.GetDC.restype = ctypes.c_void_p
+    user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    user32.ReleaseDC.restype = ctypes.c_int
+    gdi32.CreateCompatibleDC.argtypes = [ctypes.c_void_p]
+    gdi32.CreateCompatibleDC.restype = ctypes.c_void_p
+    gdi32.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+    gdi32.CreateCompatibleBitmap.restype = ctypes.c_void_p
+    gdi32.SelectObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    gdi32.SelectObject.restype = ctypes.c_void_p
+    gdi32.BitBlt.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    gdi32.BitBlt.restype = ctypes.c_int
+    gdi32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+    gdi32.GetDIBits.restype = ctypes.c_int
+    gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+    gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
     width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
     if width <= 0 or height <= 0 or width * height > 33_177_600:
         raise RuntimeError("The current screen dimensions are not supported.")
@@ -367,7 +383,7 @@ def _capture_screenshot(roots: list[Path] | None = None) -> str:
         info.bmiHeader = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), width, height, 1, 32, 0, 0, 0, 0, 0, 0)
         pixel_size = width * height * 4
         pixels = (ctypes.c_ubyte * pixel_size)()
-        lines = gdi32.GetDIBits(memory, bitmap, 0, height, pixels, ctypes.byref(info), 0)
+        lines = gdi32.GetDIBits(memory, bitmap, 0, height, ctypes.cast(pixels, ctypes.c_void_p), ctypes.byref(info), 0)
         if lines != height:
             raise RuntimeError("Windows could not capture the complete screen.")
         folder = resolve_user_path(str(Path.home() / "Pictures" / "Megan"), roots)
