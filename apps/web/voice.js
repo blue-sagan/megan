@@ -122,10 +122,12 @@
 
     const premiumGroup = document.createElement("optgroup");
     premiumGroup.label = "Cloud neural voice · ElevenLabs";
-    const archer = document.createElement("option");
-    archer.value = "elevenlabs:Fahco4VZzobUeiPqni1S";
-    archer.textContent = "Archer · British male · natural conversational";
-    premiumGroup.append(archer);
+    for (const voice of core.elevenLabsVoiceCatalog()) {
+      const option = document.createElement("option");
+      option.value = "elevenlabs:" + voice.id;
+      option.textContent = voice.name + " · " + voice.accent + " · " + voice.style;
+      premiumGroup.append(option);
+    }
     voiceChoice.append(premiumGroup);
 
     const openGroup = document.createElement("optgroup");
@@ -471,7 +473,7 @@
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, voiceId: selectedVoiceSetting().slice("elevenlabs:".length) })
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
@@ -484,7 +486,8 @@
     const audio = new Audio(elevenLabsAudioUrl);
     elevenLabsAudio = audio;
     audio.preload = "auto";
-    setStatus("Megan is speaking with Archer…");
+    const selectedName = core.elevenLabsVoiceCatalog().find(voice => "elevenlabs:" + voice.id === selectedVoiceSetting())?.name || "ElevenLabs";
+    setStatus("Megan is speaking with " + selectedName + "…");
     await new Promise((resolve, reject) => {
       audio.onended = resolve;
       audio.onpause = () => resolve();
@@ -558,7 +561,7 @@
     } catch (error) {
       if (generation !== speechGeneration) return;
       console.warn("Megan selected voice failed; using local/device fallback:", error);
-      if (selectedVoiceSetting().startsWith("elevenlabs:")) setStatus("Archer unavailable: " + (error.message || "unknown error") + " Using local Kokoro fallback.");
+      if (selectedVoiceSetting().startsWith("elevenlabs:")) setStatus("Selected ElevenLabs voice unavailable: " + (error.message || "unknown error") + " Using local Kokoro fallback.");
       try {
         if (selectedVoiceSetting().startsWith("elevenlabs:")) {
           await speakWithKokoro(text, "bm_george", generation);
@@ -596,7 +599,7 @@
   voiceChoice?.addEventListener("change", () => {
     try { localStorage.setItem(VOICE_STORAGE_KEY, voiceChoice.value); } catch {}
     setStatus(voiceChoice.value.startsWith("elevenlabs:")
-      ? "Archer selected. Cloud speech is used when configured; Kokoro remains the fallback."
+      ? "ElevenLabs voice selected. Cloud speech is used when configured; Kokoro remains the fallback."
       : "Megan’s voice selection saved on this device.");
   });
   voiceProviderCheck?.addEventListener("click", async () => {

@@ -62,3 +62,17 @@ test("reports invalid credentials without exposing provider details", async () =
   });
   assert.deepEqual(result, { configured: true, connected: false, message: "ElevenLabs rejected the API key. Check that the key is active and has text-to-speech access." });
 });
+
+test("allows only the approved Edward Sterling and Alden library voices", async () => {
+  const { synthesizeSpeech, APPROVED_ELEVENLABS_VOICES } = await import("../src/elevenlabs-tts.js");
+  assert.equal(APPROVED_ELEVENLABS_VOICES["VsQmyFHffusQDewmHB5v"], "Edward Sterling");
+  assert.equal(APPROVED_ELEVENLABS_VOICES["s87qk6FXMZ7DioZFB0a8"], "Alden");
+  let requestedUrl = "";
+  const fetchImpl = async url => {
+    requestedUrl = url;
+    return new Response(new Uint8Array([73, 68, 51]), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+  };
+  await synthesizeSpeech({ text: "Hello", voiceId: "VsQmyFHffusQDewmHB5v", apiKey: "secret", fetchImpl });
+  assert.match(requestedUrl, /VsQmyFHffusQDewmHB5v/);
+  await assert.rejects(() => synthesizeSpeech({ text: "Hello", voiceId: "unapproved-voice", apiKey: "secret", fetchImpl }), error => error.status === 400);
+});

@@ -24,7 +24,7 @@ import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
-import { synthesizeArcherSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
+import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -1662,8 +1662,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     if (declaredLength > 12_000) return errorResponse("Speech request is too large.", 413);
     try {
       const body = await readJson(request, 12_000);
-      return await synthesizeArcherSpeech({
+      return await synthesizeSpeech({
         text: body.text,
+        voiceId: body.voiceId,
         apiKey: env.ELEVENLABS_API_KEY,
         fetchImpl: options.fetchImpl || fetch
       });
