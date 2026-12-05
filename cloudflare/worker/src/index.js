@@ -1597,6 +1597,20 @@ async function handleApi(request, env, identity, url, options = {}) {
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
   }
+  if (pathname === "/api/files" && method === "GET") {
+    const path = searchParams.get("path") || "";
+    if (!/^generated-images\/[a-f0-9-]{36}\.jpg$/.test(path)) return errorResponse("Invalid generated file path.", 422);
+    if (!env.FILES || typeof env.FILES.get !== "function") return errorResponse("Workspace file storage is unavailable.", 503);
+    const object = await env.FILES.get(`${identity.id}/${path}`);
+    if (!object) return errorResponse("Generated file not found in this workspace.", 404);
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.httpMetadata?.contentType || "image/jpeg",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
   if (pathname === "/api/tools/view-image" && method === "POST") {
     const body = await readJson(request, 7 * 1024 * 1024);
     try {
