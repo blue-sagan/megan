@@ -1,5 +1,6 @@
 import { resolveTenantProvider } from "./provider-vault.js";
 import { prepareTask } from "./research.js";
+import { runBoundedWorkflow } from "./workflow-engine.js";
 
 const MIN_INTERVAL_MINUTES = 15;
 const MAX_INTERVAL_MINUTES = 30 * 24 * 60;
@@ -28,8 +29,8 @@ function requireOwner(identity) {
 export async function createScheduledTask({ db, identity, body, now = Date.now() }) {
   const ownerId = requireOwner(identity);
   const kind = typeof body?.kind === "string" ? body.kind : "";
-  if (kind !== "research_web") {
-    throw Object.assign(new Error("Only read-only web research can be scheduled."), { status: 422 });
+  if (!["research_web", "workflow_run"].includes(kind)) {
+    throw Object.assign(new Error("Only read-only research and bounded preparation workflows can be scheduled."), { status: 422 });
   }
   const summary = typeof body.summary === "string" ? body.summary.trim() : "";
   const details = typeof body.details === "string" ? body.details.trim() : "";
@@ -129,11 +130,11 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
       LIMIT ?`
   ).bind(nowIso, MAX_DUE_PER_TICK).all();
 
-  const tasks = (due.results || []).filter(task => task.kind === "research_web" && task.owner_id && task.id);
+  const tasks = (due.results || []).filter(task => ["research_web", "workflow_run"].includes(task.kind) && task.owner_id && task.id);
   if (!env.AI && tasks.length === 0) return { processed: 0, skipped: true };
   let processed = 0;
   for (const task of tasks) {
-    if (task.kind !== "research_web" || !task.owner_id || !task.id) continue;
+    if (!["research_web", "workflow_run"].includes(task.kind) || !task.owner_id || !task.id) continue;
 
     const runId = crypto.randomUUID();
     const startedAt = iso(now);
@@ -157,13 +158,27 @@ export async function runDueSchedules({ env, now = Date.now(), fetchImpl = fetch
     try {
       const tenantProvider = await resolveTenantProvider({ db, tenantId: task.owner_id, env, fetchImpl });
       if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
-      outcome = await prepareTask(task.kind, task.summary, task.details, {
-        ai: env.AI,
-        infer: tenantProvider.infer,
-        fetchImpl,
-        model: tenantProvider.model,
-        fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
-      });
+      outcome = task.kind === "workflow_run"
+        ? await runBoundedWorkflow({
+            request: (task.summary + "\n" + task.details).slice(0, 2000),
+            db,
+            tenantId: task.owner_id,
+            ai: env.AI,
+            infer: tenantProvider.infer,
+            stepInfer: tenantProvider.infer,
+            fetchImpl,
+            model: tenantProvider.model,
+            fallbackModel: env.MEGAN_AI_FALLBACK_MODEL,
+            allowPrivateIntegrations: false
+          })
+        : await prepareTask(task.kind, task.summary, task.details, {
+            ai: env.AI,
+            infer: tenantProvider.infer,
+            fetchImpl,
+            model: tenantProvider.model,
+            fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+          });
+      if (outcome?.status === "failed") status = "failed";
     } catch (error) {
       status = "failed";
       outcome = {

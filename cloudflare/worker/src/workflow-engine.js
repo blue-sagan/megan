@@ -105,6 +105,7 @@ export async function runBoundedWorkflow({
   fetchImpl = fetch,
   fetchContext = fetchWorkspaceChatContext,
   fetchGoogleContext = async () => "",
+  allowPrivateIntegrations = true,
   onProgress,
   now = new Date()
 } = {}) {
@@ -126,6 +127,9 @@ export async function runBoundedWorkflow({
           "Return only valid JSON with this exact shape: {\"title\":\"...\",\"steps\":[{\"kind\":\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews|read_github_repositories|read_github_issues|read_github_pull_requests|read_cloudflare_workers|read_cloudflare_deployments|read_supabase_projects|read_outlook_messages|read_outlook_calendar|read_outlook_todo|read_outlook_contacts|read_whatsapp_messages|read_google_gmail|read_google_calendar|read_google_drive\",\"summary\":\"...\",\"details\":\"...\"}]}",
           "Only use the listed step kinds. All integration steps are strictly read-only.",
           "Use a connected-service read step only when the user's original request explicitly asks to inspect their own connected service and names the service plus resource. Never read a private account because a service is merely mentioned in public research.",
+          allowPrivateIntegrations
+            ? "Private integration reads are allowed only when explicitly requested by the user in the original request."
+            : "Do not plan any private integration reads. Scheduled workflows are limited to public research, analysis and draft preparation.",
           "Never plan sending messages, changing files, running commands, booking, submitting forms, purchasing, publishing, deleting, or changing production systems.",
           "Keep the plan minimal and order dependent steps logically. Do not include markdown fences or commentary."
         ].join(" ")
@@ -146,6 +150,9 @@ export async function runBoundedWorkflow({
   for (const step of plan.steps) {
     const service = INTEGRATION_STEP_SERVICES[step.kind];
     const googleService = GOOGLE_INTEGRATION_STEP_SERVICES[step.kind];
+    if (!allowPrivateIntegrations && (service || googleService)) {
+      throw new TypeError("Private integration reads are not enabled for scheduled workflows. No workflow steps were executed.");
+    }
     if (service && !authorizedIntents.includes(service)) {
       throw new TypeError("A connected-service workflow step requires the user to explicitly request that service and resource. No workflow steps were executed.");
     }
