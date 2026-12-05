@@ -26,7 +26,7 @@ test("routes tenant-connected providers through Megan's existing encrypted provi
     infer: async input => { received = input; return expected; }
   });
   assert.deepEqual(result, expected);
-  assert.equal(received.messages, conversation);
+  assert.deepEqual(received.messages, conversation);
   assert.equal(received.max_tokens, 900);
   assert.equal(received.temperature, 0.4);
 });
