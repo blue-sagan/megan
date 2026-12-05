@@ -78,6 +78,12 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
     if (title) assert.match(await response.text(), new RegExp(`<title>[^<]*${title}[^<]*</title>`, "i"));
     else assert.match(response.headers.get("content-type"), new RegExp("text/css"));
   }
+  const appLogo = await request("/m3gan-app-logo.webp");
+  assert.equal(appLogo.status, 200, "the app logo should be publicly accessible without a session");
+  assert.match(appLogo.headers.get("content-type"), /image\/webp/);
+  const appLogoBytes = new Uint8Array(await appLogo.arrayBuffer());
+  assert.equal(new TextDecoder().decode(appLogoBytes.slice(0, 4)), "RIFF");
+  assert.equal(new TextDecoder().decode(appLogoBytes.slice(8, 12)), "WEBP");
   for (const path of ["/", "/landing", "/landing/"]) {
     const response = await request(path, { method: "HEAD" });
     assert.equal(response.status, 200, path);
