@@ -67,6 +67,31 @@ test("calls model with approved function definitions and executes reads in the c
   assert.equal(results.results[0].value.files[0].path, "notes.txt");
 });
 
+test("reads only a workspace path explicitly named in the user's message", async () => {
+  const ai = { run: async () => ({ tool_calls: [
+    { name: "read_workspace_file", arguments: { path: "project/notes.md" } }
+  ] }) };
+  const value = await runWorkspaceFunctionCalls({
+    ai, model: "test-model",
+    messages: [{ role: "user", content: "Read project/notes.md" }],
+    userMessage: "Read project/notes.md",
+    files: { get: async key => ({ size: 6, httpMetadata: { contentType: "text/markdown" }, text: async () => "Notes" }) },
+    ownerId: "owner-a"
+  });
+  assert.equal(value.results[0].ok, true);
+  assert.equal(value.results[0].value.content, "Notes");
+
+  const blocked = await runWorkspaceFunctionCalls({
+    ai, model: "test-model",
+    messages: [{ role: "user", content: "List my files" }],
+    userMessage: "List my files",
+    files: { get: async () => { throw new Error("must not be called"); } },
+    ownerId: "owner-a"
+  });
+  assert.equal(blocked.results[0].ok, false);
+  assert.match(blocked.results[0].error, /exact path/);
+});
+
 test("mutating function calls create pending approval actions and never write directly", async () => {
   let action = null;
   let writes = 0;
