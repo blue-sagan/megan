@@ -20,7 +20,8 @@ test("desktop device-management routes require an active Google workspace sessio
   for (const [path, method] of [
     ["/api/desktop/agents", "GET"],
     ["/api/desktop/agents/pairing", "POST"],
-    ["/api/desktop/agents/00000000-0000-4000-8000-000000000001", "DELETE"]
+    ["/api/desktop/agents/00000000-0000-4000-8000-000000000001", "DELETE"],
+    ["/api/desktop/agents/00000000-0000-4000-8000-000000000001/mode", "POST"]
   ]) {
     const response = await handleRequest(new Request("https://megan.melyqratech.site" + path, {
       method,
