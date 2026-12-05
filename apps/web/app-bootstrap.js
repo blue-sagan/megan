@@ -127,6 +127,20 @@ function installAccountMenu() {
     menu.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
   });
+  fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then((response) => response.ok ? response.json() : null)
+    .then((account) => {
+      if (!account?.email) return;
+      const email = String(account.email);
+      const localPart = email.split("@")[0];
+      const name = document.querySelector("#profile-name");
+      const emailLabel = document.querySelector("#profile-email");
+      const avatar = document.querySelector("#profile-avatar");
+      if (name) name.textContent = localPart || "Account";
+      if (emailLabel) emailLabel.textContent = email;
+      if (avatar) avatar.textContent = (localPart || email).slice(0, 1).toUpperCase();
+    })
+    .catch(() => {});
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".account-menu-wrap")) closeAccountMenu();
   });
@@ -168,7 +182,8 @@ async function start() {
     console.error("Megan app bootstrap failed:", error);
     mount.innerHTML = '<section class="panel app-load-error"><h2>Unable to load Megan</h2><p>' +
       String(error.message || "A dashboard module could not be loaded.") +
-      '</p><button type="button" class="secondary-button" onclick="location.reload()">Try again</button></section>';
+      '</p><button type="button" class="secondary-button" id="app-retry">Try again</button></section>';
+    mount.querySelector("#app-retry")?.addEventListener("click", () => location.reload());
   }
 }
 
