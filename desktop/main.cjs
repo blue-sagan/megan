@@ -104,6 +104,7 @@ if (!gotLock) {
     const guardNavigation = (event, target) => {
       if (target.startsWith(APP_ORIGIN + "/auth/google")) {
         event.preventDefault();
+        showLogin("Google sign-in is required. Complete it in your default browser.");
         void startLogin().catch(error => showLogin(error.message));
         return;
       }
