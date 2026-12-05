@@ -104,3 +104,48 @@ test("executes approved JavaScript only in a network-isolated Dynamic Worker", a
   assert.equal(options.limits.cpuMs, 50);
   assert.match(workerCode, /return 6 \* 7/);
 });
+
+test("stores generated images in the current workspace R2 prefix", async () => {
+  let savedKey = "";
+  let savedType = "";
+  const result = await executeAgentTool({
+    tool: "image_generation",
+    args: { prompt: "A clean geometric green abstract landscape" },
+    tenantId: "tenant-a",
+    approved: true,
+    env: {
+      AI: { run: async model => {
+        assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+        return { image: "aGVsbG8=" };
+      } },
+      FILES: { put: async (key, bytes, options) => {
+        savedKey = key;
+        savedType = options.httpMetadata.contentType;
+        assert.equal(new TextDecoder().decode(bytes), "hello");
+      } }
+    }
+  });
+  assert.match(savedKey, /^tenant-a\/generated-images\/[a-f0-9-]{36}\.jpg$/);
+  assert.equal(savedType, "image/jpeg");
+  assert.match(result.image_path, /^generated-images\//);
+});
+
+test("routes approved video creation through Cloudflare AI Gateway", async () => {
+  let modelName = "";
+  let input;
+  const result = await executeAgentTool({
+    tool: "video_creation",
+    args: { prompt: "A cinematic product reveal with soft studio lighting", duration_seconds: 8 },
+    tenantId: "tenant-a",
+    approved: true,
+    env: { AI: { run: async (model, args) => {
+      modelName = model;
+      input = args;
+      return { state: "Completed", result: { video: "https://example.com/video.mp4" } };
+    } } }
+  });
+  assert.equal(modelName, "black-forest-labs/flux-3-video");
+  assert.equal(input.duration, 8);
+  assert.equal(input.mode, "t2v");
+  assert.equal(result.result.video, "https://example.com/video.mp4");
+});
