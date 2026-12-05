@@ -101,7 +101,7 @@ Megan can connect a Supabase account separately for each workspace using a scope
 
 To connect:
 
-1. In Supabase, create a **scoped** Personal Access Token for the intended account. Grant only **Projects: Read** (account-wide read-only) permission, and restrict the token's organization/project scope as narrowly as the Supabase token UI allows. Do not use a classic full-access token.
+1. In Supabase, create a **scoped** Personal Access Token for the intended account. Grant **Projects (account-wide) → Read only** permission, and scope the token to only the organization(s) and project(s) that Megan should inspect. Do not enable read-write permissions or any database, API-key, Auth, Storage or Edge Function permissions. Do not use a classic full-access token.
 2. In Megan, open **Account → Connections → Supabase**, paste the token and select **Verify & connect**. Megan will test it before storing it. The browser input is cleared after a successful connection and the token is never returned to the dashboard.
 3. Select **Load projects** to view only the project metadata available to that token. Use **Disconnect** to remove the encrypted token for that workspace.
 
