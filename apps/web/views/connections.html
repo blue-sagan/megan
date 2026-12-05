@@ -28,6 +28,51 @@
           <pre id="cloud-browser-result" class="google-results cloud-browser-result" hidden aria-live="polite"></pre>
           <small class="chat-disclaimer">Read-only public pages only. It does not sign into websites, submit forms, purchase items, or control Windows apps. Page text is untrusted input. Cloudflare Workers Free includes 10 minutes of browser time per day; Workers Paid includes 10 hours per month, then $0.09 per additional browser hour. Browser time is shared across Browser Run methods on your Cloudflare account. Check the <a href="https://developers.cloudflare.com/browser-run/pricing/" target="_blank" rel="noopener noreferrer">current Browser Run pricing</a>.</small>
         </article>
+        <article class="connector-card workspace-tools-card" data-workspace-tools>
+          <div class="connector-top"><span class="connector-logo web">AI</span><span class="connector-status" id="workspace-tools-status">Checking…</span></div>
+          <strong>Workspace files & visual tools</strong>
+          <p>Private cloud file storage, image understanding and image generation. These features work without installing the Windows companion.</p>
+          <div id="workspace-tools-capabilities" class="provider-notice" role="status" aria-live="polite">Checking available tools…</div>
+          <div class="workspace-tool-section">
+            <div class="workspace-tool-heading"><strong>Private workspace files</strong><button type="button" class="text-button" id="workspace-files-refresh">Refresh list</button></div>
+            <div id="workspace-files-list" class="google-results" aria-live="polite">Loading files…</div>
+            <pre id="workspace-file-preview" class="google-results" hidden aria-live="polite"></pre>
+            <form id="workspace-file-write-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-file-write-path">New file path</label><input id="workspace-file-write-path" maxlength="300" pattern="[A-Za-z0-9._ -]+(/[A-Za-z0-9._ -]+)*" placeholder="notes/project-plan.md" required /></div>
+              <div class="provider-key-field"><label for="workspace-file-write-content">Text content (up to 50,000 characters)</label><textarea id="workspace-file-write-content" rows="4" maxlength="50000" required></textarea></div>
+              <label class="inline-check"><input id="workspace-file-overwrite" type="checkbox" /> Replace this file if it already exists</label>
+              <button type="submit" class="secondary-button" id="workspace-file-write-submit">Prepare file write for approval</button>
+            </form>
+          </div>
+          <div class="workspace-tool-section">
+            <strong>Apply a patch to a workspace text file</strong>
+            <form id="workspace-file-patch-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-patch-path">File path</label><input id="workspace-patch-path" maxlength="300" pattern="[A-Za-z0-9._ -]+(/[A-Za-z0-9._ -]+)*" placeholder="src/config.js" required /></div>
+              <div class="provider-key-field"><label for="workspace-patch-old">Exact existing text</label><textarea id="workspace-patch-old" rows="2" maxlength="10000" required></textarea></div>
+              <div class="provider-key-field"><label for="workspace-patch-new">Replacement text</label><textarea id="workspace-patch-new" rows="2" maxlength="10000" required></textarea></div>
+              <button type="submit" class="secondary-button">Prepare patch for approval</button>
+            </form>
+          </div>
+          <div class="workspace-tool-section">
+            <strong>Understand an image</strong>
+            <form id="workspace-image-view-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-image-file">Choose an image (JPEG, PNG or WebP; max 5 MB)</label><input id="workspace-image-file" type="file" accept="image/jpeg,image/png,image/webp" required /></div>
+              <div class="provider-key-field"><label for="workspace-image-question">Question about the image <span class="optional">OPTIONAL</span></label><input id="workspace-image-question" maxlength="1000" placeholder="Describe what is happening in this picture" /></div>
+              <button type="submit" class="secondary-button" id="workspace-image-view-submit">Analyze image</button>
+            </form>
+            <div id="workspace-image-view-result" class="provider-notice" role="status" aria-live="polite"></div>
+          </div>
+          <div class="workspace-tool-section">
+            <strong>Generate an image</strong>
+            <form id="workspace-image-generate-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-image-prompt">Image description</label><textarea id="workspace-image-prompt" rows="3" maxlength="2048" placeholder="Describe the image Megan should create" required></textarea></div>
+              <button type="submit" class="secondary-button" id="workspace-image-generate-submit">Prepare image generation for approval</button>
+            </form>
+            <div id="workspace-image-generate-result" class="provider-notice" role="status" aria-live="polite"></div>
+            <div id="workspace-generated-image" class="google-results"></div>
+          </div>
+          <small class="chat-disclaimer">Files are private to your signed-in workspace. Reads and image analysis are read-only. Creating or replacing files, applying patches and generating images always require a separate approval in Megan’s Approvals view. Generated images use Cloudflare Workers AI and count toward your account’s AI usage limits. Remote code execution and paid video generation are disabled.</small>
+        </article>
         <div class="connector-grid">
           <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
           <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
