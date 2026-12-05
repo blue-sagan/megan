@@ -107,6 +107,50 @@
     }catch(error){notice(error.message,true);button.disabled=false;}
   });
 
+  $("#desktop-agent-control-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const button=$("#desktop-agent-control-button");
+    const kind=$("#desktop-agent-control-kind").value;
+    const first=$("#desktop-agent-control-path").value.trim();
+    const value=$("#desktop-agent-control-value").value;
+    let payload={};
+    if(["list_directory","read_file","create_directory","delete_file"].includes(kind)) payload={path:first};
+    else if(kind==="search_files") payload={path:first,query:value.trim()};
+    else if(kind==="write_file") payload={path:first,content:value};
+    else if(["copy_file","move_file"].includes(kind)){
+      const pair=first.split(" => ");
+      if(pair.length!==2){notice("Enter source and destination separated by  => .",true);return;}
+      payload={source:pair[0].trim(),destination:pair[1].trim()};
+    }else if(kind==="open_url") payload={url:first};
+    else if(kind==="keyboard_type") payload={text:value};
+    else if(kind==="keyboard_shortcut") payload={keys:value.split(",").map(key=>key.trim()).filter(Boolean)};
+    else if(kind==="focus_window"||kind==="close_window") payload={title:first};
+    else if(kind==="set_volume") payload={level:Number(value)};
+    else if(kind==="mouse_click"){
+      const parts=value.split(",").map(part=>part.trim());
+      payload={x:Number(parts[0]),y:Number(parts[1]),button:parts[2]||"left"};
+    }else if(kind==="scroll_window") payload={delta:Number(value)};
+    button.disabled=true;
+    try{
+      const summaryMap={
+        list_directory:"List Windows folder",search_files:"Search Windows files",read_file:"Read Windows text file",
+        create_directory:"Create Windows folder",write_file:"Create Windows text file",copy_file:"Copy Windows file",
+        move_file:"Move Windows file",delete_file:"Delete Windows file",open_url:"Open website on Windows PC",
+        keyboard_type:"Type into active Windows window",keyboard_shortcut:"Send Windows keyboard shortcut",
+        mouse_click:"Click Windows desktop",scroll_window:"Scroll Windows window",focus_window:"Focus Windows window",
+        close_window:"Close Windows window",set_volume:"Change Windows speaker volume",get_audio_devices:"Inspect Windows audio devices",
+        get_system_info:"Read Windows system information"
+      };
+      const action=await request("/api/actions",{method:"POST",body:JSON.stringify({
+        kind,summary:summaryMap[kind]||"Windows PC operation",details:"Requested from the paired Windows control panel.",
+        payload
+      })});
+      notice(action.decision==="auto"?"X-Mode task queued for direct execution.":action.status==="pending_approval"?"Work Mode task is waiting in your approval inbox.":"Windows task created.");
+      if(action.decision!=="auto")document.querySelector('[data-app-link="approvals"]')?.click();
+    }catch(error){notice(error.message,true);}
+    finally{button.disabled=false;}
+  });
+
   $("#desktop-agent-refresh").addEventListener("click",()=>loadAgents().catch(error=>notice(error.message,true)));
   $("#desktop-agent-launch-form").addEventListener("submit",async event=>{
     event.preventDefault();
