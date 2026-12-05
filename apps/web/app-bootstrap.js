@@ -65,7 +65,7 @@ function showView(name, options = {}) {
     if (linkView === selected) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  if (!options.preserveScroll) window.scrollTo({ top: 0, behavior: "instant" });
+  if (!options.preserveScroll) window.scrollTo({ top: 0, behavior: "auto" });
   const title = {
     overview: "JARVIS COMMAND CENTER",
     activity: "ACTIVITY LOG",
@@ -101,7 +101,7 @@ function installNavigation() {
     if (!link) return;
     event.preventDefault();
     navigate(link.dataset.appLink);
-    if (link.closest("#account-menu")) closeAccountMenu();
+    closeAccountMenu();
   });
   window.addEventListener("popstate", () => showView(resolveView()));
   window.addEventListener("hashchange", () => {
