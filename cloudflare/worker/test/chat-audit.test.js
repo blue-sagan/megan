@@ -30,18 +30,17 @@ test("records only service names for requested private integration reads", async
   const write = db.writes[0];
   assert.match(write.sql, /INSERT INTO audit_events/);
   assert.equal(write.values[1], "tenant-1");
-  assert.equal(write.values[2], null);
-  assert.equal(write.values[3], "integration_context_requested");
-  assert.deepEqual(JSON.parse(write.values[4]), { source: "chat", services: ["github", "outlook"] });
-  assert.equal(write.values[5], "2026-12-05T15:00:00.000Z");
+  assert.equal(write.values[2], "integration_context_requested");
+  assert.deepEqual(JSON.parse(write.values[3]), { source: "chat", services: ["github", "outlook"] });
+  assert.equal(write.values[4], "2026-12-05T15:00:00.000Z");
 });
 
 test("records public research without storing the search query", async () => {
   const db = fakeDb();
   await recordChatToolAccess({ db, ownerId: "tenant-2", publicResearch: true });
   assert.equal(db.writes.length, 1);
-  assert.equal(db.writes[0].values[3], "public_research_requested");
-  assert.deepEqual(JSON.parse(db.writes[0].values[4]), { source: "chat" });
+  assert.equal(db.writes[0].values[2], "public_research_requested");
+  assert.deepEqual(JSON.parse(db.writes[0].values[3]), { source: "chat" });
 });
 
 test("does not write audit rows for ordinary chat", async () => {
