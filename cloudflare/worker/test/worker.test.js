@@ -386,7 +386,7 @@ test("serves an online-first Megan capability manifest without claiming connecto
     mode: "online-first",
     cloud_ai: false,
     task_planning: true,
-    voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+    voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
     personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
     autonomous_execution: false,
     preparation_execution: false,

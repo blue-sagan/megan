@@ -19,13 +19,32 @@
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
           <article class="connector-card" data-github-connector><div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status" id="github-connection-status">Checking…</span></div><strong>GitHub</strong><p>Browse your repositories, open issues and pull requests.</p><small id="github-connection-detail">Read-only access; no repository changes are made.</small><button type="button" class="secondary-button" id="github-load-repos">Load repositories</button><div class="google-results" id="github-results" aria-live="polite"></div></article>
           <article class="connector-card" data-cloudflare-connector><div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status" id="cloudflare-connection-status">Checking…</span></div><strong>Cloudflare</strong><p>Inspect Workers and deployment history.</p><small id="cloudflare-connection-detail">Read-only access; no Worker settings or deployments are changed.</small><button type="button" class="secondary-button" id="cloudflare-load-workers">Load Workers</button><div class="google-results" id="cloudflare-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status">Not connected</span></div><strong>Supabase</strong><p>Inspect project health and database metadata.</p><small>Project authorization required</small></article>
+          <article class="connector-card" data-supabase-connector>
+            <div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status" id="supabase-connection-status">Checking…</span></div>
+            <strong>Supabase</strong>
+            <p>Inspect the projects available to your authorized Supabase account.</p>
+            <small id="supabase-connection-detail">Read-only project metadata. Megan does not access table contents or modify your Supabase projects.</small>
+            <form id="supabase-connect-form" class="provider-form">
+              <div class="provider-key-field">
+                <label for="supabase-access-token">Scoped Supabase Personal Access Token</label>
+                <input id="supabase-access-token" name="access_token" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" placeholder="Paste a Projects read-only token" required />
+              </div>
+              <button type="submit" class="secondary-button" id="supabase-connect-button">Verify & connect</button>
+            </form>
+            <div class="connector-actions">
+              <button type="button" class="secondary-button" id="supabase-load-projects" disabled>Load projects</button>
+              <button type="button" class="text-button" id="supabase-disconnect" disabled>Disconnect</button>
+            </div>
+            <div id="supabase-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div class="google-results" id="supabase-projects" aria-live="polite"></div>
+            <small class="chat-disclaimer">Use a scoped token with Projects read-only permission. The token is encrypted per workspace and is never shown again. <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener noreferrer">Manage Supabase tokens</a>.</small>
+          </article>
           <article class="connector-card" data-google-connector="drive"><div class="connector-top"><span class="connector-logo calendar">D</span><span class="connector-status" id="drive-connection-status">Checking…</span></div><strong>Google Drive</strong><p>List files in your authorized Drive workspace.</p><small id="drive-connection-detail">Read-only file metadata; files are not modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="drive">List Drive files</button><div class="google-results" id="drive-results" aria-live="polite"></div></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status">Not connected</span></div><strong>Microsoft Outlook</strong><p>Prepare inbox summaries and draft replies.</p><small>Microsoft OAuth setup required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status">Not connected</span></div><strong>WhatsApp</strong><p>Prepare business conversations and message drafts.</p><small>WhatsApp Business API setup required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
-        <p class="connection-note">Your AI model credentials and Google account connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
+        <p class="connection-note">Your AI model, Google and Supabase connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
       </section>
 </div>

@@ -11,6 +11,8 @@ test("the platform master guide is a shared default covering the core execution 
     "Account-specific memories, conversations, credentials and files must remain isolated",
     "WhatsApp",
     "Windows",
+    "inspect only authorized project metadata",
+    "Database rows, schemas, SQL, Auth, Storage, Edge Functions",
     "Approval required",
     "Do not use Netlify",
     "tenant isolation",
