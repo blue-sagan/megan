@@ -58,7 +58,7 @@ class WhatsAppDatabase {
         if (sql.includes("webhook_key_hash = ?")) {
           return db.credential?.webhook_key_hash === v[0] ? db.credential : null;
         }
-        if (sql.includes("tenant_whatsapp_credentials") && sql.includes("tenant_id = ?")) {
+        if (sql.includes("FROM tenant_whatsapp_credentials") && sql.includes("tenant_id=?")) {
           return db.credential?.tenant_id === v[0] ? db.credential : null;
         }
         if (sql.includes("tenant_whatsapp_messages") && sql.includes("direction='inbound'")) {
