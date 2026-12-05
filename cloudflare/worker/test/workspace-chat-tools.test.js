@@ -28,6 +28,10 @@ test("detects explicit workspace integration requests and ignores unrelated or n
   assert.deepEqual(detectWorkspaceChatIntent("Show recent WhatsApp messages"), ["whatsapp"]);
   assert.deepEqual(detectWorkspaceChatIntent("Help me write a project plan"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Do not access GitHub"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Research the latest Cloudflare Workers pricing"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("What are the latest GitHub releases?"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Research WhatsApp automation"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Check Cloudflare deployments for worker megan-assistant"), ["cloudflare"]);
   assert.deepEqual(detectWorkspaceChatIntent("Send a WhatsApp message to the customer"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Draft an Outlook reply"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Commit this change to GitHub"), []);
