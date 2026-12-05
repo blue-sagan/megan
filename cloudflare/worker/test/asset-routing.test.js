@@ -72,6 +72,12 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
     assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")} ${await response.clone().text()}`);
     assert.match(await response.text(), /href="\/auth\/google"/);
   }
+  for (const [path, title] of [["/privacy.html", "Privacy Policy"], ["/terms.html", "Terms of Service"], ["/legal-notice.html", "Legal Notice"], ["/refund-policy.html", "Refund Policy"], ["/legal.css", null]]) {
+    const response = await request(path);
+    assert.equal(response.status, 200, `${path}: public legal asset should not require sign-in`);
+    if (title) assert.match(await response.text(), new RegExp(`<title>[^<]*${title}[^<]*</title>`, "i"));
+    else assert.match(response.headers.get("content-type"), new RegExp("text/css"));
+  }
   for (const path of ["/", "/landing", "/landing/"]) {
     const response = await request(path, { method: "HEAD" });
     assert.equal(response.status, 200, path);
