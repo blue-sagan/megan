@@ -61,7 +61,7 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", async () => {
+  async function initializeWorkspaceControls() {
     if (!$("#workspace-panel")) return;
     try {
       await acceptInviteFromUrl();
@@ -130,5 +130,11 @@
         button.disabled = false;
       }
     });
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeWorkspaceControls, { once: true });
+  } else {
+    initializeWorkspaceControls();
+  }
 })();

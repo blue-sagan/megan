@@ -177,3 +177,51 @@ td{color:#c2d1e3;border-color:var(--line)}
 @media(max-width:760px){.workspace-columns{grid-template-columns:1fr}.workspace-switch-row{align-items:stretch;flex-direction:column}.workspace-switch-label{min-width:0}.workspace-invite-form .primary-button{width:100%}}
 
 #workspace-invite-form[hidden],#workspace-invite-link-wrap[hidden]{display:none!important}
+
+/* Modular dashboard shell and account navigation */
+.app-view[hidden]{display:none!important}
+.app-view-loading{padding:28px;color:var(--muted)}
+.app-load-error{margin:32px 0;padding:24px}
+.brand{align-items:center;justify-content:space-between;padding:0 5px 28px}
+.brand-logo{display:block;width:76px;height:76px;max-width:100%;object-fit:contain;flex-shrink:0}
+.sidebar-collapse-toggle{width:30px;height:30px;flex:0 0 30px;border:1px solid #34445b;border-radius:8px;background:#1b2940;color:#cbd5e1;font-size:19px;line-height:1;cursor:pointer}
+.sidebar-collapse-toggle:hover{background:#293b56;color:#fff}
+.account-menu-wrap{position:relative;margin-top:0;padding-top:12px;border-top:1px solid #29354a}
+.profile-row{width:100%;border:0;border-top:0;border-radius:9px;background:transparent;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 4px 5px;text-align:left;cursor:pointer;font:inherit}
+.profile-row:hover{background:#1b2940}
+.profile-copy{min-width:0;flex:1}
+.profile-copy strong{font-size:11px;display:block}
+.profile-copy small{display:block;font-size:10px;color:#8996a9;margin-top:3px}
+.profile-menu-chevron{color:#93a1b6;font-size:14px;transition:transform .16s ease}
+.profile-row[aria-expanded="true"] .profile-menu-chevron{transform:rotate(180deg)}
+.account-menu{position:absolute;z-index:40;left:0;bottom:calc(100% + 9px);width:100%;min-width:218px;padding:9px;border:1px solid #33445d;border-radius:12px;background:#101d30;box-shadow:0 16px 40px rgba(0,0,0,.3)}
+.account-menu[hidden]{display:none!important}
+.account-menu-heading{padding:7px 9px 9px;color:#8296b2;font-size:9px;font-weight:700;letter-spacing:1.5px}
+.account-menu a{display:flex;align-items:center;gap:10px;padding:10px 9px;border-radius:8px;color:#d7e1ef;text-decoration:none;font-size:12px;font-weight:600}
+.account-menu a:hover,.account-menu a[aria-current="page"]{background:#1c2d45;color:#fff}
+.account-menu a>span{width:17px;text-align:center;color:#91a7c7;font-size:15px}
+.account-menu-divider{height:1px;margin:7px 4px;background:#2a3b52}
+.account-menu .account-signout{color:#f2b4b4}
+.account-menu .account-signout>span{color:#e69a9a}
+.app-shell.sidebar-collapsed .sidebar{width:78px;padding-left:12px;padding-right:12px}
+.app-shell.sidebar-collapsed .brand{justify-content:center;padding-left:0;padding-right:0}
+.app-shell.sidebar-collapsed .brand-logo{width:48px;height:48px}
+.app-shell.sidebar-collapsed .sidebar-collapse-toggle{position:absolute;right:-13px;top:28px;z-index:2;width:26px;height:26px;border-radius:50%;background:#293b56}
+.app-shell.sidebar-collapsed .workspace-label{display:none}
+.app-shell.sidebar-collapsed .main-nav{gap:8px}
+.app-shell.sidebar-collapsed .nav-item{justify-content:center;gap:0;padding:0;width:48px;margin:0 auto;font-size:0}
+.app-shell.sidebar-collapsed .nav-label{display:none}
+.app-shell.sidebar-collapsed .nav-icon{font-size:19px}
+.app-shell.sidebar-collapsed .nav-count,.app-shell.sidebar-collapsed .security-card,.app-shell.sidebar-collapsed .profile-copy,.app-shell.sidebar-collapsed .profile-menu-chevron{display:none}
+.app-shell.sidebar-collapsed .account-menu-wrap{display:flex;justify-content:center}
+.app-shell.sidebar-collapsed .profile-row{width:48px;justify-content:center;padding:8px 0}
+.app-shell.sidebar-collapsed .account-menu{left:calc(100% + 9px);bottom:0}
+.app-shell.sidebar-collapsed .main-content{margin-left:78px}
+@media(max-width:760px){
+ .brand{padding-bottom:25px}
+ .sidebar-collapse-toggle{display:none}
+ .account-menu{position:fixed;left:14px;bottom:78px;width:min(260px,calc(100vw - 28px))}
+ .app-shell.sidebar-collapsed .sidebar{width:248px;transform:translateX(-100%)}
+ .app-shell.sidebar-collapsed .sidebar.open{transform:translateX(0)}
+ .app-shell.sidebar-collapsed .main-content{margin-left:0}
+}

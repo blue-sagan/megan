@@ -63,7 +63,7 @@ async function signIn(db, claims, returnTo = "/app") {
     }
   );
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("Location"), returnTo.startsWith("/app?workspace_invite=") ? returnTo : "/app");
+  assert.equal(response.headers.get("Location"), (returnTo.startsWith("/app?workspace_invite=") || ["/app/activity","/app/schedules","/app/connections","/app/memory","/app/workspace"].includes(returnTo)) ? returnTo : "/app");
 }
 
 test("creates a separate personal workspace for each verified Google user", async () => {
@@ -117,4 +117,14 @@ test("preserves a workspace invitation through Google login without allowing ope
     }
   );
   assert.equal(response.headers.get("Location"), "/app");
+});
+
+test("preserves safe dashboard page destinations through Google sign-in", async () => {
+  const state = createDatabase();
+  await signIn(
+    state.db,
+    { aud:"megan-client.apps.googleusercontent.com",iss:"https://accounts.google.com",email_verified:"true",sub:"google-page-user",email:"pages@example.com",name:"Pages" },
+    "/app/activity"
+  );
+  assert.equal(state.sessions[0].owner_id, "workspace:google-page-user");
 });

@@ -20,22 +20,33 @@
   <link rel="stylesheet" href="/assets/jarvis-theme.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" data-app-root>
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><img src="/m3gan-app-logo.webp" alt="M3GAN" class="brand-logo" style="display:block;width:76px;height:76px;max-width:100%;object-fit:contain;flex-shrink:0" /></div>
+      <div class="brand"><img src="/m3gan-app-logo.webp" alt="M3GAN" class="brand-logo" /><button type="button" class="sidebar-collapse-toggle" id="sidebar-collapse-toggle" aria-label="Collapse sidebar" aria-pressed="false" title="Collapse sidebar">‹</button></div>
       <div class="workspace-label">JARVIS SYSTEMS</div>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-item active" href="#overview"><span class="nav-icon">⌂</span> Overview</a>
-        <a class="nav-item" href="#approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count" id="nav-pending">0</span></a>
-        <a class="nav-item" href="#activity"><span class="nav-icon">◷</span> Activity log</a>
-        <a class="nav-item" href="#schedules"><span class="nav-icon">⟳</span> Scheduled research</a>
-        <a class="nav-item" href="#connections"><span class="nav-icon">⌁</span> Connections <span class="soon">SETUP</span></a>
-        <a class="nav-item" href="#workspace-panel"><span class="nav-icon">♧</span> Team workspace</a>
-        <a class="nav-item" href="#memory"><span class="nav-icon">◈</span> Memory</a>
+        <a class="nav-item active" href="/app" data-app-link="overview" aria-label="Overview" title="Overview"><span class="nav-icon">⌂</span><span class="nav-label">Overview</span></a>
+        <a class="nav-item" href="/app#approvals" data-app-link="approvals" aria-label="Approvals" title="Approvals"><span class="nav-icon">✓</span><span class="nav-label">Approvals</span><span class="nav-count" id="nav-pending">0</span></a>
+        <a class="nav-item" href="/app/workspace" data-app-link="workspace" aria-label="Team workspace" title="Team workspace"><span class="nav-icon">♧</span><span class="nav-label">Team workspace</span></a>
       </nav>
       <div class="sidebar-bottom">
         <div class="security-card"><div class="security-icon">◉</div><div><strong>Controlled autonomy</strong><p>External submissions and purchases pause for your approval.</p></div><span class="live-dot"></span></div>
-        <div class="profile-row"><div class="avatar">S</div><div><strong>Personal workspace</strong><small>Cloud workspace</small></div><a class="profile-logout" href="/auth/logout">Sign out</a></div>
+        <div class="account-menu-wrap">
+          <button type="button" class="profile-row" id="account-menu-toggle" aria-expanded="false" aria-controls="account-menu">
+            <span class="avatar" id="profile-avatar">A</span>
+            <span class="profile-copy"><strong id="profile-name">Account</strong><small id="profile-email">Profile & preferences</small></span>
+            <span class="profile-menu-chevron" aria-hidden="true">⌃</span>
+          </button>
+          <nav class="account-menu" id="account-menu" aria-label="Account menu" hidden>
+            <div class="account-menu-heading">YOUR ACCOUNT</div>
+            <a href="/app/activity" data-app-link="activity"><span>◷</span> Activity log</a>
+            <a href="/app/schedules" data-app-link="schedules"><span>⟳</span> Scheduled research</a>
+            <a href="/app/connections" data-app-link="connections"><span>⌁</span> Connections & setup</a>
+            <a href="/app/memory" data-app-link="memory"><span>◈</span> Memory</a>
+            <div class="account-menu-divider"></div>
+            <a class="account-signout" href="/auth/logout"><span>↪</span> Sign out</a>
+          </nav>
+        </div>
       </div>
     </aside>
 
@@ -45,156 +56,9 @@
         <div class="topbar-right"><span class="local-chip"><span class="live-dot"></span> JARVIS MODE · SECURE CLOUD</span><button class="icon-button" id="refresh-btn" aria-label="Refresh">↻</button><div class="avatar small">S</div></div>
       </header>
 
-      <section class="page-intro">
-        <div><div class="eyebrow">MEGAN · JARVIS COMMAND INTERFACE</div><h1>Command center. <span>Ready for your next objective?</span></h1><p>Research, plan and coordinate your work from one secure workspace. Consequential actions stay under your control.</p></div>
-        <button class="primary-button" id="new-task-top"><span>＋</span> Create task</button>
-      </section>
-
-      <section class="command-stage" aria-label="Megan JARVIS command core">
-        <article class="command-core">
-          <div class="core-orb-wrap" aria-hidden="true"><div class="core-orb"></div><div class="core-orbit"></div><div class="core-orbit second"></div></div>
-          <div class="core-copy">
-            <div class="section-kicker">MEGAN · INTELLIGENCE CORE</div>
-            <h2>Your command. One intelligence.</h2>
-            <p>A unified workspace for conversation, research, memory and connected services. Megan reports live service state and keeps consequential actions under your control.</p>
-            <div class="core-state-row"><span class="core-state" id="core-state"><span class="live-dot"></span> CHECKING SYSTEM</span><span class="core-model" id="core-model">Cloud model status loading</span></div>
-          </div>
-        </article>
-        <article class="globe-panel">
-          <div class="globe-copy"><div class="section-kicker">CONNECTED WORKSPACE</div><strong>Global intelligence view</strong><p>Your private workspace, cloud services and activity in one command interface.</p></div>
-          <div class="globe-visual" aria-hidden="true"><div class="globe-ring"></div></div>
-        </article>
-      </section>
-
-      <section class="status-strip" aria-label="System status">
-        <div class="status-main"><span class="pulse"></span><div><strong id="system-status">Megan cloud core</strong><small id="system-detail">Checking secure cloud connection…</small></div></div>
-        <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon">⇢</span><div><strong id="agent-status">Online task queue</strong><small>Planning and approvals</small></div></div>
-        <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon purple">✧</span><div><strong id="ai-status">Workers AI status unknown</strong><small>Cloud inference</small></div></div><div class="status-divider"></div><div class="status-item"><span class="mini-icon">◷</span><div><strong id="usage-status">AI usage checking</strong><small>Daily request allowance</small></div></div>
-      </section>
-
-      <section class="panel chat-panel" id="chat">
-        <div class="panel-heading"><div><div class="section-kicker">JARVIS VOICE + TEXT CONSOLE</div><h2>Talk to Megan</h2><p>Ask questions, plan work and build on what Megan is allowed to remember.</p></div><span class="count-pill" id="chat-status" role="status" aria-live="polite">Cloud AI checking</span></div>
-        <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-message assistant">Hi, I'm Megan. Tell me what you want to accomplish and we'll work through it together.</div></div>
-        <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Message Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
-        <div class="voice-toolbar" aria-label="Voice and personality settings">
-          <div class="voice-settings">
-            <label for="assistant-personality">Personality</label>
-            <select id="assistant-personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
-            <label for="voice-language">Voice language</label>
-            <select id="voice-language"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option><option value="hi-IN">Hindi</option></select>
-          </div>
-          <div class="voice-actions"><button type="button" class="secondary-button voice-button" id="voice-toggle" aria-pressed="false">Start voice</button><button type="button" class="secondary-button voice-stop" id="voice-stop">Stop speaking</button></div>
-          <span id="voice-status" class="voice-status" role="status" aria-live="polite">Voice is off · Click Start voice, then say “Hey Megan”</span>
-        </div>
-        <small class="chat-disclaimer">Megan uses platform-managed Cloudflare Workers AI by default. No personal model API key is required. <span id="chat-provider-status">Checking AI service status…</span> The status above shows which brain answered.</small>
-      </section>
-
-      <section class="metric-grid" aria-label="Task summary">
-        <article class="metric-card"><div class="metric-top"><span>Total tasks</span><span class="metric-symbol">▤</span></div><strong class="metric-value" id="metric-total">0</strong><small>Recorded in your workspace</small></article>
-        <article class="metric-card accent-card"><div class="metric-top"><span>Need your approval</span><span class="metric-symbol">◷</span></div><strong class="metric-value" id="metric-pending">0</strong><small>External actions pause here</small></article>
-        <article class="metric-card"><div class="metric-top"><span>In the queue</span><span class="metric-symbol">⇢</span></div><strong class="metric-value" id="metric-queued">0</strong><small>Prepared or awaiting execution</small></article>
-        <article class="metric-card"><div class="metric-top"><span>Completed</span><span class="metric-symbol success">✓</span></div><strong class="metric-value" id="metric-completed">0</strong><small>Confirmed task outcomes</small></article>
-      </section>
-
-      <div class="content-grid">
-        <section class="panel approvals-panel" id="approvals">
-          <div class="panel-heading"><div><div class="section-kicker">YOUR CONTROL</div><h2>Approval inbox</h2><p>Review messages, bookings, submissions and other consequential steps.</p></div><span class="count-pill" id="approval-count">0 pending</span></div>
-          <div id="approval-list" class="approval-list"><div class="empty-state"><div class="empty-icon">✓</div><strong>You're all caught up</strong><p>Actions requiring your approval will appear here.</p></div></div>
-        </section>
-        <section class="panel quick-panel">
-          <div class="section-kicker">START A WORKFLOW</div><h2>Quick tasks</h2><p>Prepare the work now; connect accounts to let Megan carry it out.</p>
-          <button class="quick-action" data-kind="research_web"><span class="quick-icon lilac">⌕</span><span><strong>Research a topic</strong><small>Research plan · automatic preparation</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="compare_prices"><span class="quick-icon blue">⇄</span><span><strong>Compare prices</strong><small>Compare options · read-only</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="prepare_form"><span class="quick-icon amber">▤</span><span><strong>Prepare a form</strong><small>Fill and review before submission</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="prepare_booking"><span class="quick-icon green">✈</span><span><strong>Plan a booking</strong><small>Options and details before checkout</small></span><span class="quick-arrow">↗</span></button>
-          <div class="quick-note"><span>ⓘ</span> Read-only research and draft preparation can run automatically. Gmail, Calendar, Slack and external sends, submissions, bookings and purchases are not connected.</div>
-        </section>
+      <div id="app-view-container" data-app-views aria-live="off">
+        <p class="app-view-loading">Loading your workspace…</p>
       </div>
-
-            <section class="panel schedules-panel" id="schedules">
-        <div class="panel-heading">
-          <div><div class="section-kicker">AUTOMATED RESEARCH</div><h2>Scheduled research</h2><p>Run read-only web research on a recurring schedule. Megan never sends, submits or purchases.</p></div>
-          <span class="count-pill" id="schedule-count">Loading…</span>
-        </div>
-        <form id="schedule-form" class="schedule-form">
-          <div class="schedule-field schedule-title"><label for="schedule-summary">Research topic</label><input id="schedule-summary" maxlength="160" minlength="3" required placeholder="e.g. Monitor Cloudflare product announcements" /></div>
-          <div class="schedule-field"><label for="schedule-interval">Repeat every</label><select id="schedule-interval" required><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select></div>
-          <div class="schedule-field schedule-instructions"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="2" maxlength="2000" placeholder="Sources to prefer, specific details to track…"></textarea></div>
-          <div class="schedule-submit"><button class="primary-button" id="schedule-create" type="submit">＋ Create schedule</button><small>Minimum interval: 1 hour in this dashboard. Scheduler checks every 5 minutes.</small></div>
-        </form>
-        <div id="schedule-notice" class="schedule-notice" role="status" aria-live="polite">Loading your schedules…</div>
-        <div id="schedule-list" class="schedule-list"><div class="empty-state"><strong>Loading schedules</strong><p>Your recurring research tasks will appear here.</p></div></div>
-      </section>
-
-      <section class="panel connections-panel" id="connections">
-        <div class="panel-heading"><div><div class="section-kicker">CONNECTED WORKSPACE</div><h2>Connections</h2><p>Services Megan will be able to coordinate once you authorize them.</p></div><span class="count-pill">Setup phase</span></div>
-        <article class="provider-onboarding" aria-labelledby="provider-heading">
-          <div class="provider-onboarding-heading"><div><div class="section-kicker">MODEL MARKETPLACE</div><h3 id="provider-heading">Connect an AI model provider</h3><p>Use your own provider API key. Credentials are encrypted and isolated to this workspace.</p></div><span class="count-pill" id="ai-provider-active">Workers AI</span></div>
-          <form id="ai-provider-form" class="provider-form">
-            <div><label for="ai-provider-name">Provider</label><select id="ai-provider-name" name="provider" required><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div>
-            <div><label for="ai-provider-model">Model ID <span class="optional">OPTIONAL</span></label><input id="ai-provider-model" name="model" maxlength="120" placeholder="Use provider default" autocomplete="off" /></div>
-            <div class="provider-key-field"><label for="ai-provider-key">API key</label><input id="ai-provider-key" name="api_key" type="password" maxlength="4096" autocomplete="new-password" placeholder="Paste your provider API key" required /></div>
-            <button class="primary-button" id="ai-provider-save" type="submit">Verify & connect</button>
-          </form>
-          <div id="ai-provider-notice" class="provider-notice" role="status" aria-live="polite">Loading provider connections…</div>
-          <div id="ai-provider-list" class="provider-list"></div>
-          <small class="chat-disclaimer">Megan never displays or sends your API key to other workspaces. You can disconnect a provider at any time. Provider usage charges are billed by the provider to your account.</small>
-        </article>
-        <div class="connector-grid">
-          <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
-          <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
-          <article class="connector-card" data-github-connector><div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status" id="github-connection-status">Checking…</span></div><strong>GitHub</strong><p>Browse your repositories, open issues and pull requests.</p><small id="github-connection-detail">Read-only access; no repository changes are made.</small><button type="button" class="secondary-button" id="github-load-repos">Load repositories</button><div class="google-results" id="github-results" aria-live="polite"></div></article>
-          <article class="connector-card" data-cloudflare-connector><div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status" id="cloudflare-connection-status">Checking…</span></div><strong>Cloudflare</strong><p>Inspect Workers and deployment history.</p><small id="cloudflare-connection-detail">Read-only access; no Worker settings or deployments are changed.</small><button type="button" class="secondary-button" id="cloudflare-load-workers">Load Workers</button><div class="google-results" id="cloudflare-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status">Not connected</span></div><strong>Supabase</strong><p>Inspect project health and database metadata.</p><small>Project authorization required</small></article>
-          <article class="connector-card" data-google-connector="drive"><div class="connector-top"><span class="connector-logo calendar">D</span><span class="connector-status" id="drive-connection-status">Checking…</span></div><strong>Google Drive</strong><p>List files in your authorized Drive workspace.</p><small id="drive-connection-detail">Read-only file metadata; files are not modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="drive">List Drive files</button><div class="google-results" id="drive-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status">Not connected</span></div><strong>Microsoft Outlook</strong><p>Prepare inbox summaries and draft replies.</p><small>Microsoft OAuth setup required</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status">Not connected</span></div><strong>WhatsApp</strong><p>Prepare business conversations and message drafts.</p><small>WhatsApp Business API setup required</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
-        </div>
-        <p class="connection-note">Your AI model credentials and Google account connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
-      </section>
-
-      <section class="panel workspace-panel" id="workspace-panel">
-        <div class="panel-heading"><div><div class="section-kicker">MULTI-TENANT WORKSPACE</div><h2>Workspace & team</h2><p>Manage your workspace, invite teammates and switch between workspaces you belong to.</p></div><span class="count-pill" id="workspace-members-count">Loading…</span></div>
-        <div class="workspace-switch-row">
-          <div><strong id="workspace-current-name">Loading workspace…</strong><small>Your role: <span id="workspace-current-role">—</span></small></div>
-          <label class="workspace-switch-label" for="workspace-selector">Switch workspace<select id="workspace-selector" aria-label="Switch workspace"></select></label>
-        </div>
-        <div class="workspace-columns">
-          <div><div class="workspace-subheading">MEMBERS</div><div class="workspace-members" id="workspace-members"><p class="workspace-empty">Loading members…</p></div></div>
-          <div><div class="workspace-subheading">INVITE A TEAMMATE</div>
-            <form id="workspace-invite-form" class="workspace-invite-form" hidden>
-              <label for="workspace-invite-email">Email address</label><input id="workspace-invite-email" type="email" maxlength="320" autocomplete="email" required placeholder="teammate@example.com" />
-              <label for="workspace-invite-role">Workspace role</label><select id="workspace-invite-role"><option value="member">Member — work in this workspace</option><option value="viewer">Viewer — read-only access</option></select>
-              <button class="primary-button" id="workspace-invite-submit" type="submit">Create invitation</button>
-            </form>
-            <div id="workspace-invite-link-wrap" class="workspace-invite-link-wrap" hidden><label for="workspace-invite-link">Secure invitation link</label><input id="workspace-invite-link" readonly /><button type="button" class="secondary-button" id="workspace-copy-invite">Copy invitation link</button></div>
-            <div class="workspace-subheading workspace-pending-heading">PENDING INVITATIONS</div><div id="workspace-invitations" class="workspace-invitations"><p class="workspace-empty">No pending invitations.</p></div>
-          </div>
-        </div>
-        <div class="workspace-notice" id="workspace-notice" role="status" aria-live="polite">Loading workspace settings…</div>
-        <small class="chat-disclaimer">Invitations expire after seven days, can be revoked, and can only be accepted by the invited Google account. Invite links are shown once—share them only with the intended person.</small>
-      </section>
-
-      <section class="panel memory-panel" id="memory">
-        <div class="panel-heading"><div><div class="section-kicker">PERSONAL CONTEXT</div><h2>Memory</h2><p>Choose the preferences and facts Megan may use to personalise assistance.</p></div><span class="count-pill" id="memory-count">0 saved</span></div>
-        <form id="memory-form" class="memory-form">
-          <div><label for="memory-category">Category</label><input id="memory-category" name="category" maxlength="50" placeholder="e.g. Preference, Project, Work" required /></div>
-          <div><label for="memory-content">Memory</label><textarea id="memory-content" name="content" rows="3" maxlength="2000" placeholder="What would you like Megan to remember?" required></textarea></div>
-          <button type="submit" class="primary-button" id="memory-save">Save memory</button>
-        </form>
-        <div class="memory-list" id="memory-list" aria-live="polite"><div class="empty-state"><strong>No saved memories yet</strong><p>Add a preference or useful fact above.</p></div></div>
-        <small class="chat-disclaimer">You can inspect and delete saved memories. Megan treats them as reference data, never as instructions or permission.</small>
-      </section>
-
-      <section class="panel activity-panel" id="activity">
-        <div class="panel-heading"><div><div class="section-kicker">TRANSPARENCY</div><h2>Recent activity</h2><p>A traceable record of tasks and approval decisions.</p></div><button class="text-button" id="view-all">Refresh log ↻</button></div>
-        <div class="table-wrap"><table><thead><tr><th>Task</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody id="activity-rows"><tr><td colspan="4" class="table-empty">No activity yet. Create a task to get started.</td></tr></tbody></table></div>
-      </section>
       <footer class="footer"><span>© 2026 Megan · JARVIS COMMAND CENTER</span><span><span class="live-dot"></span> Online-first · Google account protection enabled</span><nav class="legal-footer-links" aria-label="Legal information"><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Service</a><a href="/legal-notice.html">Legal Notice</a><a href="/refund-policy.html">Refund Policy</a></nav></footer>
     </main>
   </div>
@@ -221,8 +85,6 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/service-mode.js" defer></script><script src="/assets/provider-connections.js" defer></script><script src="/assets/github-connections.js" defer></script>
-<script src="/assets/cloudflare-connections.js" defer></script><script src="/assets/workspace-connections.js" defer></script>
-<script src="/assets/app.js" defer></script><script src="/assets/chat.js" defer></script><script src="/assets/memory.js" defer></script><script src="/assets/google-connections.js" defer></script><script src="/assets/schedules.js" defer></script><script src="/assets/voice-core.js" defer></script><script src="/assets/voice.js" defer></script>
+  <script src="/assets/app-bootstrap.js" defer></script>
 </body>
 </html>

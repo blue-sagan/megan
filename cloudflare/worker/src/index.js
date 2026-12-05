@@ -1091,7 +1091,7 @@ async function serveAsset(request, env) {
 
   const url = new URL(request.url);
   if (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/") url.pathname = "/landing.html";
-  if (url.pathname === "/app" || url.pathname === "/app/") url.pathname = "/index.html";
+  if (url.pathname === "/app" || url.pathname === "/app/" || url.pathname.startsWith("/app/")) url.pathname = "/index.html";
   if (url.pathname === "/login" || url.pathname === "/login/") url.pathname = "/login.html";
   if (url.pathname.startsWith("/assets/")) {
     url.pathname = url.pathname.slice("/assets".length);
@@ -1113,7 +1113,7 @@ export async function handleRequest(request, env, authOptions = {}) {
   }
   if (method === "GET" && url.pathname === "/auth/logout") return withSecurityHeaders(await endSession(request,env));
   let identity;
-  try { identity = await sessionIdentity(request,env,authOptions); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(await beginLogin(env, url.pathname === "/app" ? url.pathname + url.search : "/app")); } }
+  try { identity = await sessionIdentity(request,env,authOptions); if (!identity) { if (url.pathname.startsWith("/api/")) return withSecurityHeaders(errorResponse("Sign in with Google to continue.",401)); return withSecurityHeaders(await beginLogin(env, url.pathname.startsWith("/app/") ? url.pathname + url.search : url.pathname === "/app" ? url.pathname + url.search : "/app")); } }
   catch (error) { const status=Number.isInteger(error?.status)?error.status:503; return withSecurityHeaders(errorResponse(error?.message || "Your Google session could not be verified.",status)); }
   if (["POST","PUT","PATCH","DELETE"].includes(method) && request.headers.get("Origin") !== url.origin) return withSecurityHeaders(errorResponse("Cross-origin request blocked.",403));
   try {
