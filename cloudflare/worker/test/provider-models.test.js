@@ -43,3 +43,50 @@ test("does not expose provider response payloads when model discovery is rejecte
     /Provider rejected the API credentials/
   );
 });
+
+
+test("advertises the expanded hosted model provider catalog without marking credentials connected", async () => {
+  const { listModelProviders } = await import("../src/provider-vault.js");
+  const providers = listModelProviders();
+  const byId = new Map(providers.map(provider => [provider.id, provider]));
+  for (const id of ["mistral", "deepseek", "xai", "together", "fireworks", "cerebras", "perplexity", "nvidia", "sambanova", "huggingface", "cohere", "nebius", "deepinfra"]) {
+    assert.ok(byId.has(id), `missing provider: ${id}`);
+    assert.equal(byId.get(id).connected, false, `${id} must remain disconnected until a user verifies a key`);
+  }
+});
+
+test("routes DeepSeek through its own OpenAI-compatible API endpoint", async () => {
+  const { runTenantModel } = await import("../src/provider-vault.js");
+  let calledUrl = "";
+  const result = await runTenantModel({
+    provider: "deepseek",
+    apiKey: "deepseek-test-key",
+    model: "deepseek-chat",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async (url, init) => {
+      calledUrl = String(url);
+      assert.equal(init.headers.Authorization, "Bearer deepseek-test-key");
+      return Response.json({ choices: [{ message: { content: "Hello from DeepSeek" } }] });
+    }
+  });
+  assert.equal(calledUrl, "https://api.deepseek.com/v1/chat/completions");
+  assert.equal(result.text, "Hello from DeepSeek");
+});
+
+test("routes Cohere through its compatibility chat endpoint", async () => {
+  const { runTenantModel } = await import("../src/provider-vault.js");
+  let calledUrl = "";
+  const result = await runTenantModel({
+    provider: "cohere",
+    apiKey: "cohere-test-key",
+    model: "command-a-plus-05-2026",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async (url, init) => {
+      calledUrl = String(url);
+      assert.equal(init.headers.Authorization, "Bearer cohere-test-key");
+      return Response.json({ choices: [{ message: { content: "Hello from Cohere" } }] });
+    }
+  });
+  assert.equal(calledUrl, "https://api.cohere.ai/compatibility/v1/chat/completions");
+  assert.equal(result.text, "Hello from Cohere");
+});
