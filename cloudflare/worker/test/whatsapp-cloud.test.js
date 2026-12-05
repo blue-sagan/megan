@@ -439,3 +439,16 @@ test("marks accepted sends with failed local delivery logging as uncertain and n
   assert.equal([...db.messages.values()].filter(message => message.direction === "outbound").length, 0,
     "failed local write is not reported as a stored outbound message");
 });
+
+
+test("retains contact opt-outs when a workspace disconnects and reconnects", async () => {
+  const db = new WhatsAppDatabase();
+  await connectWorkspaceWhatsApp({
+    db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
+    webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
+  });
+  db.optedOut.add("15551234567");
+  await disconnectWorkspaceWhatsApp({ db, tenantId });
+  assert.equal(db.credential, null);
+  assert.equal(db.optedOut.has("15551234567"), true);
+});
