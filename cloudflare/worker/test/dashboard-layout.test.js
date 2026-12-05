@@ -52,8 +52,9 @@ test("dashboard follows the supplied Megan command-center composition", () => {
   assert.match(theme, /\.reference-command-center/);
   assert.match(theme, /\.reference-core-sphere/);
   assert.doesNotMatch(overview, /RESOURCE MONITORS|MEMORY INSIGHTS|dashboard-memory/);
-  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.main-content[\s\S]*?overflow: hidden/);
-  assert.match(theme, /grid-template-rows: auto minmax\(190px, 1fr\) auto auto auto auto/);
+  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.main-content[\s\S]*?overflow-y: auto/);
+  assert.match(theme, /\.reference-command-center[\s\S]*?overflow: visible/);
+  assert.match(theme, /\.reference-provider-list\s*\{\s*max-height: none;\s*overflow: visible;/);
 
 });
 
