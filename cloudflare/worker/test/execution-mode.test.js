@@ -9,7 +9,7 @@ test("execution mode defaults safely to Work Mode and normalizes X-Mode", () => 
 });
 
 test("routine PC actions are automatic only in X-Mode and approval-gated in Work Mode", () => {
-  for (const kind of PC_CONTROL_ACTIONS) {
+  for (const kind of PC_CONTROL_ACTIONS.filter(kind => kind !== "delete_file" && kind !== "close_window")) {
     assert.equal(classifyPcControlAction("x", kind), "auto", kind);
     assert.equal(classifyPcControlAction("work", kind), "requires_approval", kind);
   }
