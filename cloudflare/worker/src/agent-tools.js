@@ -174,8 +174,8 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
       const python = language === "python";
       const indented = code.split("\n").map(line => "            " + line).join("\n");
       const source = python
-        ? "from workers import WorkerEntrypoint\\nclass Default(WorkerEntrypoint):\\n    async def evaluate(self):\\n" + indented + "\\n"
-        : 'import { WorkerEntrypoint } from "cloudflare:workers";\\nexport class Code extends WorkerEntrypoint {\\n  async evaluate() {\\n    const __run = async () => {\\n' + code + "\\n    };\\n    return await __run();\\n  }\\n}";
+        ? "from workers import WorkerEntrypoint\nclass Default(WorkerEntrypoint):\n    async def evaluate(self):\n" + indented + "\n"
+        : 'import { WorkerEntrypoint } from "cloudflare:workers";\nexport class Code extends WorkerEntrypoint {\n  async evaluate() {\n    const __run = async () => {\n' + code + "\n    };\n    return await __run();\n  }\n}";
       const sandbox = env.LOADER.load({
         compatibilityDate: "2026-12-05",
         ...(python ? { compatibilityFlags: ["python_workers"] } : {}),
