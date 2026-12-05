@@ -106,6 +106,7 @@
       } else if (event.error === "no-speech") {
         setStatus('Still listening for "Hey Megan"…');
       } else if (event.error === "network") {
+        stopListening();
         setStatus("Your browser voice service is unavailable. Check internet access or use text chat while it reconnects.");
       } else if (event.error !== "aborted") {
         setStatus("Voice recognition stopped: " + event.error);
