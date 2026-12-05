@@ -21,6 +21,9 @@ test("dashboard uses live API-backed data and never invents desktop telemetry", 
   assert.match(dashboard, /\/api\/ai\/providers/);
   assert.match(dashboard, /\/api\/integrations\/google\/calendar\/events/);
   assert.match(dashboard, /\/api\/desktop\/agents/);
+  assert.match(dashboard, /telemetry_updated_at/);
+  assert.match(dashboard, /cpu_percent/);
+  assert.match(dashboard, /ram_percent/);
   assert.match(dashboard, /Unavailable/);
 });
 

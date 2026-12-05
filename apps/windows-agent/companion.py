@@ -162,6 +162,72 @@ def api_request(
         return json.loads(raw.decode("utf-8")) if raw else None
 
 
+def _windows_cpu_percent(sample_interval: float = 0.25) -> float:
+    class FILETIME(ctypes.Structure):
+        _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+    def read_times():
+        idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetSystemTimes.argtypes = [
+            ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME)
+        ]
+        kernel32.GetSystemTimes.restype = wintypes.BOOL
+        if not kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        def value(item):
+            return (item.dwHighDateTime << 32) | item.dwLowDateTime
+        return value(idle), value(kernel), value(user)
+
+    before = read_times()
+    time.sleep(max(0.05, min(1.0, float(sample_interval))))
+    after = read_times()
+    idle_delta = max(0, after[0] - before[0])
+    total_delta = max(0, (after[1] - before[1]) + (after[2] - before[2]))
+    if total_delta <= 0:
+        return 0.0
+    return round(max(0.0, min(100.0, 100.0 * (1.0 - idle_delta / total_delta))), 1)
+
+
+def _windows_ram_percent() -> float:
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", wintypes.DWORD),
+            ("dwMemoryLoad", wintypes.DWORD),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = MEMORYSTATUSEX()
+    status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(MEMORYSTATUSEX)]
+    kernel32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+    if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return round(max(0.0, min(100.0, float(status.dwMemoryLoad))), 1)
+
+
+def collect_system_metrics() -> dict:
+    if platform.system() != "Windows":
+        raise RuntimeError("Windows system telemetry is available only on Windows.")
+    try:
+        with socket.create_connection(("megan.melyqratech.site", 443), timeout=2):
+            network_status = "online"
+    except OSError:
+        network_status = "offline"
+    return {
+        "cpu_percent": _windows_cpu_percent(),
+        "ram_percent": _windows_ram_percent(),
+        "network_status": network_status,
+    }
+
+
 def pair_device(
     base_url: str, pairing_code: str, device_name: str,
     request_fn=api_request, save_fn=save_token_securely
@@ -218,13 +284,21 @@ def execute_claimed_action(
 
 def run(
     base_url: str, poll_seconds: int, once: bool, token: str,
-    request_fn=api_request, sleep=time.sleep
+    request_fn=api_request, sleep=time.sleep, metrics_fn=collect_system_metrics,
+    monotonic=time.monotonic
 ) -> None:
     print("Megan Windows companion connected.")
     print("Allowed actions: approved launches of Notepad, Calculator, File Explorer and VS Code.")
     print("No shell commands, file operations or unattended actions are enabled.")
+    last_telemetry = -30.0
     while True:
         try:
+            if monotonic() - last_telemetry >= 30:
+                try:
+                    request_fn(base_url, "/api/desktop/agent/telemetry", metrics_fn(), token=token)
+                except Exception as telemetry_error:
+                    print(f"Device telemetry update unavailable: {telemetry_error}")
+                last_telemetry = monotonic()
             response = request_fn(base_url, "/api/desktop/agent/claim", {}, token=token) or {}
             action = response.get("action")
             if action:

@@ -50,9 +50,15 @@
     set("dashboard-owner", me?.email || "Account information unavailable");
     const agentList = Array.isArray(agents?.agents) ? agents.agents : [];
     const activeAgent = agentList.some(agent => agent.status === "active");
-    set("dashboard-cpu", "Unavailable");
-    set("dashboard-ram", "Unavailable");
-    set("dashboard-network", activeAgent ? "Device online · telemetry unavailable" : "Unavailable");
+    const freshTelemetry = agentList
+      .filter(agent => agent.status === "active" && agent.telemetry && agent.telemetry_updated_at)
+      .filter(agent => Date.now() - new Date(agent.telemetry_updated_at).getTime() <= 90000)
+      .sort((a,b) => new Date(b.telemetry_updated_at) - new Date(a.telemetry_updated_at))[0]?.telemetry;
+    set("dashboard-cpu", freshTelemetry ? Number(freshTelemetry.cpu_percent).toFixed(1) + "%" : "Unavailable");
+    set("dashboard-ram", freshTelemetry ? Number(freshTelemetry.ram_percent).toFixed(1) + "%" : "Unavailable");
+    set("dashboard-network", freshTelemetry
+      ? String(freshTelemetry.network_status || "unknown").toUpperCase()
+      : activeAgent ? "Waiting for Windows telemetry" : "Unavailable");
     const [github, cloudflare, supabase, whatsapp] = await Promise.all([
       get("/api/workspace/github/status").catch(() => null),
       get("/api/workspace/cloudflare/status").catch(() => null),

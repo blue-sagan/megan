@@ -15,7 +15,7 @@ import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceClo
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
 import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
-import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
+import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry } from "./desktop-agent.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
@@ -1824,6 +1824,26 @@ export async function handleRequest(request, env, authOptions = {}) {
       return withSecurityHeaders(json(paired, 201));
     } catch (error) {
       return withSecurityHeaders(errorResponse(error.message || "Windows companion pairing failed.", error.status || 500));
+    }
+  }
+  if (url.pathname === "/api/desktop/agent/telemetry" && method === "POST") {
+    if (url.protocol !== "https:") {
+      return withSecurityHeaders(errorResponse("Windows companion telemetry requires HTTPS.", 403));
+    }
+    try {
+      const bearer = request.headers.get("Authorization") || "";
+      const token = bearer.startsWith("Bearer ") ? bearer.slice(7).trim() : "";
+      const db = await requireDatabase(env);
+      const agent = await authenticateDesktopAgent({ db, token });
+      if (!agent) return withSecurityHeaders(errorResponse("Paired Windows device authentication failed or was revoked.", 401));
+      const body = await readJson(request, 2048);
+      const telemetry = await recordDesktopAgentTelemetry({
+        db, agent, cpuPercent: body.cpu_percent, ramPercent: body.ram_percent,
+        networkStatus: body.network_status
+      });
+      return withSecurityHeaders(json({ telemetry }));
+    } catch (error) {
+      return withSecurityHeaders(errorResponse(error.message || "Windows telemetry could not be recorded.", error.status || 500));
     }
   }
   if (url.pathname === "/api/desktop/agent/claim" && method === "POST") {

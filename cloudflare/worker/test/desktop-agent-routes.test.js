@@ -44,6 +44,7 @@ test("device polling and result endpoints require a valid bearer credential", as
   const env = { DB: testDb() };
   const paths = [
     ["/api/desktop/agent/claim","POST"],
+    ["/api/desktop/agent/telemetry","POST"],
     ["/api/desktop/agent/result/00000000-0000-4000-8000-000000000001","POST"]
   ];
   for (const [path,method] of paths) {
