@@ -25,6 +25,8 @@ test("marks destructive PC actions as approval-required and ignores vague questi
   const close=parsePcControlIntent("Close window Notepad");
   assert.equal(close.kind,"close_window");
   assert.equal(parsePcControlIntent("What can you do with my PC?"),null);
+  assert.equal(parsePcControlIntent("How do I open Notepad?"),null);
+  assert.equal(parsePcControlIntent("Do not delete file C:\\Users\\Munyi\\Documents\\old.txt"),null);
   assert.equal(parsePcControlIntent("Send a Slack message to #general"),null);
 });
 
