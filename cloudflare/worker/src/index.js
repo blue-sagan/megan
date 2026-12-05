@@ -176,7 +176,7 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
           model: tenantProvider.model || DEFAULT_AI_MODEL,
           fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
         });
-    nextStatus = "completed";
+    nextStatus = outcome?.status === "failed" ? "failed" : "completed";
   } catch (error) {
     outcome = {
       error: error instanceof Error ? error.message : "Megan could not complete this preparation task.",
