@@ -84,7 +84,7 @@ class DesktopDb {
           return { meta: { changes: agent && !agent.revoked_at ? 1 : 0 } };
         }
         if (sql.includes("UPDATE desktop_agents SET revoked_at")) {
-          const [revokedAt,tenantId,id] = v;
+          const [revokedAt,id,tenantId] = v;
           const agent=db.agents.get(id);
           if (agent && agent.tenant_id===tenantId) agent.revoked_at=revokedAt;
           return { meta: { changes: agent && agent.tenant_id===tenantId ? 1 : 0 } };
@@ -148,7 +148,8 @@ test("paired device claims only an approved allowlisted launch and reports only 
   const pairing = await createDesktopAgentPairing({
     db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now
   });
-  const agent = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
   db.action = {
     id:"00000000-0000-4000-8000-000000000001",owner_id:"workspace-1",kind:"launch_app",decision:"requires_approval",
     status:"approved",payload_json:JSON.stringify({app_id:"notepad"}),attempt_count:0
