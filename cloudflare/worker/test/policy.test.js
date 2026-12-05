@@ -36,7 +36,6 @@ test("requires approval for external communication, submissions, bookings and pu
 test("blocks financial transfers, irreversible operations and desktop-only actions", () => {
   for (const kind of [
     "run_command",
-    "delete_file",
     "delete_account",
     "change_password",
     "transfer_money",
@@ -76,4 +75,9 @@ test("blocks arbitrary shell execution even though the four allowlisted app laun
   assert.equal(classifyAction("launch_app"), "requires_approval");
   assert.equal(classifyAction("run_command"), "blocked");
   assert.equal(classifyAction("install_software"), "blocked");
+});
+
+test("requires approval for supported destructive Windows actions", () => {
+  assert.equal(classifyAction("delete_file"), "requires_approval");
+  assert.equal(classifyAction("close_window"), "requires_approval");
 });
