@@ -41,7 +41,11 @@ export class OpenJarvisProviderEgress extends WorkerEntrypoint {
       if (Number(request.headers.get("Content-Length") || 0) > MAX_REQUEST_BYTES) {
         return new Response("Request too large", { status: 413 });
       }
-      payload = await request.clone().json();
+      const raw = await request.clone().text();
+      if (encoder.encode(raw).byteLength > MAX_REQUEST_BYTES) {
+        return new Response("Request too large", { status: 413 });
+      }
+      payload = JSON.parse(raw);
     } catch {
       return new Response("Invalid model request", { status: 400 });
     }
