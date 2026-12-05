@@ -6,6 +6,7 @@
   const clientSecret=document.querySelector("#workspace-microsoft-client-secret");
   const authority=document.querySelector("#workspace-microsoft-authority");
   const connectButton=document.querySelector("#workspace-microsoft-connect-button");
+  const reconnectButton=document.querySelector("#workspace-microsoft-reconnect");
   const mailButton=document.querySelector("#workspace-microsoft-load-mail");
   const calendarButton=document.querySelector("#workspace-microsoft-load-calendar");
   const tasksButton=document.querySelector("#workspace-microsoft-load-tasks");
@@ -16,7 +17,7 @@
   const calendarHost=document.querySelector("#workspace-microsoft-calendar");
   const tasksHost=document.querySelector("#workspace-microsoft-tasks");
   const contactsHost=document.querySelector("#workspace-microsoft-contacts");
-  if(!statusNode||!detailNode||!form||!clientId||!clientSecret||!authority||!connectButton||!mailButton||!calendarButton||!tasksButton||!contactsButton||!disconnectButton||!noticeNode||!mailHost||!calendarHost||!tasksHost||!contactsHost)return;
+  if(!statusNode||!detailNode||!form||!clientId||!clientSecret||!authority||!connectButton||!reconnectButton||!mailButton||!calendarButton||!tasksButton||!contactsButton||!disconnectButton||!noticeNode||!mailHost||!calendarHost||!tasksHost||!contactsHost)return;
 
   async function request(path,options={}){
     const response=await fetch(path,{credentials:"same-origin",cache:"no-store",...options,headers:{Accept:"application/json",...(options.body?{"Content-Type":"application/json"}:{}),...(options.headers||{})}});
@@ -41,6 +42,7 @@
       ?(displayName||"Microsoft account")+(email?" · "+email:"")+" · Mail, Calendar, To Do and Contacts (read-only)"
       : "Use a Microsoft Entra app registration for this workspace. Client credentials are encrypted in D1; the redirect URI and delegated read-only permissions are listed below.";
     form.hidden=connected;
+    reconnectButton.hidden=!connected;
     mailButton.disabled=!connected;calendarButton.disabled=!connected;tasksButton.disabled=!connected;contactsButton.disabled=!connected;disconnectButton.disabled=!configured&&!connected;
   }
   async function loadStatus(){
@@ -121,6 +123,13 @@
       window.location.assign(data.authorization_url);
     }catch(error){notice(error.message,true);}
     finally{clientSecret.value="";connectButton.disabled=false;}
+  });
+  reconnectButton.addEventListener("click",()=>{
+    form.hidden=false;
+    clientId.value="";
+    clientSecret.value="";
+    notice("Re-enter the Microsoft Entra client ID and secret to request the updated Tasks.Read and Contacts.Read consent. Existing connection data remains until the new sign-in completes.");
+    clientId.focus();
   });
   mailButton.addEventListener("click",loadMail);
   calendarButton.addEventListener("click",loadCalendar);
