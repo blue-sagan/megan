@@ -1,6 +1,7 @@
 import { sessionIdentity, beginLogin, finishLogin, endSession, exchangeDesktopCode } from "./session-auth.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { runBoundedWorkflow } from "./workflow-engine.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
@@ -59,7 +60,8 @@ const PREPARATION_ACTIONS = new Set([
   "prepare_booking",
   "prepare_expense_report",
   "draft_reply",
-  "summarize_reviews"
+  "summarize_reviews",
+  "workflow_run"
 ]);
 
 const ACTION_STATUSES = new Set([
@@ -157,13 +159,23 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
   try {
     const tenantProvider = await resolveTenantProvider({ db, tenantId: ownerId, env, fetchImpl });
     if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
-    outcome = await prepareTask(action.kind, action.summary, action.details, {
-      ai: env.AI,
-      infer: tenantProvider.infer,
-      fetchImpl,
-      model: tenantProvider.model || DEFAULT_AI_MODEL,
-      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
-    });
+    outcome = action.kind === "workflow_run"
+      ? await runBoundedWorkflow({
+          request: action.summary + "\n" + action.details,
+          ai: env.AI,
+          infer: tenantProvider.infer,
+          stepInfer: tenantProvider.infer,
+          fetchImpl,
+          model: tenantProvider.model || DEFAULT_AI_MODEL,
+          fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+        })
+      : await prepareTask(action.kind, action.summary, action.details, {
+          ai: env.AI,
+          infer: tenantProvider.infer,
+          fetchImpl,
+          model: tenantProvider.model || DEFAULT_AI_MODEL,
+          fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+        });
     nextStatus = "completed";
   } catch (error) {
     outcome = {
@@ -1424,6 +1436,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: tenantAiAvailable,
       task_planning: true,
+      workflow_execution: tenantAiAvailable ? "bounded_preparation_only" : "not_configured",
       voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
