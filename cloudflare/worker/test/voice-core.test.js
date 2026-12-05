@@ -163,7 +163,7 @@ test("does not retry voice transcription after the user aborts the request", asy
 test("uses the JARVIS-style British male voice by default while preserving explicit user choices", () => {
   assert.equal(voice.DEFAULT_OPEN_VOICE, "kokoro:bm_george");
   assert.equal(voice.resolveSavedVoiceId(""), "kokoro:bm_george");
-  assert.equal(voice.resolveSavedVoiceId("kokoro:af_heart"), "kokoro:bm_george");
+  assert.equal(voice.resolveSavedVoiceId("kokoro:af_heart"), "kokoro:af_heart");
   assert.equal(voice.resolveSavedVoiceId("kokoro:bm_fable"), "kokoro:bm_fable");
   assert.equal(voice.resolveSavedVoiceId("system:my-custom-voice"), "system:my-custom-voice");
   const jarvis = voice.openVoiceCatalog().find(item => item.id === "bm_george");
