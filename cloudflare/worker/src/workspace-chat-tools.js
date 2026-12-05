@@ -19,11 +19,12 @@ const CONNECTORS = Object.freeze({
 export function detectWorkspaceChatIntent(message) {
   const value = typeof message === "string" ? message : "";
   const intents = [];
-  if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(github|cloudflare|supabase|outlook|microsoft 365|office 365)\b/i.test(value)) return intents;
+  if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(github|cloudflare|supabase|outlook|microsoft 365|office 365|whatsapp|whats app)\b/i.test(value)) return intents;
   if (/\b(github|my repositories|pull requests|repository issues)\b/i.test(value)) intents.push("github");
   if (/\bcloudflare\b/i.test(value)) intents.push("cloudflare");
   if (/\bsupabase\b/i.test(value)) intents.push("supabase");
   if (/\b(outlook|microsoft 365|office 365)\b/i.test(value)) intents.push("outlook");
+  if (/\b(whatsapp|whats app)\b/i.test(value)) intents.push("whatsapp");
   return intents;
 }
 
