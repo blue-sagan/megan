@@ -24,7 +24,7 @@ export function validateOpenJarvisConversation(messages) {
         !["system", "user", "assistant"].includes(message.role) ||
         typeof message.content !== "string" ||
         message.content.length > MAX_MESSAGE_CHARS ||
-        Object.keys(message).some(key => !["role", "content"].includes(key))) {
+        ["tool_calls", "tool_call_id", "function_call", "functions", "tools", "tool_choice"].some(key => Object.hasOwn(message, key))) {
       return { valid: false, reason: "Only bounded system, user and assistant messages are allowed; tool execution is disabled." };
     }
     if (message.role === "system" && index !== 0) {
@@ -54,12 +54,13 @@ export async function runOpenJarvisEdgeAgent({
   const validation = validateOpenJarvisConversation(messages);
   if (!validation.valid) throw new TypeError(validation.reason);
 
+  const safeMessages = messages.map(({ role, content }) => ({ role, content }));
   let inference;
   if (provider !== "workers_ai" && typeof infer === "function") {
-    inference = await infer({ messages, max_tokens: 900, temperature: 0.4 });
+    inference = await infer({ messages: safeMessages, max_tokens: 900, temperature: 0.4 });
   } else if (provider === "workers_ai") {
     inference = await runWithModelFallback(ai, {
-      messages,
+      messages: safeMessages,
       max_tokens: 900,
       temperature: 0.4
     }, { primaryModel, fallbackModel });
