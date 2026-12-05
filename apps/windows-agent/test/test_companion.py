@@ -194,3 +194,37 @@ class PcControlTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             companion.execute_pc_action("install_software", {"path": "anything"}, decision="auto")
 
+
+
+    def test_work_mode_refuses_unapproved_pc_action_but_x_mode_executes_allowlisted_task(self):
+        action = {
+            "id":"00000000-0000-4000-8000-000000000003",
+            "kind":"launch_app",
+            "payload":{"app_id":"notepad"},
+            "lease_token":"j" * 43,
+            "execution_mode":"work",
+            "decision":"auto"
+        }
+        spawn=Mock()
+        api=Mock()
+        result=companion.execute_claimed_action(
+            "https://megan.melyqratech.site","k"*43,action,popen=spawn,system_name="Windows",request_fn=api
+        )
+        self.assertFalse(result)
+        spawn.assert_not_called()
+        self.assertFalse(api.call_args.args[2]["success"])
+
+        action["execution_mode"]="x"
+        result=companion.execute_claimed_action(
+            "https://megan.melyqratech.site","k"*43,action,popen=spawn,system_name="Windows",request_fn=api
+        )
+        self.assertTrue(result)
+        spawn.assert_called_once_with(["notepad.exe"],shell=False,close_fds=True)
+
+    def test_x_mode_cannot_bypass_file_deletion_approval(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/"important.txt"
+            target.write_text("keep",encoding="utf-8")
+            with self.assertRaises(PermissionError):
+                companion.execute_pc_action("delete_file",{"path":str(target)},roots=[Path(folder)],decision="auto")
+            self.assertTrue(target.exists())
