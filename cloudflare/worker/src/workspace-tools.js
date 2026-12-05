@@ -288,3 +288,75 @@ export async function getWorkspaceImageAsset({ files, ownerId, path } = {}) {
   if (!object.body) throw fail("Workspace image data is unavailable.", 502);
   return { body: object.body, contentType, size: Number.isFinite(size) ? size : null };
 }
+
+const UPLOAD_TYPES = Object.freeze({
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+  json: "application/json",
+  xml: "application/xml",
+  js: "application/javascript",
+  ts: "text/plain",
+  py: "text/plain",
+  html: "text/html",
+  css: "text/css",
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp"
+});
+
+export async function uploadWorkspaceFile({ files, ownerId, file } = {}) {
+  const owner = cleanOwner(ownerId);
+  requireFiles(files, ["put"]);
+  if (!file || typeof file.name !== "string" || typeof file.arrayBuffer !== "function") {
+    throw fail("Choose a file to upload.", 422);
+  }
+  const name = file.name.trim();
+  if (!name || name.length > 240 || /[\\/\\\\\u0000-\u001f]/.test(name) || name === "." || name === "..") {
+    throw fail("File name contains unsupported characters.", 422);
+  }
+  const extension = name.split(".").pop().toLowerCase();
+  const contentType = UPLOAD_TYPES[extension];
+  if (!contentType) throw fail("Supported uploads are text, Markdown, CSV, JSON, XML, JavaScript, TypeScript, Python, HTML, CSS, PDF, JPEG, PNG and WebP files.", 415);
+  const size = Number(file.size);
+  const maxSize = contentType.startsWith("image/") ? MAX_IMAGE_BYTES : 10 * 1024 * 1024;
+  if (!Number.isFinite(size) || size <= 0 || size > maxSize) {
+    throw fail(contentType.startsWith("image/")
+      ? "Images must be no larger than five megabytes."
+      : "Files must be no larger than ten megabytes.", 413);
+  }
+  if (file.type && file.type !== contentType &&
+      !(contentType === "text/plain" && file.type.startsWith("text/"))) {
+    throw fail("The selected file type does not match its file extension.", 415);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!bytes.length || bytes.byteLength > maxSize) throw fail("File content is empty or exceeds the upload limit.", 413);
+  const path = "uploads/" + name;
+  const key = owner + "/" + path;
+  const stored = await files.put(key, bytes, {
+    onlyIf: { etagDoesNotMatch: "*" },
+    httpMetadata: { contentType }
+  });
+  if (!stored) throw fail("A file with this name already exists. Rename it before uploading; uploads never overwrite.", 409);
+  return { path, uploaded: true, size_bytes: bytes.byteLength, content_type: contentType };
+}
+
+export async function getWorkspaceFileAsset({ files, ownerId, path } = {}) {
+  const owner = cleanOwner(ownerId);
+  const safePath = cleanPath(path);
+  requireFiles(files, ["get"]);
+  const object = await files.get(owner + "/" + safePath);
+  if (!object) throw fail("File not found in this workspace.", 404);
+  const contentType = String(object.httpMetadata?.contentType || "").toLowerCase().split(";")[0];
+  if (!Object.values(UPLOAD_TYPES).includes(contentType) &&
+      !CONTENT_TYPES.has(contentType)) {
+    throw fail("This file type is not available for workspace download.", 415);
+  }
+  const size = Number(object.size);
+  if (Number.isFinite(size) && size > 10 * 1024 * 1024) throw fail("Workspace file exceeds the ten-megabyte download limit.", 413);
+  if (!object.body) throw fail("Workspace file data is unavailable.", 502);
+  const filename = safePath.split("/").pop().replace(/[\\r\\n"]/g, "_");
+  return { body: object.body, contentType, size: Number.isFinite(size) ? size : null, filename };
+}
