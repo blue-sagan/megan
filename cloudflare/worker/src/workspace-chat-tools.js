@@ -24,7 +24,7 @@ export function detectWorkspaceChatIntent(message) {
   const accountContext = /\b(my|our|workspace|connected|account)\b/i.test(value);
   if (writeOnly && !readVerb) return intents;
   if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(github|cloudflare|supabase|outlook|microsoft 365|office 365|whatsapp|whats app)\b/i.test(value)) return intents;
-  if (/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) intents.push("github");
+  if ((/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) || (Boolean(extractRepository(value)) && /\b(issues?|pull requests?|prs?)\b/i.test(value))) intents.push("github");
   if (/\bcloudflare\b/i.test(value) && (accountContext || (readVerb && /\b(workers?|scripts?|deployments?)\b/i.test(value)) || (extractWorkerName(value) && /\bdeployments?\b/i.test(value)))) intents.push("cloudflare");
   if (/\bsupabase\b/i.test(value) && (accountContext || (readVerb && /\bprojects?\b/i.test(value)))) intents.push("supabase");
   if (/\b(outlook|microsoft 365|office 365)\b/i.test(value) && (accountContext || (readVerb && /\b(inbox|emails?|mail|messages?|calendar|meetings?|events?)\b/i.test(value)))) intents.push("outlook");
