@@ -21,6 +21,7 @@ import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js"
 import { detectPublicResearchIntent, fetchPublicResearchContext } from "./public-chat-tools.js";
 import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
+import { listAgentTools, getAgentToolCapabilities, executeAgentTool } from "./agent-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
@@ -234,6 +235,15 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
       return errorResponse("WhatsApp message text must contain 1 to 4000 characters.", 422);
     }
     payload = { to: recipient, text };
+  } else if (kind === "agent_tool_execution") {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
+    const tool = typeof supplied.tool === "string" ? supplied.tool : "";
+    const args = supplied.arguments && typeof supplied.arguments === "object" && !Array.isArray(supplied.arguments) ? supplied.arguments : {};
+    if (!listAgentTools().some(item => item.id === tool) || tool === "programmatic_tool_calling") {
+      return errorResponse("Choose one supported Megan tool for this approved action.", 422);
+    }
+    if (JSON.stringify(args).length > 60000) return errorResponse("Tool arguments exceed the allowed size.", 413);
+    payload = { tool, arguments: args };
   } else if (kind === "launch_app") {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
       ? body.payload
@@ -305,6 +315,37 @@ async function transitionAction(env, identity, actionId, nextStatus) {
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
+  return json(mapAction(updated));
+}
+
+async function executeApprovedAgentTool(env, identity, actionId, fetchImpl = fetch) {
+  const db = await requireDatabase(env);
+  const action = await getAction(db, identity.id, actionId);
+  if (!action) return errorResponse("Action not found.", 404);
+  if (action.kind !== "agent_tool_execution" || action.decision !== "requires_approval") {
+    return errorResponse("This executor only supports approval-required Megan tool actions.", 403);
+  }
+  if (action.status !== "approved") return errorResponse("Approve this tool action before execution.", 409);
+  const lease = await claimApprovedAction(db, identity.id, actionId, new Date(), "agent_tool_execution");
+  if (!lease) return errorResponse("This approved tool action is no longer available.", 409);
+  let status = "completed";
+  let outcome;
+  try {
+    outcome = await executeAgentTool({
+      tool: action.payload.tool,
+      args: action.payload.arguments || {},
+      env,
+      tenantId: identity.id,
+      approved: true,
+      fetchImpl
+    });
+  } catch (error) {
+    status = "failed";
+    outcome = { error: error instanceof Error ? error.message.slice(0, 500) : "Megan tool execution failed." };
+  }
+  const completedAt = new Date().toISOString();
+  const updated = await completeAction(db, identity.id, actionId, lease.token, status, JSON.stringify(outcome), completedAt);
+  if (!updated) return errorResponse("Tool execution finished but its final state could not be recorded.", 409);
   return json(mapAction(updated));
 }
 
@@ -1553,6 +1594,13 @@ async function handleApi(request, env, identity, url, options = {}) {
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
   }
+  if (pathname === "/api/tools" && method === "GET") {
+    return json({ tools: listAgentTools(), capabilities: getAgentToolCapabilities(env) });
+  }
+  const toolExecutionMatch = pathname.match(/^\/api\/tools\/execute\/([a-f0-9-]{36})$/i);
+  if (toolExecutionMatch && method === "POST") {
+    return executeApprovedAgentTool(env, identity, toolExecutionMatch[1], options.fetchImpl || fetch);
+  }
   if (pathname === "/api/voice/transcribe" && method === "POST") {
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
     if (declaredLength > MAX_AUDIO_BYTES) return errorResponse("Voice recording is too large. Keep each recording under two megabytes.", 413);
@@ -1625,6 +1673,11 @@ async function handleApi(request, env, identity, url, options = {}) {
 
   if (pathname === "/api/actions" && method === "POST") {
     return createAction(request, env, identity, options.researchFetchImpl || fetch);
+  }
+
+  const executeAgentToolMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute-tool$/i);
+  if (executeAgentToolMatch && method === "POST") {
+    return executeApprovedAgentTool(env, identity, executeAgentToolMatch[1], options.fetchImpl || fetch);
   }
 
   const executeWhatsAppMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute$/i);
