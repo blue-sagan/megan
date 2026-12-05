@@ -69,3 +69,21 @@ test("routes DeepSeek through its own OpenAI-compatible chat endpoint", async ()
   assert.equal(calledUrl, "https://api.deepseek.com/v1/chat/completions");
   assert.equal(result.text, "Hello from DeepSeek");
 });
+
+test("routes Cohere through its documented OpenAI-compatible API", async () => {
+  const { runTenantModel } = await import("../src/provider-vault.js");
+  let calledUrl = "";
+  const result = await runTenantModel({
+    provider: "cohere",
+    apiKey: "cohere-test-key",
+    model: "command-a-plus-05-2026",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async (url, init) => {
+      calledUrl = String(url);
+      assert.equal(init.headers.Authorization, "Bearer cohere-test-key");
+      return Response.json({ choices: [{ message: { content: "Hello from Cohere" } }] });
+    }
+  });
+  assert.equal(calledUrl, "https://api.cohere.ai/compatibility/v1/chat/completions");
+  assert.equal(result.text, "Hello from Cohere");
+});
