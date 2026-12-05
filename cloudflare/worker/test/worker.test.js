@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { handleRequest } from "../src/index.js";
 import { createAccessFixture } from "./helpers.js";
+import { encryptProviderSecret } from "../src/provider-vault.js";
 
 test("serves the public landing page without authentication", async () => {
   let assetRequests = 0;
@@ -369,6 +370,90 @@ class FakeChatDatabase {
     return statements.map(() => ({ success: true, meta: { changes: 1 } }));
   }
 }
+
+test("routes opted-in tenant chat through OpenJarvis without passing the tenant API key", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const encryptionKey = new Uint8Array(32).fill(11);
+  const encodedKey = Buffer.from(encryptionKey).toString("base64url");
+  const encryptedCredential = await encryptProviderSecret("tenant-openai-secret", encryptionKey);
+  const db = new FakeChatDatabase();
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    const first = statement.first.bind(statement);
+    statement.first = async () => {
+      if (sql.includes("SELECT provider,model FROM tenant_ai_settings")) {
+        db.reads.push({ sql, values: statement.values });
+        return { provider: "openai", model: "gpt-4o-mini" };
+      }
+      if (sql.includes("SELECT encrypted_api_key FROM tenant_provider_credentials")) {
+        db.reads.push({ sql, values: statement.values });
+        return { encrypted_api_key: encryptedCredential };
+      }
+      return first();
+    };
+    return statement;
+  };
+
+  const runtimeRequests = [];
+  const namespaceNames = [];
+  const runtimeBinding = {
+    idFromName(name) { namespaceNames.push(name); return "tenant-runtime-id"; },
+    get(id) {
+      assert.equal(id, "tenant-runtime-id");
+      return {
+        async fetch(url, options) {
+          runtimeRequests.push({ url, options, payload: JSON.parse(options.body) });
+          return Response.json({ reply: "OpenJarvis is responding for this workspace." });
+        }
+      };
+    }
+  };
+
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Origin": "https://agent.example.test",
+        "Cf-Access-Jwt-Assertion": token
+      },
+      body: JSON.stringify({ message: "Help me plan my week.", personality: "concise" })
+    }),
+    {
+      ...fixture.env,
+      DB: db,
+      MEGAN_PROVIDER_ENCRYPTION_KEY: encodedKey,
+      MEGAN_OPENJARVIS_ENABLED: "true",
+      OPENJARVIS_RUNTIME: runtimeBinding
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.reply, "OpenJarvis is responding for this workspace.");
+  assert.equal(payload.model, "openjarvis:openai:gpt-4o-mini");
+  assert.equal(payload.fallback_used, false);
+  assert.match(namespaceNames[0], /^tenant-[a-f0-9]{64}$/);
+  assert.equal(runtimeRequests.length, 1);
+  assert.equal(runtimeRequests[0].url, "https://openjarvis.internal/v1/chat/completions");
+  assert.deepEqual(runtimeRequests[0].payload, {
+    tenant_id: "user-subject-123",
+    provider: "openai",
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: runtimeRequests[0].payload.messages[0].content },
+      { role: "user", content: "Help me plan my week." }
+    ]
+  });
+  assert.match(runtimeRequests[0].payload.messages[0].content, /You are Megan/);
+  assert.equal(JSON.stringify(runtimeRequests[0]).includes("tenant-openai-secret"), false);
+  assert.equal(JSON.stringify(runtimeRequests[0]).includes(encodedKey), false);
+  assert.ok(db.reads.some(read => read.sql.includes("tenant_ai_settings") && read.values[0] === "user-subject-123"));
+  assert.ok(db.batches[0].every(statement => statement.values.includes("user-subject-123")));
+});
 
 test("serves an online-first Megan capability manifest without claiming connectors are live", async () => {
   const fixture = await createAccessFixture();
