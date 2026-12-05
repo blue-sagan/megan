@@ -70,8 +70,7 @@
         "base": {
           "dockerfile": "./openjarvis/Dockerfile"
         }
-      },
-      "max_instances": 25
+      }
     }
   ],
   "durable_objects": {
