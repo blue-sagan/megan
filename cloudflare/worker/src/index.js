@@ -162,6 +162,11 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
     outcome = action.kind === "workflow_run"
       ? await runBoundedWorkflow({
           request: (action.summary + "\n" + action.details).slice(0, 2000),
+          db,
+          tenantId: ownerId,
+          encryptionKey: decodeProviderEncryptionKey(
+            env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+          ),
           ai: env.AI,
           infer: tenantProvider.infer,
           stepInfer: tenantProvider.infer,
