@@ -7,8 +7,8 @@ const GRAPH_ORIGIN = "https://graph.microsoft.com/v1.0";
 const MICROSOFT_SCOPES = Object.freeze([
   "openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Calendars.Read"
 ]);
-const CLIENT_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const TENANT_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const CLIENT_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const TENANT_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const AUTHORITY_ALIASES = new Set(["common", "organizations", "consumers"]);
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
