@@ -128,13 +128,26 @@ def load_token_securely(path: Path | None = None, unprotector=unprotect_for_curr
     return token
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
 def api_request(
     base_url: str, path: str, body: dict | None = None, token: str | None = None,
-    timeout: int = 8, opener=urllib.request.urlopen
+    timeout: int = 8, opener=None
 ) -> dict | None:
     parsed = urlparse(base_url)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError("The Windows companion connects to Megan over HTTPS only.")
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "megan.melyqratech.site"
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+    ):
+        raise ValueError("The Windows companion connects only to https://megan.melyqratech.site.")
+    if not isinstance(path, str) or not path.startswith("/api/desktop/agent/") or ".." in path:
+        raise ValueError("The Windows companion request path is not allowed.")
     data = json.dumps(body).encode("utf-8") if body is not None else b"{}"
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if token:
@@ -142,6 +155,8 @@ def api_request(
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}{path}", data=data, headers=headers, method="POST"
     )
+    if opener is None:
+        opener = urllib.request.build_opener(_NoRedirect()).open
     with opener(request, timeout=timeout) as response:
         raw = response.read()
         return json.loads(raw.decode("utf-8")) if raw else None
