@@ -245,7 +245,7 @@ test("resumes completed workflow steps after a stale action lease without repeat
     completed_steps: 1,
     total_steps: 2,
     steps: [
-      { index: 1, kind: "research_web", summary: "Research the topic", status: "completed", result: { text: "Previously verified research findings." } },
+      { index: 1, kind: "research_web", summary: "Research the topic", details: "Find reliable sources.", status: "completed", result: { text: "Previously verified research findings." } },
       { index: 2, kind: "draft_reply", summary: "Draft a concise reply", status: "running" }
     ]
   };
