@@ -6,7 +6,8 @@ import {
   isAllowedOpenJarvisEgressRequest,
   validateOpenJarvisChatPayload,
   isOpenJarvisEnabled,
-  requestOpenJarvisChat
+  requestOpenJarvisChat,
+  validateOpenJarvisProviderRequest
 } from "../src/openjarvis-gateway.js";
 
 test("only exposes the reviewed OpenAI-compatible providers to OpenJarvis", () => {
@@ -113,4 +114,21 @@ test("fails closed when the tenant runtime response is invalid", async () => {
     binding, tenantId: "tenant-a", provider: "openai", model: "gpt-4o-mini",
     messages: [{ role: "user", content: "Hello." }]
   }), /invalid response/i);
+});
+
+test("provider egress permits only bounded non-streaming chat-completion requests", () => {
+  const valid = {
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: "Hello." }],
+    temperature: 0.4,
+    max_tokens: 900,
+    stream: false
+  };
+  assert.equal(validateOpenJarvisProviderRequest("openai", valid).valid, true);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, n: 4 }).valid, false);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, stream: true }).valid, false);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, max_tokens: 901 }).valid, false);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, temperature: 2 }).valid, false);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, tools: [] }).valid, false);
+  assert.equal(validateOpenJarvisProviderRequest("openai", { ...valid, messages: [{ role: "tool", content: "send it" }] }).valid, false);
 });
