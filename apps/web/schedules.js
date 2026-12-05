@@ -40,7 +40,7 @@
   function render(items) {
     count.textContent = `${items.length} schedule${items.length === 1 ? "" : "s"}`;
     if (!items.length) {
-      list.innerHTML = '<div class="empty-state"><div class="empty-icon">⟳</div><strong>No scheduled research yet</strong><p>Create a schedule above to have Megan check a topic regularly.</p></div>';
+      list.innerHTML = '<div class="empty-state"><div class="empty-icon">⟳</div><strong>No scheduled workflows yet</strong><p>Create a schedule above to have Megan run a task regularly.</p></div>';
       return;
     }
     list.innerHTML = items.map((item) => {
