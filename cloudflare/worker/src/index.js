@@ -29,7 +29,7 @@ import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
-import { listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
+import { listWorkspaceToolCapabilities, listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
