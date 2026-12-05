@@ -9,6 +9,10 @@ let mainWindow = null;
 let pendingPkce = null;
 let handlingCallback = false;
 
+function isTrustedAppOrigin(value) {
+  try { return new URL(value).origin === APP_ORIGIN; } catch { return false; }
+}
+
 if (!gotLock) {
   app.quit();
 } else {
@@ -102,13 +106,15 @@ if (!gotLock) {
       return { action: "deny" };
     });
     const guardNavigation = (event, target) => {
-      if (target.startsWith(APP_ORIGIN + "/auth/google")) {
+      let parsed;
+      try { parsed = new URL(target); } catch { parsed = null; }
+      if (parsed?.origin === APP_ORIGIN && parsed.pathname === "/auth/google") {
         event.preventDefault();
         showLogin("Google sign-in is required. Complete it in your default browser.");
         void startLogin().catch(error => showLogin(error.message));
         return;
       }
-      if (target.startsWith(APP_ORIGIN) || target.startsWith("file://")) return;
+      if (isTrustedAppOrigin(target) || target.startsWith("file://")) return;
       event.preventDefault();
       if (target.startsWith("https://")) void shell.openExternal(target);
     };
@@ -119,10 +125,10 @@ if (!gotLock) {
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
       const origin = details?.requestingUrl || webContents.getURL();
       const audioRequest = permission === "media" && (!details?.mediaTypes || details.mediaTypes.includes("audio"));
-      callback(audioRequest && origin.startsWith(APP_ORIGIN));
+      callback(audioRequest && isTrustedAppOrigin(origin));
     });
     session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
-      return permission === "media" && requestingOrigin === APP_ORIGIN;
+      return permission === "media" && isTrustedAppOrigin(requestingOrigin);
     });
 
     session.defaultSession.cookies.get({ url: APP_ORIGIN, name: COOKIE_NAME }).then(cookies => {
