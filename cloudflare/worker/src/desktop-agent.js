@@ -171,12 +171,13 @@ export async function claimApprovedDesktopAction({ db, agent, now = new Date() }
       WHERE id=(
         SELECT id FROM actions
          WHERE owner_id=? AND kind IN (${placeholders})
+           AND (target_agent_id IS NULL OR target_agent_id=?)
            AND ((decision='requires_approval' AND status='approved')
              OR (decision='auto' AND status='queued' AND ?='x'))
          ORDER BY created_at ASC LIMIT 1
       )
       RETURNING id, kind, summary, details, payload_json, decision, updated_at`
-  ).bind(leaseToken, agent.id, nowIso, agent.tenant_id, ...kinds, normalizeExecutionMode(agent.execution_mode)).first();
+  ).bind(leaseToken, agent.id, nowIso, agent.tenant_id, ...kinds, agent.id, normalizeExecutionMode(agent.execution_mode)).first();
   if (!action) return null;
   return { ...mapAction(action, leaseToken), execution_mode: normalizeExecutionMode(agent.execution_mode) };
 }
