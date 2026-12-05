@@ -37,9 +37,6 @@ export async function transcribeAudio({ audio, contentType, language, ai }) {
     throw Object.assign(new Error("Megan's cloud voice service could not transcribe that recording. Please try again."), { status: 502 });
   }
   const text = typeof result?.text === "string" ? result.text.trim() : "";
-  if (!text) {
-    throw Object.assign(new Error("No speech was detected. Please speak a little closer to the microphone and try again."), { status: 422 });
-  }
   return { text, model: WHISPER_MODEL };
 }
 
