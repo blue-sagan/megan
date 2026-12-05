@@ -58,8 +58,14 @@ export class OpenJarvisProviderEgress extends WorkerEntrypoint {
       ...(Object.hasOwn(payload || {}, "tool_choice") ? { tool_choice: payload.tool_choice } : {}),
       ...(Object.hasOwn(payload || {}, "functions") ? { functions: payload.functions } : {})
     });
-    if (!validated.valid || payload?.stream === true ||
-        (payload?.max_tokens !== undefined && (!Number.isInteger(payload.max_tokens) || payload.max_tokens < 1 || payload.max_tokens > 900))) {
+    const allowedRequestKeys = new Set(["model", "messages", "temperature", "max_tokens", "stream"]);
+    const requestKeys = payload && typeof payload === "object" ? Object.keys(payload) : [];
+    if (!validated.valid ||
+        requestKeys.some(key => !allowedRequestKeys.has(key)) ||
+        payload?.stream !== false ||
+        !Number.isInteger(payload?.max_tokens) || payload.max_tokens < 1 || payload.max_tokens > 900 ||
+        typeof payload?.temperature !== "number" || !Number.isFinite(payload.temperature) ||
+        payload.temperature < 0 || payload.temperature > 1) {
       return new Response("Model request is outside the allowed chat-only policy", { status: 403 });
     }
 
@@ -82,12 +88,13 @@ export class OpenJarvisProviderEgress extends WorkerEntrypoint {
         credential.encrypted_api_key,
         decodeProviderEncryptionKey(keyValue)
       );
-      const headers = new Headers(request.headers);
-      headers.delete("Authorization");
-      headers.delete("Proxy-Authorization");
-      headers.set("Authorization", "Bearer " + apiKey);
-      headers.set("Accept", "application/json");
-      headers.set("Content-Type", "application/json");
+      // Forward only the minimal headers needed by the model API. Never relay
+      // container-supplied credentials, cookies, proxy headers or provider overrides.
+      const headers = new Headers({
+        Authorization: "Bearer " + apiKey,
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      });
 
       const upstream = new Request(url.toString(), {
         method: "POST",
