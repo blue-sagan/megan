@@ -207,7 +207,7 @@ export async function completeWorkspaceMicrosoftOAuth({
     }
   });
   const granted = new Set(String(tokens.scope || "").split(/\s+/).filter(Boolean));
-  if (!granted.has("Mail.Read") || !granted.has("Calendars.ReadBasic") || !granted.has("offline_access")) {
+  if (!granted.has("Mail.Read") || !granted.has("Calendars.ReadBasic")) {
     throw fail("Microsoft did not grant the required read-only Mail.Read and Calendars.ReadBasic permissions.", 403);
   }
   if (typeof tokens.refresh_token !== "string" || !tokens.refresh_token) {
@@ -248,7 +248,7 @@ async function getMicrosoftAccessToken({ db, tenantId, encryptionKey, fetchImpl 
       client_secret: clientSecret,
       refresh_token: refreshToken,
       grant_type: "refresh_token",
-      scope: MICROSOFT_SCOPES.join(" ")
+      scope: ["User.Read", "Mail.Read", "Calendars.ReadBasic"].join(" ")
     }
   });
   if (typeof tokens.refresh_token === "string" && tokens.refresh_token) {
