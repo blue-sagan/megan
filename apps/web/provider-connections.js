@@ -2,7 +2,7 @@
   const $ = selector => document.querySelector(selector);
   const form = $("#ai-provider-form");
   if (!form) return;
-  const providerNames = { openai: "OpenAI", anthropic: "Anthropic", gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter", mistral: "Mistral AI", deepseek: "DeepSeek", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", nvidia: "NVIDIA NIM", sambanova: "SambaNova", huggingface: "Hugging Face", workers_ai: "Cloudflare Workers AI" };
+  const providerNames = { openai: "OpenAI", anthropic: "Anthropic", gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter", mistral: "Mistral AI", deepseek: "DeepSeek", xai: "xAI", together: "Together AI", fireworks: "Fireworks AI", cerebras: "Cerebras", perplexity: "Perplexity", nvidia: "NVIDIA NIM", sambanova: "SambaNova", huggingface: "Hugging Face", cohere: "Cohere", nebius: "Nebius AI Studio", deepinfra: "DeepInfra", workers_ai: "Cloudflare Workers AI" };
   const notice = $("#ai-provider-notice");
   const list = $("#ai-provider-list");
   const modelInput = $("#ai-provider-model");
