@@ -46,7 +46,7 @@ test("dashboard follows the supplied Megan command-center composition", () => {
   for (const id of ["dashboard-clock", "dashboard-date", "dashboard-search", "dashboard-live-feed", "dashboard-agents", "dashboard-timeline", "dashboard-memory", "dashboard-provider-status", "dashboard-vitals"]) {
     assert.match(overview, new RegExp('id="' + id + '"'), "missing reference panel: " + id);
   }
-  assert.match(overview, /MEGAN<\\/span><small>AI CORE/);
+  assert.ok(overview.includes("MEGAN</span><small>AI CORE"));
   assert.match(overview, /Talk to Megan/);
   assert.doesNotMatch(overview, /JARVIS/i);
   assert.match(theme, /\.reference-command-center/);
