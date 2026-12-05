@@ -41,7 +41,14 @@ jobs:
         run: |
           $base = "${{ github.event.before }}"
           if ("${{ github.event_name }}" -eq "pull_request") { $base = "${{ github.event.pull_request.base.sha }}" }
-          if (-not $base -or $base -match '^0+        run: python -m pip install -r apps/windows-agent/requirements.txt
+          if (-not $base -or $base -match '^0+$') { $base = git rev-parse HEAD^ }
+          $changed = git diff --name-only $base $env:GITHUB_SHA
+          $desktopChanged = if ($changed | Where-Object { $_ -like "desktop/*" }) { "true" } else { "false" }
+          $companionChanged = if ($changed | Where-Object { $_ -like "apps/windows-agent/*" }) { "true" } else { "false" }
+          "desktop=$desktopChanged" >> $env:GITHUB_OUTPUT
+          "companion=$companionChanged" >> $env:GITHUB_OUTPUT
+      - name: Install Windows companion build dependency
+        run: python -m pip install -r apps/windows-agent/requirements.txt
       - name: Test Windows companion
         working-directory: apps/windows-agent
         run: python -m unittest discover -s test -v
