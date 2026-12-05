@@ -1,24 +1,8 @@
 const PROVIDERS = Object.freeze({
-  openai: Object.freeze({
-    hostname: "api.openai.com",
-    base_url: "https://api.openai.com",
-    api_path: "/v1/chat/completions",
-    default_model: "gpt-4o-mini"
-  }),
-  groq: Object.freeze({
-    hostname: "api.groq.com",
-    base_url: "https://api.groq.com/openai",
-    api_path: "/openai/v1/chat/completions",
-    default_model: "llama-3.3-70b-versatile"
-  }),
-  openrouter: Object.freeze({
-    hostname: "openrouter.ai",
-    base_url: "https://openrouter.ai/api",
-    api_path: "/api/v1/chat/completions",
-    default_model: "openai/gpt-4o-mini"
-  })
+  openai: Object.freeze({ hostname: "api.openai.com", base_url: "https://api.openai.com", api_path: "/v1/chat/completions", default_model: "gpt-4o-mini" }),
+  groq: Object.freeze({ hostname: "api.groq.com", base_url: "https://api.groq.com/openai", api_path: "/openai/v1/chat/completions", default_model: "llama-3.3-70b-versatile" }),
+  openrouter: Object.freeze({ hostname: "openrouter.ai", base_url: "https://openrouter.ai/api", api_path: "/api/v1/chat/completions", default_model: "openai/gpt-4o-mini" })
 });
-
 const MAX_MESSAGES = 15;
 const MAX_MESSAGE_CHARS = 12_000;
 const MAX_TOTAL_CHARS = 80_000;
@@ -47,12 +31,8 @@ export function isAllowedOpenJarvisEgressRequest(provider, requestUrl, method) {
   if (!config || method !== "POST" || typeof requestUrl !== "string") return false;
   try {
     const url = new URL(requestUrl);
-    return url.protocol === "https:" &&
-      url.hostname === config.hostname &&
-      !url.port &&
-      url.pathname === config.api_path &&
-      !url.search &&
-      !url.hash;
+    return url.protocol === "https:" && url.hostname === config.hostname &&
+      !url.port && url.pathname === config.api_path && !url.search && !url.hash;
   } catch {
     return false;
   }
@@ -64,6 +44,9 @@ export function validateOpenJarvisChatPayload(value) {
   }
   if (!getOpenJarvisProvider(value.provider)) {
     return { valid: false, reason: "This provider is not enabled for the OpenJarvis runtime." };
+  }
+  if (Object.hasOwn(value, "tools") || Object.hasOwn(value, "tool_choice") || Object.hasOwn(value, "functions")) {
+    return { valid: false, reason: "OpenJarvis is running without external tools." };
   }
   if (typeof value.model !== "string" || !value.model.trim() || value.model.length > 120 ||
       /[\r\n\0]/.test(value.model)) {
@@ -115,11 +98,7 @@ export async function requestOpenJarvisChat({ binding, tenantId, provider, model
   if (typeof result.reply !== "string" || !result.reply.trim() || result.reply.length > 8000) {
     throw new Error("The OpenJarvis runtime returned an invalid response.");
   }
-  return {
-    output: { response: result.reply.trim() },
-    model: "openjarvis:" + provider + ":" + model,
-    fallbackUsed: false
-  };
+  return { output: { response: result.reply.trim() }, model: "openjarvis:" + provider + ":" + model, fallbackUsed: false };
 }
 
 export const OPENJARVIS_LIMITS = Object.freeze({
