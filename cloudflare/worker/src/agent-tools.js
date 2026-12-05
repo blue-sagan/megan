@@ -1,5 +1,5 @@
 const TOOL_CATALOG = Object.freeze([
-  { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool", input_schema: { type: "object", required: ["calls"], properties: { calls: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", required: ["tool", "arguments"], properties: { tool: { type: "string", enum: ["image_generation", "code_execution", "file_access", "apply_patch", "view_images", "video_creation"] }, arguments: { type: "object" }, approved: { type: "boolean" } } } } } } },
+  { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool", input_schema: { type: "object", required: ["calls"], properties: { calls: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", required: ["tool", "arguments"], properties: { tool: { type: "string", enum: ["image_generation", "code_execution", "file_access", "apply_patch", "view_images", "video_creation"] }, arguments: { type: "object" } } } } } } },
   { id: "image_generation", name: "Image generation", description: "Generate images with the configured Cloudflare Workers AI image model.", approval: "required", input_schema: { type: "object", required: ["prompt"], properties: { prompt: { type: "string", minLength: 5, maxLength: 2000 } } } },
   { id: "code_execution", name: "Code execution", description: "Run code inside a network-isolated Cloudflare Dynamic Worker; never in the host Worker runtime.", approval: "required", input_schema: { type: "object", required: ["code"], properties: { language: { type: "string", enum: ["python", "javascript"] }, code: { type: "string", minLength: 1, maxLength: 20000 } } } },
   { id: "file_access", name: "File access", description: "List, read and write text files stored under the authenticated workspace prefix.", approval: "required", input_schema: { type: "object", required: ["operation"], properties: { operation: { type: "string", enum: ["list", "read", "write"] }, path: { type: "string", maxLength: 300 }, content: { type: "string", maxLength: 50000 }, content_type: { type: "string" } } } },
@@ -84,7 +84,7 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
         tool: call.tool,
         result: await executeAgentTool({
           tool: call.tool, args: call.arguments || {}, env, tenantId,
-          approved: approved && call.approved === true, fetchImpl
+          approved, fetchImpl
         })
       });
     }
