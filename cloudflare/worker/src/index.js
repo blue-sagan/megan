@@ -30,7 +30,7 @@ import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
 import { listWorkspaceToolCapabilities, listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, getWorkspaceFileAsset, uploadWorkspaceFile, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
-import { runWorkspaceFunctionCalls } from "./workspace-function-calling.js";
+import { runWorkspaceFunctionCalls, shouldUseWorkspaceFunctionCalling } from "./workspace-function-calling.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -700,7 +700,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     { role: "user", content: userMessage }
   ];
 
-  if (configuredProvider === "workers_ai" && env.AI && shouldRunWorkspaceToolIntent(userMessage)) {
+  if (configuredProvider === "workers_ai" && env.AI && shouldUseWorkspaceFunctionCalling(userMessage)) {
     try {
       const toolRun = await runWorkspaceFunctionCalls({
         ai: env.AI,
