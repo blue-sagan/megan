@@ -33,7 +33,7 @@
         <strong>${escapeHtml(agent.device_name)}</strong>
         <p>${escapeHtml(agent.status)} · Paired ${escapeHtml(agent.created_at)}</p>
         <small>Last seen: ${escapeHtml(agent.last_seen_at || "Not yet connected")}</small>
-        ${agent.status==="active" ? '<button type="button" class="text-button" data-revoke-agent="'+escapeHtml(agent.id)+'">Revoke device</button>' : ""}
+        ${agent.status==="active" ? `<label>Execution mode <select data-device-mode="${escapeHtml(agent.id)}"><option value="work" ${agent.execution_mode!=="x"?"selected":""}>Work Mode · approval required</option><option value="x" ${agent.execution_mode==="x"?"selected":""}>X-Mode · direct local control</option></select></label><button type="button" class="text-button" data-revoke-agent="${escapeHtml(agent.id)}">Revoke device</button>` : ""}
       </article>`).join("") : '<p class="workspace-empty">No Windows devices have been paired to this workspace.</p>';
     notice(active.length
       ? active.length+" Windows device(s) are paired. Execution mode is saved per device."
