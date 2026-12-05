@@ -14,7 +14,7 @@ import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepos
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
-import { claimAction, claimApprovedAction, completeAction, recoverStaleActions } from "./task-runner.js";
+import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
@@ -170,6 +170,20 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
           ai: env.AI,
           infer: tenantProvider.infer,
           stepInfer: tenantProvider.infer,
+          onProgress: async progress => {
+            try {
+              return await saveActionProgress(
+                db,
+                ownerId,
+                action.id,
+                lease.token,
+                JSON.stringify({ ...progress, updated_at: new Date().toISOString() })
+              );
+            } catch {
+              // Progress is best-effort; the lease guard still stops stale workers.
+              return true;
+            }
+          },
           fetchImpl,
           model: tenantProvider.model || DEFAULT_AI_MODEL,
           fallbackModel: env.MEGAN_AI_FALLBACK_MODEL

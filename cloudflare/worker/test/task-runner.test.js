@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   claimAction,
   completeAction,
+  saveActionProgress,
   recoverStaleActions
 } from "../src/task-runner.js";
 
@@ -132,4 +133,40 @@ test("requeues stale automatic actions but fails closed for stale approved exter
   assert.equal(db.actions.get("stale-approved").execution_token, null);
   assert.match(db.actions.get("stale-approved").result, /delivery status is unknown/);
   assert.equal(db.actions.get("fresh").status, "executing");
+});
+
+
+test("saves live action progress only while the same tenant action lease is current", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async run() {
+          calls.push({ sql, values });
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const progress = JSON.stringify({
+    title: "Review tasks",
+    status: "running",
+    completed_steps: 1,
+    total_steps: 2,
+    steps: [{ index: 1, kind: "read_outlook_todo", summary: "Read tasks", status: "completed", result: { text: "One task." } }]
+  });
+  const saved = await saveActionProgress(db, "tenant-1", "action-1", "lease-1", progress, new Date("2026-12-05T17:00:00.000Z"));
+  assert.equal(saved, true);
+  assert.match(calls[0].sql, /owner_id = \?/);
+  assert.match(calls[0].sql, /execution_token = \?/);
+  assert.deepEqual(calls[0].values.slice(0, 4), [progress, "2026-12-05T17:00:00.000Z", "action-1", "tenant-1"]);
+  assert.equal(calls[0].values[4], "lease-1");
+});
+
+test("does not overwrite progress after a workflow lease has been replaced", async () => {
+  const db = { prepare: () => ({ bind() { return this; }, async run() { return { meta: { changes: 0 } }; } }) };
+  const saved = await saveActionProgress(db, "tenant-1", "action-1", "stale-lease", "{}", new Date("2026-12-05T17:00:00.000Z"));
+  assert.equal(saved, false);
 });
