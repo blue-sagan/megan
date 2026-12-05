@@ -127,7 +127,8 @@ function renderApprovals(items) {
       : '<div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="' + escapeHtml(item.id) + '">Approve</button><button class="deny-btn" data-action="deny" data-id="' + escapeHtml(item.id) + '">Decline</button></div>';
     return `
     <article class="approval-item">
-      <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p></div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
+      <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p>
+      ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
       ${controls}
     </article>`;
   }).join("");
