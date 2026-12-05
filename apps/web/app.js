@@ -17,11 +17,12 @@ const labels = {
   submit_expense_report: "Submit expense report",
   purchase_item: "Purchase item",
   publish_post: "Publish post",
-  reply_review: "Reply to review"
+  reply_review: "Reply to review",
+  agent_tool_execution: "Agent tool execution"
 };
 const approvalKinds = new Set([
   "send_message", "send_whatsapp_message", "launch_app", "submit_form", "book_travel", "submit_expense_report",
-  "purchase_item", "publish_post", "reply_review"
+  "purchase_item", "publish_post", "reply_review", "agent_tool_execution"
 ]);
 const $ = (selector) => document.querySelector(selector);
 const modal = $("#task-modal");
@@ -130,6 +131,7 @@ function renderApprovals(items) {
     return `
     <article class="approval-item" data-kind="${escapeHtml(item.kind)}">
       <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p>
+      ${item.kind === "agent_tool_execution" ? "<p><strong>Tool:</strong> " + escapeHtml(item.payload?.tool || "Unknown") + "</p><pre class=\"task-result\">" + escapeHtml(JSON.stringify(item.payload?.arguments || {}, null, 2)) + "</pre>" : ""}
       ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : item.kind === "launch_app" ? '<p><strong>Application:</strong> ' + escapeHtml(({notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"})[item.payload?.app_id] || "Unrecognized app") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
       ${controls}
     </article>`;
@@ -153,15 +155,33 @@ function renderTaskResult(item) {
   }
   const text = typeof result.text === "string"
     ? result.text
-    : typeof result.error === "string" ? result.error : "";
+    : typeof result.content === "string"
+      ? result.content
+      : typeof result.stdout === "string"
+        ? result.stdout
+        : typeof result.preview === "string"
+        ? result.preview
+        : Array.isArray(result.files)
+          ? JSON.stringify(result.files, null, 2)
+          : typeof result.error === "string"
+            ? result.error
+          : result.result !== undefined
+            ? (typeof result.result === "string" ? result.result : JSON.stringify(result.result, null, 2))
+            : result.applied === true ? "Patch applied successfully."
+              : result.written === true ? "Workspace file saved successfully."
+                : "";
   const sources = Array.isArray(result.sources)
     ? result.sources.map(source => ({
         title: typeof source.title === "string" ? source.title : source.url,
         url: safeHttpUrl(source.url)
       })).filter(source => source.url)
     : [];
+  const imagePath = typeof result.image_path === "string" && /^generated-images\/[a-f0-9-]{36}\.jpg$/.test(result.image_path) ? result.image_path : "";
+  const imageLink = imagePath ? "<a href=\"/api/files?path=" + encodeURIComponent(imagePath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated image</a>" : "";
+  const videoPath = typeof result.video_path === "string" && /^generated-videos\/[a-f0-9-]{36}\.mp4$/.test(result.video_path) ? result.video_path : "";
+  const videoLink = videoPath ? "<a href=\"/api/files?path=" + encodeURIComponent(videoPath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated video</a>" : "";
   const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
-  if (!text && !sources.length && !workflowSteps.length) return "";
+  if (!text && !sources.length && !workflowSteps.length && !imageLink && !videoLink) return "";
   const links = sources.length
     ? `<ul class="task-result-sources">${sources.map(source =>
         `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
@@ -171,7 +191,7 @@ function renderTaskResult(item) {
     ? `<ol class="task-workflow-steps">${workflowSteps.map(step => {
         const stepText = typeof step.result?.text === "string"
           ? step.result.text
-          : typeof step.error === "string" ? step.error : "No result details returned.";
+          : typeof step.error === "string" ? step.error : "No result details returned."; 
         const stepSources = Array.isArray(step.result?.sources)
           ? step.result.sources.map(source => {
               const url = safeHttpUrl(source.url);
@@ -182,7 +202,7 @@ function renderTaskResult(item) {
       }).join("")}</ol>`
     : "";
   const totalSources = sources.length + workflowSteps.reduce((count, step) => count + (Array.isArray(step.result?.sources) ? step.result.sources.length : 0), 0);
-  return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}</details>`;
+    return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}${imageLink}${videoLink}</details>`;
 }
 function renderActivity(items) {
   const host = $("#activity-rows");
@@ -233,7 +253,9 @@ async function handleApproval(event) {
         ? "Approval recorded. A paired Windows device may now launch the selected application."
         : action === "approve" && kind === "send_whatsapp_message"
           ? "Approval recorded. Review the recipient and message, then separately confirm sending."
-          : action === "approve"
+          : action === "approve" && kind === "agent_tool_execution"
+            ? "Tool approved and executed. Review the result in Activity."
+            : action === "approve"
             ? "Approval recorded. The action is waiting for its authorized executor."
             : "Task declined.");
     await refresh();

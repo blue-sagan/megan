@@ -1,10 +1,23 @@
 import { runWithModelFallback } from "./ai-core.js";
 const PROVIDERS = Object.freeze({
-  openai: { name: "OpenAI", origin: "https://api.openai.com", modelsPath: "/v1/models", auth: "bearer", defaultModel: "gpt-4o-mini" },
-  groq: { name: "Groq", origin: "https://api.groq.com", modelsPath: "/openai/v1/models", auth: "bearer", defaultModel: "llama-3.3-70b-versatile" },
-  openrouter: { name: "OpenRouter", origin: "https://openrouter.ai", modelsPath: "/api/v1/models", auth: "bearer", defaultModel: "openai/gpt-4o-mini" },
+  openai: { name: "OpenAI", origin: "https://api.openai.com", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "gpt-4o-mini" },
+  groq: { name: "Groq", origin: "https://api.groq.com", modelsPath: "/openai/v1/models", chatPath: "/openai/v1/chat/completions", auth: "bearer", defaultModel: "llama-3.3-70b-versatile" },
+  openrouter: { name: "OpenRouter", origin: "https://openrouter.ai", modelsPath: "/api/v1/models", chatPath: "/api/v1/chat/completions", auth: "bearer", defaultModel: "openai/gpt-4o-mini" },
   anthropic: { name: "Anthropic", origin: "https://api.anthropic.com", modelsPath: "/v1/models", auth: "anthropic", defaultModel: "claude-3-5-haiku-latest" },
-  gemini: { name: "Google Gemini", origin: "https://generativelanguage.googleapis.com", modelsPath: "/v1beta/models", auth: "google", defaultModel: "gemini-2.0-flash" }
+  gemini: { name: "Google Gemini", origin: "https://generativelanguage.googleapis.com", modelsPath: "/v1beta/models", auth: "google", defaultModel: "gemini-2.0-flash" },
+  mistral: { name: "Mistral AI", origin: "https://api.mistral.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "mistral-small-latest" },
+  deepseek: { name: "DeepSeek", origin: "https://api.deepseek.com", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "deepseek-chat" },
+  xai: { name: "xAI", origin: "https://api.x.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "grok-3-mini" },
+  together: { name: "Together AI", origin: "https://api.together.xyz", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+  fireworks: { name: "Fireworks AI", origin: "https://api.fireworks.ai", modelsPath: "/inference/v1/models", chatPath: "/inference/v1/chat/completions", auth: "bearer", defaultModel: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
+  cerebras: { name: "Cerebras", origin: "https://api.cerebras.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "llama-3.3-70b" },
+  perplexity: { name: "Perplexity", origin: "https://api.perplexity.ai", modelsPath: "/models", chatPath: "/chat/completions", auth: "bearer", defaultModel: "sonar" },
+  nvidia: { name: "NVIDIA NIM", origin: "https://integrate.api.nvidia.com", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta/llama-3.3-70b-instruct" },
+  sambanova: { name: "SambaNova", origin: "https://api.sambanova.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "Meta-Llama-3.3-70B-Instruct" },
+  huggingface: { name: "Hugging Face", origin: "https://router.huggingface.co", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Llama-3.3-70B-Instruct" },
+  cohere: { name: "Cohere", origin: "https://api.cohere.ai", modelsPath: "/v1/models", chatPath: "/compatibility/v1/chat/completions", auth: "bearer", defaultModel: "command-a-plus-05-2026" },
+  nebius: { name: "Nebius AI Studio", origin: "https://api.studio.nebius.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Meta-Llama-3.1-70B-Instruct" },
+  deepinfra: { name: "DeepInfra", origin: "https://api.deepinfra.com", modelsPath: "/v1/openai/models", chatPath: "/v1/openai/chat/completions", auth: "bearer", defaultModel: "meta-llama/Meta-Llama-3.1-70B-Instruct" }
 });
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -121,7 +134,7 @@ export async function runTenantModel({ provider, apiKey, model, messages, fetchI
       generationConfig: { maxOutputTokens: 900, temperature: 0.4 }
     };
   } else {
-    url += provider === "openai" ? "/v1/chat/completions" : provider === "groq" ? "/openai/v1/chat/completions" : "/api/v1/chat/completions";
+    url += config.chatPath;
     body = { model: selectedModel, messages, max_tokens: 900, temperature: 0.4 };
   }
   const response = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });

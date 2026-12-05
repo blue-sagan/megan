@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   claimAction,
+  claimApprovedAction,
   completeAction,
   recoverStaleActions
 } from "../src/task-runner.js";
@@ -132,4 +133,25 @@ test("requeues stale automatic actions but fails closed for stale approved exter
   assert.equal(db.actions.get("stale-approved").execution_token, null);
   assert.match(db.actions.get("stale-approved").result, /delivery status is unknown/);
   assert.equal(db.actions.get("fresh").status, "executing");
+});
+
+test("claims only an explicitly approved Megan tool action", async () => {
+  let bound = [];
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /decision = 'requires_approval'/);
+      assert.match(sql, /kind = \?/);
+      return {
+        bind(...values) { bound = values; return this; },
+        async first() { return { attempt_count: 1 }; }
+      };
+    }
+  };
+  const lease = await claimApprovedAction(db, "tenant-a", "action-1", new Date("2026-12-05T12:00:00Z"), "agent_tool_execution");
+  assert.equal(bound[4], "agent_tool_execution");
+  assert.equal(lease.attemptCount, 1);
+  await assert.rejects(
+    claimApprovedAction(db, "tenant-a", "action-2", new Date(), "delete_account"),
+    /unsupported approved action kind/i
+  );
 });

@@ -2,6 +2,7 @@ const viewNames = ["overview", "approvals", "schedules", "connections", "workspa
 const scripts = [
   "service-mode.js",
   "provider-connections.js",
+  "agent-tools.js",
   "github-connections.js",
   "workspace-github-connections.js",
   "workspace-cloudflare-connections.js",

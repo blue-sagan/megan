@@ -22,6 +22,8 @@ import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js"
 import { detectPublicResearchIntent, fetchPublicResearchContext } from "./public-chat-tools.js";
 import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
+import { listAgentTools, getAgentToolCapabilities, executeAgentTool } from "./agent-tools.js";
+import { parseAgentToolRequest } from "./tool-request-parser.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
@@ -220,7 +222,7 @@ async function runQueuedPreparationActions(env, fetchImpl = fetch) {
 }
 
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
-  const body = await readJson(request);
+  const body = await readJson(request, 64 * 1024);
   const kind = typeof body.kind === "string" ? body.kind : "";
   const decision = classifyAction(kind);
   if (decision === "blocked") {
@@ -251,6 +253,15 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
       return errorResponse("WhatsApp message text must contain 1 to 4000 characters.", 422);
     }
     payload = { to: recipient, text };
+  } else if (kind === "agent_tool_execution") {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
+    const tool = typeof supplied.tool === "string" ? supplied.tool : "";
+    const args = supplied.arguments && typeof supplied.arguments === "object" && !Array.isArray(supplied.arguments) ? supplied.arguments : {};
+    if (!listAgentTools().some(item => item.id === tool)) {
+      return errorResponse("Choose one supported Megan tool for this approved action.", 422);
+    }
+    if (JSON.stringify(args).length > 60000) return errorResponse("Tool arguments exceed the allowed size.", 413);
+    payload = { tool, arguments: args };
   } else if (kind === "launch_app") {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
       ? body.payload
@@ -322,6 +333,40 @@ async function transitionAction(env, identity, actionId, nextStatus) {
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
+  if (nextStatus === "approved" && updated.kind === "agent_tool_execution") {
+    return executeApprovedAgentTool(env, identity, actionId);
+  }
+  return json(mapAction(updated));
+}
+
+async function executeApprovedAgentTool(env, identity, actionId, fetchImpl = fetch) {
+  const db = await requireDatabase(env);
+  const action = await getAction(db, identity.id, actionId);
+  if (!action) return errorResponse("Action not found.", 404);
+  if (action.kind !== "agent_tool_execution" || action.decision !== "requires_approval") {
+    return errorResponse("This executor only supports approval-required Megan tool actions.", 403);
+  }
+  if (action.status !== "approved") return errorResponse("Approve this tool action before execution.", 409);
+  const lease = await claimApprovedAction(db, identity.id, actionId, new Date(), "agent_tool_execution");
+  if (!lease) return errorResponse("This approved tool action is no longer available.", 409);
+  let status = "completed";
+  let outcome;
+  try {
+    outcome = await executeAgentTool({
+      tool: action.payload.tool,
+      args: action.payload.arguments || {},
+      env,
+      tenantId: identity.id,
+      approved: true,
+      fetchImpl
+    });
+  } catch (error) {
+    status = "failed";
+    outcome = { error: error instanceof Error ? error.message.slice(0, 500) : "Megan tool execution failed." };
+  }
+  const completedAt = new Date().toISOString();
+  const updated = await completeAction(db, identity.id, actionId, lease.token, status, JSON.stringify(outcome), completedAt);
+  if (!updated) return errorResponse("Tool execution finished but its final state could not be recorded.", 409);
   return json(mapAction(updated));
 }
 
@@ -508,7 +553,11 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   } catch (error) {
     console.error("Megan chat audit event could not be recorded:", error instanceof Error ? error.message : "unknown error");
   }
-  const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality));
+  const availableTools = new Set(getAgentToolCapabilities(env).filter(item => item.available).map(item => item.id));
+  const toolSchemas = listAgentTools().filter(item => availableTools.has(item.id)).map(({ id, description, input_schema }) => ({ id, description, input_schema }));
+  const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality))
+    + "\\n\\nREGISTERED TOOL CALLING: " + JSON.stringify(toolSchemas)
+    + "\nIf the user explicitly asks you to perform an available tool action, return only JSON shaped as {\"tool_call\":{\"tool\":\"registered_tool_id\",\"arguments\":{}}} or {\"tool_calls\":[{\"tool\":\"registered_tool_id\",\"arguments\":{}}]}. Use only exact registered IDs and input schemas. Do not execute tools yourself. Megan will validate the proposal and place it in the approval inbox; the user must approve before execution. For ordinary questions, respond normally. Never invent an unavailable capability or claim a tool has already run."
   const integrationContext = [googleContext, workspaceContext].filter(Boolean).join("\n\n");
   const messages = [
     { role: "system", content: integrationContext ? systemPrompt + "\n\n" + integrationContext : systemPrompt },
@@ -535,9 +584,39 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   }
   const generated = inference.output;
   const model = inference.model;
-  const reply = extractAssistantText(generated);
+  let reply = extractAssistantText(generated);
   if (!reply) {
     return errorResponse("Megan's cloud AI returned an empty response. Please try again.", 502);
+  }
+
+  let pendingToolAction = null;
+  const proposedTool = parseAgentToolRequest(reply);
+  const toolRequestAvailable = proposedTool && (proposedTool.tool === "programmatic_tool_calling"
+    ? proposedTool.arguments.calls.every(call => availableTools.has(call.tool))
+    : availableTools.has(proposedTool.tool));
+  if (proposedTool && !toolRequestAvailable) {
+    reply = "That tool is not currently configured for this deployment. I have not created or executed an action.";
+  }
+  if (toolRequestAvailable) {
+    const summary = proposedTool.tool === "programmatic_tool_calling"
+      ? "Run " + proposedTool.arguments.calls.length + " approved tool calls"
+      : "Run " + proposedTool.tool.replaceAll("_", " ");
+    const actionResponse = await createAction(new Request("https://megan.internal/api/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "agent_tool_execution",
+        summary,
+        details: "Megan prepared this tool request from your chat. Review the exact arguments and approve before execution.",
+        payload: proposedTool
+      })
+    }), env, identity, fetchImpl);
+    const actionData = await actionResponse.json().catch(() => ({}));
+    if (!actionResponse.ok) {
+      return errorResponse(actionData.detail || "Megan could not prepare the requested tool action.", actionResponse.status);
+    }
+    pendingToolAction = { id: actionData.id, status: actionData.status, tool: proposedTool.tool };
+    reply = "I prepared the requested tool action and placed it in your Approval Inbox. Review the exact tool and arguments, then approve it to run. Nothing has executed yet.";
   }
 
   try {
@@ -567,7 +646,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   ).bind(timestamp, conversationId, identity.id));
   await db.batch(statements);
 
-  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed });
+  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed, pending_tool_action: pendingToolAction });
 }
 
  
@@ -1482,10 +1561,10 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: tenantAiAvailable,
       task_planning: true,
-      workflow_execution: tenantAiAvailable ? "bounded_preparation_and_explicit_read_only_integrations" : "not_configured",
       voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
+      workflow_execution: tenantAiAvailable ? "bounded_preparation_only" : "not_configured",
       bounded_autonomous_execution: tenantAiAvailable,
       preparation_execution: tenantAiAvailable,
       integrations: {
@@ -1502,8 +1581,8 @@ async function handleApi(request, env, identity, url, options = {}) {
           : (isPlatformOwner && cloudflareConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
-      outlook_tasks: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
-      outlook_contacts: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+        outlook_tasks: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+        outlook_contacts: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
         whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },
@@ -1615,6 +1694,42 @@ async function handleApi(request, env, identity, url, options = {}) {
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
   }
+  if (pathname === "/api/files" && method === "GET") {
+    const path = searchParams.get("path") || "";
+    if (!/^(?:generated-images\/[a-f0-9-]{36}\.jpg|generated-videos\/[a-f0-9-]{36}\.mp4)$/.test(path)) return errorResponse("Invalid generated file path.", 422);
+    if (!env.FILES || typeof env.FILES.get !== "function") return errorResponse("Workspace file storage is unavailable.", 503);
+    const object = await env.FILES.get(`${identity.id}/${path}`);
+    if (!object) return errorResponse("Generated file not found in this workspace.", 404);
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.httpMetadata?.contentType || "image/jpeg",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
+  if (pathname === "/api/tools/view-image" && method === "POST") {
+    const body = await readJson(request, 7 * 1024 * 1024);
+    try {
+      const result = await executeAgentTool({
+        tool: "view_images",
+        args: { image_base64: body.image_base64, mime_type: body.mime_type, prompt: body.prompt },
+        env,
+        tenantId: identity.id,
+        fetchImpl: options.fetchImpl || fetch
+      });
+      return json(result);
+    } catch (error) {
+      return errorResponse(error.message || "Image analysis failed.", error.status || 502);
+    }
+  }
+  if (pathname === "/api/tools" && method === "GET") {
+    return json({ tools: listAgentTools(), capabilities: getAgentToolCapabilities(env) });
+  }
+  const toolExecutionMatch = pathname.match(/^\/api\/tools\/execute\/([a-f0-9-]{36})$/i);
+  if (toolExecutionMatch && method === "POST") {
+    return executeApprovedAgentTool(env, identity, toolExecutionMatch[1], options.fetchImpl || fetch);
+  }
   if (pathname === "/api/voice/transcribe" && method === "POST") {
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
     if (declaredLength > MAX_AUDIO_BYTES) return errorResponse("Voice recording is too large. Keep each recording under two megabytes.", 413);
@@ -1687,6 +1802,11 @@ async function handleApi(request, env, identity, url, options = {}) {
 
   if (pathname === "/api/actions" && method === "POST") {
     return createAction(request, env, identity, options.researchFetchImpl || fetch);
+  }
+
+  const executeAgentToolMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute-tool$/i);
+  if (executeAgentToolMatch && method === "POST") {
+    return executeApprovedAgentTool(env, identity, executeAgentToolMatch[1], options.fetchImpl || fetch);
   }
 
   const executeWhatsAppMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute$/i);

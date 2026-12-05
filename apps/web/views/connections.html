@@ -4,7 +4,7 @@
         <article class="provider-onboarding" aria-labelledby="provider-heading">
           <div class="provider-onboarding-heading"><div><div class="section-kicker">MODEL MARKETPLACE</div><h3 id="provider-heading">Connect an AI model provider</h3><p>Use your own provider API key. Credentials are encrypted and isolated to this workspace.</p></div><span class="count-pill" id="ai-provider-active">Workers AI</span></div>
           <form id="ai-provider-form" class="provider-form">
-            <div><label for="ai-provider-name">Provider</label><select id="ai-provider-name" name="provider" required><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div>
+            <div><label for="ai-provider-name">Provider</label><select id="ai-provider-name" name="provider" required><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral AI</option><option value="deepseek">DeepSeek</option><option value="xai">xAI</option><option value="together">Together AI</option><option value="fireworks">Fireworks AI</option><option value="cerebras">Cerebras</option><option value="perplexity">Perplexity</option><option value="nvidia">NVIDIA NIM</option><option value="sambanova">SambaNova</option><option value="huggingface">Hugging Face</option><option value="cohere">Cohere</option><option value="nebius">Nebius AI Studio</option><option value="deepinfra">DeepInfra</option></select></div>
             <div><label for="ai-provider-model">Model ID <span class="optional">OPTIONAL</span></label><input id="ai-provider-model" name="model" maxlength="120" list="ai-provider-model-options" placeholder="Choose a model or enter its ID" autocomplete="off" /><datalist id="ai-provider-model-options"></datalist><small class="model-catalog-note" id="ai-provider-model-note">Available models load after you connect a provider.</small></div>
             <div class="provider-key-field"><label for="ai-provider-key">API key</label><input id="ai-provider-key" name="api_key" type="password" maxlength="4096" autocomplete="new-password" placeholder="Paste your provider API key" required /></div>
             <button class="primary-button" id="ai-provider-save" type="submit">Verify & connect</button>
@@ -176,6 +176,32 @@
             <small class="chat-disclaimer">Pairing codes expire in 10 minutes and can be used once. Device credentials are stored with Windows DPAPI and can be revoked here. Launching a program requires approval in Megan first. No PowerShell, arbitrary shell commands, file reading or writing, keyboard/mouse control, software installation or unattended computer control is available.</small>
           </article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
+          <article class="connector-card" data-agent-tools>
+            <div class="connector-top"><span class="connector-logo web">AI</span><span class="connector-status" id="agent-tools-status">Checking tools…</span></div>
+            <strong>Agent tools & multimodal workspace</strong>
+            <p>Use controlled tool calling, image generation, code sandboxing, workspace files, patch application, image understanding and video generation.</p>
+            <div id="agent-tools-capabilities" class="google-results" aria-live="polite">Loading tool availability…</div>
+            <form id="agent-tool-form" class="provider-form">
+              <div class="provider-key-field"><label for="agent-tool-name">Tool</label><select id="agent-tool-name" name="tool">
+                <option value="programmatic_tool_calling">Programmatic tool calling</option>
+                <option value="image_generation">Image generation</option>
+                <option value="code_execution">Code execution</option>
+                <option value="file_access">File access</option>
+                <option value="apply_patch">Apply patch</option>
+                <option value="view_images">View images</option>
+                <option value="video_creation">Video creation</option>
+              </select></div>
+              <div class="provider-key-field"><label for="agent-tool-arguments">Tool arguments (JSON)</label><textarea id="agent-tool-arguments" rows="5" maxlength="60000" spellcheck="false" required placeholder='{"prompt":"A cinematic product introduction"}'></textarea></div>
+              <button type="submit" class="secondary-button" id="agent-tool-submit">Prepare tool action for approval</button>
+            </form>
+            <form id="agent-image-view-form" class="provider-form">
+              <div class="provider-key-field"><label for="agent-image-file">Inspect an image</label><input id="agent-image-file" type="file" accept="image/png,image/jpeg,image/webp" required /></div>
+              <div class="provider-key-field"><label for="agent-image-question">Question about the image</label><input id="agent-image-question" maxlength="1000" placeholder="What is shown in this image?" /></div>
+              <button type="submit" class="secondary-button" id="agent-image-view-button">Analyze image</button>
+            </form>
+            <div id="agent-image-view-result" class="google-results" aria-live="polite"></div>
+            <small class="chat-disclaimer">Code runs in isolated Cloudflare Dynamic Workers with outbound network access blocked. File access and patching are limited to this workspace’s R2 prefix and text files. Video generation uses a third-party model and may require Cloudflare AI Gateway Unified Billing credits.</small>
+          </article>
         </div>
         <p class="connection-note">Your AI model, Google and Supabase connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
       </section>
