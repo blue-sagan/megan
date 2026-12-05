@@ -5,6 +5,7 @@ import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disable
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
 import { listModelProviders, encryptProviderSecret, decodeProviderEncryptionKey, testProviderConnection, resolveTenantProvider } from "./provider-vault.js";
+import { isOpenJarvisEnabled, requestOpenJarvisChat } from "./openjarvis-gateway.js";
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
@@ -366,13 +367,27 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     { role: "user", content: userMessage }
   ];
   let inference;
-  if (configuredProvider !== "workers_ai" && typeof tenantProvider.infer === "function") {
+  if (isOpenJarvisEnabled(env, configuredProvider)) {
+    try {
+      inference = await requestOpenJarvisChat({
+        binding: env.OPENJARVIS_RUNTIME,
+        tenantId: identity.id,
+        provider: configuredProvider,
+        model: tenantProvider.model,
+        messages
+      });
+    } catch {
+      // Keep chat available on the existing provider path if the isolated runtime is unavailable.
+      console.warn("Megan OpenJarvis runtime unavailable; using the existing workspace inference path.");
+    }
+  }
+  if (!inference && configuredProvider !== "workers_ai" && typeof tenantProvider.infer === "function") {
     try {
       inference = await tenantProvider.infer({ messages, max_tokens: 900, temperature: 0.4 });
     } catch {
       return errorResponse("The workspace AI provider and available fallback models could not respond.", 502);
     }
-  } else {
+  } else if (!inference) {
     try {
       inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
     } catch {
