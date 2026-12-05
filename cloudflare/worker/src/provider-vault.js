@@ -63,7 +63,7 @@ export function normalizeProviderModels(provider, payload) {
   if (provider === "gemini") {
     rows = (Array.isArray(payload?.models) ? payload.models : [])
       .filter(item => Array.isArray(item.supportedGenerationMethods) && item.supportedGenerationMethods.includes("generateContent"))
-      .map(item => ({ id: String(item.name || "").replace(/^models\\//, ""), name: String(item.displayName || item.name || "") }));
+      .map(item => ({ id: String(item.name || "").replace("models/", ""), name: String(item.displayName || item.name || "") }));
   } else {
     const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
     rows = source.map(item => ({ id: String(item.id || item.name || ""), name: String(item.name || item.display_name || item.id || item.name || "") }));
