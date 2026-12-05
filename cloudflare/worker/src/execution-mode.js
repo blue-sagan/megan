@@ -24,13 +24,7 @@ export const PC_CONTROL_ACTIONS = Object.freeze([
 ]);
 
 const ROUTINE_ACTIONS = new Set(PC_CONTROL_ACTIONS);
-const ALWAYS_APPROVAL_ACTIONS = new Set([
-  "delete_file",
-  "overwrite_file",
-  "install_software",
-  "change_system_settings",
-  "shutdown_pc"
-]);
+export const PC_CONTROL_RISK_ACTIONS = Object.freeze(["delete_file","overwrite_file","install_software","change_system_settings","shutdown_pc"]);\n\nconst ALWAYS_APPROVAL_ACTIONS = new Set(PC_CONTROL_RISK_ACTIONS);
 
 export function normalizeExecutionMode(value) {
   const mode = typeof value === "string" ? value.trim().toLowerCase() : "";
