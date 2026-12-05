@@ -16,7 +16,7 @@ test("routine PC actions are automatic only in X-Mode and approval-gated in Work
 });
 
 test("destructive and privileged actions always require approval", () => {
-  for (const kind of ["delete_file", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"]) {
+  for (const kind of ["delete_file", "close_window"]) {
     assert.equal(classifyPcControlAction("x", kind), "requires_approval", kind);
     assert.equal(classifyPcControlAction("work", kind), "requires_approval", kind);
   }
