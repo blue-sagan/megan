@@ -7,6 +7,8 @@ import {
   applyWorkspacePatch,
   generateWorkspaceImage,
   describeWorkspaceImage,
+  validateWorkspaceToolRequest,
+  executeApprovedWorkspaceTool,
   getWorkspaceImageAsset,
   listWorkspaceToolCapabilities
 } from "../src/workspace-tools.js";
@@ -119,6 +121,51 @@ test("refuses ambiguous patches and returns a dry-run preview without writing", 
     approved: true, dryRun: true
   }).catch(error => error);
   assert.equal(dryRun.status, 409);
+});
+
+test("applies valid patches and supports a non-mutating dry run", async () => {
+  const files = makeFiles({ "owner-a/app.js": "const answer = 41;" });
+  const dryRun = await applyWorkspacePatch({
+    files, ownerId: "owner-a", path: "app.js", oldText: "41", newText: "42",
+    approved: true, dryRun: true
+  });
+  assert.equal(dryRun.applied, false);
+  assert.equal(dryRun.dry_run, true);
+  assert.equal(dryRun.preview, "const answer = 42;");
+  assert.equal(files.objects.get("owner-a/app.js").value, "const answer = 41;");
+});
+
+test("validates the supported workspace tool allowlist and rejects arbitrary tools", () => {
+  assert.deepEqual(
+    validateWorkspaceToolRequest("file_access", {
+      operation: "write", path: "notes/plan.md", content: "# Plan", contentType: "text/markdown"
+    }),
+    { operation: "write", path: "notes/plan.md", content: "# Plan", contentType: "text/markdown", overwrite: false }
+  );
+  assert.deepEqual(
+    validateWorkspaceToolRequest("image_generation", { prompt: "A simple test scene" }),
+    { prompt: "A simple test scene" }
+  );
+  assert.throws(() => validateWorkspaceToolRequest("code_execution", { code: "return 1" }), { status: 403 });
+  assert.throws(() => validateWorkspaceToolRequest("file_access", { operation: "delete", path: "notes.txt" }), { status: 422 });
+});
+
+test("executes only approved allowlisted workspace tool operations", async () => {
+  const files = makeFiles();
+  const result = await executeApprovedWorkspaceTool({
+    tool: "file_access",
+    args: { operation: "write", path: "notes.txt", content: "Approved", contentType: "text/plain" },
+    env: { FILES: files },
+    ownerId: "owner-a"
+  });
+  assert.equal(result.written, true);
+  assert.equal(files.objects.get("owner-a/notes.txt").value, "Approved");
+  await assert.rejects(executeApprovedWorkspaceTool({
+    tool: "run_command",
+    args: { command: "whoami" },
+    env: {},
+    ownerId: "owner-a"
+  }), { status: 403 });
 });
 
 test("generates and stores JPEG output only after approval", async () => {
