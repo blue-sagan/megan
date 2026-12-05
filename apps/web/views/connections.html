@@ -17,7 +17,26 @@
           <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
           <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
-          <article class="connector-card" data-github-connector><div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status" id="github-connection-status">Checking…</span></div><strong>GitHub</strong><p>Browse your repositories, open issues and pull requests.</p><small id="github-connection-detail">Read-only access; no repository changes are made.</small><button type="button" class="secondary-button" id="github-load-repos">Load repositories</button><div class="google-results" id="github-results" aria-live="polite"></div></article>
+          <article class="connector-card" data-workspace-github>
+            <div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status" id="workspace-github-status">Checking…</span></div>
+            <strong>GitHub</strong>
+            <p>Connect your own GitHub account and let Megan inspect only the repositories you select.</p>
+            <small id="workspace-github-detail">Read-only workspace connection. Platform-owner credentials are not shared with this account.</small>
+            <form id="workspace-github-connect-form" class="provider-form">
+              <div class="provider-key-field">
+                <label for="workspace-github-token">GitHub fine-grained personal access token</label>
+                <input id="workspace-github-token" name="access_token" type="password" maxlength="300" autocomplete="new-password" spellcheck="false" placeholder="github_pat_…" required />
+              </div>
+              <button type="submit" class="secondary-button" id="workspace-github-connect-button">Verify & connect</button>
+            </form>
+            <div class="connector-actions">
+              <button type="button" class="secondary-button" id="workspace-github-load-repos" disabled>Load repositories</button>
+              <button type="button" class="text-button" id="workspace-github-disconnect" disabled>Disconnect</button>
+            </div>
+            <div id="workspace-github-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div class="google-results" id="workspace-github-repositories" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create a fine-grained token for selected repositories with <strong>Metadata: Read-only, Contents: Read-only, Issues: Read-only and Pull requests: Read-only</strong>. Never grant write permissions. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a>.</small>
+          </article>
           <article class="connector-card" data-cloudflare-connector><div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status" id="cloudflare-connection-status">Checking…</span></div><strong>Cloudflare</strong><p>Inspect Workers and deployment history.</p><small id="cloudflare-connection-detail">Read-only access; no Worker settings or deployments are changed.</small><button type="button" class="secondary-button" id="cloudflare-load-workers">Load Workers</button><div class="google-results" id="cloudflare-results" aria-live="polite"></div></article>
           <article class="connector-card" data-supabase-connector>
             <div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status" id="supabase-connection-status">Checking…</span></div>
