@@ -380,7 +380,7 @@
     const generation = ++speechGeneration;
     window.speechSynthesis?.cancel();
     if (speechAudioSource) {
-      try { speechAudioSource.onended = null; speechAudioSource.stop(); } catch {}
+      try { speechAudioSource.stop(); } catch {}
       speechAudioSource = null;
     }
     pauseMicrophoneForSpeech();
