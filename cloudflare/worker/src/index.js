@@ -1209,7 +1209,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       return errorResponse(error.message || "Windows device pairing could not be created.", error.status || 500);
     }
   }
-  const desktopAgentModeMatch = pathname.match(/^\\/api\\/desktop\\/agents\\/([a-f0-9-]{36})\\/mode$/i);
+  const desktopAgentModeMatch = pathname.match(/^\/api\/desktop\/agents\/([a-f0-9-]{36})\/mode$/i);
   if (desktopAgentModeMatch && method === "POST") {
     if (!canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can change a paired Windows device mode.", 403);
