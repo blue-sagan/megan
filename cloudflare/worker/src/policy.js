@@ -18,7 +18,8 @@ const APPROVAL_ACTIONS = new Set([
   "purchase_item",
   "publish_post",
   "reply_review",
-  "launch_app"
+  "launch_app",
+  "agent_tool_execution"
 ]);
 
 const BLOCKED_ACTIONS = new Set([
