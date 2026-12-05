@@ -13,7 +13,7 @@ import { decryptProviderSecret } from "../src/provider-vault.js";
 const tenant="tenant-one", user="user-one", clientId="12345678-1234-1234-1234-123456789abc";
 const clientSecret="microsoft-client-secret-value";
 const key=crypto.getRandomValues(new Uint8Array(32));
-const scopes="openid profile email offline_access User.Read Mail.Read Calendars.Read";
+const scopes="openid profile email offline_access User.Read Mail.Read Calendars.ReadBasic";
 class MicrosoftDatabase {
   constructor(){this.apps=new Map();this.states=new Map();this.connections=new Map();}
   prepare(sql){const db=this;return{values:[],bind(...v){this.values=v;return this;},async first(){
@@ -58,7 +58,7 @@ test("starts Microsoft PKCE OAuth and stores the client secret encrypted per wor
  assert.ok(url.searchParams.get("code_challenge"));
  assert.ok(url.searchParams.get("state"));
  assert.ok(url.searchParams.get("scope").includes("Mail.Read"));
- assert.ok(url.searchParams.get("scope").includes("Calendars.Read"));
+ assert.ok(url.searchParams.get("scope").includes("Calendars.ReadBasic"));
  const app=db.apps.get(tenant);
  assert.notEqual(app.encrypted_client_secret,clientSecret);
  assert.equal(await decryptProviderSecret(app.encrypted_client_secret,key),clientSecret);
