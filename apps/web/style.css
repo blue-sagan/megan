@@ -230,3 +230,24 @@ td{color:#c2d1e3;border-color:var(--line)}
  .app-shell.sidebar-collapsed .sidebar.open{transform:translateX(0)}
  .app-shell.sidebar-collapsed .main-content{margin-left:0}
 }
+
+
+/* Workspace cloud tools */
+.workspace-tool-section{display:grid;gap:10px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line,#e6eaf0)}
+.workspace-tool-section>strong,.workspace-tool-heading>strong{font-size:12px;color:var(--ink,#243044)}
+.workspace-tool-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.workspace-tool-section .provider-form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.workspace-tool-section .provider-form label{display:block;font-size:11px;font-weight:650;margin-bottom:6px}
+.workspace-tool-section .provider-form input:not([type=checkbox]),.workspace-tool-section .provider-form textarea{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line,#dfe4ec);border-radius:9px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:12px}
+.workspace-tool-section .provider-form button{justify-self:start}
+.workspace-tool-section .inline-check{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted,#798397)}
+.workspace-file-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid var(--line,#e6eaf0);border-radius:9px;background:rgba(127,145,170,.035)}
+.workspace-file-row>span{display:grid;gap:4px;min-width:0}
+.workspace-file-row strong{overflow-wrap:anywhere;font-size:11px}
+.workspace-file-row small{font-size:10px;color:var(--muted,#8490a1)}
+.workspace-file-preview{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;padding:12px}
+.workspace-image-preview img{display:block;max-width:100%;max-height:520px;object-fit:contain;border-radius:10px;border:1px solid var(--line,#dfe4ec)}
+.approval-item details{margin-top:9px}
+.approval-item details summary{cursor:pointer;font-size:11px;font-weight:700}
+.approval-item pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;padding:10px;border:1px solid var(--line,#e6eaf0);border-radius:8px;font-size:11px}
+@media(max-width:600px){.workspace-tool-heading{align-items:flex-start}.workspace-file-row{align-items:flex-start}.workspace-file-row button{flex:0 0 auto}}
