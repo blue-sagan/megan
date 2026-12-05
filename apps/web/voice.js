@@ -31,20 +31,71 @@
   let speechGeneration = 0;
   let transcriptionController = null;
   let transcriptionFailureCount = 0;
+  let microphoneAnalyser = null;
+  let microphoneSource = null;
+  let microphoneMeterFrame = 0;
 
   function setStatus(message) {
     if (status) status.textContent = message;
     const indicator = document.getElementById("chat-status");
     if (indicator) indicator.textContent = message.toUpperCase();
+    const normalized = String(message || "").toLowerCase();
+    const state = normalized.includes("speaking") ? "speaking"
+      : normalized.includes("listening") || normalized.includes("voice active") || normalized.includes("microphone") || normalized.includes("permission") ? "listening"
+      : normalized.includes("sending") || normalized.includes("preparing") || normalized.includes("loading") || normalized.includes("transcrib") ? "thinking"
+      : "standby";
+    window.dispatchEvent(new CustomEvent("megan:voice-state", { detail: { state } }));
+  }
+
+  function stopMicrophoneMeter() {
+    if (microphoneMeterFrame) cancelAnimationFrame(microphoneMeterFrame);
+    microphoneMeterFrame = 0;
+    try { microphoneSource?.disconnect(); } catch {}
+    try { microphoneAnalyser?.disconnect(); } catch {}
+    microphoneSource = null;
+    microphoneAnalyser = null;
+    document.querySelectorAll("#dashboard-waveform i").forEach(bar => { bar.style.height = "8px"; });
+  }
+
+  function startMicrophoneMeter() {
+    stopMicrophoneMeter();
+    if (!stream) return;
+    try {
+      prepareAudioOutput();
+      if (!speechAudioContext || speechAudioContext.state === "closed") return;
+      microphoneAnalyser = speechAudioContext.createAnalyser();
+      microphoneAnalyser.fftSize = 256;
+      microphoneAnalyser.smoothingTimeConstant = 0.72;
+      microphoneSource = speechAudioContext.createMediaStreamSource(stream);
+      microphoneSource.connect(microphoneAnalyser);
+      const samples = new Uint8Array(microphoneAnalyser.fftSize);
+      const bars = Array.from(document.querySelectorAll("#dashboard-waveform i"));
+      const draw = () => {
+        if (!microphoneAnalyser || !listening || speaking) return;
+        microphoneAnalyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) {
+          const value = (sample - 128) / 128;
+          sum += value * value;
+        }
+        const level = Math.sqrt(sum / samples.length);
+        const count = Math.max(1, bars.length);
+        bars.forEach((bar, index) => {
+          const position = Math.abs(index - (count - 1) / 2) / Math.max(1, (count - 1) / 2);
+          const height = 5 + Math.min(1, level * 5) * (1 - position * 0.48) * 35;
+          bar.style.height = height.toFixed(1) + "px";
+        });
+        microphoneMeterFrame = requestAnimationFrame(draw);
+      };
+      microphoneMeterFrame = requestAnimationFrame(draw);
+    } catch (error) {
+      console.warn("Megan microphone level meter unavailable:", error);
+      stopMicrophoneMeter();
+    }
   }
 
   function selectedLanguage() {
-    const selected = language?.value || "";
-    return !selected || selected === "auto" ? (navigator.language || "en-US") : selected;
-  }
-
-  function transcriptionLanguage() {
-    return language?.value === "auto" ? "auto" : selectedLanguage();
+    return language?.value || navigator.language || "en-US";
   }
 
   function savedVoiceId() {
@@ -143,6 +194,7 @@
       discardedRecorders.add(activeRecorder);
       try { activeRecorder.stop(); } catch {}
     }
+    stopMicrophoneMeter();
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
       stream = null;
@@ -173,7 +225,10 @@
     clearTimeout(resumeTimer);
     resumeTimer = window.setTimeout(() => {
       speaking = false;
-      if (!listening || !stream) return;
+      if (!listening || !stream) {
+        setStatus("Voice is off");
+        return;
+      }
       stream.getAudioTracks().forEach(track => { track.enabled = true; });
       waitingForCommand = true;
       setStatus("Voice conversation active · speak your next request");
@@ -207,7 +262,7 @@
         credentials: "same-origin",
         headers: {
           "Content-Type": blob.type || "audio/webm",
-          "X-Megan-Voice-Language": transcriptionLanguage()
+          "X-Megan-Voice-Language": selectedLanguage()
         },
         body: blob,
         signal: controller.signal
@@ -327,6 +382,7 @@
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       listening = true;
+      startMicrophoneMeter();
       waitingForCommand = false;
       sessionActive = false;
       button.classList.add("is-listening");
@@ -488,10 +544,11 @@
     speaking = false;
     if (listening) {
       stream?.getAudioTracks().forEach(track => { track.enabled = true; });
+      startMicrophoneMeter();
       waitingForCommand = true;
       setStatus("Megan stopped speaking. I'm listening.");
       startSegment();
-    }
+    } else setStatus("Megan stopped speaking");
   });
   language?.addEventListener("change", () => {
     if (listening) {
