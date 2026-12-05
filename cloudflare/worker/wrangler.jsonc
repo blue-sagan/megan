@@ -47,6 +47,12 @@
     }
   ],
   "previews": {
+    "r2_buckets": [
+      {
+        "binding": "FILES",
+        "bucket_name": "megan-workspace-files-preview"
+      }
+    ],
     "ai": {
       "binding": "AI"
     },
