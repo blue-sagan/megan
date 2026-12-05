@@ -239,7 +239,7 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
     const tool = typeof supplied.tool === "string" ? supplied.tool : "";
     const args = supplied.arguments && typeof supplied.arguments === "object" && !Array.isArray(supplied.arguments) ? supplied.arguments : {};
-    if (!listAgentTools().some(item => item.id === tool) || tool === "programmatic_tool_calling") {
+    if (!listAgentTools().some(item => item.id === tool)) {
       return errorResponse("Choose one supported Megan tool for this approved action.", 422);
     }
     if (JSON.stringify(args).length > 60000) return errorResponse("Tool arguments exceed the allowed size.", 413);
