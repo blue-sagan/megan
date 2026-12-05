@@ -97,3 +97,17 @@ test("cancels pending speech generation when a newer stop or reply supersedes it
   assert.equal(voice.shouldContinueSpeech(4, 5), false);
   assert.equal(voice.shouldContinueSpeech("4", 4), false);
 });
+
+
+test("splits long voice replies into bounded chunks without dropping words", () => {
+  const source = ("Megan should finish every sentence clearly. ").repeat(80);
+  const chunks = voice.splitSpeechText(source, 120);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => chunk.length <= 120));
+  assert.equal(chunks.join(" "), source.trim());
+});
+
+test("returns no speech chunks for empty input and preserves short replies", () => {
+  assert.deepEqual(voice.splitSpeechText("   "), []);
+  assert.deepEqual(voice.splitSpeechText("Hello Megan.", 120), ["Hello Megan."]);
+});
