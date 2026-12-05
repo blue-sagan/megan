@@ -61,6 +61,9 @@ const repoPayload = [{
 
 function responseFor(url) {
   const value = String(url);
+  if (value === "https://api.github.com/user") {
+    return Response.json({ login: "blue-sagan", email: "private@example.test", two_factor_authentication: true });
+  }
   if (value.endsWith("/user/repos?per_page=100&sort=updated&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member")) {
     return Response.json(repoPayload);
   }
