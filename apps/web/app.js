@@ -9,6 +9,7 @@ const labels = {
   prepare_expense_report: "Prepare an expense report",
   draft_reply: "Draft reply",
   send_message: "Send message",
+  send_whatsapp_message: "WhatsApp reply",
   submit_form: "Submit form",
   book_travel: "Confirm travel booking",
   submit_expense_report: "Submit expense report",
@@ -17,7 +18,7 @@ const labels = {
   reply_review: "Reply to review"
 };
 const approvalKinds = new Set([
-  "send_message", "submit_form", "book_travel", "submit_expense_report",
+  "send_message", "send_whatsapp_message", "submit_form", "book_travel", "submit_expense_report",
   "purchase_item", "publish_post", "reply_review"
 ]);
 const $ = (selector) => document.querySelector(selector);
@@ -99,7 +100,7 @@ async function refresh() {
     $("#metric-completed").textContent = summary.completed;
     $("#nav-pending").textContent = summary.pending_approval;
     $("#approval-count").textContent = `${summary.pending_approval} pending`;
-    renderApprovals(actions.filter(item => item.status === "pending_approval"));
+    renderApprovals(actions.filter(item => item.status === "pending_approval" || (item.status === "approved" && item.kind === "send_whatsapp_message")));
     renderActivity(actions);
   } catch {
     $("#system-status").textContent = "Megan cloud service is not reachable";
@@ -119,11 +120,17 @@ function renderApprovals(items) {
     host.innerHTML = '<div class="empty-state"><div class="empty-icon">✓</div><strong>You\'re all caught up</strong><p>Actions requiring your approval will appear here.</p></div>';
     return;
   }
-  host.innerHTML = items.map(item => `
+  host.innerHTML = items.map(item => {
+    const approvedWhatsApp = item.status === "approved" && item.kind === "send_whatsapp_message";
+    const controls = approvedWhatsApp
+      ? '<p class="approval-ready-note">Approved. The message will be sent only after you explicitly confirm the send action.</p><div class="approval-buttons"><button class="approve-btn" data-action="execute" data-id="' + escapeHtml(item.id) + '">Send approved reply</button></div>'
+      : '<div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="' + escapeHtml(item.id) + '">Approve</button><button class="deny-btn" data-action="deny" data-id="' + escapeHtml(item.id) + '">Decline</button></div>';
+    return `
     <article class="approval-item">
       <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p></div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
-      <div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="${escapeHtml(item.id)}">Approve</button><button class="deny-btn" data-action="deny" data-id="${escapeHtml(item.id)}">Decline</button></div>
-    </article>`).join("");
+      ${controls}
+    </article>`;
+  }).join("");
 }
 function safeHttpUrl(value) {
   try {
@@ -196,12 +203,15 @@ async function handleApproval(event) {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   const { action, id } = button.dataset;
+  if (action === "execute" && !window.confirm("Send this approved WhatsApp reply now?")) return;
   button.disabled = true;
   try {
-    await request(`/api/actions/${id}/${action}`, { method: "POST" });
-    showToast(action === "approve"
-      ? "Approval recorded. No external action runs until its connector and executor are enabled."
-      : "Task declined.");
+    await request(`/api/actions/${id}/${action === "execute" ? "execute" : action}`, { method: "POST" });
+    showToast(action === "execute"
+      ? "WhatsApp message accepted by Meta. Delivery status will update when its webhook arrives."
+      : action === "approve"
+        ? "Approval recorded. External execution still requires a separate confirmation."
+        : "Task declined.");
     await refresh();
   } catch (error) {
     showToast(error.message);
