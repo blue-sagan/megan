@@ -219,3 +219,55 @@ export async function describeWorkspaceImage({ ai, imageBase64, mimeType = "imag
   if (typeof description !== "string" || !description.trim()) throw fail("The vision model returned no description.", 502);
   return { description: description.trim().slice(0, 6000), model: "@cf/moondream/moondream3.1-9B-A2B" };
 }
+
+export function validateWorkspaceToolRequest(tool, args = {}) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw fail("Tool arguments must be an object.", 422);
+  if (tool === "file_access") {
+    if (args.operation !== "write") throw fail("File tool actions may only create or update files; use the read-only file browser to list and read.", 422);
+    const path = cleanPath(args.path);
+    if (typeof args.content !== "string" || !args.content.length || args.content.length > 50_000) {
+      throw fail("Workspace file content must contain 1 to 50000 characters.", 422);
+    }
+    const contentType = typeof args.contentType === "string" ? args.contentType : "text/plain";
+    if (!CONTENT_TYPES.has(contentType.split(";")[0].trim().toLowerCase())) throw fail("Unsupported text file type.", 415);
+    if (args.overwrite !== undefined && typeof args.overwrite !== "boolean") throw fail("Overwrite must be a boolean.", 422);
+    return { operation: "write", path, content: args.content, contentType, overwrite: args.overwrite === true };
+  }
+  if (tool === "apply_patch") {
+    const path = cleanPath(args.path);
+    if (typeof args.oldText !== "string" || !args.oldText.length || args.oldText.length > 10000 ||
+        typeof args.newText !== "string" || args.newText.length > 10000) {
+      throw fail("A patch must include oldText and newText of no more than 10000 characters each.", 422);
+    }
+    if (args.dryRun !== undefined && typeof args.dryRun !== "boolean") throw fail("dryRun must be a boolean.", 422);
+    return { path, oldText: args.oldText, newText: args.newText, dryRun: args.dryRun === true };
+  }
+  if (tool === "image_generation") {
+    const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+    if (prompt.length < 5 || prompt.length > 2048) throw fail("Image prompt must contain 5 to 2048 characters.", 422);
+    return { prompt };
+  }
+  throw fail("This tool is not available for approval-based execution.", 403);
+}
+
+export async function executeApprovedWorkspaceTool({ tool, args, env, ownerId }) {
+  if (tool === "file_access") {
+    const clean = validateWorkspaceToolRequest(tool, args);
+    return writeWorkspaceFile({
+      files: env.FILES, ownerId, path: clean.path, content: clean.content,
+      contentType: clean.contentType, overwrite: clean.overwrite, approved: true
+    });
+  }
+  if (tool === "apply_patch") {
+    const clean = validateWorkspaceToolRequest(tool, args);
+    return applyWorkspacePatch({
+      files: env.FILES, ownerId, path: clean.path, oldText: clean.oldText,
+      newText: clean.newText, dryRun: clean.dryRun, approved: true
+    });
+  }
+  if (tool === "image_generation") {
+    const clean = validateWorkspaceToolRequest(tool, args);
+    return generateWorkspaceImage({ ai: env.AI, files: env.FILES, ownerId, prompt: clean.prompt, approved: true });
+  }
+  throw fail("This tool is not available for approval-based execution.", 403);
+}
