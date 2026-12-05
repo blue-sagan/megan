@@ -565,6 +565,10 @@ def execute_claimed_action(
     try:
         if (system_name or platform.system()) != "Windows":
             raise RuntimeError("The Megan Windows companion must run on Windows.")
+        if not isinstance(action_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", action_id, re.IGNORECASE):
+            raise RuntimeError("The Windows action is missing a valid server action ID.")
+        if not isinstance(lease_token, str) or not 40 <= len(lease_token) <= 64:
+            raise RuntimeError("The Windows action is missing its one-time execution lease.")
         kind = action.get("kind")
         mode = action.get("execution_mode", "work")
         decision = action.get("decision", "requires_approval")
