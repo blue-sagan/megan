@@ -108,9 +108,17 @@ export async function authenticateDesktopAgent({ db, token, now = new Date() }) 
 export async function listDesktopAgents({ db, tenantId }) {
   validDb(db);
   const result = await db.prepare(
-    "SELECT id, device_name, created_at, last_seen_at, revoked_at FROM desktop_agents WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50"
+    "SELECT id, device_name, created_at, last_seen_at, revoked_at, telemetry_json, telemetry_updated_at FROM desktop_agents WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50"
   ).bind(tenantId).all();
-  return (result.results || []).map(row => ({ ...row, status: row.revoked_at ? "revoked" : "active" }));
+  return (result.results || []).map(row => {
+    let telemetry = null;
+    try {
+      const parsed = JSON.parse(row.telemetry_json || "null");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) telemetry = parsed;
+    } catch {}
+    const { telemetry_json: _discard, ...safeRow } = row;
+    return { ...safeRow, telemetry, status: row.revoked_at ? "revoked" : "active" };
+  });
 }
 
 export async function revokeDesktopAgent({ db, tenantId, agentId, now = new Date() }) {
@@ -184,4 +192,32 @@ export async function completeDesktopAction({
     status === "completed" ? "desktop_action_completed" : "desktop_action_failed",
     JSON.stringify({ device_id: agent.id, result: details }), updatedAt).run();
   return updated;
+}
+
+
+export async function recordDesktopAgentTelemetry({
+  db, agent, cpuPercent, ramPercent, networkStatus, now = new Date()
+}) {
+  validDb(db);
+  if (!agent?.id || !agent?.tenant_id) throw fail("A paired Windows device is required.", 401);
+  const cpu = Number(cpuPercent);
+  const ram = Number(ramPercent);
+  const network = String(networkStatus || "");
+  if (!Number.isFinite(cpu) || cpu < 0 || cpu > 100 ||
+      !Number.isFinite(ram) || ram < 0 || ram > 100 ||
+      !["online", "offline", "unknown"].includes(network)) {
+    throw fail("Windows telemetry values are invalid.", 422);
+  }
+  const capturedAt = timestamp(now);
+  const telemetry = {
+    cpu_percent: Math.round(cpu * 10) / 10,
+    ram_percent: Math.round(ram * 10) / 10,
+    network_status: network,
+    captured_at: capturedAt
+  };
+  const result = await db.prepare(
+    "UPDATE desktop_agents SET telemetry_json=?, telemetry_updated_at=?, last_seen_at=? WHERE id=? AND tenant_id=? AND revoked_at IS NULL"
+  ).bind(JSON.stringify(telemetry), capturedAt, capturedAt, agent.id, agent.tenant_id).run();
+  if (!result.meta?.changes) throw fail("Paired Windows device was not found or has been revoked.", 401);
+  return telemetry;
 }
