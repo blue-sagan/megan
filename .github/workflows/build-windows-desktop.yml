@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - "desktop/**"
+      - "apps/windows-agent/**"
+      - "cloudflare/worker/src/desktop-agent.js"
       - "cloudflare/worker/src/session-auth.js"
       - "cloudflare/worker/src/index.js"
       - "cloudflare/worker/migrations/**"
