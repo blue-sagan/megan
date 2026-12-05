@@ -38,6 +38,26 @@
     return name + " — " + locale;
   }
 
+  function splitSpeechText(value, maxChars = 900) {
+    const text = String(value ?? "").replace(/\\s+/g, " ").trim();
+    if (!text) return [];
+    const limit = Number.isSafeInteger(maxChars) ? Math.max(80, Math.min(2000, maxChars)) : 900;
+    if (text.length <= limit) return [text];
+    const chunks = [];
+    let remaining = text;
+    while (remaining.length > limit) {
+      const window = remaining.slice(0, limit);
+      const sentenceMatches = [...window.matchAll(/[.!?。！？](?=\\s|$)/g)];
+      const sentenceEnd = sentenceMatches.length ? sentenceMatches[sentenceMatches.length - 1].index + 1 : 0;
+      let boundary = sentenceEnd >= Math.floor(limit * 0.55) ? sentenceEnd : window.lastIndexOf(" ");
+      if (boundary < 1) boundary = limit;
+      chunks.push(remaining.slice(0, boundary).trim());
+      remaining = remaining.slice(boundary).trim();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+  }
+
   const OPEN_VOICE_CATALOG = Object.freeze([
     { id: "af_heart", name: "Heart", language: "en-US", accent: "American English", style: "Warm, natural female" },
     { id: "af_bella", name: "Bella", language: "en-US", accent: "American English", style: "Expressive female" },
@@ -113,7 +133,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
