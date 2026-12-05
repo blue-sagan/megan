@@ -41,5 +41,20 @@
       <a class="back" href="https://megan.melyqratech.site/">← Back to Megan workspace</a>
     </section>
   </main>
+
+<script>
+(function () {
+  if (document.querySelector('[data-melyqra-support]')) return;
+  var link = document.createElement('a');
+  link.href = 'https://support.melyqratech.site';
+  link.textContent = 'Help & Support';
+  link.setAttribute('data-melyqra-support', '');
+  link.setAttribute('aria-label', 'Open Melyqra Tech Support Centre');
+  link.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;display:inline-flex;align-items:center;gap:9px;padding:12px 17px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:#102c43;color:#fff;font:600 14px/1.2 system-ui,-apple-system,Segoe UI,sans-serif;text-decoration:none;box-shadow:0 8px 28px rgba(0,0,0,.22);';
+  link.addEventListener('mouseenter', function(){link.style.background='#174663';});
+  link.addEventListener('mouseleave', function(){link.style.background='#102c43';});
+  document.body.appendChild(link);
+})();
+</script>
 </body>
 </html>
