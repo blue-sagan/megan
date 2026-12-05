@@ -46,11 +46,22 @@ export async function inspectPublicPage({ browser, url, now = new Date() } = {})
     throw browserError("Cloud Browser Mode is not enabled on this deployment. The Windows companion is not required.", 503);
   }
 
-  let response;
+  const host = new URL(normalizedUrl).hostname.replace(/[.*+?^${}()|[\]\\]/g, "\\  let response;
   try {
     response = await browser.quickAction("markdown", {
       url: normalizedUrl,
       gotoOptions: { waitUntil: "domcontentloaded" }
+    });
+  } catch {");
+  const requestAllowlist = [`/^https:\\/\\/${host}(?::443)?(?:[/?#]|$)/`];
+  let response;
+  try {
+    response = await browser.quickAction("markdown", {
+      url: normalizedUrl,
+      gotoOptions: { waitUntil: "domcontentloaded", timeout: 15000 },
+      allowRequestPattern: requestAllowlist,
+      allowResourceTypes: ["document"],
+      setJavaScriptEnabled: false
     });
   } catch {
     throw browserError("Cloud Browser Mode could not open this public webpage. It may block automated browsers or be temporarily unavailable.", 502);
