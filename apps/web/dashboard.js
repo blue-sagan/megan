@@ -53,13 +53,19 @@
     set("dashboard-cpu", "Unavailable");
     set("dashboard-ram", "Unavailable");
     set("dashboard-network", activeAgent ? "Device online · telemetry unavailable" : "Unavailable");
+    const [github, cloudflare, supabase, whatsapp] = await Promise.all([
+      get("/api/workspace/github/status").catch(() => null),
+      get("/api/workspace/cloudflare/status").catch(() => null),
+      get("/api/integrations/supabase/status").catch(() => null),
+      get("/api/workspace/whatsapp/status").catch(() => null)
+    ]);
     renderPlatforms([
       {name:"Google",available:google !== null,connected:google?.connected === true},
-      {name:"GitHub",available:true,connected:(await get("/api/workspace/github/status").catch(()=>null))?.connected === true},
-      {name:"Cloudflare",available:true,connected:(await get("/api/workspace/cloudflare/status").catch(()=>null))?.connected === true},
-      {name:"Supabase",available:true,connected:(await get("/api/integrations/supabase/status").catch(()=>null))?.connected === true},
+      {name:"GitHub",available:github !== null,connected:github?.connected === true},
+      {name:"Cloudflare",available:cloudflare !== null,connected:cloudflare?.connected === true},
+      {name:"Supabase",available:supabase !== null,connected:supabase?.connected === true},
       {name:"Microsoft",available:microsoft !== null,connected:microsoft?.connected === true},
-      {name:"WhatsApp",available:true,connected:(await get("/api/workspace/whatsapp/status").catch(()=>null))?.connected === true}
+      {name:"WhatsApp",available:whatsapp !== null,connected:whatsapp?.connected === true}
     ]);
     renderAlerts(Array.isArray(actions?.actions) ? actions.actions : Array.isArray(actions) ? actions : []);
     const eventRequests = [];
