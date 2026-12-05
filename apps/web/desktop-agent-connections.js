@@ -139,7 +139,7 @@
         keyboard_type:"Type into active Windows window",keyboard_shortcut:"Send Windows keyboard shortcut",
         mouse_click:"Click Windows desktop",scroll_window:"Scroll Windows window",focus_window:"Focus Windows window",
         close_window:"Close Windows window",set_volume:"Change Windows speaker volume",get_audio_devices:"Inspect Windows audio devices",
-        get_system_info:"Read Windows system information"
+        get_system_info:"Read Windows system information",take_screenshot:"Capture Windows screen",play_audio:"Play local Windows audio file"
       };
       const action=await request("/api/actions",{method:"POST",body:JSON.stringify({
         kind,summary:summaryMap[kind]||"Windows PC operation",details:"Requested from the paired Windows control panel.",
