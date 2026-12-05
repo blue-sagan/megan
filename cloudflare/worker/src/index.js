@@ -1440,6 +1440,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
+      bounded_autonomous_execution: tenantAiAvailable,
       preparation_execution: tenantAiAvailable,
       integrations: {
         web_research: tenantAiAvailable ? "available_for_read_only_tasks" : "not_configured",
