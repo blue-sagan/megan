@@ -115,3 +115,47 @@ test("returns no speech chunks for empty input and preserves short replies", () 
   assert.deepEqual(voice.splitSpeechText("   "), []);
   assert.deepEqual(voice.splitSpeechText("Hello Megan.", 120), ["Hello Megan."]);
 });
+
+
+test("retries transient voice transcription HTTP failures once and returns the successful response", async () => {
+  let calls = 0;
+  const waits = [];
+  const response = await voice.fetchTranscriptionWithRetry(async () => {
+    calls += 1;
+    return calls === 1
+      ? new Response(JSON.stringify({ detail: "Temporary overload" }), { status: 503 })
+      : new Response(JSON.stringify({ text: "Hello Megan" }), { status: 200 });
+  }, "/api/voice/transcribe", {}, async ms => waits.push(ms));
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [500]);
+});
+
+test("retries a transient network failure but does not retry permanent authorization errors", async () => {
+  let calls = 0;
+  const response = await voice.fetchTranscriptionWithRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("Network unavailable");
+    return new Response(JSON.stringify({ text: "Recovered" }), { status: 200 });
+  }, "/api/voice/transcribe", {}, async () => {});
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+
+  calls = 0;
+  await assert.rejects(() => voice.fetchTranscriptionWithRetry(async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ detail: "Sign in again" }), { status: 401 });
+  }, "/api/voice/transcribe", {}, async () => {}), error => error.status === 401 && error.retryable === false);
+  assert.equal(calls, 1);
+});
+
+test("does not retry voice transcription after the user aborts the request", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let calls = 0;
+  await assert.rejects(() => voice.fetchTranscriptionWithRetry(async () => {
+    calls += 1;
+    throw new DOMException("Aborted", "AbortError");
+  }, "/api/voice/transcribe", { signal: controller.signal }, async () => {}));
+  assert.equal(calls, 1);
+});
