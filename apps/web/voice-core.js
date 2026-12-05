@@ -115,6 +115,46 @@
     return Boolean(listening && !speaking && !aborted);
   }
 
+  async function fetchTranscriptionWithRetry(fetchImpl, url, options = {}, wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))) {
+    if (typeof fetchImpl !== "function") throw new TypeError("A fetch implementation is required.");
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (options.signal?.aborted) {
+        throw new DOMException("Voice transcription was cancelled.", "AbortError");
+      }
+      let response;
+      try {
+        response = await fetchImpl(url, options);
+      } catch (error) {
+        if (options.signal?.aborted || error?.name === "AbortError") throw error;
+        lastError = error instanceof Error ? error : new Error("Voice transcription network request failed.");
+        lastError.retryable = true;
+        if (attempt === 0) {
+          await wait(500);
+          continue;
+        }
+        throw lastError;
+      }
+      if (response?.ok) return response;
+      let detail = "";
+      try {
+        const payload = await response.clone().json();
+        detail = typeof payload?.detail === "string" ? payload.detail : "";
+      } catch {}
+      const status = Number(response?.status) || 0;
+      const retryable = [408, 425, 429, 500, 502, 503, 504].includes(status);
+      lastError = new Error(detail || "Cloud voice transcription failed (HTTP " + status + ").");
+      lastError.status = status;
+      lastError.retryable = retryable;
+      if (attempt === 0 && retryable) {
+        await wait(500);
+        continue;
+      }
+      throw lastError;
+    }
+    throw lastError || new Error("Cloud voice transcription failed.");
+  }
+
   function shouldContinueSpeech(generation, activeGeneration) {
     return Number.isInteger(generation) && generation === activeGeneration;
   }
@@ -133,7 +173,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice, fetchTranscriptionWithRetry });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
