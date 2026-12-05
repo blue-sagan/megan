@@ -17,7 +17,8 @@ const scripts = [
   "google-connections.js",
   "schedules.js",
   "voice-core.js",
-  "voice.js"
+  "voice.js",
+  "dashboard.js"
 ];
 
 const root = document.querySelector("[data-app-root]");
