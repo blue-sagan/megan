@@ -509,7 +509,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
       ? "Work Mode: I prepared “" + actionData.summary + "” for " + pairedDevice.device_name + ". It is waiting in your approval inbox; nothing has run yet."
       : sensitive
         ? "X-Mode is active, but this operation is sensitive. I placed “" + actionData.summary + "” in your approval inbox; nothing will run until you approve it."
-        : "X-Mode is active on " + pairedDevice.device_name + ". I queued “" + actionData.summary + "” for direct execution and will report the result when the companion finishes.";
+        : "X-Mode is active on " + pairedDevice.device_name + ". I queued “" + actionData.summary + "” for direct execution. The result will appear in Megan's activity log when the companion finishes.";
     try {
       await recordAiUsageCompletion(db, identity.id, usageReservation.usageDate, 0);
     } catch { console.error("Megan could not persist Windows action usage metadata."); }
