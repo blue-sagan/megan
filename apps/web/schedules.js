@@ -45,7 +45,7 @@
     }
     list.innerHTML = items.map((item) => {
       const result = item.last_result && typeof item.last_result === "object" ? item.last_result : null;
-      const resultText = result?.text || result?.error || "";
+      const resultText = result?.text || result?.error || (Array.isArray(result?.steps) ? result.steps.map(step => [step.status || "unknown", step.summary || step.kind || "Workflow step", step.result?.text || step.error || ""].filter(Boolean).join(": ")).join("\n") : "");
       const sources = Array.isArray(result?.sources) ? result.sources : [];
       const links = sources.map((source) => {
         const url = typeof source.url === "string" && /^https:\/\//i.test(source.url) ? source.url : "";
@@ -92,7 +92,7 @@
       const runs = await request(`/api/schedules/${encodeURIComponent(scheduleId)}/runs?limit=20`);
       host.innerHTML = runs.length ? runs.map(run => {
         const result = run.result && typeof run.result === "object" ? run.result : {};
-        const resultText = result.text || result.error || "No result details were recorded.";
+        const resultText = result.text || result.error || (Array.isArray(result.steps) ? result.steps.map(step => [step.status || "unknown", step.summary || step.kind || "Workflow step", step.result?.text || step.error || ""].filter(Boolean).join(": ")).join("\n") : "No result details were recorded.");
         return `<article class="schedule-run"><small>${escapeHtml(run.status)} · ${escapeHtml(formatDate(run.started_at))}</small><p>${escapeHtml(resultText)}</p></article>`;
       }).join("") : "<p>No previous runs.</p>";
       details.dataset.loaded = "true";
@@ -109,14 +109,14 @@
       await request("/api/schedules", {
         method: "POST",
         body: JSON.stringify({
-          kind: "research_web",
+          kind: $("#schedule-kind").value,
           summary: $("#schedule-summary").value.trim(),
           details: $("#schedule-details").value.trim(),
           interval_minutes: Number($("#schedule-interval").value)
         })
       });
       form.reset();
-      notice.textContent = "Schedule created. Megan will run it when it becomes due.";
+      notice.textContent = "Schedule created. Megan will run it when it becomes due. Scheduled workflows are limited to public research and preparation.";
       notice.classList.remove("error");
       await loadSchedules();
     } catch (error) {
