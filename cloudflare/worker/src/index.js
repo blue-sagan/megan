@@ -443,6 +443,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
       ).bind(identity.id).first();
       googleContext = await fetchGoogleChatContext({
         intents: googleIntents,
+        message: userMessage,
         grantedScopes: connection?.granted_scopes || "",
         getAccessToken: connection?.refresh_token_encrypted
           ? () => getGoogleAccessToken(db, env, identity.id, fetchImpl)
