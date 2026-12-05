@@ -1,0 +1,75 @@
+(() => {
+  const root = document.querySelector("[data-megan-dashboard]");
+  if (!root) return;
+  const $ = id => root.querySelector("#" + id);
+  const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function get(path) {
+    const response = await fetch(path, { credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"} });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Request failed");
+    return data;
+  }
+  function renderPlatforms(items) {
+    const host = $("dashboard-platforms");
+    if (!host) return;
+    host.innerHTML = items.map(item => '<div class="dashboard-platform"><span>' + safe(item.name) + '</span><b class="' + (item.connected ? "is-connected" : "is-disconnected") + '">' + (item.connected ? "Connected" : "Not connected") + '</b></div>').join("");
+  }
+  function renderEvents(events) {
+    const host = $("dashboard-events");
+    if (!host) return;
+    if (!events.length) { host.textContent = "No upcoming events found."; return; }
+    host.innerHTML = events.slice(0,5).map(event => '<article class="dashboard-event"><strong>' + safe(event.summary || "Untitled event") + '</strong><small>' + safe(event.start || "Time unavailable") + (event.location ? " · " + safe(event.location) : "") + '</small></article>').join("");
+  }
+  function renderAlerts(actions) {
+    const host = $("dashboard-alerts");
+    if (!host) return;
+    const alerts = actions.filter(item => item.status === "failed" || item.status === "pending_approval");
+    if (!alerts.length) { host.textContent = "No active alerts."; return; }
+    host.innerHTML = alerts.slice(0,6).map(item => '<article class="dashboard-alert ' + (item.status === "failed" ? "alert-error" : "alert-pending") + '"><strong>' + safe(item.summary || item.kind || "Task alert") + '</strong><small>' + safe(item.status === "failed" ? "Failed" : "Awaiting your approval") + '</small></article>').join("");
+  }
+  async function refresh() {
+    const [health, providers, google, me, agents, actions] = await Promise.all([
+      get("/api/health").catch(() => null),
+      get("/api/ai/providers").catch(() => null),
+      get("/api/integrations/google/status").catch(() => null),
+      get("/api/me").catch(() => null),
+      get("/api/desktop/agents").catch(() => null),
+      get("/api/actions?limit=100").catch(() => null)
+    ]);
+    const count = providers ? (providers.workers_ai_connected ? 1 : 0) + (providers.providers || []).filter(p => p.connected).length : null;
+    set("dashboard-model-count", count === null ? "—" : String(count));
+    const active = providers?.active_model || health?.model;
+    set("dashboard-active-models", active ? String(active) : "Unavailable");
+    set("dashboard-system", health?.status === "ok" ? "Cloud core online" : "Cloud core unavailable");
+    set("dashboard-owner", me?.email || "Account information unavailable");
+    const agentList = Array.isArray(agents?.agents) ? agents.agents : [];
+    const activeAgent = agentList.some(agent => agent.status === "active");
+    set("dashboard-cpu", "Unavailable");
+    set("dashboard-ram", "Unavailable");
+    set("dashboard-network", activeAgent ? "Device online · telemetry unavailable" : "Unavailable");
+    renderPlatforms([
+      {name:"Google",connected:google?.connected === true},
+      {name:"GitHub",connected:(await get("/api/workspace/github/status").catch(()=>null))?.connected === true},
+      {name:"Cloudflare",connected:(await get("/api/workspace/cloudflare/status").catch(()=>null))?.connected === true},
+      {name:"Supabase",connected:(await get("/api/integrations/supabase/status").catch(()=>null))?.connected === true},
+      {name:"Microsoft",connected:(await get("/api/workspace/microsoft/status").catch(()=>null))?.connected === true},
+      {name:"WhatsApp",connected:(await get("/api/workspace/whatsapp/status").catch(()=>null))?.connected === true}
+    ]);
+    renderAlerts(Array.isArray(actions?.actions) ? actions.actions : Array.isArray(actions) ? actions : []);
+    if (google?.connected) {
+      const calendar = await get("/api/integrations/google/calendar/events?maxResults=15").catch(() => null);
+      renderEvents(Array.isArray(calendar?.events) ? calendar.events : []);
+    } else renderEvents([]);
+  }
+  window.addEventListener("megan:voice-state", event => {
+    const state = ["standby","listening","thinking","speaking"].includes(event.detail?.state) ? event.detail.state : "standby";
+    const core = $("dashboard-core");
+    if (!core) return;
+    core.dataset.coreState = state;
+    core.classList.toggle("is-speaking", state === "speaking");
+    set("dashboard-core-status", state.toUpperCase());
+  });
+  refresh();
+  window.setInterval(refresh, 60000);
+})();
