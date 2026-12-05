@@ -14,6 +14,7 @@ const tenant="tenant-one", user="user-one", clientId="12345678-1234-1234-1234-12
 const clientSecret="microsoft-client-secret-value";
 const key=crypto.getRandomValues(new Uint8Array(32));
 const scopes="openid profile email offline_access User.Read Mail.Read Calendars.ReadBasic";
+const grantedScopes="User.Read Mail.Read Calendars.ReadBasic";
 class MicrosoftDatabase {
   constructor(){this.apps=new Map();this.states=new Map();this.connections=new Map();}
   batch(statements){return Promise.all(statements.map(statement=>statement.run()));}
@@ -77,7 +78,7 @@ test("completes OAuth only for the same workspace user and encrypts the refresh 
  const response=await completeWorkspaceMicrosoftOAuth({
   request:new Request("https://megan.melyqratech.site/api/workspace/microsoft/callback?code=auth-code&state="+encodeURIComponent(state)),
   db,tenantId:tenant,userId:user,encryptionKey:key,
-  fetchImpl:async(url,init)=>{calls.push({url:String(url),init});if(String(url).includes("/oauth2/v2.0/token"))return Response.json({access_token:"access-token",refresh_token:"refresh-token",scope:scopes});return makeResponse(url);}
+  fetchImpl:async(url,init)=>{calls.push({url:String(url),init});if(String(url).includes("/oauth2/v2.0/token"))return Response.json({access_token:"access-token",refresh_token:"refresh-token",scope:grantedScopes});return makeResponse(url);}
  });
  assert.equal(response.status,302);
  assert.equal(response.headers.get("Location"),"https://megan.melyqratech.site/app?microsoft=connected");
@@ -87,6 +88,13 @@ test("completes OAuth only for the same workspace user and encrypts the refresh 
  assert.equal(await decryptProviderSecret(stored.encrypted_refresh_token,key),"refresh-token");
  assert.equal(stored.email,"outlook@example.test");
  assert.equal(db.states.size,0);
+ const callsBeforeReplay=calls.length;
+ await assert.rejects(()=>completeWorkspaceMicrosoftOAuth({
+  request:new Request("https://megan.melyqratech.site/api/workspace/microsoft/callback?code=replay&state="+encodeURIComponent(state)),
+  db,tenantId:tenant,userId:user,encryptionKey:key,
+  fetchImpl:async()=>{throw new Error("replayed OAuth state must not contact Microsoft");}
+ }),error=>error.status===400);
+ assert.equal(calls.length,callsBeforeReplay);
 });
 test("rejects OAuth state from a different signed-in user before exchanging tokens",async()=>{
  const db=new MicrosoftDatabase();
