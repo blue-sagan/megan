@@ -123,6 +123,7 @@ test("runs a read-only connected-service step only after explicit service intent
       output: { response: input.messages.at(-1).content.includes("PRIVATE CONNECTED TASK RECORD") ? "You have one task: prepare the release tomorrow." : "" }
     })
   });
+  assert.ok(received, JSON.stringify(result));
   assert.equal(received.tenantId, "tenant-1");
   assert.deepEqual(received.intents, ["outlook"]);
   assert.equal(received.resourceKind, "read_outlook_todo");
