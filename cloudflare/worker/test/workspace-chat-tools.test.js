@@ -6,7 +6,9 @@ const fakeConnectors = {
   github: {
     repositories: async () => ({ repositories: [{ full_name: "blue-sagan/megan", private: true, description: "Megan assistant", default_branch: "main" }] }),
     issues: async input => ({ issues: [{ number: 7, title: input.repository + " issue" }] }),
-    pullRequests: async input => ({ pull_requests: [{ number: 8, title: input.repository + " pull request" }] })
+    pullRequests: async input => ({ pull_requests: [{ number: 8, title: input.repository + " pull request" }] }),
+    branches: async input => ({ branches: [{ name: "main", protected: true }] }),
+    commits: async input => ({ commits: [{ sha: "abc123", message: "Ship workflow updates", author: "Developer" }] })
   },
   cloudflare: {
     workers: async () => ({ workers: [{ id: "megan-assistant", modified_on: "2026-12-05T00:00:00Z" }] }),
@@ -144,4 +146,30 @@ test("uses the workflow step resource to select the correct Outlook dataset when
   assert.match(result, /Ada Lovelace/);
   assert.equal(contactReads, 1);
   assert.equal(taskReads, 0);
+});
+
+
+test("selects GitHub branches or commits for explicit workflow resource kinds", async () => {
+  let branchReads = 0;
+  let commitReads = 0;
+  const connectors = {
+    ...fakeConnectors,
+    github: {
+      ...fakeConnectors.github,
+      branches: async input => { branchReads += 1; assert.equal(input.repository, "blue-sagan/megan"); return { branches: [{ name: "main", protected: true }] }; },
+      commits: async input => { commitReads += 1; assert.equal(input.repository, "blue-sagan/megan"); return { commits: [{ sha: "abc123", message: "Ship workflow updates" }] }; }
+    }
+  };
+  const branches = await fetchWorkspaceChatContext({
+    intents: ["github"], message: "Show branches in blue-sagan/megan",
+    resourceKind: "read_github_branches", db: {}, tenantId: "tenant-1", connectors
+  });
+  const commits = await fetchWorkspaceChatContext({
+    intents: ["github"], message: "Show commits in blue-sagan/megan",
+    resourceKind: "read_github_commits", db: {}, tenantId: "tenant-1", connectors
+  });
+  assert.match(branches, /main/);
+  assert.match(commits, /Ship workflow updates/);
+  assert.equal(branchReads, 1);
+  assert.equal(commitReads, 1);
 });
