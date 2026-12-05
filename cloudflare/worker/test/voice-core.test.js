@@ -44,7 +44,7 @@ test("voice selection falls back to a matching language and labels voices clearl
   assert.equal(voice.selectVoice([], "en-US", ""), null);
 });
 
-test("exposes exactly twenty curated open Kokoro voices with valid language metadata", () => {
+test("exposes forty-two curated open Kokoro voices across nine voice locales", () => {
   const catalog = voice.openVoiceCatalog();
   assert.equal(catalog.length, 42);
   assert.equal(new Set(catalog.map(item => item.id)).size, 20);
