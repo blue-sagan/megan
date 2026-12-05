@@ -130,6 +130,7 @@ function renderApprovals(items) {
     return `
     <article class="approval-item" data-kind="${escapeHtml(item.kind)}">
       <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p>
+      ${item.kind === "agent_tool_execution" ? "<p><strong>Tool:</strong> " + escapeHtml(item.payload?.tool || "Unknown") + "</p><pre class=\"task-result\">" + escapeHtml(JSON.stringify(item.payload?.arguments || {}, null, 2)) + "</pre>" : ""}
       ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : item.kind === "launch_app" ? '<p><strong>Application:</strong> ' + escapeHtml(({notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"})[item.payload?.app_id] || "Unrecognized app") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
       ${controls}
     </article>`;
