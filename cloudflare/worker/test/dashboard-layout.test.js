@@ -43,7 +43,7 @@ test("voice state returns to listening or standby after speech stops", () => {
 
 
 test("dashboard follows the supplied Megan command-center composition", () => {
-  for (const id of ["dashboard-clock", "dashboard-date", "dashboard-search", "dashboard-live-feed", "dashboard-agents", "dashboard-timeline", "dashboard-memory", "dashboard-provider-status", "dashboard-vitals"]) {
+  for (const id of ["dashboard-clock", "dashboard-date", "dashboard-search", "dashboard-live-feed", "dashboard-agents", "dashboard-timeline", "dashboard-provider-status", "dashboard-vitals"]) {
     assert.match(overview, new RegExp('id="' + id + '"'), "missing reference panel: " + id);
   }
   assert.ok(overview.includes("MEGAN</span><small>AI CORE"));
@@ -51,6 +51,10 @@ test("dashboard follows the supplied Megan command-center composition", () => {
   assert.doesNotMatch(overview, /JARVIS/i);
   assert.match(theme, /\.reference-command-center/);
   assert.match(theme, /\.reference-core-sphere/);
+  assert.doesNotMatch(overview, /RESOURCE MONITORS|MEMORY INSIGHTS|dashboard-memory/);
+  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.main-content[\s\S]*?overflow: hidden/);
+  assert.match(theme, /grid-template-rows: auto minmax\(190px, 1fr\) auto auto auto auto/);
+
 });
 
 
