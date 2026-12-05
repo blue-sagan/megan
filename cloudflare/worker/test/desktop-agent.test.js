@@ -48,9 +48,10 @@ class DesktopDb {
         if (sql.includes("UPDATE actions") && sql.includes("RETURNING id, kind")) {
           const [leaseToken, agentId, updatedAt, tenantId] = this.values;
           const mode = this.values[this.values.length - 1];
+          const targetAgentId = this.values[this.values.length - 2];
           const action = db.action;
           const eligible = action && ((action.decision === "requires_approval" && action.status === "approved") || (action.decision === "auto" && action.status === "queued" && mode === "x"));
-          if (!eligible || action.owner_id !== tenantId) return null;
+          if (!eligible || action.owner_id !== tenantId || (action.target_agent_id && action.target_agent_id !== targetAgentId)) return null;
           Object.assign(action, {
             status: "executing", execution_token: leaseToken,
             execution_agent_id: agentId, updated_at: updatedAt,
@@ -253,11 +254,28 @@ test("X-Mode claims queued routine PC actions without approval while Work Mode d
   await setDesktopAgentExecutionMode({ db, tenantId:"workspace-1", agentId:paired.id, mode:"x", now });
   const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
   db.action = {
-    id:"00000000-0000-4000-8000-000000000002",owner_id:"workspace-1",kind:"write_file",decision:"auto",
+    id:"00000000-0000-4000-8000-000000000002",owner_id:"workspace-1",kind:"write_file",decision:"auto",target_agent_id:paired.id,
     status:"queued",payload_json:JSON.stringify({path:"C:\\Users\\test\\Documents\\note.txt",content:"hello"}),attempt_count:0
   };
   const claimed = await claimApprovedDesktopAction({ db, agent, now });
   assert.equal(claimed.kind, "write_file");
   assert.equal(claimed.execution_mode, "x");
   assert.equal(claimed.decision, "auto");
+});
+
+
+test("a PC action cannot be claimed by a different paired device", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const firstCode = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"X PC", now });
+  const first = await pairDesktopAgent({ db, pairingCode:firstCode.code, deviceName:"X PC", now });
+  await setDesktopAgentExecutionMode({ db, tenantId:"workspace-1", agentId:first.id, mode:"x", now });
+  const secondCode = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Work PC", now });
+  const second = await pairDesktopAgent({ db, pairingCode:secondCode.code, deviceName:"Work PC", now });
+  const firstAgent = await authenticateDesktopAgent({ db, token:first.token, now });
+  const secondAgent = await authenticateDesktopAgent({ db, token:second.token, now });
+  db.action = { id:"00000000-0000-4000-8000-000000000004",owner_id:"workspace-1",kind:"write_file",decision:"auto",status:"queued",target_agent_id:first.id,payload_json:"{}",attempt_count:0 };
+  assert.equal(await claimApprovedDesktopAction({db,agent:secondAgent,now}),null);
+  const claimed = await claimApprovedDesktopAction({db,agent:firstAgent,now});
+  assert.equal(claimed.id,db.action.id);
 });
