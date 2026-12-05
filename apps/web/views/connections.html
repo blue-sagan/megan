@@ -171,6 +171,26 @@
             <small class="chat-disclaimer">Pairing codes expire in 10 minutes and can be used once. Device credentials are stored with Windows DPAPI and can be revoked here. Launching a program requires approval in Megan first. No PowerShell, arbitrary shell commands, file reading or writing, keyboard/mouse control, software installation or unattended computer control is available.</small>
           </article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
+          <article class="connector-card" data-agent-tools>
+            <div class="connector-top"><span class="connector-logo web">AI</span><span class="connector-status" id="agent-tools-status">Checking tools…</span></div>
+            <strong>Agent tools & multimodal workspace</strong>
+            <p>Use controlled tool calling, image generation, code sandboxing, workspace files, patch application, image understanding and video generation.</p>
+            <div id="agent-tools-capabilities" class="google-results" aria-live="polite">Loading tool availability…</div>
+            <form id="agent-tool-form" class="provider-form">
+              <div class="provider-key-field"><label for="agent-tool-name">Tool</label><select id="agent-tool-name" name="tool">
+                <option value="programmatic_tool_calling">Programmatic tool calling</option>
+                <option value="image_generation">Image generation</option>
+                <option value="code_execution">Code execution</option>
+                <option value="file_access">File access</option>
+                <option value="apply_patch">Apply patch</option>
+                <option value="view_images">View images</option>
+                <option value="video_creation">Video creation</option>
+              </select></div>
+              <div class="provider-key-field"><label for="agent-tool-arguments">Tool arguments (JSON)</label><textarea id="agent-tool-arguments" rows="5" maxlength="60000" spellcheck="false" required placeholder='{"prompt":"A cinematic product introduction"}'></textarea></div>
+              <button type="submit" class="secondary-button" id="agent-tool-submit">Prepare tool action for approval</button>
+            </form>
+            <small class="chat-disclaimer">Code execution and patch application require a separately configured isolated sandbox. File access is limited to text files in this workspace. Video generation requires a configured video service. Unconfigured capabilities remain unavailable rather than running unsafely inside the Worker.</small>
+          </article>
         </div>
         <p class="connection-note">Your AI model, Google and Supabase connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
       </section>
