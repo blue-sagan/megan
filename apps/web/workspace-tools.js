@@ -68,9 +68,20 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "text-button";
-      button.dataset[isImagePath(file.path) ? "workspaceImage" : "workspaceRead"] = file.path;
-      button.textContent = isImagePath(file.path) ? "View image" : "Open";
-      row.append(details, button);
+      const isPdf = /\\.pdf$/i.test(file.path);
+      if (isImagePath(file.path)) {
+        button.dataset.workspaceImage = file.path;
+        button.textContent = "View image";
+        row.append(details, button);
+      } else if (isPdf) {
+        button.dataset.workspaceDownload = file.path;
+        button.textContent = "Download PDF";
+        row.append(details, button);
+      } else {
+        button.dataset.workspaceRead = file.path;
+        button.textContent = "Open";
+        row.append(details, button);
+      }
       fragment.append(row);
     }
     filesHost.append(fragment);
@@ -115,12 +126,19 @@
   moreButton.addEventListener("click", () => refreshFiles({ append: true }));
 
   filesHost.addEventListener("click", async event => {
-    const button = event.target.closest("button[data-workspace-read],button[data-workspace-image]");
+    const button = event.target.closest("button[data-workspace-read],button[data-workspace-image],button[data-workspace-download]");
     if (!button) return;
-    const path = button.dataset.workspaceRead || button.dataset.workspaceImage;
+    const path = button.dataset.workspaceRead || button.dataset.workspaceImage || button.dataset.workspaceDownload;
     button.disabled = true;
     try {
-      if (button.dataset.workspaceImage) {
+      if (button.dataset.workspaceDownload) {
+        const link = document.createElement("a");
+        link.href = "/api/workspace/files/download?path=" + encodeURIComponent(path);
+        link.download = path.split("/").pop();
+        document.body.append(link);
+        link.click();
+        link.remove();
+      } else if (button.dataset.workspaceImage) {
         const image = document.createElement("img");
         image.alt = "Private workspace image: " + path;
         image.loading = "lazy";
@@ -138,6 +156,40 @@
     } catch (error) {
       preview.hidden = false;
       preview.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#workspace-file-upload-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const input = $("#workspace-file-upload");
+    const button = $("#workspace-file-upload-submit");
+    const notice = $("#workspace-file-upload-notice");
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024 || (file.type.startsWith("image/") && file.size > 5 * 1024 * 1024)) {
+      notice.textContent = "The selected file exceeds the upload limit.";
+      return;
+    }
+    button.disabled = true;
+    notice.textContent = "Uploading file privately…";
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const response = await fetch("/api/workspace/files/upload", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        body: form
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Workspace file upload failed.");
+      input.value = "";
+      notice.textContent = "Uploaded " + data.path + " (" + data.size_bytes + " bytes) to your private workspace.";
+      await refreshFiles();
+    } catch (error) {
+      notice.textContent = error.message;
     } finally {
       button.disabled = false;
     }
