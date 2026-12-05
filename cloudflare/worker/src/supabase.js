@@ -39,6 +39,7 @@ async function listProjectsWithToken(accessToken, fetchImpl) {
   try {
     response = await fetchImpl(API_ORIGIN + "/v1/projects", {
       method: "GET",
+      redirect: "error",
       headers: {
         Authorization: "Bearer " + accessToken,
         Accept: "application/json"
