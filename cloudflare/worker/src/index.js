@@ -12,7 +12,8 @@ import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, discon
 import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepositories, listWorkspaceGitHubIssues, listWorkspaceGitHubPullRequests, listWorkspaceGitHubBranches, listWorkspaceGitHubCommits, disconnectWorkspaceGitHub } from "./workspace-github.js";
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
-import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
+import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
+import { claimAction, claimApprovedAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
@@ -213,7 +214,22 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     return errorResponse("Details must not exceed 2000 characters.", 422);
   }
 
-  const payload = {};
+  let payload = {};
+  if (kind === "send_whatsapp_message") {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+      ? body.payload
+      : {};
+    const rawRecipient = typeof supplied.to === "string" ? supplied.to : "";
+    const recipient = rawRecipient.replace(/\D/g, "");
+    const text = typeof supplied.text === "string" ? supplied.text.trim() : "";
+    if (!/^[1-9]\d{7,14}$/.test(recipient)) {
+      return errorResponse("Use an international recipient number with country code.", 422);
+    }
+    if (!text || text.length > 4000) {
+      return errorResponse("WhatsApp message text must contain 1 to 4000 characters.", 422);
+    }
+    payload = { to: recipient, text };
+  }
 
   const db = await requireDatabase(env);
   const id = crypto.randomUUID();
@@ -275,6 +291,65 @@ async function transitionAction(env, identity, actionId, nextStatus) {
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
+  return json(mapAction(updated));
+}
+
+async function executeApprovedWhatsAppAction(env, identity, actionId, fetchImpl = fetch) {
+  const db = await requireDatabase(env);
+  const action = await getAction(db, identity.id, actionId);
+  if (!action) return errorResponse("Action not found.", 404);
+  if (action.kind !== "send_whatsapp_message" || action.decision !== "requires_approval") {
+    return errorResponse("This executor only supports approval-required WhatsApp text actions.", 403);
+  }
+  if (action.status !== "approved") {
+    return errorResponse("Approve this WhatsApp message before requesting delivery.", 409);
+  }
+
+  const lease = await claimApprovedAction(db, identity.id, actionId);
+  if (!lease) return errorResponse("This WhatsApp action is no longer available for execution.", 409);
+  const timestamp = new Date().toISOString();
+  await db.prepare(
+    "INSERT INTO audit_events (id,owner_id,action_id,event_type,details,created_at) VALUES (?,?,?,?,?,?)"
+  ).bind(crypto.randomUUID(), identity.id, actionId, "whatsapp_send_started",
+    "Approved WhatsApp send explicitly confirmed by workspace user.", timestamp).run();
+
+  let status = "completed";
+  let outcome;
+  try {
+    const encryptionKey = decodeProviderEncryptionKey(
+      env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+    );
+    const result = await sendApprovedWhatsAppText({
+      db, tenantId: identity.id, actionId, leaseToken: lease.token,
+      payload: action.payload, encryptionKey, fetchImpl
+    });
+    outcome = {
+      provider_message_id: result.provider_message_id,
+      delivery_status: result.status,
+      accepted_at: new Date().toISOString()
+    };
+  } catch (error) {
+    status = "failed";
+    outcome = {
+      error: error instanceof Error ? error.message.slice(0, 400) : "WhatsApp delivery failed.",
+      delivery_outcome_unknown: error?.status === 504 || /delivery status is unknown|check the conversation before attempting another send/i.test(error?.message || "")
+    };
+  }
+
+  const completedAt = new Date().toISOString();
+  const updated = await completeAction(db, identity.id, actionId, lease.token, status, JSON.stringify(outcome), completedAt);
+  if (!updated) {
+    return errorResponse("WhatsApp delivery was attempted but its final state could not be recorded. Check the conversation before creating another send action.", 409);
+  }
+  try {
+    await db.prepare(
+      "INSERT INTO audit_events (id,owner_id,action_id,event_type,details,created_at) VALUES (?,?,?,?,?,?)"
+    ).bind(crypto.randomUUID(), identity.id, actionId,
+      status === "completed" ? "whatsapp_send_accepted" : "whatsapp_send_failed",
+      JSON.stringify(outcome), completedAt).run();
+  } catch {
+    console.error("Megan could not persist the final WhatsApp audit event.");
+  }
   return json(mapAction(updated));
 }
 
@@ -694,7 +769,9 @@ async function handleApi(request, env, identity, url, options = {}) {
       (pathname === "/api/workspace/cloudflare/connect" && method === "POST") ||
       (pathname === "/api/workspace/cloudflare" && method === "DELETE") ||
       (pathname === "/api/workspace/microsoft/connect" && method === "POST") ||
-      (pathname === "/api/workspace/microsoft" && method === "DELETE");
+      (pathname === "/api/workspace/microsoft" && method === "DELETE") ||
+      (pathname === "/api/workspace/whatsapp/connect" && method === "POST") ||
+      (pathname === "/api/workspace/whatsapp" && method === "DELETE");
     if (sharedSettingsMutation && !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can change shared integrations or AI provider settings.", 403);
     }
@@ -966,6 +1043,68 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/workspace/whatsapp/status" && method === "GET") {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can view WhatsApp webhook credentials.", 403);
+    }
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await getWorkspaceWhatsAppStatus({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "WhatsApp connection status is unavailable.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/whatsapp/connect" && method === "POST") {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can connect WhatsApp.", 403);
+    }
+    try {
+      const body = await readJson(request, 12_000);
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      const result = await connectWorkspaceWhatsApp({
+        db: await requireDatabase(env), tenantId: identity.id,
+        appId: body.app_id, appSecret: body.app_secret, accessToken: body.access_token,
+        wabaId: body.waba_id, phoneNumberId: body.phone_number_id,
+        webhookVerifyToken: body.webhook_verify_token, encryptionKey,
+        fetchImpl: options.fetchImpl || fetch
+      });
+      return json(result, 201);
+    } catch (error) {
+      return errorResponse(error.message || "WhatsApp could not be connected.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/whatsapp/messages" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceWhatsAppMessages({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        limit: searchParams.get("limit") || 30
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "WhatsApp messages could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/whatsapp" && method === "DELETE") {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can disconnect WhatsApp.", 403);
+    }
+    try {
+      return json(await disconnectWorkspaceWhatsApp({
+        db: await requireDatabase(env), tenantId: identity.id
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "WhatsApp could not be disconnected.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/workspace/microsoft/status" && method === "GET") {
     try {
       const db = await requireDatabase(env);
@@ -1164,6 +1303,16 @@ async function handleApi(request, env, identity, url, options = {}) {
     const tenantCredential = tenantSettings?.provider && tenantSettings.provider !== "workers_ai" && env.DB
       ? await env.DB.prepare("SELECT provider FROM tenant_provider_credentials WHERE tenant_id=? AND provider=?").bind(identity.id, tenantSettings.provider).first()
       : null;
+    let workspaceWhatsAppCredential = null;
+    if (env.DB) {
+      try {
+        workspaceWhatsAppCredential = await env.DB.prepare(
+          "SELECT tenant_id,last_verified_at FROM tenant_whatsapp_credentials WHERE tenant_id=?"
+        ).bind(identity.id).first();
+      } catch {
+        // Keep the capability manifest usable while optional WhatsApp setup has not been migrated.
+      }
+    }
     const tenantAiAvailable = Boolean(env.AI || tenantCredential);
     return json({
       name: "Megan",
@@ -1188,7 +1337,7 @@ async function handleApi(request, env, identity, url, options = {}) {
           : (isPlatformOwner && cloudflareConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
-        whatsapp: "not_connected",
+        whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },
       local_companion: "deferred",
@@ -1373,6 +1522,11 @@ async function handleApi(request, env, identity, url, options = {}) {
     return createAction(request, env, identity, options.researchFetchImpl || fetch);
   }
 
+  const executeWhatsAppMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/execute$/i);
+  if (executeWhatsAppMatch && method === "POST") {
+    return executeApprovedWhatsAppAction(env, identity, executeWhatsAppMatch[1], options.fetchImpl || fetch);
+  }
+
   const actionMatch = pathname.match(/^\/api\/actions\/([a-f0-9-]+)\/(approve|deny)$/i);
   if (actionMatch && method === "POST") {
     return transitionAction(
@@ -1455,6 +1609,26 @@ async function serveAsset(request, env) {
 
 export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
+  const whatsappWebhook = url.pathname.match(/^\/api\/webhooks\/whatsapp\/([A-Za-z0-9_-]{40,64})$/);
+  if (whatsappWebhook) {
+    if (method !== "GET" && method !== "POST") {
+      return withSecurityHeaders(new Response("Method not allowed", { status: 405 }));
+    }
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return withSecurityHeaders(await handleWorkspaceWhatsAppWebhook({
+        request, db: await requireDatabase(env), webhookKey: whatsappWebhook[1],
+        encryptionKey, now: new Date()
+      }));
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      return withSecurityHeaders(new Response(status === 500 ? "Webhook unavailable" : (error.message || "Webhook rejected"), {
+        status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+      }));
+    }
+  }
   if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(Response.redirect(new URL("/", url.origin).toString(), 302));
   const publicStaticPaths = new Set(["/privacy.html", "/terms.html", "/legal-notice.html", "/refund-policy.html", "/legal.css", "/m3gan-app-logo.webp"]);
   if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/" || url.pathname === "/m3gan-logo.svg" || url.pathname.startsWith("/assets/") || publicStaticPaths.has(url.pathname))) return withSecurityHeaders(await serveAsset(request, env));

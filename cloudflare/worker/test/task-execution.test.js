@@ -41,10 +41,14 @@ class ResearchStatement {
   }
 
   async run() {
-    if (this.sql.includes("SET status = 'queued'") && this.sql.includes("execution_token = NULL")) {
+    if (this.sql.includes("SET status = CASE WHEN decision = 'requires_approval' THEN 'failed' ELSE 'queued' END")) {
       const [updatedAt, cutoff] = this.values;
       if (this.db.action?.status === "executing" && this.db.action.updated_at < cutoff) {
-        Object.assign(this.db.action, { status: "queued", execution_token: null, updated_at: updatedAt });
+        const status = this.db.action.decision === "requires_approval" ? "failed" : "queued";
+        const result = status === "failed"
+          ? JSON.stringify({ error: "Execution timed out; delivery status is unknown. Check the WhatsApp conversation before sending again." })
+          : this.db.action.result;
+        Object.assign(this.db.action, { status, result, execution_token: null, updated_at: updatedAt });
         return { success: true, meta: { changes: 1 } };
       }
       return { success: true, meta: { changes: 0 } };
@@ -89,7 +93,7 @@ class ResearchDatabase {
   }
 }
 
-async function createAuthenticatedTask({ kind, ai, fetchImpl, db = new ResearchDatabase() }) {
+async function createAuthenticatedTask({ kind, ai, fetchImpl, db = new ResearchDatabase(), payload }) {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
   const response = await handleRequest(
@@ -103,7 +107,8 @@ async function createAuthenticatedTask({ kind, ai, fetchImpl, db = new ResearchD
       body: JSON.stringify({
         kind,
         summary: "Research online task automation",
-        details: "Prefer reliable current information."
+        details: "Prefer reliable current information.",
+        ...(payload ? { payload } : {})
       })
     }),
     {
@@ -235,4 +240,27 @@ test("scheduled recovery retries a transient preparation failure and completes t
   assert.equal(db.action.status, "completed");
   assert.equal(db.action.attempt_count, 2);
   assert.equal(JSON.parse(db.action.result).text, "Prepared form draft is ready for review.");
+});
+
+
+test("stores WhatsApp sends as tenant-owned pending approvals with the exact reviewed payload", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "send_whatsapp_message",
+    payload: { to: "+254712345678", text: "Your booking is confirmed." }
+  });
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "pending_approval");
+  assert.equal(action.decision, "requires_approval");
+  assert.deepEqual(action.payload, { to: "254712345678", text: "Your booking is confirmed." });
+  assert.equal(db.action.owner_id, "user-subject-123");
+});
+
+test("rejects invalid WhatsApp recipients and message bodies before creating an action", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "send_whatsapp_message",
+    payload: { to: "not-a-phone-number", text: "Hello" }
+  });
+  assert.equal(response.status, 422);
+  assert.equal(db.action, null);
 });

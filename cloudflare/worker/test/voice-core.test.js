@@ -75,3 +75,17 @@ test("uses a Kokoro voice only when it matches the selected speech language", ()
   assert.equal(voice.canUseKokoroVoice("af_heart", "sw-KE"), false);
   assert.equal(voice.canUseKokoroVoice("ff_siwis", "en-US"), false);
 });
+
+
+test("does not apply a voice transcription after the voice session stops or playback begins", () => {
+  assert.equal(voice.shouldApplyTranscription({ listening: true, speaking: false, aborted: false }), true);
+  assert.equal(voice.shouldApplyTranscription({ listening: false, speaking: false, aborted: false }), false);
+  assert.equal(voice.shouldApplyTranscription({ listening: true, speaking: true, aborted: false }), false);
+  assert.equal(voice.shouldApplyTranscription({ listening: true, speaking: false, aborted: true }), false);
+});
+
+test("cancels pending speech generation when a newer stop or reply supersedes it", () => {
+  assert.equal(voice.shouldContinueSpeech(4, 4), true);
+  assert.equal(voice.shouldContinueSpeech(4, 5), false);
+  assert.equal(voice.shouldContinueSpeech("4", 4), false);
+});

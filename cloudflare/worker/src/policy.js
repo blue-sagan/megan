@@ -11,6 +11,7 @@ const AUTOMATIC_ACTIONS = new Set([
 
 const APPROVAL_ACTIONS = new Set([
   "send_message",
+  "send_whatsapp_message",
   "submit_form",
   "book_travel",
   "submit_expense_report",

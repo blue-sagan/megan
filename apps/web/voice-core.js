@@ -69,6 +69,14 @@
     return Boolean(listening && !speaking);
   }
 
+  function shouldApplyTranscription({ listening = false, speaking = false, aborted = false } = {}) {
+    return Boolean(listening && !speaking && !aborted);
+  }
+
+  function shouldContinueSpeech(generation, activeGeneration) {
+    return Number.isInteger(generation) && generation === activeGeneration;
+  }
+
   function kokoroLanguageForVoice(voiceId) {
     const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
     if (!voice) return null;
@@ -83,7 +91,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, kokoroLanguageForVoice, canUseKokoroVoice });
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
