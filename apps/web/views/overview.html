@@ -39,13 +39,13 @@
             <label for="voice-language">Voice language</label>
             <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option><option value="hi-IN">Hindi</option></select>
             <label for="voice-choice">Megan’s speaking voice</label>
-            <select id="voice-choice" aria-label="Choose Megan’s speaking voice"><option value="">Loading available voices…</option></select>
+            <select id="voice-choice" aria-label="Choose Megan’s speaking voice"><option value="kokoro:af_heart">Heart · American English · open voice</option></select>
             <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview voice</button>
             <label for="assistant-personality">Personality</label>
             <select id="assistant-personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
           </div>
           <button type="button" class="text-button voice-stop" id="voice-stop">Stop Megan speaking</button>
-          <p class="voice-support-note">Cloudflare Whisper transcribes your microphone audio securely. Allow microphone access; Megan speaks replies aloud. HTTPS is required.</p>
+          <p class="voice-support-note">20 Apache-2.0 Kokoro neural voices run locally on this device after a one-time model download (about 80–100 MB). Device voices remain available too. While Megan speaks, microphone capture is muted and discarded; it resumes after playback. Cloudflare Whisper handles your spoken commands.</p>
         </div>
         <div class="voice-orb-column"><div class="voice-orb" aria-hidden="true"><span></span></div><div class="voice-live-indicator"><i></i><span id="chat-status">VOICE SYSTEM STANDBY</span></div></div>
         <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. Tap Start talking whenever you're ready.</div></div>

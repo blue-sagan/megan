@@ -38,7 +38,52 @@
     return name + " — " + locale;
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel });
+  const OPEN_VOICE_CATALOG = Object.freeze([
+    { id: "af_heart", name: "Heart", language: "en-US", accent: "American English", style: "Warm, natural female" },
+    { id: "af_bella", name: "Bella", language: "en-US", accent: "American English", style: "Expressive female" },
+    { id: "af_nicole", name: "Nicole", language: "en-US", accent: "American English", style: "Clear female" },
+    { id: "af_kore", name: "Kore", language: "en-US", accent: "American English", style: "Bright female" },
+    { id: "af_sarah", name: "Sarah", language: "en-US", accent: "American English", style: "Conversational female" },
+    { id: "af_aoede", name: "Aoede", language: "en-US", accent: "American English", style: "Smooth female" },
+    { id: "am_fenrir", name: "Fenrir", language: "en-US", accent: "American English", style: "Deep male" },
+    { id: "am_michael", name: "Michael", language: "en-US", accent: "American English", style: "Natural male" },
+    { id: "am_puck", name: "Puck", language: "en-US", accent: "American English", style: "Lively male" },
+    { id: "am_onyx", name: "Onyx", language: "en-US", accent: "American English", style: "Low male" },
+    { id: "am_liam", name: "Liam", language: "en-US", accent: "American English", style: "Relaxed male" },
+    { id: "am_echo", name: "Echo", language: "en-US", accent: "American English", style: "Balanced male" },
+    { id: "bf_emma", name: "Emma", language: "en-GB", accent: "British English", style: "Warm female" },
+    { id: "bf_isabella", name: "Isabella", language: "en-GB", accent: "British English", style: "Refined female" },
+    { id: "bf_alice", name: "Alice", language: "en-GB", accent: "British English", style: "Clear female" },
+    { id: "bm_george", name: "George", language: "en-GB", accent: "British English", style: "Classic male" },
+    { id: "bm_fable", name: "Fable", language: "en-GB", accent: "British English", style: "Expressive male" },
+    { id: "ef_dora", name: "Dora", language: "es-ES", accent: "Spanish", style: "Female" },
+    { id: "ff_siwis", name: "Siwis", language: "fr-FR", accent: "French", style: "Female" },
+    { id: "hm_omega", name: "Omega", language: "hi-IN", accent: "Hindi", style: "Male" }
+  ].map(item => Object.freeze({ ...item, license: "Apache-2.0" })));
+
+  function openVoiceCatalog() {
+    return OPEN_VOICE_CATALOG.map(item => ({ ...item }));
+  }
+
+  function canCaptureMicrophone({ listening = false, speaking = false } = {}) {
+    return Boolean(listening && !speaking);
+  }
+
+  function kokoroLanguageForVoice(voiceId) {
+    const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
+    if (!voice) return null;
+    return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi" })[voice.language] || null;
+  }
+
+  function canUseKokoroVoice(voiceId, language) {
+    const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
+    if (!voice) return false;
+    const requested = String(language || "").toLowerCase().split("-")[0];
+    const supported = voice.language.toLowerCase().split("-")[0];
+    return Boolean(requested && requested === supported);
+  }
+
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, kokoroLanguageForVoice, canUseKokoroVoice });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
