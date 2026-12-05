@@ -2,7 +2,7 @@ const TOOL_CATALOG = Object.freeze([
   { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool", input_schema: { type: "object", required: ["calls"], properties: { calls: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", required: ["tool", "arguments"], properties: { tool: { type: "string", enum: ["image_generation", "code_execution", "file_access", "apply_patch", "view_images", "video_creation"] }, arguments: { type: "object" } } } } } } },
   { id: "image_generation", name: "Image generation", description: "Generate images with the configured Cloudflare Workers AI image model.", approval: "required", input_schema: { type: "object", required: ["prompt"], properties: { prompt: { type: "string", minLength: 5, maxLength: 2000 } } } },
   { id: "code_execution", name: "Code execution", description: "Run code inside a network-isolated Cloudflare Dynamic Worker; never in the host Worker runtime.", approval: "required", input_schema: { type: "object", required: ["code"], properties: { language: { type: "string", enum: ["python", "javascript"] }, code: { type: "string", minLength: 1, maxLength: 20000 } } } },
-  { id: "file_access", name: "File access", description: "List, read and write text files stored under the authenticated workspace prefix.", approval: "required", input_schema: { type: "object", required: ["operation"], properties: { operation: { type: "string", enum: ["list", "read", "write"] }, path: { type: "string", maxLength: 300 }, content: { type: "string", maxLength: 50000 }, content_type: { type: "string" } } } },
+  { id: "file_access", name: "File access", description: "List, read and write text files stored under the authenticated workspace prefix.", approval: "required", input_schema: { type: "object", required: ["operation"], properties: { operation: { type: "string", enum: ["list", "read", "write"] }, path: { type: "string", maxLength: 300 }, content: { type: "string", maxLength: 50000 }, content_type: { type: "string" }, overwrite: { type: "boolean" } } } },
   { id: "apply_patch", name: "Apply patch", description: "Apply an approved exact-match patch to a workspace text file.", approval: "required", input_schema: { type: "object", required: ["path", "old_text", "new_text"], properties: { path: { type: "string", maxLength: 300 }, old_text: { type: "string", maxLength: 50000 }, new_text: { type: "string", maxLength: 50000 }, dry_run: { type: "boolean" } } } },
   { id: "view_images", name: "View images", description: "Analyze a user-supplied image with the configured vision model.", approval: "read_only", input_schema: { type: "object", required: ["image_base64"], properties: { image_base64: { type: "string" }, mime_type: { type: "string", enum: ["image/png", "image/jpeg", "image/webp"] }, prompt: { type: "string", maxLength: 1000 } } } },
   { id: "video_creation", name: "Video creation", description: "Create video with the Cloudflare AI Gateway Flux 3 Video model; provider billing may apply.", approval: "required", input_schema: { type: "object", required: ["prompt"], properties: { prompt: { type: "string", minLength: 10, maxLength: 4000 }, duration_seconds: { type: "integer", minimum: 5, maximum: 20 }, generate_audio: { type: "boolean" } } } }
@@ -147,8 +147,14 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
       if (!content || new TextEncoder().encode(content).byteLength > MAX_FILE_BYTES) throw fail("Text file content must contain 1 byte to 1 megabyte.", 413);
       const contentType = typeof args.content_type === "string" && /^(text\/(plain|markdown|csv)|application\/(json|xml|javascript))$/.test(args.content_type)
         ? args.content_type : "text/plain; charset=utf-8";
-      await env.FILES.put(key, content, { httpMetadata: { contentType } });
-      return { path, written: true, size_bytes: new TextEncoder().encode(content).byteLength };
+      const existing = await env.FILES.get(key);
+      if (existing && args.overwrite !== true) throw fail("File already exists. Set overwrite=true to replace it after reviewing the action.", 409);
+      const options = existing
+        ? { onlyIf: { etagMatches: existing.etag }, httpMetadata: { contentType } }
+        : { onlyIf: { etagDoesNotMatch: "*" }, httpMetadata: { contentType } };
+      const stored = await env.FILES.put(key, content, options);
+      if (!stored) throw fail("File changed during the write. No update was applied; read it again and retry.", 409);
+      return { path, written: true, overwritten: Boolean(existing), size_bytes: new TextEncoder().encode(content).byteLength };
     }
     if (operation !== "read") throw fail("File access supports only list, read and write operations.", 422);
     const object = await env.FILES.get(key);
@@ -219,7 +225,8 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
     const updated = content.slice(0, first) + newText + content.slice(first + oldText.length);
     if (new TextEncoder().encode(updated).byteLength > MAX_FILE_BYTES) throw fail("Patched file exceeds the one-megabyte text-file limit.", 413);
     if (args.dry_run === true) return { path, applied: false, dry_run: true, preview: updated.slice(0, 12000) };
-    await env.FILES.put(key, updated, { httpMetadata: object.httpMetadata || { contentType: "text/plain; charset=utf-8" } });
+    const stored = await env.FILES.put(key, updated, { onlyIf: { etagMatches: object.etag }, httpMetadata: object.httpMetadata || { contentType: "text/plain; charset=utf-8" } });
+    if (!stored) throw fail("Patch target changed while the patch was being prepared. No update was applied; read it again and retry.", 409);
     return { path, applied: true, bytes: new TextEncoder().encode(updated).byteLength };
   }
 
