@@ -13,6 +13,21 @@
           <div id="ai-provider-list" class="provider-list"></div>
           <small class="chat-disclaimer">Megan never displays or sends your API key to other workspaces. You can disconnect a provider at any time. Provider usage charges are billed by the provider to your account.</small>
         </article>
+        <article class="connector-card cloud-browser-card" data-cloud-browser>
+          <div class="connector-top"><span class="connector-logo web">WEB</span><span class="connector-status" id="cloud-browser-status">Checking…</span></div>
+          <strong>Cloud Browser Mode</strong>
+          <p>Let Megan open a public website in a secure cloud browser and extract its visible text. No Windows executable or browser extension is needed.</p>
+          <form id="cloud-browser-form" class="provider-form">
+            <div class="provider-key-field">
+              <label for="cloud-browser-url">Public website URL</label>
+              <input id="cloud-browser-url" name="url" type="url" inputmode="url" maxlength="2048" placeholder="https://example.com/article" autocomplete="url" required />
+            </div>
+            <button type="submit" class="secondary-button" id="cloud-browser-submit">Inspect webpage</button>
+          </form>
+          <div id="cloud-browser-notice" class="provider-notice" role="status" aria-live="polite">Checking Cloud Browser availability…</div>
+          <pre id="cloud-browser-result" class="google-results cloud-browser-result" hidden aria-live="polite"></pre>
+          <small class="chat-disclaimer">Read-only public pages only. It does not sign into websites, submit forms, purchase items, or control Windows apps. Page text is untrusted input. Cloudflare Workers Free includes 10 minutes of browser time per day; Workers Paid includes 10 hours per month, then $0.09 per additional browser hour. Browser time is shared across Browser Run methods on your Cloudflare account. Check the <a href="https://developers.cloudflare.com/browser-run/pricing/" target="_blank" rel="noopener noreferrer">current Browser Run pricing</a>.</small>
+        </article>
         <div class="connector-grid">
           <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
           <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
@@ -180,9 +195,9 @@
           </article>
           <article class="connector-card" data-desktop-agents>
             <div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status" id="desktop-agent-status">Checking…</span></div>
-            <strong>Windows companion</strong>
-            <p>Pair this Windows computer for local control. X-Mode runs routine operations directly; Work Mode requires your approval before each operation.</p>
-            <p><a class="text-button" href="https://github.com/blue-sagan/megan/releases/download/windows-companion-v1.0.2/Megan-Windows-Companion.exe" target="_blank" rel="noopener noreferrer">Download Windows companion executable ↓</a> · <a class="text-button" href="https://github.com/blue-sagan/megan/blob/main/apps/windows-agent/README.md" target="_blank" rel="noopener noreferrer">Setup instructions</a></p>
+            <strong>Optional Windows companion</strong>
+            <p>Optional only. Pair this computer for native Windows control. Cloud chat, research, connected services, voice and Cloud Browser Mode continue to work without installing or pairing anything.</p>
+            <p><a class="text-button" href="https://github.com/blue-sagan/megan/releases/download/windows-companion-v1.0.2/Megan-Windows-Companion.exe" target="_blank" rel="noopener noreferrer">Download optional Windows companion executable ↓</a> · <a class="text-button" href="https://github.com/blue-sagan/megan/blob/main/apps/windows-agent/README.md" target="_blank" rel="noopener noreferrer">Setup instructions</a></p>
             <form id="desktop-agent-pairing-form" class="provider-form">
               <div class="provider-key-field"><label for="desktop-agent-device-name">Device name</label><input id="desktop-agent-device-name" name="device_name" maxlength="80" value="Windows PC" autocomplete="off" required /></div>
               <button type="submit" class="secondary-button" id="desktop-agent-pairing-button">Generate one-time pairing code</button>

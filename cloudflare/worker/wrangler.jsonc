@@ -8,6 +8,9 @@
   "ai": {
     "binding": "AI"
   },
+  "browser": {
+    "binding": "BROWSER"
+  },
   "vars": {
     "MEGAN_PLATFORM_OWNER_EMAIL": "arnoldmunyi@gmail.com",
     "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
