@@ -291,7 +291,7 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
       payload = { url: parsed.toString() };
     } else if (kind === "launch_app") {
       const appId = typeof supplied.app_id === "string" ? supplied.app_id : "";
-      if (!["notepad", "calculator", "explorer", "vscode"].includes(appId)) return errorResponse("Choose an application from the Windows companion allowlist.", 422);
+      if (!["notepad", "calculator", "explorer", "vscode", "edge", "chrome", "word", "excel", "powerpoint", "outlook"].includes(appId)) return errorResponse("Choose an application from the Windows companion allowlist.", 422);
       payload = { app_id: appId };
     } else {
       payload = supplied;
