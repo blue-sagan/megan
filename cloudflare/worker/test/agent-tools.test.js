@@ -101,7 +101,7 @@ test("executes approved JavaScript only in a network-isolated Dynamic Worker", a
   });
   assert.equal(result.result, 42);
   assert.equal(options.globalOutbound, null);
-  assert.equal(options.limits.cpuMs, 50);
+  assert.equal(options.limits.cpuMs, 10);
   assert.match(workerCode, /return 6 \* 7/);
 });
 
