@@ -58,7 +58,29 @@
     { id: "bm_fable", name: "Fable", language: "en-GB", accent: "British English", style: "Expressive male" },
     { id: "ef_dora", name: "Dora", language: "es-ES", accent: "Spanish", style: "Female" },
     { id: "ff_siwis", name: "Siwis", language: "fr-FR", accent: "French", style: "Female" },
-    { id: "hm_omega", name: "Omega", language: "hi-IN", accent: "Hindi", style: "Male" }
+    { id: "hm_omega", name: "Omega", language: "hi-IN", accent: "Hindi", style: "Male" },
+    { id: "af_sky", name: "Sky", language: "en-US", accent: "American English", style: "Bright female" },
+    { id: "am_adam", name: "Adam", language: "en-US", accent: "American English", style: "Deep male" },
+    { id: "bm_lewis", name: "Lewis", language: "en-GB", accent: "British English", style: "Natural male" },
+    { id: "em_alex", name: "Alex", language: "es-ES", accent: "Spanish", style: "Male" },
+    { id: "hf_alpha", name: "Alpha", language: "hi-IN", accent: "Hindi", style: "Female" },
+    { id: "hf_beta", name: "Beta", language: "hi-IN", accent: "Hindi", style: "Female" },
+    { id: "hm_psi", name: "Psi", language: "hi-IN", accent: "Hindi", style: "Male" },
+    { id: "if_sara", name: "Sara", language: "it-IT", accent: "Italian", style: "Female" },
+    { id: "im_nicola", name: "Nicola", language: "it-IT", accent: "Italian", style: "Male" },
+    { id: "jf_alpha", name: "Alpha", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_gongitsune", name: "Gongitsune", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_nezumi", name: "Nezumi", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_tebukuro", name: "Tebukuro", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jm_kumo", name: "Kumo", language: "ja-JP", accent: "Japanese", style: "Male" },
+    { id: "pf_dora", name: "Dora", language: "pt-BR", accent: "Portuguese", style: "Female" },
+    { id: "pm_alex", name: "Alex", language: "pt-BR", accent: "Portuguese", style: "Male" },
+    { id: "zf_xiaobei", name: "Xiaobei", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoni", name: "Xiaoni", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoxiao", name: "Xiaoxiao", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoyi", name: "Xiaoyi", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zm_yunxi", name: "Yunxi", language: "zh-CN", accent: "Mandarin Chinese", style: "Male" },
+    { id: "zm_yunyang", name: "Yunyang", language: "zh-CN", accent: "Mandarin Chinese", style: "Male" }
   ].map(item => Object.freeze({ ...item, license: "Apache-2.0" })));
 
   function openVoiceCatalog() {
@@ -80,7 +102,7 @@
   function kokoroLanguageForVoice(voiceId) {
     const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
     if (!voice) return null;
-    return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi" })[voice.language] || null;
+    return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi", "it-IT": "it", "ja-JP": "ja", "pt-BR": "pt-br", "zh-CN": "zh" })[voice.language] || null;
   }
 
   function canUseKokoroVoice(voiceId, language) {
