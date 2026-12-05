@@ -341,6 +341,51 @@ def _mouse_action(kind: str, payload: dict) -> str:
     raise RuntimeError("Unsupported mouse operation.")
 
 
+def _capture_screenshot(roots: list[Path] | None = None) -> str:
+    if platform.system() != "Windows":
+        raise RuntimeError("Screen capture is available only on Windows.")
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    if width <= 0 or height <= 0 or width * height > 33_177_600:
+        raise RuntimeError("The current screen dimensions are not supported.")
+    screen = user32.GetDC(0)
+    memory = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
+    previous = gdi32.SelectObject(memory, bitmap)
+    try:
+        if not gdi32.BitBlt(memory, 0, 0, width, height, screen, 0, 0, 0x00CC0020):
+            raise ctypes.WinError(ctypes.get_last_error())
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [
+                ("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+                ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)
+            ]
+        class BITMAPINFO(ctypes.Structure):
+            _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+        info = BITMAPINFO()
+        info.bmiHeader = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), width, height, 1, 32, 0, 0, 0, 0, 0, 0)
+        pixel_size = width * height * 4
+        pixels = (ctypes.c_ubyte * pixel_size)()
+        lines = gdi32.GetDIBits(memory, bitmap, 0, height, pixels, ctypes.byref(info), 0)
+        if lines != height:
+            raise RuntimeError("Windows could not capture the complete screen.")
+        folder = resolve_user_path(str(Path.home() / "Pictures" / "Megan"), roots)
+        folder.mkdir(parents=True, exist_ok=True)
+        filename = "Screenshot-" + time.strftime("%Y%m%d-%H%M%S") + ".bmp"
+        target = resolve_user_path(str(folder / filename), roots)
+        header = struct.pack("<2sIHHI", b"BM", 54 + pixel_size, 0, 0, 54)
+        dib = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 32, 0, pixel_size, 0, 0, 0, 0)
+        target.write_bytes(header + dib + bytes(pixels))
+        return "Saved screen capture to " + str(target) + "."
+    finally:
+        gdi32.SelectObject(memory, previous)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory)
+        user32.ReleaseDC(0, screen)
+
+
 def execute_pc_action(
     kind: str, payload: dict, roots: list[Path] | None = None,
     decision: str = "auto", popen=subprocess.Popen
@@ -363,6 +408,8 @@ def execute_pc_action(
             raise ValueError("Only valid HTTP and HTTPS URLs can be opened.")
         webbrowser.open(url, new=2)
         return "Opened " + parsed.hostname + " in the default browser."
+    if kind == "take_screenshot":
+        return _capture_screenshot(roots)
     if kind == "get_system_info":
         return json.dumps({"computer": socket.gethostname(), "user": getpass.getuser(), "platform": platform.platform(), "metrics": collect_system_metrics()})
     if kind in {"list_directory", "search_files", "read_file", "create_directory", "write_file", "copy_file", "move_file", "delete_file"}:
