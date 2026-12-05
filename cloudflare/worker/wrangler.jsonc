@@ -61,6 +61,18 @@
         "database_name": "megan-assistant-preview",
         "database_id": "514a4be3-7b0b-4fbc-b79b-04374e4b8260"
       }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "FILES",
+        "bucket_name": "megan-workspace-files-preview"
+      }
     ]
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "megan-workspace-files"
+    }
+  ]
 }
