@@ -159,8 +159,12 @@ function renderTaskResult(item) {
       ? result.content
       : typeof result.stdout === "string"
         ? result.stdout
-        : typeof result.error === "string"
-          ? result.error
+        : typeof result.preview === "string"
+        ? result.preview
+        : Array.isArray(result.files)
+          ? JSON.stringify(result.files, null, 2)
+          : typeof result.error === "string"
+            ? result.error
           : result.result !== undefined
             ? (typeof result.result === "string" ? result.result : JSON.stringify(result.result, null, 2))
             : result.applied === true ? "Patch applied successfully."
