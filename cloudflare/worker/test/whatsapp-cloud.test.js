@@ -88,6 +88,12 @@ class WhatsAppDatabase {
             connected_at: v[12], updated_at: v[13], last_verified_at: v[14]
           };
         }
+        if (sql.includes("INSERT INTO tenant_whatsapp_optouts")) db.optedOut.add(v[1]);
+        if (sql.includes("DELETE FROM tenant_whatsapp_optouts")) {
+          if (v.length === 1) db.optedOut.clear();
+          else db.optedOut.delete(v[1]);
+        }
+        if (sql.includes("DELETE FROM tenant_whatsapp_messages")) db.messages.clear();
         if (sql.includes("INSERT OR IGNORE INTO tenant_whatsapp_messages")) {
           const key = v[1];
           if (!db.messages.has(key)) {
@@ -271,7 +277,7 @@ test("lists decrypted bounded inbound messages only for the active workspace", a
   });
   const webhookKey = connected.webhook_url.split("/").pop();
   const body = JSON.stringify({ object:"whatsapp_business_account", entry:[{changes:[{field:"messages",value:{
-    contacts:[{wa_id:"15551234567",profile:{name:"Alex"}}],
+    metadata:{phone_number_id},contacts:[{wa_id:"15551234567",profile:{name:"Alex"}}],
     messages:[{id:"wamid.inbound-2",from:"15551234567",timestamp:String(Math.floor(now.getTime()/1000)),type:"text",text:{body:"Need help"}}]
   }}]}]});
   await handleWorkspaceWhatsAppWebhook({request:new Request(connected.webhook_url,{method:"POST",headers:{"X-Hub-Signature-256":await hmacSignature(appSecret,body)},body}),db,webhookKey,encryptionKey,now});
