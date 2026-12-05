@@ -148,3 +148,49 @@ class CompanionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PcControlTests(unittest.TestCase):
+    def test_path_resolution_is_confined_to_explicit_user_roots(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as outside:
+            root = Path(folder)
+            self.assertEqual(companion.resolve_user_path(str(root / "note.txt"), [root]), root / "note.txt")
+            with self.assertRaises(ValueError):
+                companion.resolve_user_path(str(Path(outside) / "secret.txt"), [root])
+            with self.assertRaises(ValueError):
+                companion.resolve_user_path(str(root / ".." / "outside.txt"), [root])
+
+    def test_file_operations_work_only_inside_allowed_roots_and_do_not_overwrite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / "notes" / "hello.txt"
+            companion.execute_pc_action("create_directory", {"path": str(target.parent)}, roots=[root])
+            companion.execute_pc_action("write_file", {"path": str(target), "content": "hello Megan"}, roots=[root])
+            self.assertEqual(companion.execute_pc_action("read_file", {"path": str(target)}, roots=[root]), "hello Megan")
+            listing = json.loads(companion.execute_pc_action("list_directory", {"path": str(target.parent)}, roots=[root]))
+            self.assertEqual(listing[0]["name"], "hello.txt")
+            with self.assertRaises(FileExistsError):
+                companion.execute_pc_action("write_file", {"path": str(target), "content": "replace"}, roots=[root])
+
+    def test_file_search_copy_move_and_delete_require_safe_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.txt"
+            source.write_text("safe", encoding="utf-8")
+            copied = root / "copy.txt"
+            moved = root / "moved.txt"
+            companion.execute_pc_action("copy_file", {"source": str(source), "destination": str(copied)}, roots=[root])
+            companion.execute_pc_action("move_file", {"source": str(copied), "destination": str(moved)}, roots=[root])
+            results = json.loads(companion.execute_pc_action("search_files", {"path": str(root), "query": "moved"}, roots=[root]))
+            self.assertEqual(results[0]["name"], "moved.txt")
+            with self.assertRaises(PermissionError):
+                companion.execute_pc_action("delete_file", {"path": str(moved)}, roots=[root], decision="auto")
+            companion.execute_pc_action("delete_file", {"path": str(moved)}, roots=[root], decision="requires_approval")
+            self.assertFalse(moved.exists())
+
+    def test_desktop_action_dispatch_rejects_shell_and_unknown_operations(self):
+        with self.assertRaises(RuntimeError):
+            companion.execute_pc_action("run_command", {"command": "whoami"})
+        with self.assertRaises(RuntimeError):
+            companion.execute_pc_action("install_software", {"path": "anything"}, decision="auto")
+
