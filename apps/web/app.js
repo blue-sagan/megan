@@ -154,7 +154,17 @@ function renderTaskResult(item) {
   }
   const text = typeof result.text === "string"
     ? result.text
-    : typeof result.error === "string" ? result.error : "";
+    : typeof result.content === "string"
+      ? result.content
+      : typeof result.stdout === "string"
+        ? result.stdout
+        : typeof result.error === "string"
+          ? result.error
+          : result.result !== undefined
+            ? (typeof result.result === "string" ? result.result : JSON.stringify(result.result, null, 2))
+            : result.applied === true ? "Patch applied successfully."
+              : result.written === true ? "Workspace file saved successfully."
+                : "";
   const sources = Array.isArray(result.sources)
     ? result.sources.map(source => ({
         title: typeof source.title === "string" ? source.title : source.url,
