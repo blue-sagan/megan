@@ -19,4 +19,7 @@ test("rejects missing audio", async () => assert.rejects(() => transcribeAudio({
 test("rejects non-audio uploads", async () => assert.rejects(() => transcribeAudio({audio:new Uint8Array([1]).buffer,contentType:"text/plain",ai:{run:async()=>({text:"x"})}}), e=>e.status===415));
 test("rejects oversized audio before inference", async () => assert.rejects(() => transcribeAudio({audio:new ArrayBuffer(2*1024*1024+1),contentType:"audio/webm",ai:{run:async()=>({text:"x"})}}), e=>e.status===413));
 test("reports missing Workers AI binding", async () => assert.rejects(() => transcribeAudio({audio:new Uint8Array([1]).buffer,contentType:"audio/webm",ai:null}), e=>e.status===503));
-test("rejects empty transcription results", async () => assert.rejects(() => transcribeAudio({audio:new Uint8Array([1]).buffer,contentType:"audio/webm",ai:{run:async()=>({text:" "})}}), e=>e.status===502));
+test("returns an empty transcript for silence without breaking continuous listening", async () => {
+  const result = await transcribeAudio({audio:new Uint8Array([1]).buffer,contentType:"audio/webm",ai:{run:async()=>({text:" "})}});
+  assert.equal(result.text, "");
+});
