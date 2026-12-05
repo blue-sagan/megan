@@ -36,12 +36,15 @@
           <div class="workspace-tool-section">
             <div class="workspace-tool-heading"><strong>Private workspace files</strong><button type="button" class="text-button" id="workspace-files-refresh">Refresh list</button></div>
             <div id="workspace-files-list" class="google-results" aria-live="polite">Loading files…</div>
-            <pre id="workspace-file-preview" class="google-results" hidden aria-live="polite"></pre>
+            <button type="button" class="text-button" id="workspace-files-more" hidden>Load more files</button>
+            <pre id="workspace-file-preview" class="google-results workspace-file-preview" hidden aria-live="polite"></pre>
+            <div id="workspace-file-image-preview" class="workspace-image-preview" hidden></div>
             <form id="workspace-file-write-form" class="provider-form">
               <div class="provider-key-field"><label for="workspace-file-write-path">New file path</label><input id="workspace-file-write-path" maxlength="300" pattern="[A-Za-z0-9._ -]+(/[A-Za-z0-9._ -]+)*" placeholder="notes/project-plan.md" required /></div>
               <div class="provider-key-field"><label for="workspace-file-write-content">Text content (up to 50,000 characters)</label><textarea id="workspace-file-write-content" rows="4" maxlength="50000" required></textarea></div>
               <label class="inline-check"><input id="workspace-file-overwrite" type="checkbox" /> Replace this file if it already exists</label>
               <button type="submit" class="secondary-button" id="workspace-file-write-submit">Prepare file write for approval</button>
+              <div id="workspace-file-write-notice" class="provider-notice" role="status" aria-live="polite"></div>
             </form>
           </div>
           <div class="workspace-tool-section">
@@ -51,6 +54,7 @@
               <div class="provider-key-field"><label for="workspace-patch-old">Exact existing text</label><textarea id="workspace-patch-old" rows="2" maxlength="10000" required></textarea></div>
               <div class="provider-key-field"><label for="workspace-patch-new">Replacement text</label><textarea id="workspace-patch-new" rows="2" maxlength="10000" required></textarea></div>
               <button type="submit" class="secondary-button">Prepare patch for approval</button>
+              <div id="workspace-file-patch-notice" class="provider-notice" role="status" aria-live="polite"></div>
             </form>
           </div>
           <div class="workspace-tool-section">
