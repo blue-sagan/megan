@@ -174,8 +174,8 @@ function renderTaskResult(item) {
     : [];
   const imagePath = typeof result.image_path === "string" && /^generated-images\/[a-f0-9-]{36}\.jpg$/.test(result.image_path) ? result.image_path : "";
   const imageLink = imagePath ? "<a href=\"/api/files?path=" + encodeURIComponent(imagePath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated image</a>" : "";
-  const videoUrl = safeHttpUrl(result.video || result.result?.video);
-  const videoLink = videoUrl ? "<a href=\"" + escapeHtml(videoUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated video</a>" : "";
+  const videoPath = typeof result.video_path === "string" && /^generated-videos\/[a-f0-9-]{36}\.mp4$/.test(result.video_path) ? result.video_path : "";
+  const videoLink = videoPath ? "<a href=\"/api/files?path=" + encodeURIComponent(videoPath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated video</a>" : "";
   const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
   if (!text && !sources.length && !workflowSteps.length && !imageLink && !videoLink) return "";
   const links = sources.length
