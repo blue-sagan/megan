@@ -65,21 +65,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Set up Node.js
+        if: steps.changed.outputs.desktop == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: desktop/package.json
       - name: Install desktop dependencies
+        if: steps.changed.outputs.desktop == 'true'
         working-directory: desktop
         run: npm install
       - name: Test desktop authentication helpers
+        if: steps.changed.outputs.desktop == 'true'
         working-directory: desktop
         run: npm test
       - name: Build Windows x64 installer
+        if: steps.changed.outputs.desktop == 'true'
         working-directory: desktop
         run: npm run dist
       - name: Upload installer build artifact
+        if: steps.changed.outputs.desktop == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Megan-Setup-1.0.0-win-x64
