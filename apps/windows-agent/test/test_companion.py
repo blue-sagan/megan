@@ -119,6 +119,29 @@ class CompanionTests(unittest.TestCase):
             self.assertFalse(result)
             spawn.assert_not_called()
 
+    def test_companion_reports_cpu_ram_and_network_telemetry_with_device_token(self):
+        calls = []
+        def request(base_url, path, body=None, token=None):
+            calls.append((path, body, token))
+            return {}
+        companion.run(
+            "https://megan.melyqratech.site", 8, True, "t" * 43,
+            request_fn=request,
+            metrics_fn=lambda: {"cpu_percent": 23.5, "ram_percent": 48.2, "network_status": "online"},
+            monotonic=lambda: 0.0
+        )
+        self.assertEqual(calls[0][0], "/api/desktop/agent/telemetry")
+        self.assertEqual(calls[0][1]["cpu_percent"], 23.5)
+        self.assertEqual(calls[0][1]["ram_percent"], 48.2)
+        self.assertEqual(calls[0][1]["network_status"], "online")
+        self.assertEqual(calls[0][2], "t" * 43)
+        self.assertEqual(calls[1][0], "/api/desktop/agent/claim")
+
+    def test_system_telemetry_is_windows_only(self):
+        with unittest.mock.patch.object(companion.platform, "system", return_value="Linux"):
+            with self.assertRaises(RuntimeError):
+                companion.collect_system_metrics()
+
     def test_pair_credentials_are_never_passed_in_cli_arguments_or_printed(self):
         self.assertEqual(companion.DEFAULT_API, "https://megan.melyqratech.site")
 
