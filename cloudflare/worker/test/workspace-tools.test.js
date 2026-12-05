@@ -10,6 +10,8 @@ import {
   validateWorkspaceToolRequest,
   executeApprovedWorkspaceTool,
   getWorkspaceImageAsset,
+  getWorkspaceFileAsset,
+  uploadWorkspaceFile,
   listWorkspaceToolCapabilities
 } from "../src/workspace-tools.js";
 
@@ -245,4 +247,60 @@ test("serves generated image objects only for the authenticated workspace and al
     ownerId: "owner-a",
     path: "../owner-b/secret.jpg"
   }), { status: 422 });
+});
+
+test("uploads new supported files into the current private workspace without overwriting", async () => {
+  const files = makeFiles();
+  const text = new TextEncoder().encode("private note");
+  const uploaded = await uploadWorkspaceFile({
+    files,
+    ownerId: "owner-a",
+    file: {
+      name: "notes.txt", type: "text/plain", size: text.byteLength,
+      async arrayBuffer() { return text.buffer; }
+    }
+  });
+  assert.equal(uploaded.uploaded, true);
+  assert.equal(uploaded.path, "uploads/notes.txt");
+  assert.equal(files.objects.get("owner-a/uploads/notes.txt").value, "private note");
+  await assert.rejects(uploadWorkspaceFile({
+    files, ownerId: "owner-a",
+    file: { name: "notes.txt", type: "text/plain", size: text.byteLength, async arrayBuffer() { return text.buffer; } }
+  }), { status: 409 });
+});
+
+test("rejects unsupported, mismatched and oversized workspace uploads", async () => {
+  const files = makeFiles();
+  const bytes = new Uint8Array([1, 2, 3]);
+  await assert.rejects(uploadWorkspaceFile({
+    files, ownerId: "owner-a",
+    file: { name: "virus.exe", type: "application/octet-stream", size: 3, async arrayBuffer() { return bytes.buffer; } }
+  }), { status: 415 });
+  await assert.rejects(uploadWorkspaceFile({
+    files, ownerId: "owner-a",
+    file: { name: "fake.jpg", type: "text/plain", size: 3, async arrayBuffer() { return bytes.buffer; } }
+  }), { status: 415 });
+  await assert.rejects(uploadWorkspaceFile({
+    files, ownerId: "owner-a",
+    file: { name: "big.pdf", type: "application/pdf", size: 11 * 1024 * 1024, async arrayBuffer() { return bytes.buffer; } }
+  }), { status: 413 });
+});
+
+test("downloads only supported private workspace file types", async () => {
+  const body = new Response("private document").body;
+  const asset = await getWorkspaceFileAsset({
+    files: { get: async key => {
+      assert.equal(key, "owner-a/uploads/report.pdf");
+      return { body, size: 16, httpMetadata: { contentType: "application/pdf" } };
+    } },
+    ownerId: "owner-a",
+    path: "uploads/report.pdf"
+  });
+  assert.equal(asset.filename, "report.pdf");
+  assert.equal(asset.contentType, "application/pdf");
+  await assert.rejects(getWorkspaceFileAsset({
+    files: { get: async () => ({ body, size: 5, httpMetadata: { contentType: "application/octet-stream" } }) },
+    ownerId: "owner-a",
+    path: "uploads/unknown.bin"
+  }), { status: 415 });
 });
