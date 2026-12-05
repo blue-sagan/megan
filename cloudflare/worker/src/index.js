@@ -15,7 +15,8 @@ import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceClo
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
 import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
-import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry } from "./desktop-agent.js";
+import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry, setDesktopAgentExecutionMode } from "./desktop-agent.js";
+import { PC_CONTROL_ACTIONS, PC_CONTROL_RISK_ACTIONS, normalizeExecutionMode } from "./execution-mode.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
@@ -258,7 +259,14 @@ async function runQueuedPreparationActions(env, fetchImpl = fetch) {
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
   const body = await readJson(request);
   const kind = typeof body.kind === "string" ? body.kind : "";
-  const decision = classifyAction(kind);
+  const db = await requireDatabase(env);
+  const pcAction = PC_CONTROL_ACTIONS.includes(kind) || PC_CONTROL_RISK_ACTIONS.includes(kind);
+  let executionMode = "work";
+  if (pcAction) {
+    const paired = await db.prepare("SELECT execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
+    executionMode = normalizeExecutionMode(paired?.execution_mode);
+  }
+  const decision = classifyAction(kind, executionMode);
   if (decision === "blocked") {
     return errorResponse("This action is blocked by Megan's safety policy.", 403);
   }
@@ -273,7 +281,22 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   }
 
   let payload = {};
-  if (kind === "send_whatsapp_message") {
+  if (pcAction) {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
+    if (new TextEncoder().encode(JSON.stringify(supplied)).byteLength > 8192) return errorResponse("Windows control request is too large.", 413);
+    if (kind === "open_url") {
+      let parsed;
+      try { parsed = new URL(supplied.url); } catch { return errorResponse("Provide a valid HTTP or HTTPS URL.", 422); }
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return errorResponse("Only public HTTP and HTTPS URLs are allowed.", 422);
+      payload = { url: parsed.toString() };
+    } else if (kind === "launch_app") {
+      const appId = typeof supplied.app_id === "string" ? supplied.app_id : "";
+      if (!["notepad", "calculator", "explorer", "vscode"].includes(appId)) return errorResponse("Choose an application from the Windows companion allowlist.", 422);
+      payload = { app_id: appId };
+    } else {
+      payload = supplied;
+    }
+  } else if (kind === "send_whatsapp_message") {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
       ? body.payload
       : {};
@@ -298,7 +321,6 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     payload = { app_id: appId };
   }
 
-  const db = await requireDatabase(env);
   const id = crypto.randomUUID();
   const timestamp = new Date().toISOString();
   const status = decision === "auto" ? "queued" : "pending_approval";
@@ -1185,6 +1207,22 @@ async function handleApi(request, env, identity, url, options = {}) {
       return json(pairing, 201);
     } catch (error) {
       return errorResponse(error.message || "Windows device pairing could not be created.", error.status || 500);
+    }
+  }
+  const desktopAgentModeMatch = pathname.match(/^\\/api\\/desktop\\/agents\\/([a-f0-9-]{36})\\/mode$/i);
+  if (desktopAgentModeMatch && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can change a paired Windows device mode.", 403);
+    }
+    try {
+      const body = await readJson(request, 1024);
+      const updated = await setDesktopAgentExecutionMode({
+        db: await requireDatabase(env), tenantId: identity.id,
+        agentId: desktopAgentModeMatch[1], mode: body.mode
+      });
+      return json(updated);
+    } catch (error) {
+      return errorResponse(error.message || "Windows execution mode could not be changed.", error.status || 500);
     }
   }
   const desktopAgentRevokeMatch = pathname.match(/^\/api\/desktop\/agents\/([a-f0-9-]{36})$/i);
