@@ -140,7 +140,7 @@ export async function fetchWorkspaceChatContext({
           note: "This is a bounded read-only message history preview. Sending remains a separate approval-required action and is not performed by chat context retrieval."
         };
       } else if (service === "notion") {
-        const query = message.replace(/\\b(?:search|find|look up|show|list|read)\\b/gi, " ").replace(/\\bnotion\\b/gi, " ").trim().slice(0, 100);
+        const query = message.replace(/\b(?:search|find|look up|show|list|read)\b/gi, " ").replace(/\bnotion\b/gi, " ").trim().slice(0, 100);
         const result = await connectors.notion.search({ ...options, query });
         output.notion = {
           pages: (Array.isArray(result?.results) ? result.results : []).slice(0, 20).map(item => ({
@@ -153,7 +153,7 @@ export async function fetchWorkspaceChatContext({
         };
       } else if (service === "slack") {
         const channelMatch = message.match(/#([a-z0-9_-]{1,80})/i);
-        if (channelMatch && /\\b(messages?|history|posts?)\\b/i.test(message)) {
+        if (channelMatch && /\b(messages?|history|posts?)\b/i.test(message)) {
           const channelResult = await connectors.slack.channels(options);
           const selected = (channelResult.channels || []).find(item => item.name?.toLowerCase() === channelMatch[1].toLowerCase());
           if (!selected?.id) {
