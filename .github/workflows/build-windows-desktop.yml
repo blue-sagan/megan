@@ -1,0 +1,66 @@
+name: Build Megan Windows desktop installer
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "desktop/**"
+      - "cloudflare/worker/src/session-auth.js"
+      - "cloudflare/worker/src/index.js"
+      - "cloudflare/worker/migrations/**"
+      - ".github/workflows/build-windows-desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "cloudflare/worker/src/session-auth.js"
+      - "cloudflare/worker/src/index.js"
+      - "cloudflare/worker/migrations/**"
+      - ".github/workflows/build-windows-desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package.json
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+      - name: Test desktop authentication helpers
+        working-directory: desktop
+        run: npm test
+      - name: Build Windows x64 installer
+        working-directory: desktop
+        run: npm run dist
+      - name: Upload installer build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Megan-Setup-1.0.0-win-x64
+          path: desktop/dist/Megan-Setup-1.0.0-win-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish installer as a GitHub release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v1.0.0
+          name: Megan AI Desktop v1.0.0
+          body: |
+            Windows x64 desktop installer for Megan AI.
+            - Runs in its own desktop window, not a browser tab.
+            - Uses Megan's Cloudflare-hosted AI and account workspace.
+            - Google sign-in completes in your default browser and securely returns to the desktop app using a one-time PKCE-protected handoff.
+            - Microphone access is limited to the Megan application origin.
+            - This initial installer is unsigned. Windows SmartScreen may show an unknown-publisher warning; do not disable Windows security protections.
+          files: desktop/dist/Megan-Setup-1.0.0-win-x64.exe
+          fail_on_unmatched_files: true

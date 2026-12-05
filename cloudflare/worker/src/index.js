@@ -1,4 +1,4 @@
-import { sessionIdentity, beginLogin, finishLogin, endSession } from "./session-auth.js";
+import { sessionIdentity, beginLogin, finishLogin, endSession, exchangeDesktopCode } from "./session-auth.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
@@ -1123,11 +1123,21 @@ export async function handleRequest(request, env, authOptions = {}) {
   if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(Response.redirect(new URL("/", url.origin).toString(), 302));
   const publicStaticPaths = new Set(["/privacy.html", "/terms.html", "/legal-notice.html", "/refund-policy.html", "/legal.css", "/m3gan-app-logo.webp"]);
   if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/" || url.pathname === "/m3gan-logo.svg" || url.pathname.startsWith("/assets/") || publicStaticPaths.has(url.pathname))) return withSecurityHeaders(await serveAsset(request, env));
-  if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env));
+  if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env, "/app", url.searchParams.get("desktop_challenge")));
   if (method === "GET" && url.pathname === "/api/integrations/google/callback") {
     const stateHash = await sha256Base64Url(url.searchParams.get("state") || "");
     const loginState = await env.DB?.prepare("SELECT state_hash FROM m3gan_login_states WHERE state_hash=? AND expires_at>?").bind(stateHash,new Date().toISOString()).first();
     if (loginState) return withSecurityHeaders(await finishLogin(request,env,authOptions.fetchImpl || fetch));
+  }
+  if (method === "POST" && url.pathname === "/api/auth/desktop/exchange") {
+    if (request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return withSecurityHeaders(errorResponse("Cross-origin request blocked.",403));
+    try {
+      const body = await readJson(request, 2048);
+      const result = await exchangeDesktopCode(env, body.code, body.verifier);
+      return withSecurityHeaders(json({ token: result.sessionToken, email: result.email, expires_at: result.expiresAt }));
+    } catch (error) {
+      return withSecurityHeaders(errorResponse(error.message || "Desktop sign-in could not be completed.", 401));
+    }
   }
   if (method === "GET" && url.pathname === "/auth/logout") return withSecurityHeaders(await endSession(request,env));
   let identity;

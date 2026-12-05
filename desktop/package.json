@@ -1,0 +1,33 @@
+{
+  "name": "megan-desktop",
+  "version": "1.0.0",
+  "description": "Megan AI for Windows — standalone desktop command center",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "39.0.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "site.melyqratech.megan",
+    "productName": "Megan AI",
+    "asar": true,
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "preload.cjs", "login.html", "auth-utils.cjs", "package.json"],
+    "protocols": [{ "name": "Megan desktop sign-in", "schemes": ["megan"] }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "Megan-Setup-${version}-win-x64.exe" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Megan AI"
+    }
+  }
+}

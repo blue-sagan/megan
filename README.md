@@ -36,7 +36,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 ## Current capabilities
 
 - Authenticated cloud chat with tenant-scoped conversation history and usage limits.
-- User-activated browser voice mode with the wake phrase “Hey Megan”, speech recognition and spoken replies (browser/language support varies; no always-on background microphone).
+- Cloudflare Whisper voice transcription and spoken replies in the browser dashboard and Megan Windows desktop client.
 - Six fixed, server-validated assistant personalities: balanced, friendly, concise, professional, coach and creative.
 - User-managed memory used as reference context in Megan's chat.
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
@@ -66,7 +66,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | GitHub, Cloudflare, Supabase, Outlook, WhatsApp | Not connected; provider-specific authorization and connector modules still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
-| Windows companion/offline mode | Deferred |
+| Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
