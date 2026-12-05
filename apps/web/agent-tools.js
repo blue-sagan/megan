@@ -67,5 +67,35 @@
       $("#agent-tools-status").textContent = error.message;
     } finally { button.disabled = false; }
   });
+  const imageForm = $("#agent-image-view-form");
+  imageForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = $("#agent-image-file").files?.[0];
+    const resultHost = $("#agent-image-view-result");
+    const button = $("#agent-image-view-button");
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      resultHost.textContent = "Choose a PNG, JPEG or WebP image no larger than 5 MB.";
+      return;
+    }
+    button.disabled = true;
+    resultHost.textContent = "Analyzing image…";
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const data = await request("/api/tools/view-image", {
+        method: "POST",
+        body: JSON.stringify({
+          image_base64: btoa(binary),
+          mime_type: file.type,
+          prompt: $("#agent-image-question").value.trim()
+        })
+      });
+      resultHost.textContent = data.description || "No image description was returned.";
+    } catch (error) {
+      resultHost.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
   refresh();
 })();
