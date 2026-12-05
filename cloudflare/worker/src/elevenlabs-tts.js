@@ -1,0 +1,62 @@
+export const ARCHER_VOICE_ID = "Fahco4VZzobUeiPqni1S";
+export const MAX_SPEECH_TEXT_LENGTH = 4000;
+
+export async function synthesizeArcherSpeech({ text, apiKey, fetchImpl = fetch }) {
+  const input = typeof text === "string" ? text.trim() : "";
+  if (!input) throw Object.assign(new Error("Speech text is required."), { status: 422 });
+  if (input.length > MAX_SPEECH_TEXT_LENGTH) {
+    throw Object.assign(new Error("Speech text is too long. Split it into shorter phrases."), { status: 413 });
+  }
+  if (typeof apiKey !== "string" || !apiKey.trim()) {
+    throw Object.assign(new Error("ElevenLabs speech is not configured. Megan will use the local voice fallback."), { status: 503 });
+  }
+
+  let upstream;
+  try {
+    upstream = await fetchImpl(
+      "https://api.elevenlabs.io/v1/text-to-speech/" + ARCHER_VOICE_ID + "?output_format=mp3_44100_128",
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": apiKey,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+          text: input,
+          model_id: "eleven_multilingual_v2",
+          voice_settings: {
+            stability: 0.55,
+            similarity_boost: 0.8,
+            style: 0.2,
+            use_speaker_boost: true
+          }
+        })
+      }
+    );
+  } catch {
+    throw Object.assign(new Error("ElevenLabs could not be reached. Megan will use the local voice fallback."), { status: 502 });
+  }
+
+  if (!upstream.ok) {
+    const status = upstream.status === 401 || upstream.status === 403 ? 503 : 502;
+    throw Object.assign(new Error("ElevenLabs speech generation failed. Megan will use the local voice fallback."), { status });
+  }
+  const contentType = upstream.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().includes("audio/")) {
+    throw Object.assign(new Error("ElevenLabs returned an invalid audio response."), { status: 502 });
+  }
+  const audio = await upstream.arrayBuffer();
+  if (!audio.byteLength || audio.byteLength > 8 * 1024 * 1024) {
+    throw Object.assign(new Error("ElevenLabs returned empty or oversized audio."), { status: 502 });
+  }
+  return new Response(audio, {
+    status: 200,
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": String(audio.byteLength),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
