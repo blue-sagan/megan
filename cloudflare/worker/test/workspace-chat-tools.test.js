@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "../src/workspace-chat-tools.js";
+
+const fakeConnectors = {
+  github: {
+    repositories: async () => ({ repositories: [{ full_name: "blue-sagan/megan", private: true, description: "Megan assistant", default_branch: "main" }] }),
+    issues: async input => ({ issues: [{ number: 7, title: input.repository + " issue" }] }),
+    pullRequests: async input => ({ pull_requests: [{ number: 8, title: input.repository + " pull request" }] })
+  },
+  cloudflare: {
+    workers: async () => ({ workers: [{ id: "megan-assistant", modified_on: "2026-12-05T00:00:00Z" }] }),
+    deployments: async input => ({ deployments: [{ script: input.scriptName, version: "v1" }] })
+  },
+  supabase: { projects: async () => ({ projects: [{ name: "Megan DB", ref: "project-ref", status: "ACTIVE" }] }) },
+  outlook: {
+    messages: async () => ({ messages: [{ subject: "Invoice", preview: "Please review this", from: "finance@example.com" }] }),
+    events: async () => ({ events: [{ subject: "Meeting", start: "2026-12-06T09:00:00Z" }] })
+  }
+};
+
+test("detects explicit workspace integration requests and ignores unrelated or negative mentions", () => {
+  assert.deepEqual(detectWorkspaceChatIntent("Show my GitHub repositories"), ["github"]);
+  assert.deepEqual(detectWorkspaceChatIntent("List my Cloudflare Workers"), ["cloudflare"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Check my Supabase projects"), ["supabase"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Show my Outlook inbox"), ["outlook"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Help me write a project plan"), []);
+  assert.deepEqual(detectWorkspaceChatIntent("Do not access GitHub"), []);
+});
+
+test("does not call connected services without explicit intent", async () => {
+  let calls = 0;
+  const connectors = Object.fromEntries(Object.entries(fakeConnectors).map(([key, value]) => [key,
+    Object.fromEntries(Object.keys(value).map(name => [name, async () => { calls += 1; return {}; }]))
+  ]));
+  const result = await fetchWorkspaceChatContext({ intents: [], db: {}, tenantId: "tenant-1", connectors });
+  assert.equal(result, "");
+  assert.equal(calls, 0);
+});
+
+test("uses the active tenant and selected repository for GitHub issue lookup", async () => {
+  let received;
+  const connectors = { ...fakeConnectors, github: { ...fakeConnectors.github, issues: async input => { received = input; return { issues: [{ title: "Open issue" }] }; } } };
+  const result = await fetchWorkspaceChatContext({
+    intents: ["github"],
+    message: "Show issues in blue-sagan/megan",
+    db: {},
+    tenantId: "tenant-123",
+    encryptionKey: new Uint8Array(32),
+    connectors
+  });
+  assert.match(result, /Open issue/);
+  assert.equal(received.tenantId, "tenant-123");
+  assert.equal(received.repository, "blue-sagan/megan");
+});
+
+test("uses read-only Outlook message previews or calendar events based on the request", async () => {
+  const messages = await fetchWorkspaceChatContext({
+    intents: ["outlook"], message: "Check my Outlook inbox",
+    db: {}, tenantId: "tenant-1", connectors: fakeConnectors
+  });
+  assert.match(messages, /Invoice/);
+  const calendar = await fetchWorkspaceChatContext({
+    intents: ["outlook"], message: "Show my Outlook calendar events",
+    db: {}, tenantId: "tenant-1", connectors: fakeConnectors
+  });
+  assert.match(calendar, /Meeting/);
+});
+
+test("limits Cloudflare and Supabase context to metadata", async () => {
+  const result = await fetchWorkspaceChatContext({
+    intents: ["cloudflare", "supabase"], message: "Check my Cloudflare and Supabase projects",
+    db: {}, tenantId: "tenant-1", connectors: fakeConnectors
+  });
+  assert.match(result, /megan-assistant/);
+  assert.match(result, /Megan DB/);
+  assert.match(result, /project metadata only/);
+  assert.match(result, /Worker source code, secrets and production configuration are not accessible/);
+});
