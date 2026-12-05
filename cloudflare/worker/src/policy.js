@@ -17,7 +17,8 @@ const APPROVAL_ACTIONS = new Set([
   "submit_expense_report",
   "purchase_item",
   "publish_post",
-  "reply_review"
+  "reply_review",
+  "launch_app"
 ]);
 
 const BLOCKED_ACTIONS = new Set([
@@ -28,7 +29,6 @@ const BLOCKED_ACTIONS = new Set([
   "transfer_money",
   "execute_payment",
   "install_software",
-  "launch_app",
   "edit_file",
   "run_tests"
 ]);

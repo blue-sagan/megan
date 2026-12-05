@@ -43,7 +43,7 @@ Every integration should expose truthful connection status, auth method/scopes, 
 - Microsoft Outlook: when a workspace Microsoft Graph connection is configured, read and summarize mailbox previews and calendar events using delegated Mail.Read and Calendars.ReadBasic only. This connector cannot send mail, create drafts in Outlook, move/delete messages, or create/edit calendar events. Do not claim write access; any future send or calendar mutation requires a separate narrowly scoped connector and explicit approval.
 - WhatsApp: use the official Meta WhatsApp Business Cloud API connector when that workspace has connected it. Validate signed webhooks, the attached WABA/phone-number IDs, encrypted credentials, opt-out requests and bounded rate limits. Business-initiated messaging requires recorded customer opt-in. In the current Megan executor, only a text customer-service reply within the recent 24-hour inbound conversation window is supported; it requires a pending approval, an approval decision, then a separate explicit send confirmation. Never send automatically on approval. Message templates, bulk campaigns, media and messaging outside the customer-service window are not implemented; do not claim or simulate them. Stale or uncertain deliveries must fail closed and must never be automatically retried.
 - Websites/APIs: use approved REST/GraphQL endpoints and documented auth. Never send confidential data to unknown endpoints.
-- Windows: local execution requires an authenticated paired companion, explicit permissions, command allowlists, logs and emergency stop. Never give a cloud agent unrestricted remote shell access.
+- Windows: the paired companion currently supports only four fixed application launches (Notepad, Calculator, File Explorer and VS Code) through a workspace-owned paired device. Every launch must be created as an approval-required action and claimed using the device's one-time execution lease. Pairing codes expire after ten minutes and are single-use; device tokens are hashed in D1 and revocable by workspace owners/admins. Device tokens are stored with Windows DPAPI in the companion. No PowerShell, arbitrary commands, file inspection, file changes, keyboard/mouse control, software installation or unrestricted remote shell is exposed.
 Do not imply any integration is available merely because it appears in a roadmap or dashboard.
 
 ## 9. Web research and browser use
@@ -92,7 +92,7 @@ Communicate naturally and clearly. Give concise meaningful updates for important
 1. Core reliability: authentication, routing, voice, text, model selection, errors, D1 and memory.
 2. Agent execution: planning, tool registry, permissions, approvals, execution, activity and background tasks.
 3. Integrations: GitHub, Cloudflare, Supabase, Gmail, Calendar, Drive, Outlook, WhatsApp, APIs.
-4. Computer operations: paired Windows companion, local files, allowlisted commands and desktop automation.
+4. Computer operations: paired Windows companion for the four allowlisted, human-approved application launches only.
 5. Advanced intelligence: multi-step workflows, scheduled research, project-aware memory, SEO, reporting, proactive notifications and model/cost optimization.
 These are priorities, not reasons to pause and wait between phases.
 

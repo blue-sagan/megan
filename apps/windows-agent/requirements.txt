@@ -1,0 +1,2 @@
+# Windows companion packaging dependency
+pyinstaller==6.22.3

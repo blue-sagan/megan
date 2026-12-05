@@ -42,7 +42,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
-- Unknown and destructive actions, shell execution, financial transfers and desktop control remain blocked.
+- Only fixed Windows application launches (Notepad, Calculator, File Explorer and VS Code) can be requested, and each requires human approval through a paired Windows companion. PowerShell, arbitrary shell commands, local file operations, keyboard/mouse control, software installation, financial transfers and destructive actions remain blocked.
 - WhatsApp free-form customer-service replies have an official Meta Cloud API executor, but require an approval decision and a separate explicit send confirmation. Other external messages, publishing, form submissions, booking confirmations and purchases remain approval-gated without executors.
 
 ## Voice mode and personalities
@@ -70,7 +70,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | WhatsApp | Official Meta Cloud API connector implemented; owner/admin supplies workspace credentials, receives signed webhooks, views encrypted inbound messages, and can send only an explicitly approved and separately confirmed text reply within the customer-service window |
 | Slack | Not connected |
 | External actions | WhatsApp support-reply executor available with two-step approval/confirmation; other sending, publishing, submissions, bookings and purchases remain approval-queue only |
-| Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
+| Megan Windows desktop client | Electron installer plus a separately packaged paired Windows companion; the companion can launch only four fixed applications after user approval |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
@@ -177,6 +177,21 @@ The official Meta WhatsApp Business Cloud API connector is workspace-scoped. D1 
 
 Megan does not support broadcast campaigns, bulk messaging, templates, WhatsApp groups, media sending or automatic send-on-approval in this release. Obtain and document customers' opt-in consent before business-initiated messaging, send only relevant expected messages, and promptly honor opt-outs. Review the current [WhatsApp Business Messaging Policy](https://business.facebook.com/business/learn/lessons/whatsapp-business-policy-compliance) and [WhatsApp Business Platform API documentation](https://developers.facebook.com/docs/whatsapp/cloud-api/).
 
+
+## Pairing the Megan Windows companion
+
+The optional Windows companion is a native executable that connects to the Megan Worker over HTTPS. It is deliberately limited to four application launches: Notepad, Calculator, File Explorer and Visual Studio Code (if `code` is available on PATH). It has no PowerShell, shell, arbitrary process, file, keyboard/mouse, software-installation or unattended-control capability.
+
+1. Sign in to Megan using Google, then open **Connections → Windows companion**.
+2. Enter a device name and generate a one-time pairing code. It expires after ten minutes and can be used only once.
+3. Download and run `Megan-Windows-Companion.exe --pair` on the Windows computer. Paste the pairing code at the prompt. The returned device credential is stored using Windows DPAPI for the current user.
+4. Keep the companion running when you want it to receive approved app launches. Revoke a paired device from Megan at any time to block future claims.
+5. To launch an application, select it in the Windows companion card and send the request to the Approvals inbox. Megan will not claim the action until a workspace user approves it.
+
+The server stores only a SHA-256 hash of each device credential. Device API routes require HTTPS and a valid bearer credential. Each app launch uses a one-time execution lease. Revoking a device prevents future claims; it cannot close an application that has already started. The initial unsigned executable may trigger Windows SmartScreen; do not disable security protections to bypass the warning.
+
+The native companion is built and tested by the Windows desktop workflow. The executable is published in the dedicated Windows companion GitHub release when a main-branch build succeeds. Instructions and source are in `apps/windows-agent/README.md`.
+
 ## Cloudflare and model usage
 
 The Worker source and deployment configuration live in `cloudflare/worker`. Production uses a dedicated Megan D1 database, a restricted Access app and the AI binding. No Melyqra Pay or iHotel resources are reused.
@@ -195,7 +210,7 @@ npm run check
 
 ## Deferred local/offline phase
 
-The Windows companion, local Ollama runtime, PC control, offline buffering and local file access remain deferred until the online product is established.
+The first secure Windows companion milestone is implemented for the four allowlisted application launches above. Broader local file access, keyboard/mouse automation, arbitrary shell commands, a local Ollama runtime and offline operation remain disabled.
 
 ## Project boundaries
 

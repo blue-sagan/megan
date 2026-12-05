@@ -41,7 +41,6 @@ test("blocks financial transfers, irreversible operations and desktop-only actio
     "transfer_money",
     "execute_payment",
     "install_software",
-    "launch_app",
     "edit_file",
     "run_tests",
     "unknown"
@@ -69,4 +68,11 @@ test("accepts only built-in assistant personalities and always returns safe inst
 
 test("classifies WhatsApp text delivery as approval-required", () => {
   assert.equal(classifyAction("send_whatsapp_message"), "requires_approval");
+});
+
+
+test("blocks arbitrary shell execution even though the four allowlisted app launches require approval", () => {
+  assert.equal(classifyAction("launch_app"), "requires_approval");
+  assert.equal(classifyAction("run_command"), "blocked");
+  assert.equal(classifyAction("install_software"), "blocked");
 });
