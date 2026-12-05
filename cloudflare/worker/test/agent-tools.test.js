@@ -15,7 +15,7 @@ test("publishes the requested agent tool catalog with honest capability status",
 test("does not execute code when the isolated sandbox binding is missing", async () => {
   await assert.rejects(
     executeAgentTool({ tool: "code_execution", args: { code: "1+1" }, env: {}, approved: true, tenantId: "tenant-a" }),
-    /isolated code sandbox is not configured/i
+    /dynamic workers are not configured/i
   );
 });
 
@@ -76,4 +76,31 @@ test("writes text files only under the authenticated workspace prefix", async ()
   assert.equal(writtenKey, "tenant-a/notes/plan.txt");
   assert.equal(writtenContent, "approved content");
   assert.equal(result.written, true);
+});
+
+test("executes approved JavaScript only in a network-isolated Dynamic Worker", async () => {
+  let workerCode;
+  let options;
+  const result = await executeAgentTool({
+    tool: "code_execution",
+    args: { language: "javascript", code: "return 6 * 7;" },
+    tenantId: "tenant-a",
+    approved: true,
+    env: {
+      LOADER: {
+        load(value) {
+          options = value;
+          workerCode = value.modules["code.js"];
+          return { getEntrypoint(name) {
+            assert.equal(name, "Code");
+            return { evaluate: async () => 42 };
+          } };
+        }
+      }
+    }
+  });
+  assert.equal(result.result, 42);
+  assert.equal(options.globalOutbound, null);
+  assert.equal(options.limits.cpuMs, 50);
+  assert.match(workerCode, /return 6 \* 7/);
 });
