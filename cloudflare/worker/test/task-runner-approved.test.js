@@ -88,4 +88,5 @@ test("stale approved executions fail closed instead of being automatically retri
   assert.equal(count, 1);
   assert.match(captured.sql, /CASE WHEN decision = 'requires_approval' THEN 'failed' ELSE 'queued' END/);
   assert.match(captured.sql, /delivery status is unknown/);
+  assert.match(captured.sql, /execution_agent_id = NULL/);
 });
