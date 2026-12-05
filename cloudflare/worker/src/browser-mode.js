@@ -18,8 +18,8 @@ export function normalizePublicPageUrl(value) {
     throw new TypeError("Enter a valid public HTTPS webpage URL.");
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/\\.$/, "");
-  const isIpv4Literal = /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host);
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  const isIpv4Literal = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
   const isIpv6Literal = host.startsWith("[") && host.endsWith("]");
   const blockedSuffix = BLOCKED_HOST_SUFFIXES.some(suffix => host === suffix.slice(1) || host.endsWith(suffix));
 
