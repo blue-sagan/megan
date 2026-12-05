@@ -71,7 +71,7 @@ export function listWorkspaceToolCapabilities({ ai, files } = {}) {
     { id: "view_images", name: "Image understanding", available: aiReady, approval: "read_only" },
     { id: "code_execution", name: "Isolated code execution", available: false, reason: "Requires a separately provisioned isolated execution service." },
     { id: "video_creation", name: "Video generation", available: false, reason: "Third-party model billing is not enabled for this workspace." },
-    { id: "programmatic_tool_calling", name: "Programmatic tool calling", available: false, reason: "Per-tool approval workflow is not yet enabled." }
+    { id: "programmatic_tool_calling", name: "Programmatic tool calling", available: aiReady, approval: "Reads may execute directly; writes and image generation require approval." }
   ];
 }
 
