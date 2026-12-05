@@ -18,6 +18,8 @@ function action(kind, summary, payload, details = "Requested from Megan chat.") 
 export function parsePcControlIntent(message) {
   const value = typeof message === "string" ? message.trim() : "";
   if (!value || value.length > 4000) return null;
+  if (/\b(?:don't|do not|never|avoid|shouldn't|wouldn't)\b/i.test(value)) return null;
+  if (/^(?:how do i|how can i|what is|what are|why|explain|teach me how to|show me how to)\b/i.test(value)) return null;
   let match = value.match(/\b(?:open|launch|start)\s+(?:the\s+)?(notepad|calculator|file explorer|explorer|visual studio code|vscode|microsoft edge|edge|google chrome|chrome|microsoft word|word|microsoft excel|excel|powerpoint|power point|outlook)\b/i);
   if (match) return action("launch_app", "Launch " + match[1] + " on Windows", { app_id: APPS[match[1].toLowerCase()] });
   match = value.match(/\b(?:open|browse|list|show)\s+(?:my\s+)?(Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\s+folder)?\b/i);
