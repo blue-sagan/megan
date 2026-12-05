@@ -46,6 +46,21 @@ export async function claimApprovedAction(db, ownerId, actionId, now = new Date(
   return { token, attemptCount: Number(claimed.attempt_count) || 1, claimedAt: updatedAt };
 }
 
+export async function saveActionProgress(db, ownerId, actionId, token, progress, now = new Date()) {
+  requireDb(db);
+  if (typeof ownerId !== "string" || !ownerId.trim()) throw new TypeError("An authenticated owner is required.");
+  if (typeof actionId !== "string" || !actionId.trim()) throw new TypeError("An action ID is required.");
+  if (typeof token !== "string" || !token.trim()) throw new TypeError("An action lease token is required.");
+  if (typeof progress !== "string" || progress.length > 32_000) throw new TypeError("Action progress must be a string of at most 32000 characters.");
+  const updatedAt = isoTimestamp(now);
+  const result = await db.prepare(
+    `UPDATE actions
+        SET result = ?, updated_at = ?
+      WHERE id = ? AND owner_id = ? AND status = 'executing' AND execution_token = ?`
+  ).bind(progress, updatedAt, actionId, ownerId, token).run();
+  return Number(result.meta?.changes) === 1;
+}
+
 export async function completeAction(db, ownerId, actionId, token, status, result, now = new Date()) {
   requireDb(db);
   if (typeof ownerId !== "string" || !ownerId.trim()) throw new TypeError("An authenticated owner is required.");
