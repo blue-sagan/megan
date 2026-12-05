@@ -112,10 +112,12 @@
     if (ramMeter) ramMeter.style.width = (ram ?? 0) + "%";
     set("dashboard-telemetry-note", freshTelemetry ? "Latest authenticated Windows snapshot · " + formatTime(agentList.find(agent => agent.telemetry === freshTelemetry)?.telemetry_updated_at) : "Waiting for authenticated Windows telemetry. Missing or stale values are not estimated.");
   }
+  let trackedActionCount = 0;
   function renderMemory(actions) {
+    if (Array.isArray(actions)) trackedActionCount = actions.length;
     const messages = document.querySelectorAll("#chat-messages .chat-message").length;
     set("dashboard-session-messages", String(messages));
-    set("dashboard-action-count", String(actions.length));
+    set("dashboard-action-count", String(trackedActionCount));
   }
   async function refresh() {
     const [health, providers, google, microsoft, me, agents, actions, agentProfiles] = await Promise.all([
