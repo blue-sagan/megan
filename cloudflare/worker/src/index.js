@@ -204,7 +204,7 @@ async function runQueuedPreparationActions(env, fetchImpl = fetch) {
 }
 
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
-  const body = await readJson(request);
+  const body = await readJson(request, 64 * 1024);
   const kind = typeof body.kind === "string" ? body.kind : "";
   const decision = classifyAction(kind);
   if (decision === "blocked") {
