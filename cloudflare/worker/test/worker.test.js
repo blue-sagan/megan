@@ -395,7 +395,7 @@ test("inspects a public webpage through Browser Run only for an authenticated wo
   const response = await handleRequest(
     new Request("https://agent.example.test/api/browser/inspect", {
       method: "POST",
-      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json" },
+      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json", "Origin": "https://agent.example.test" },
       body: JSON.stringify({ url: "https://example.com/article#section" })
     }),
     {
@@ -427,7 +427,7 @@ test("rejects unsafe browser destinations before launching Browser Run", async (
   const response = await handleRequest(
     new Request("https://agent.example.test/api/browser/inspect", {
       method: "POST",
-      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json" },
+      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json", "Origin": "https://agent.example.test" },
       body: JSON.stringify({ url: "http://127.0.0.1/" })
     }),
     {
