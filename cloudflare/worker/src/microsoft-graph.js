@@ -149,9 +149,10 @@ export async function startWorkspaceMicrosoftOAuth({
   const state = newState();
   const pkce = await createPkcePair();
   const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+  const encryptedVerifier = await encryptProviderSecret(pkce.verifier, encryptionKey);
   await db.prepare(
-    "INSERT INTO tenant_microsoft_oauth_states(state_hash,tenant_id,started_by,code_verifier,created_at,expires_at) VALUES(?,?,?,?,?,?)"
-  ).bind(await hashState(state), tenantId, userId, pkce.verifier, timestamp, expiresAt).run();
+    "INSERT INTO tenant_microsoft_oauth_states(state_hash,tenant_id,started_by,encrypted_code_verifier,created_at,expires_at) VALUES(?,?,?,?,?,?)"
+  ).bind(await hashState(state), tenantId, userId, encryptedVerifier, timestamp, expiresAt).run();
 
   return {
     authorization_url: microsoftAuthUrl({
@@ -179,7 +180,7 @@ export async function completeWorkspaceMicrosoftOAuth({
   if (!state || state.length > 256) throw fail("Microsoft OAuth state is missing or invalid.", 400);
   const stateHash = await hashState(state);
   const pending = await db.prepare(
-    "SELECT tenant_id,started_by,code_verifier,expires_at FROM tenant_microsoft_oauth_states WHERE state_hash=? AND tenant_id=? AND expires_at>?"
+    "SELECT tenant_id,started_by,encrypted_code_verifier,expires_at FROM tenant_microsoft_oauth_states WHERE state_hash=? AND tenant_id=? AND expires_at>?"
   ).bind(stateHash, tenantId, now.toISOString()).first();
   if (!pending) throw fail("Microsoft OAuth state is invalid, expired or already used. Start the connection again.", 400);
   if (pending.started_by !== userId) throw fail("Microsoft OAuth session does not match the user who started the connection.", 403);
@@ -205,7 +206,7 @@ export async function completeWorkspaceMicrosoftOAuth({
       code,
       redirect_uri: REDIRECT_URI,
       grant_type: "authorization_code",
-      code_verifier: pending.code_verifier,
+      code_verifier: await decryptProviderSecret(pending.encrypted_code_verifier, encryptionKey),
       scope: MICROSOFT_SCOPES.join(" ")
     }
   });
