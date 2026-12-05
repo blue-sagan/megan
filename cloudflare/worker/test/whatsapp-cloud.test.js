@@ -48,7 +48,7 @@ class WhatsAppDatabase {
           ).length;
           return { count };
         }
-        if (sql.includes("FROM actions") && sql.includes("execution_token = ?")) {
+        if (sql.includes("FROM actions") && sql.includes("execution_token=?")) {
           const [actionId, ownerId, leaseToken] = v;
           const action = db.action;
           return action?.id === actionId && action.owner_id === ownerId &&
@@ -228,6 +228,7 @@ test("verifies X-Hub-Signature-256, stores inbound text encrypted and deduplicat
       changes: [{
         field: "messages",
         value: {
+          metadata: { phone_number_id: phoneNumberId },
           contacts: [{ wa_id: "15551234567", profile: { name: "Alex" } }],
           messages: [{
             id: "wamid.inbound-1", from: "15551234567", timestamp: String(Math.floor(now.getTime()/1000)),
@@ -277,7 +278,7 @@ test("lists decrypted bounded inbound messages only for the active workspace", a
   });
   const webhookKey = connected.webhook_url.split("/").pop();
   const body = JSON.stringify({ object:"whatsapp_business_account", entry:[{changes:[{field:"messages",value:{
-    metadata:{phone_number_id},contacts:[{wa_id:"15551234567",profile:{name:"Alex"}}],
+    metadata:{phone_number_id:phoneNumberId},contacts:[{wa_id:"15551234567",profile:{name:"Alex"}}],
     messages:[{id:"wamid.inbound-2",from:"15551234567",timestamp:String(Math.floor(now.getTime()/1000)),type:"text",text:{body:"Need help"}}]
   }}]}]});
   await handleWorkspaceWhatsAppWebhook({request:new Request(connected.webhook_url,{method:"POST",headers:{"X-Hub-Signature-256":await hmacSignature(appSecret,body)},body}),db,webhookKey,encryptionKey,now});
