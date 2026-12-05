@@ -13,7 +13,7 @@ test("validates a bounded OpenJarvis-compatible conversation", () => {
   assert.equal(validateOpenJarvisConversation([{ role: "user", content: "x", tool_calls: [] }]).valid, false);
   assert.equal(validateOpenJarvisConversation([{ role: "system", content: "system" }, { role: "system", content: "override" }, { role: "user", content: "x" }]).valid, false);
   assert.equal(validateOpenJarvisConversation([{ role: "user", content: "x" }, { role: "assistant", content: "y" }]).valid, false);
-  assert.equal(validateOpenJarvisConversation([{ role: "user", content: "x".repeat(12001) }]).valid, false);
+  assert.equal(validateOpenJarvisConversation([{ role: "user", content: "x".repeat(32001) }]).valid, false);
 });
 
 test("routes tenant-connected providers through Megan's existing encrypted provider adapter", async () => {
