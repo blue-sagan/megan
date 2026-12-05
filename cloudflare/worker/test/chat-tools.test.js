@@ -31,6 +31,7 @@ test("loads only explicitly requested Gmail metadata and bounds the result", asy
   const requests = [];
   const result = await fetchGoogleChatContext({
     intents: ["gmail"],
+    message: "Show my unread Gmail messages",
     grantedScopes: scopes,
     getAccessToken: async () => "short-lived-token",
     fetchImpl: async (url, init) => {
@@ -49,6 +50,7 @@ test("loads only explicitly requested Gmail metadata and bounds the result", asy
   assert.match(result, /sender@example.com/);
   assert.match(result, /Invoice/);
   assert.equal(requests.length, 2);
+  assert.match(requests[0].url, /is%3Aunread/);
   assert.ok(requests.every(item => item.url.startsWith("https://gmail.googleapis.com/")));
   assert.ok(requests.every(item => item.init.headers.Authorization === "Bearer short-lived-token"));
   assert.ok(requests.every(item => !item.url.includes("format=full")));
