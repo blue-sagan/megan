@@ -22,7 +22,7 @@ test("does not execute code when the isolated sandbox binding is missing", async
 test("rejects dangerous file paths before touching storage", async () => {
   let touched = false;
   await assert.rejects(
-    executeAgentTool({ tool: "file_access", args: { operation: "read", path: "../other-tenant/secret.txt" }, env: { FILES: { get: async () => { touched = true; } } }, tenantId: "tenant-a" }),
+    executeAgentTool({ tool: "file_access", args: { operation: "read", path: "../other-tenant/secret.txt" }, env: { FILES: { list: async () => ({ objects: [] }), get: async () => { touched = true; } } }, tenantId: "tenant-a" }),
     /invalid file path/i
   );
   assert.equal(touched, false);
