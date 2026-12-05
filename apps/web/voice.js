@@ -225,7 +225,10 @@
     clearTimeout(resumeTimer);
     resumeTimer = window.setTimeout(() => {
       speaking = false;
-      if (!listening || !stream) return;
+      if (!listening || !stream) {
+        setStatus("Voice is off");
+        return;
+      }
       stream.getAudioTracks().forEach(track => { track.enabled = true; });
       waitingForCommand = true;
       setStatus("Voice conversation active · speak your next request");
@@ -545,7 +548,7 @@
       waitingForCommand = true;
       setStatus("Megan stopped speaking. I'm listening.");
       startSegment();
-    }
+    } else setStatus("Megan stopped speaking");
   });
   language?.addEventListener("change", () => {
     if (listening) {
