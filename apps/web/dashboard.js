@@ -13,7 +13,11 @@
   function renderPlatforms(items) {
     const host = $("dashboard-platforms");
     if (!host) return;
-    host.innerHTML = items.map(item => '<div class="dashboard-platform"><span>' + safe(item.name) + '</span><b class="' + (item.connected ? "is-connected" : "is-disconnected") + '">' + (item.connected ? "Connected" : "Not connected") + '</b></div>').join("");
+    host.innerHTML = items.map(item => {
+      const state = item.available === false ? "Unavailable" : item.connected ? "Connected" : "Not connected";
+      const className = item.available === false ? "is-unavailable" : item.connected ? "is-connected" : "is-disconnected";
+      return '<div class="dashboard-platform"><span>' + safe(item.name) + '</span><b class="' + className + '">' + state + '</b></div>';
+    }).join("");
   }
   function renderEvents(events) {
     const host = $("dashboard-events");
@@ -50,12 +54,12 @@
     set("dashboard-ram", "Unavailable");
     set("dashboard-network", activeAgent ? "Device online · telemetry unavailable" : "Unavailable");
     renderPlatforms([
-      {name:"Google",connected:google?.connected === true},
-      {name:"GitHub",connected:(await get("/api/workspace/github/status").catch(()=>null))?.connected === true},
-      {name:"Cloudflare",connected:(await get("/api/workspace/cloudflare/status").catch(()=>null))?.connected === true},
-      {name:"Supabase",connected:(await get("/api/integrations/supabase/status").catch(()=>null))?.connected === true},
-      {name:"Microsoft",connected:microsoft?.connected === true},
-      {name:"WhatsApp",connected:(await get("/api/workspace/whatsapp/status").catch(()=>null))?.connected === true}
+      {name:"Google",available:google !== null,connected:google?.connected === true},
+      {name:"GitHub",available:true,connected:(await get("/api/workspace/github/status").catch(()=>null))?.connected === true},
+      {name:"Cloudflare",available:true,connected:(await get("/api/workspace/cloudflare/status").catch(()=>null))?.connected === true},
+      {name:"Supabase",available:true,connected:(await get("/api/integrations/supabase/status").catch(()=>null))?.connected === true},
+      {name:"Microsoft",available:microsoft !== null,connected:microsoft?.connected === true},
+      {name:"WhatsApp",available:true,connected:(await get("/api/workspace/whatsapp/status").catch(()=>null))?.connected === true}
     ]);
     renderAlerts(Array.isArray(actions?.actions) ? actions.actions : Array.isArray(actions) ? actions : []);
     const eventRequests = [];
