@@ -97,7 +97,7 @@ export async function authenticateDesktopAgent({ db, token, now = new Date() }) 
   if (typeof token !== "string" || token.length < 40 || token.length > 64) return null;
   const tokenHash = await hashSecret(token);
   const agent = await db.prepare(
-    "SELECT id, tenant_id, user_id, device_name, created_at, last_seen_at FROM desktop_agents WHERE token_hash=? AND revoked_at IS NULL"
+    "SELECT a.id, a.tenant_id, a.user_id, a.device_name, a.created_at, a.last_seen_at FROM desktop_agents a JOIN tenants t ON t.id=a.tenant_id AND t.status='active' JOIN users u ON u.id=a.user_id AND u.status='active' WHERE a.token_hash=? AND a.revoked_at IS NULL"
   ).bind(tokenHash).first();
   if (!agent) return null;
   await db.prepare("UPDATE desktop_agents SET last_seen_at=? WHERE id=? AND revoked_at IS NULL")
