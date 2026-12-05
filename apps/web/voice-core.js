@@ -75,7 +75,15 @@
     return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi" })[voice.language] || null;
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, kokoroLanguageForVoice });
+  function canUseKokoroVoice(voiceId, language) {
+    const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
+    if (!voice) return false;
+    const requested = String(language || "").toLowerCase().split("-")[0];
+    const supported = voice.language.toLowerCase().split("-")[0];
+    return Boolean(requested && requested === supported);
+  }
+
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, kokoroLanguageForVoice, canUseKokoroVoice });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
