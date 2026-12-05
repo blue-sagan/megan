@@ -370,6 +370,76 @@ class FakeChatDatabase {
   }
 }
 
+test("exposes Cloud Browser availability without requiring a Windows companion", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/browser/status", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, BROWSER: { quickAction: async () => new Response("{}") } },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.available, true);
+  assert.equal(payload.provider, "cloudflare_browser_run");
+  assert.equal(payload.mode, "read_only");
+  assert.equal(payload.requires_windows_companion, false);
+});
+
+test("inspects a public webpage through Browser Run only for an authenticated workspace", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let visitedUrl = null;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/browser/inspect", {
+      method: "POST",
+      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://example.com/article#section" })
+    }),
+    {
+      ...fixture.env,
+      BROWSER: {
+        quickAction: async (action, options) => {
+          visitedUrl = options.url;
+          assert.equal(action, "markdown");
+          return new Response(JSON.stringify({ success: true, result: "# Example\n\nPublic content" }), {
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+      }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(visitedUrl, "https://example.com/article");
+  assert.equal(payload.markdown, "# Example\n\nPublic content");
+  assert.equal(payload.untrusted_content, true);
+  assert.equal(payload.mode, "read_only");
+});
+
+test("rejects unsafe browser destinations before launching Browser Run", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let browserCalls = 0;
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/browser/inspect", {
+      method: "POST",
+      headers: { "Cf-Access-Jwt-Assertion": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "http://127.0.0.1/" })
+    }),
+    {
+      ...fixture.env,
+      BROWSER: { quickAction: async () => { browserCalls += 1; return new Response("{}"); } }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  assert.equal(response.status, 422);
+  assert.equal(browserCalls, 0);
+});
+
 test("serves an online-first Megan capability manifest without claiming connectors are live", async () => {
   const fixture = await createAccessFixture();
   const token = await fixture.signToken();
