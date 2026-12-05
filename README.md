@@ -66,7 +66,8 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | GitHub | Per-workspace encrypted fine-grained token connector for selected repositories; read-only metadata, issues, pull requests, branches and recent commits |
 | Cloudflare | Per-workspace encrypted API token connector for read-only Worker metadata and deployment history; workspace owner/admin must connect a scoped token |
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
-| Microsoft Outlook | Per-workspace Entra app registration and OAuth connector; read-only inbox previews and calendar events; owner/admin must configure and authorize |\n| WhatsApp | Not connected; official WhatsApp Business provider authorization and approved-action controls still to implement |
+| Microsoft Outlook | Per-workspace Entra app registration and OAuth connector; read-only inbox previews and calendar events; owner/admin must configure and authorize |
+| WhatsApp | Not connected; official WhatsApp Business provider authorization and approved-action controls still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
