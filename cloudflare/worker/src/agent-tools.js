@@ -182,7 +182,7 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
         mainModule: python ? "code.py" : "code.js",
         modules: { [python ? "code.py" : "code.js"]: source },
         globalOutbound: null,
-        limits: { cpuMs: 50 }
+        limits: { cpuMs: 10 }
       });
       const entrypoint = sandbox.getEntrypoint("Code");
       const result = await entrypoint.evaluate();
