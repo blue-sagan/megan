@@ -160,13 +160,29 @@ function renderTaskResult(item) {
         url: safeHttpUrl(source.url)
       })).filter(source => source.url)
     : [];
-  if (!text && !sources.length) return "";
+  const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
+  if (!text && !sources.length && !workflowSteps.length) return "";
   const links = sources.length
     ? `<ul class="task-result-sources">${sources.map(source =>
         `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
       ).join("")}</ul>`
     : "";
-  return `<details class="task-result"><summary>View result${sources.length ? ` · ${sources.length} sources` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}</details>`;
+  const workflow = workflowSteps.length
+    ? `<ol class="task-workflow-steps">${workflowSteps.map(step => {
+        const stepText = typeof step.result?.text === "string"
+          ? step.result.text
+          : typeof step.error === "string" ? step.error : "No result details returned.";
+        const stepSources = Array.isArray(step.result?.sources)
+          ? step.result.sources.map(source => {
+              const url = safeHttpUrl(source.url);
+              return url ? `<li><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || url)}</a></li>` : "";
+            }).join("")
+          : "";
+        return `<li><strong>${escapeHtml(step.summary || step.kind || "Workflow step")}</strong> · ${escapeHtml(step.status || "unknown")}<p>${escapeHtml(stepText)}</p>${stepSources ? `<ul class="task-result-sources">${stepSources}</ul>` : ""}</li>`;
+      }).join("")}</ol>`
+    : "";
+  const totalSources = sources.length + workflowSteps.reduce((count, step) => count + (Array.isArray(step.result?.sources) ? step.result.sources.length : 0), 0);
+  return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}</details>`;
 }
 function renderActivity(items) {
   const host = $("#activity-rows");
