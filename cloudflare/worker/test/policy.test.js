@@ -36,12 +36,10 @@ test("requires approval for external communication, submissions, bookings and pu
 test("blocks financial transfers, irreversible operations and desktop-only actions", () => {
   for (const kind of [
     "run_command",
-    "delete_file",
     "delete_account",
     "change_password",
     "transfer_money",
     "execute_payment",
-    "install_software",
     "edit_file",
     "run_tests",
     "unknown"
@@ -89,4 +87,10 @@ test("keeps destructive PC actions approval-gated and arbitrary shell execution 
   assert.equal(classifyAction("delete_file", "x"), "requires_approval");
   assert.equal(classifyAction("install_software", "x"), "requires_approval");
   assert.equal(classifyAction("run_command", "x"), "blocked");
+});
+
+test("requires approval for destructive local PC changes even in X-Mode", () => {
+  for (const kind of ["delete_file", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"]) {
+    assert.equal(classifyAction(kind, "x"), "requires_approval", kind);
+  }
 });
