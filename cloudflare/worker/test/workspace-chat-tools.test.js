@@ -43,7 +43,7 @@ test("uses the active tenant and selected repository for GitHub issue lookup", a
   const connectors = { ...fakeConnectors, github: { ...fakeConnectors.github, issues: async input => { received = input; return { issues: [{ title: "Open issue" }] }; } } };
   const result = await fetchWorkspaceChatContext({
     intents: ["github"],
-    message: "Show issues in blue-sagan/megan",
+    message: "Show issues in https://github.com/blue-sagan/megan",
     db: {},
     tenantId: "tenant-123",
     encryptionKey: new Uint8Array(32),
