@@ -34,7 +34,7 @@ test("scopes file reads to the authenticated tenant prefix", async () => {
     tool: "file_access",
     args: { operation: "read", path: "reports/summary.txt" },
     tenantId: "tenant-a",
-    env: { FILES: { get: async key => { requestedKey = key; return { text: async () => "ok" }; } } }
+    env: { FILES: { list: async () => ({ objects: [] }), get: async key => { requestedKey = key; return { text: async () => "ok" }; } } }
   });
   assert.equal(requestedKey, "tenant-a/reports/summary.txt");
   assert.equal(result.content, "ok");
