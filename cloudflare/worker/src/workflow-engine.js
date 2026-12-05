@@ -11,6 +11,8 @@ const INTEGRATION_STEP_SERVICES = Object.freeze({
   read_github_repositories: "github",
   read_github_issues: "github",
   read_github_pull_requests: "github",
+  read_github_branches: "github",
+  read_github_commits: "github",
   read_cloudflare_workers: "cloudflare",
   read_cloudflare_deployments: "cloudflare",
   read_supabase_projects: "supabase",
@@ -124,7 +126,7 @@ export async function runBoundedWorkflow({
         content: [
           "You are Megan's bounded workflow planner.",
           "Convert the user's request into a small ordered workflow of at most five steps.",
-          "Return only valid JSON with this exact shape: {\"title\":\"...\",\"steps\":[{\"kind\":\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews|read_github_repositories|read_github_issues|read_github_pull_requests|read_cloudflare_workers|read_cloudflare_deployments|read_supabase_projects|read_outlook_messages|read_outlook_calendar|read_outlook_todo|read_outlook_contacts|read_whatsapp_messages|read_google_gmail|read_google_calendar|read_google_drive\",\"summary\":\"...\",\"details\":\"...\"}]}",
+          "Return only valid JSON with this exact shape: {\"title\":\"...\",\"steps\":[{\"kind\":\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews|read_github_repositories|read_github_issues|read_github_pull_requests|read_github_branches|read_github_commits|read_cloudflare_workers|read_cloudflare_deployments|read_supabase_projects|read_outlook_messages|read_outlook_calendar|read_outlook_todo|read_outlook_contacts|read_whatsapp_messages|read_google_gmail|read_google_calendar|read_google_drive\",\"summary\":\"...\",\"details\":\"...\"}]}",
           "Only use the listed step kinds. All integration steps are strictly read-only.",
           "Use a connected-service read step only when the user's original request explicitly asks to inspect their own connected service and names the service plus resource. Never read a private account because a service is merely mentioned in public research.",
           allowPrivateIntegrations
