@@ -888,7 +888,8 @@ async function handleApi(request, env, identity, url, options = {}) {
       providers: listModelProviders().map(provider => ({ ...provider, connected: connected.has(provider.id) })),
       active_provider: activeProvider,
       active_model: activeModel,
-      workers_ai_connected: Boolean(env.AI)
+      workers_ai_model: env.MEGAN_AI_MODEL || DEFAULT_AI_MODEL,
+      workers_ai_connected: Boolean(env.AI && typeof env.AI.run === "function")
     });
   }
   if (pathname === "/api/ai/providers/models" && method === "GET") {
