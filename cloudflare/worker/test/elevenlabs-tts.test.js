@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { synthesizeArcherSpeech, ARCHER_VOICE_ID } from "../src/elevenlabs-tts.js";
+import { synthesizeArcherSpeech, checkElevenLabsConnection, ARCHER_VOICE_ID } from "../src/elevenlabs-tts.js";
 
 test("sends bounded text to the configured Archer voice and returns MP3 audio", async () => {
   let request;
@@ -37,4 +37,28 @@ test("does not expose provider response bodies or credentials when synthesis fai
     apiKey: "test-secret",
     fetchImpl: async () => new Response("private provider diagnostics", { status: 401 })
   }), error => error.status === 503 && !error.message.includes("private provider diagnostics") && !error.message.includes("test-secret"));
+});
+
+
+test("checks ElevenLabs credentials without generating speech or consuming characters", async () => {
+  let request;
+  const result = await checkElevenLabsConnection({
+    apiKey: "test-secret",
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return Response.json({ user_id: "private-id", subscription: { tier: "creator" } });
+    }
+  });
+  assert.equal(request.url, "https://api.elevenlabs.io/v1/user");
+  assert.equal(request.options.method, "GET");
+  assert.equal(request.options.headers["xi-api-key"], "test-secret");
+  assert.deepEqual(result, { configured: true, connected: true, message: "ElevenLabs connection is ready." });
+});
+
+test("reports invalid credentials without exposing provider details", async () => {
+  const result = await checkElevenLabsConnection({
+    apiKey: "test-secret",
+    fetchImpl: async () => new Response("private provider response", { status: 401 })
+  });
+  assert.deepEqual(result, { configured: true, connected: false, message: "ElevenLabs rejected the API key. Check that the key is active and has text-to-speech access." });
 });
