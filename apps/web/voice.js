@@ -28,6 +28,8 @@
   let kokoro = null;
   let speechAudioContext = null;
   let speechAudioSource = null;
+  let elevenLabsAudio = null;
+  let elevenLabsAudioUrl = "";
   let speechGeneration = 0;
   let transcriptionController = null;
   let transcriptionFailureCount = 0;
@@ -117,6 +119,14 @@
     const systemVoices = availableVoices();
     voiceChoice.replaceChildren();
 
+    const premiumGroup = document.createElement("optgroup");
+    premiumGroup.label = "Cloud neural voice · ElevenLabs";
+    const archer = document.createElement("option");
+    archer.value = "elevenlabs:Fahco4VZzobUeiPqni1S";
+    archer.textContent = "Archer · British male · natural conversational";
+    premiumGroup.append(archer);
+    voiceChoice.append(premiumGroup);
+
     const openGroup = document.createElement("optgroup");
     openGroup.label = "Open-source neural voices · Kokoro";
     for (const voice of catalog) {
@@ -186,6 +196,8 @@
     segmentTimer = null;
     resumeTimer = null;
     window.speechSynthesis?.cancel();
+    if (elevenLabsAudio) { elevenLabsAudio.pause(); elevenLabsAudio.src = ""; elevenLabsAudio = null; }
+    if (elevenLabsAudioUrl) { URL.revokeObjectURL(elevenLabsAudioUrl); elevenLabsAudioUrl = ""; }
     if (speechAudioSource) {
       try { speechAudioSource.stop(); } catch {}
       speechAudioSource = null;
@@ -452,6 +464,50 @@
     });
   }
 
+
+  async function playElevenLabsAudio(text, generation) {
+    const response = await fetch("/api/voice/synthesize", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload?.detail || "Archer speech generation is unavailable.");
+    }
+    const blob = await response.blob();
+    if (!blob.size || !core.shouldContinueSpeech(generation, speechGeneration)) return;
+    if (elevenLabsAudioUrl) URL.revokeObjectURL(elevenLabsAudioUrl);
+    elevenLabsAudioUrl = URL.createObjectURL(blob);
+    const audio = new Audio(elevenLabsAudioUrl);
+    elevenLabsAudio = audio;
+    audio.preload = "auto";
+    setStatus("Megan is speaking with Archer…");
+    await new Promise((resolve, reject) => {
+      audio.onended = resolve;
+      audio.onerror = () => reject(new Error("Archer audio playback failed."));
+      audio.play().catch(reject);
+    });
+    if (elevenLabsAudio === audio) elevenLabsAudio = null;
+    if (elevenLabsAudioUrl) { URL.revokeObjectURL(elevenLabsAudioUrl); elevenLabsAudioUrl = ""; }
+  }
+
+  async function speakWithKokoro(text, voiceId, generation) {
+    if (!core.kokoroLanguageForVoice(voiceId) || !core.canUseKokoroVoice(voiceId, selectedLanguage())) {
+      throw new Error("The local fallback voice does not match the selected language.");
+    }
+    setStatus("Preparing Megan's local Kokoro fallback…");
+    const engine = await loadKokoro();
+    if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+    for (const chunk of core.splitSpeechText(text, 900)) {
+      if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+      const generated = await engine.generate(chunk, { voice: voiceId });
+      if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+      await playKokoroAudio(generated);
+    }
+  }
+
   function speakWithSystemVoice(text) {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
       throw new Error("No device speech engine is available.");
@@ -482,22 +538,13 @@
     pauseMicrophoneForSpeech();
     try {
       const setting = selectedVoiceSetting();
-      if (setting.startsWith("kokoro:")) {
-        const voiceId = setting.slice(7);
-        if (!core.kokoroLanguageForVoice(voiceId) || !core.canUseKokoroVoice(voiceId, selectedLanguage())) {
-          throw new Error("That open-source voice does not match the selected language. Using a device voice instead.");
-        }
-        setStatus("Preparing Megan's open-source " + voiceId + " voice locally…");
-        const engine = await loadKokoro();
-        if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
-        const chunks = core.splitSpeechText(text, 900);
-        setStatus("Megan is speaking with " + voiceId + "…");
-        for (const chunk of chunks) {
+      if (setting.startsWith("elevenlabs:")) {
+        for (const chunk of core.splitSpeechText(text, 900)) {
           if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
-          const generated = await engine.generate(chunk, { voice: voiceId });
-          if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
-          await playKokoroAudio(generated);
+          await playElevenLabsAudio(chunk, generation);
         }
+      } else if (setting.startsWith("kokoro:")) {
+        await speakWithKokoro(text, setting.slice(7), generation);
       } else {
         for (const chunk of core.splitSpeechText(text, 900)) {
           if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
@@ -506,12 +553,21 @@
       }
     } catch (error) {
       if (generation !== speechGeneration) return;
-      console.warn("Megan local voice failed; using device voice fallback:", error);
+      console.warn("Megan selected voice failed; using local/device fallback:", error);
       try {
-        setStatus("Open voice unavailable. Using your device voice instead…");
-        await speakWithSystemVoice(text);
+        if (selectedVoiceSetting().startsWith("elevenlabs:")) {
+          await speakWithKokoro(text, "bm_george", generation);
+        } else {
+          setStatus("Selected voice unavailable. Using your device voice instead…");
+          await speakWithSystemVoice(text);
+        }
       } catch (fallbackError) {
-        setStatus(fallbackError.message || error.message || "Speech playback is unavailable.");
+        try {
+          setStatus("Local voice unavailable. Using your device voice instead…");
+          await speakWithSystemVoice(text);
+        } catch (deviceError) {
+          setStatus(deviceError.message || fallbackError.message || error.message || "Speech playback is unavailable.");
+        }
       }
     } finally {
       if (generation === speechGeneration) resumeMicrophoneAfterSpeech(500);
@@ -521,6 +577,8 @@
   function cancelSpeech(resumeMicrophone = true) {
     speechGeneration += 1;
     window.speechSynthesis?.cancel();
+    if (elevenLabsAudio) { elevenLabsAudio.pause(); elevenLabsAudio.src = ""; elevenLabsAudio = null; }
+    if (elevenLabsAudioUrl) { URL.revokeObjectURL(elevenLabsAudioUrl); elevenLabsAudioUrl = ""; }
     if (speechAudioSource) {
       const source = speechAudioSource;
       speechAudioSource = null;
@@ -532,7 +590,9 @@
   button.addEventListener("click", () => listening ? stopListening() : startListening());
   voiceChoice?.addEventListener("change", () => {
     try { localStorage.setItem(VOICE_STORAGE_KEY, voiceChoice.value); } catch {}
-    setStatus("Megan’s voice selection saved on this device.");
+    setStatus(voiceChoice.value.startsWith("elevenlabs:")
+      ? "Archer selected. Cloud speech is used when configured; Kokoro remains the fallback."
+      : "Megan’s voice selection saved on this device.");
   });
   voicePreview?.addEventListener("click", () => { prepareAudioOutput(); speak("Hello. I'm Megan. This is the voice you selected for me."); });
   refreshVoiceChoices();
