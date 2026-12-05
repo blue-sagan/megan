@@ -40,15 +40,40 @@ test("scopes file reads to the authenticated tenant prefix", async () => {
   assert.equal(result.content, "ok");
 });
 
-test("applies patches only through the isolated sandbox adapter", async () => {
-  let patch = "";
+test("applies exact-match patches only within the authenticated workspace", async () => {
+  let stored = "const answer = 41;";
+  let writtenKey = "";
   const result = await executeAgentTool({
     tool: "apply_patch",
-    args: { patch: "*** Begin Patch\n*** End Patch" },
-    env: { CODE_SANDBOX: { applyPatch: async value => { patch = value; return { applied: true }; } } },
+    args: { path: "src/main.js", old_text: "41", new_text: "42" },
+    env: {
+      FILES: {
+        get: async key => ({ size: stored.length, text: async () => stored }),
+        put: async (key, value) => { writtenKey = key; stored = value; }
+      }
+    },
     approved: true,
     tenantId: "tenant-a"
   });
-  assert.equal(patch, "*** Begin Patch\n*** End Patch");
-  assert.deepEqual(result, { applied: true });
+  assert.equal(writtenKey, "tenant-a/src/main.js");
+  assert.equal(stored, "const answer = 42;");
+  assert.equal(result.applied, true);
+});
+
+test("writes text files only under the authenticated workspace prefix", async () => {
+  let writtenKey = "";
+  let writtenContent = "";
+  const result = await executeAgentTool({
+    tool: "file_access",
+    args: { operation: "write", path: "notes/plan.txt", content: "approved content" },
+    tenantId: "tenant-a",
+    env: { FILES: {
+      list: async () => ({ objects: [] }),
+      get: async () => null,
+      put: async (key, content) => { writtenKey = key; writtenContent = content; }
+    } }
+  });
+  assert.equal(writtenKey, "tenant-a/notes/plan.txt");
+  assert.equal(writtenContent, "approved content");
+  assert.equal(result.written, true);
 });
