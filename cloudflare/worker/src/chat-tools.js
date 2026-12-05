@@ -5,8 +5,9 @@ const DRIVE_READ_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonl
 export function detectGoogleChatIntent(message) {
   const value = typeof message === "string" ? message : "";
   const intents = [];
-  if (/\b(gmail|inbox|emails?|mailbox|unread messages|email messages)\b/i.test(value)) intents.push("gmail");
-  if (/\b(calendar|calendar events|upcoming meetings|appointments|my schedule)\b/i.test(value)) intents.push("calendar");
+  if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(?:gmail|inbox|emails|mailbox|calendar|google drive|drive files)\b/i.test(value)) return intents;
+  if (/\b(gmail|inbox|emails|mailbox|unread messages|email messages)\b/i.test(value)) intents.push("gmail");
+  if (/\b(calendar|calendar events|upcoming meetings|my schedule)\b/i.test(value)) intents.push("calendar");
   if (/\b(google drive|drive files|my drive|files in drive|documents in drive)\b/i.test(value)) intents.push("drive");
   return intents;
 }
