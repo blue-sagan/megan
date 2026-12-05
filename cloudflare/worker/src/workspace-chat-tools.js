@@ -5,14 +5,14 @@ import {
 } from "./workspace-github.js";
 import { listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments } from "./workspace-cloudflare.js";
 import { listSupabaseProjects } from "./supabase.js";
-import { listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents } from "./microsoft-graph.js";
+import { listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts } from "./microsoft-graph.js";
 import { listWorkspaceWhatsAppMessages } from "./whatsapp-cloud.js";
 
 const CONNECTORS = Object.freeze({
   github: { repositories: listWorkspaceGitHubRepositories, issues: listWorkspaceGitHubIssues, pullRequests: listWorkspaceGitHubPullRequests },
   cloudflare: { workers: listWorkspaceCloudflareWorkers, deployments: listWorkspaceCloudflareDeployments },
   supabase: { projects: listSupabaseProjects },
-  outlook: { messages: listWorkspaceMicrosoftMessages, events: listWorkspaceMicrosoftCalendarEvents },
+  outlook: { messages: listWorkspaceMicrosoftMessages, events: listWorkspaceMicrosoftCalendarEvents, todoLists: listWorkspaceMicrosoftTodoLists, todoTasks: listWorkspaceMicrosoftTodoTasks, contacts: listWorkspaceMicrosoftContacts },
   whatsapp: { messages: listWorkspaceWhatsAppMessages }
 });
 
@@ -27,7 +27,7 @@ export function detectWorkspaceChatIntent(message) {
   if ((/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) || (Boolean(extractRepository(value)) && /\b(issues?|pull requests?|prs?)\b/i.test(value))) intents.push("github");
   if (/\bcloudflare\b/i.test(value) && (accountContext || (readVerb && /\b(workers?|scripts?|deployments?)\b/i.test(value)) || (extractWorkerName(value) && /\bdeployments?\b/i.test(value)))) intents.push("cloudflare");
   if (/\bsupabase\b/i.test(value) && (accountContext || (readVerb && /\bprojects?\b/i.test(value)))) intents.push("supabase");
-  if (/\b(outlook|microsoft 365|office 365)\b/i.test(value) && (accountContext || (readVerb && /\b(inbox|emails?|mail|messages?|calendar|meetings?|events?)\b/i.test(value)))) intents.push("outlook");
+  if (/\b(outlook|microsoft 365|office 365|microsoft to do|microsoft todo)\b/i.test(value) && (accountContext || (readVerb && /\b(inbox|emails?|mail|messages?|calendar|meetings?|events?|tasks?|to-do|todo|contacts?)\b/i.test(value)))) intents.push("outlook");
   if (/\b(whatsapp|whats app)\b/i.test(value) && (accountContext || (readVerb && /\b(messages?|conversations?|chat history|inbox)\b/i.test(value)))) intents.push("whatsapp");
   return intents;
 }
@@ -128,7 +128,35 @@ export async function fetchWorkspaceChatContext({
           note: "This is a bounded read-only message history preview. Sending remains a separate approval-required action and is not performed by chat context retrieval."
         };
       } else if (service === "outlook") {
-        if (/\b(calendar|meetings?|events?|appointments?)\b/i.test(message)) {
+        if (/\b(tasks?|to-do|todo)\b/i.test(message)) {
+          const listResult = await connectors.outlook.todoLists({ ...options, top: 30 });
+          const lists = Array.isArray(listResult?.lists) ? listResult.lists : [];
+          const selectedList = lists.find(item => item.well_known_name === "defaultList") || lists[0];
+          if (!selectedList?.id) {
+            output.outlook = { todo_lists: lists.map(item => ({ name: safeText(item.display_name, 120) })) };
+          } else {
+            const result = await connectors.outlook.todoTasks({ ...options, listId: selectedList.id, top: 20 });
+            output.outlook = {
+              todo_list: safeText(selectedList.display_name, 120),
+              tasks: (Array.isArray(result?.tasks) ? result.tasks : []).slice(0, 20).map(item => ({
+                title: safeText(item.title, 240),
+                status: safeText(item.status, 40),
+                importance: safeText(item.importance, 20),
+                due_at: safeText(item.due_at, 40)
+              }))
+            };
+          }
+        } else if (/\bcontacts?\b/i.test(message)) {
+          const result = await connectors.outlook.contacts({ ...options, top: 30 });
+          output.outlook = {
+            contacts: (Array.isArray(result?.contacts) ? result.contacts : []).slice(0, 30).map(item => ({
+              name: safeText(item.display_name, 160),
+              email: safeText(item.email, 240),
+              company: safeText(item.company, 120),
+              job_title: safeText(item.job_title, 100)
+            }))
+          };
+        } else if (/\b(calendar|meetings?|events?|appointments?)\b/i.test(message)) {
           const result = await connectors.outlook.events({ ...options, days: 14, now });
           output.outlook = { calendar_events: result?.events || [] };
         } else {
