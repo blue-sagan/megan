@@ -24,6 +24,7 @@ import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
+import { synthesizeArcherSpeech } from "./elevenlabs-tts.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -875,7 +876,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     if (!membership) return errorResponse("Your workspace membership is no longer active.", 403);
     workspaceRole = membership.role;
     const workspaceControlAction = pathname === "/api/workspace/switch" || pathname === "/api/workspace/invitations/accept";
-    if (["POST","PUT","PATCH","DELETE"].includes(method) && pathname !== "/api/voice/transcribe" && !canWriteWorkspace(workspaceRole) && !workspaceControlAction) {
+    if (["POST","PUT","PATCH","DELETE"].includes(method) && pathname !== "/api/voice/transcribe" && pathname !== "/api/voice/synthesize" && !canWriteWorkspace(workspaceRole) && !workspaceControlAction) {
       return errorResponse("Your workspace role is read-only.", 403);
     }
     const sharedSettingsMutation =
@@ -1649,6 +1650,20 @@ async function handleApi(request, env, identity, url, options = {}) {
     const db = await requireDatabase(env);
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
+  }
+  if (pathname === "/api/voice/synthesize" && method === "POST") {
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 12_000) return errorResponse("Speech request is too large.", 413);
+    try {
+      const body = await readJson(request, 12_000);
+      return await synthesizeArcherSpeech({
+        text: body.text,
+        apiKey: env.ELEVENLABS_API_KEY,
+        fetchImpl: options.fetchImpl || fetch
+      });
+    } catch (error) {
+      return errorResponse(error.message || "ElevenLabs speech generation failed.", error.status || 502);
+    }
   }
   if (pathname === "/api/voice/transcribe" && method === "POST") {
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
