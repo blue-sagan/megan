@@ -5,6 +5,7 @@ export async function recordChatToolAccess({
   ownerId,
   services = [],
   publicResearch = false,
+  source = "chat",
   now = new Date()
 }) {
   if (!db || typeof ownerId !== "string" || !ownerId) {
@@ -13,18 +14,19 @@ export async function recordChatToolAccess({
   const requested = [...new Set(Array.isArray(services) ? services : [])].filter(Boolean).sort();
   const unsupported = requested.filter(service => !ALLOWED_SERVICES.has(service));
   if (unsupported.length) throw new Error("An unsupported integration was supplied to the chat audit logger.");
+  if (!["chat", "workflow"].includes(source)) throw new Error("An unsupported audit source was supplied.");
   const timestamp = now instanceof Date ? now.toISOString() : new Date(now).toISOString();
   const writes = [];
   if (requested.length) {
     writes.push({
       type: "integration_context_requested",
-      details: JSON.stringify({ source: "chat", services: requested })
+      details: JSON.stringify({ source, services: requested })
     });
   }
   if (publicResearch) {
     writes.push({
       type: "public_research_requested",
-      details: JSON.stringify({ source: "chat" })
+      details: JSON.stringify({ source })
     });
   }
   for (const item of writes) {
