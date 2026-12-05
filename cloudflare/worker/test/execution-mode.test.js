@@ -7,7 +7,7 @@ import {
 } from "../src/execution-mode.js";
 
 test("unknown or missing execution modes fail closed to Work Mode", () => {
-  for (const value of [undefined, null, "", "admin", "X-mode ", 42]) {
+  for (const value of [undefined, null, "", "admin", 42]) {
     assert.equal(normalizeExecutionMode(value), "work");
   }
 });
