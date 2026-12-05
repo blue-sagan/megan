@@ -30,8 +30,9 @@ function safeText(value, max = 300) {
 }
 
 function extractRepository(message) {
-  const match = String(message || "").match(/\b([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\b/);
-  if (!match || match[1].toLowerCase() === "github.com") return null;
+  const normalized = String(message || "").replace(/https?:\/\/github\.com\//ig, "");
+  const match = normalized.match(/\b([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\b/);
+  if (!match || match[1].toLowerCase() === "github.com" || match[1].toLowerCase() === "com") return null;
   return match[1] + "/" + match[2];
 }
 
