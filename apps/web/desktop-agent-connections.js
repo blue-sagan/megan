@@ -156,7 +156,7 @@
     event.preventDefault();
     const button=$("#desktop-agent-launch-button");
     const appId=$("#desktop-agent-app").value;
-    const labels={notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"};
+    const labels={notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code",edge:"Microsoft Edge",chrome:"Google Chrome",word:"Microsoft Word",excel:"Microsoft Excel",powerpoint:"PowerPoint",outlook:"Outlook"};
     button.disabled=true;
     try{
       const action=await request("/api/actions",{
