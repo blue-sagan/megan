@@ -29,7 +29,7 @@ import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
-import { listWorkspaceFiles, readWorkspaceFile, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
+import { listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -1912,6 +1912,22 @@ async function handleApi(request, env, identity, url, options = {}) {
       return json(await readWorkspaceFile({ files: env.FILES, ownerId: identity.id, path: searchParams.get("path") || "" }));
     } catch (error) {
       return errorResponse(error.message || "Workspace file could not be read.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/files/image" && method === "GET") {
+    try {
+      const asset = await getWorkspaceImageAsset({ files: env.FILES, ownerId: identity.id, path: searchParams.get("path") || "" });
+      return new Response(asset.body, {
+        status: 200,
+        headers: {
+          "Content-Type": asset.contentType,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Disposition": "inline"
+        }
+      });
+    } catch (error) {
+      return errorResponse(error.message || "Workspace image could not be loaded.", error.status || 500);
     }
   }
   if (pathname === "/api/tools/view-image" && method === "POST") {
