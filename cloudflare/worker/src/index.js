@@ -22,6 +22,7 @@ import { detectPublicResearchIntent, fetchPublicResearchContext } from "./public
 import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { listAgentTools, getAgentToolCapabilities, executeAgentTool } from "./agent-tools.js";
+import { parseAgentToolRequest } from "./tool-request-parser.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
@@ -535,7 +536,11 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   } catch (error) {
     console.error("Megan chat audit event could not be recorded:", error instanceof Error ? error.message : "unknown error");
   }
-  const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality));
+  const availableTools = new Set(getAgentToolCapabilities(env).filter(item => item.available).map(item => item.id));
+  const toolSchemas = listAgentTools().filter(item => availableTools.has(item.id)).map(({ id, description, input_schema }) => ({ id, description, input_schema }));
+  const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality))
+    + "\\n\\nREGISTERED TOOL CALLING: " + JSON.stringify(toolSchemas)
+    + "\\nIf the user explicitly asks you to perform an available tool action, return only a JSON object with either \\u007b\\"tool_call\\":{\\"tool\\":\\"registered_tool_id\\",\\"arguments\\":{...}}\\u007d or \\u007b\\"tool_calls\\":[{\\"tool\\":\\"registered_tool_id\\",\\"arguments\\":{...}}]\\u007d. Use only the exact registered IDs and input schemas. Do not execute tools yourself. Megan will validate your proposed call and place it in the approval inbox; the user must approve before execution. For ordinary questions, respond normally. Never invent an unavailable capability or claim that a tool has already run.");
   const integrationContext = [googleContext, workspaceContext].filter(Boolean).join("\n\n");
   const messages = [
     { role: "system", content: integrationContext ? systemPrompt + "\n\n" + integrationContext : systemPrompt },
@@ -562,9 +567,33 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   }
   const generated = inference.output;
   const model = inference.model;
-  const reply = extractAssistantText(generated);
+  let reply = extractAssistantText(generated);
   if (!reply) {
     return errorResponse("Megan's cloud AI returned an empty response. Please try again.", 502);
+  }
+
+  let pendingToolAction = null;
+  const proposedTool = parseAgentToolRequest(reply);
+  if (proposedTool && availableTools.has(proposedTool.tool)) {
+    const summary = proposedTool.tool === "programmatic_tool_calling"
+      ? "Run " + proposedTool.arguments.calls.length + " approved tool calls"
+      : "Run " + proposedTool.tool.replaceAll("_", " ");
+    const actionResponse = await createAction(new Request("https://megan.internal/api/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "agent_tool_execution",
+        summary,
+        details: "Megan prepared this tool request from your chat. Review the exact arguments and approve before execution.",
+        payload: proposedTool
+      })
+    }), env, identity, fetchImpl);
+    const actionData = await actionResponse.json().catch(() => ({}));
+    if (!actionResponse.ok) {
+      return errorResponse(actionData.detail || "Megan could not prepare the requested tool action.", actionResponse.status);
+    }
+    pendingToolAction = { id: actionData.id, status: actionData.status, tool: proposedTool.tool };
+    reply = "I prepared the requested tool action and placed it in your Approval Inbox. Review the exact tool and arguments, then approve it to run. Nothing has executed yet.";
   }
 
   try {
@@ -594,7 +623,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   ).bind(timestamp, conversationId, identity.id));
   await db.batch(statements);
 
-  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed });
+  return json({ conversation_id: conversationId, reply: reply.slice(0, 8000), model, agent: { id: agent.id, name: agent.name, description: agent.description, capabilities: [...agent.capabilities] }, fallback_used: inference.fallbackUsed, pending_tool_action: pendingToolAction });
 }
 
  
