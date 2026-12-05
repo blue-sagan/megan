@@ -8,6 +8,7 @@ const scripts = [
   "workspace-microsoft-connections.js",
   "workspace-whatsapp-connections.js",
   "desktop-agent-connections.js",
+  "workspace-productivity-connections.js",
   "cloudflare-connections.js",
   "supabase-connections.js",
   "workspace-connections.js",
