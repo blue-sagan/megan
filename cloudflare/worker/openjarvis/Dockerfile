@@ -18,8 +18,8 @@ RUN apt-get update \
 RUN pip install --no-cache-dir "httpx==0.28.1"
 
 WORKDIR /app
-COPY openjarvis/server.py /app/server.py
-COPY openjarvis/test_server.py /app/test_server.py
+COPY server.py /app/server.py
+COPY test_server.py /app/test_server.py
 
 # Validate the pinned upstream imports and Megan's adapter during the image build.
 RUN python -m unittest -v test_server
