@@ -18,7 +18,27 @@
     return Boolean(rootObject && (rootObject.SpeechRecognition || rootObject.webkitSpeechRecognition));
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported });
+  function selectVoice(voices, language, preferredVoiceURI = "") {
+    const available = Array.isArray(voices) ? voices : [];
+    if (!available.length) return null;
+    if (preferredVoiceURI) {
+      const saved = available.find(voice => voice && voice.voiceURI === preferredVoiceURI);
+      if (saved) return saved;
+    }
+    const target = String(language || "").toLowerCase();
+    const exact = available.find(voice => String(voice?.lang || "").toLowerCase() === target);
+    if (exact) return exact;
+    const base = target.split("-")[0];
+    return available.find(voice => String(voice?.lang || "").toLowerCase().split("-")[0] === base) || null;
+  }
+
+  function voiceOptionLabel(voice) {
+    const name = String(voice?.name || "System voice").trim();
+    const locale = String(voice?.lang || "unknown locale").trim();
+    return name + " — " + locale;
+  }
+
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
