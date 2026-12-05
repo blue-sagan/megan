@@ -23,3 +23,16 @@ test("returns an empty transcript for silence without breaking continuous listen
   const result = await transcribeAudio({audio:new Uint8Array([1]).buffer,contentType:"audio/webm",ai:{run:async()=>({text:" "})}});
   assert.equal(result.text, "");
 });
+
+
+test("lets Whisper auto-detect the spoken language when the user selects Auto", async () => {
+  let received;
+  const result = await transcribeAudio({
+    audio: new Uint8Array([4, 5, 6]).buffer,
+    contentType: "audio/webm",
+    language: "auto",
+    ai: { run: async (_model, input) => { received = input; return { text: "Habari Megan" }; } }
+  });
+  assert.equal(result.text, "Habari Megan");
+  assert.equal(Object.hasOwn(received, "language"), false);
+});
