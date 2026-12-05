@@ -146,8 +146,10 @@ export async function connectWorkspaceGitHub({
 }) {
   if (!db || !validTenantId(tenantId)) throw fail("The active workspace could not be identified.", 400);
   const token = normalizeToken(accessToken);
+  const account = await githubRequest("/user", token, fetchImpl);
+  const accountLogin = typeof account?.login === "string" ? account.login.slice(0, 100) : null;
+  if (!accountLogin) throw fail("GitHub did not return the authenticated account identity.", 502);
   const repositories = await listRepositoriesWithToken(token, fetchImpl);
-  const accountLogin = repositories[0]?.owner || null;
   const encrypted = await encryptProviderSecret(token, encryptionKey);
   await db.prepare(
     "INSERT INTO tenant_github_credentials(tenant_id,encrypted_access_token,account_login,connected_at,updated_at,last_verified_at) VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET encrypted_access_token=excluded.encrypted_access_token,account_login=excluded.account_login,updated_at=excluded.updated_at,last_verified_at=excluded.last_verified_at"
