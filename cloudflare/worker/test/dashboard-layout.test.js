@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 const overview = await readFile(resolve(process.cwd(), "../../apps/web/views/overview.html"), "utf8");
 const dashboard = await readFile(resolve(process.cwd(), "../../apps/web/dashboard.js"), "utf8");
 const theme = await readFile(resolve(process.cwd(), "../../apps/web/jarvis-theme.css"), "utf8");
+const voice = await readFile(resolve(process.cwd(), "../../apps/web/voice.js"), "utf8");
 
 test("overview contains the requested command dashboard regions", () => {
   for (const id of ["dashboard-system", "dashboard-model-count", "dashboard-active-models", "dashboard-platforms", "dashboard-events", "dashboard-owner", "dashboard-alerts", "dashboard-core", "dashboard-waveform"]) {
@@ -32,4 +33,10 @@ test("voice core supports the four requested states and speaking glow", () => {
     assert.ok(overview.includes('data-core-state="' + state + '"') || dashboard.includes('"' + state + '"'), "missing state " + state);
   }
   assert.match(theme, /\.dashboard-core\.is-speaking/);
+});
+
+
+test("voice state returns to listening or standby after speech stops", () => {
+  assert.match(voice, /normalized\.includes\("stopped speaking"\)/);
+  assert.match(voice, /conversation active/);
 });
