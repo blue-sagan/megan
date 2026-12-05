@@ -11,7 +11,7 @@
   if (!core || !button || !form || !input) return;
 
   const VOICE_STORAGE_KEY = "megan-selected-speech-voice";
-  const DEFAULT_OPEN_VOICE = "kokoro:af_heart";
+  const DEFAULT_OPEN_VOICE = core.DEFAULT_OPEN_VOICE;
   const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
   const KOKORO_MODULE = "https://esm.sh/kokoro-js@1.2.1?bundle";
   const discardedRecorders = new WeakSet();
@@ -101,7 +101,7 @@
   }
 
   function savedVoiceId() {
-    try { return localStorage.getItem(VOICE_STORAGE_KEY) || DEFAULT_OPEN_VOICE; }
+    try { return core.resolveSavedVoiceId(localStorage.getItem(VOICE_STORAGE_KEY)); }
     catch { return DEFAULT_OPEN_VOICE; }
   }
 
