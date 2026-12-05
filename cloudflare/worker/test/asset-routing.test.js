@@ -104,7 +104,7 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   let state;
   for (const path of ["/auth/google", "/app", "/app/"]) {
     const response = await request(path);
-    assert.equal(response.status, 302, path);
+    assert.equal(response.status, 302, path + ": " + await response.clone().text());
     const destination = new URL(response.headers.get("location"));
     assert.equal(destination.origin, "https://accounts.google.com");
     assert.equal(destination.pathname, "/o/oauth2/v2/auth");
