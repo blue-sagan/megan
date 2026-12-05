@@ -18,6 +18,10 @@ The companion is Megan's paired, native Windows control agent. It connects to th
 - In both modes, deleting a file and closing a window always require explicit approval.
 - A mode change applies to future task claims. A task already executing may finish; revoke the device to stop future claims immediately.
 
+## Use it from Megan chat or voice
+
+After pairing and selecting a mode, give Megan direct commands such as “Open Word”, “Open Downloads folder”, “List files in Documents”, “Search for invoice in Downloads”, “Take a screenshot”, “Set volume to 35%”, or “Type into active window: Hello”. Megan turns supported explicit requests into typed operations and reports the queued/approval state. The actual result appears in the activity log after the companion reports completion. You can also submit operations from the Connections page.
+
 ## Supported Windows operations
 
 - Launch the fixed application allowlist: Notepad, Calculator, File Explorer, Visual Studio Code, Microsoft Edge, Google Chrome, Word, Excel, PowerPoint and Outlook.
