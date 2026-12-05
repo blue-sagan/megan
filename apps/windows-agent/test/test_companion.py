@@ -33,8 +33,26 @@ class CompanionTests(unittest.TestCase):
         self.assertNotIn("token", result)
 
     def test_pairing_refuses_non_https_api_urls(self):
-        with self.assertRaises(ValueError):
-            companion.api_request("http://127.0.0.1:8765", "/api/desktop/agent/claim", {})
+        for base_url in [
+            "http://127.0.0.1:8765",
+            "https://attacker.example",
+            "https://megan.melyqratech.site:444"
+        ]:
+            with self.assertRaises(ValueError):
+                companion.api_request(base_url, "/api/desktop/agent/claim", {})
+
+    def test_agent_client_rejects_paths_outside_its_fixed_api_prefix(self):
+        for path in ["/api/desktop/agent/../actions", "/api/actions/execute", "/login"]:
+            with self.assertRaises(ValueError):
+                companion.api_request("https://megan.melyqratech.site", path, {})
+
+    def test_http_redirects_are_not_followed(self):
+        handler = companion._NoRedirect()
+        request = companion.urllib.request.Request("https://megan.melyqratech.site/api/desktop/agent/claim")
+        result = handler.redirect_request(
+            request, None, 302, "Found", {}, "https://attacker.example/steal"
+        )
+        self.assertIsNone(result)
 
     def test_only_allowlisted_launches_are_spawned_without_a_shell(self):
         action = {
