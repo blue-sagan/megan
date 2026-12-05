@@ -162,6 +162,11 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
     outcome = action.kind === "workflow_run"
       ? await runBoundedWorkflow({
           request: (action.summary + "\n" + action.details).slice(0, 2000),
+          db,
+          tenantId: ownerId,
+          encryptionKey: decodeProviderEncryptionKey(
+            env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+          ),
           ai: env.AI,
           infer: tenantProvider.infer,
           stepInfer: tenantProvider.infer,
@@ -1477,7 +1482,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: tenantAiAvailable,
       task_planning: true,
-      workflow_execution: tenantAiAvailable ? "bounded_preparation_only" : "not_configured",
+      workflow_execution: tenantAiAvailable ? "bounded_preparation_and_explicit_read_only_integrations" : "not_configured",
       voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,

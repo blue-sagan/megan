@@ -77,3 +77,57 @@ test("stops at the first failed step and never claims later steps completed", as
   assert.equal(result.steps.length, 1);
   assert.equal(result.steps[0].status, "failed");
 });
+
+
+test("allows only read-only integration step kinds in a workflow plan", () => {
+  assert.equal(validateWorkflowPlan({
+    title: "Review connected tasks",
+    steps: [{ kind: "read_outlook_todo", summary: "Read my tasks", details: "Show my Microsoft To Do tasks." }]
+  }).valid, true);
+  assert.equal(validateWorkflowPlan({
+    title: "Send a reply",
+    steps: [{ kind: "send_outlook_message", summary: "Send a reply", details: "Send the email now." }]
+  }).valid, false);
+});
+
+test("does not access private integrations unless the original request clearly authorizes that service", async () => {
+  let reads = 0;
+  await assert.rejects(() => runBoundedWorkflow({
+    request: "Research current cloud AI models.",
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Research and inspect",
+      steps: [{ kind: "read_outlook_todo", summary: "Read tasks", details: "Show my tasks." }]
+    }) } }),
+    fetchContext: async () => { reads += 1; return "private task data"; },
+    stepInfer: async () => ({ output: { response: "Summary" } })
+  }), /explicitly request|authorize|connected service/i);
+  assert.equal(reads, 0);
+});
+
+test("runs a read-only connected-service step only after explicit service intent and stores only its summary", async () => {
+  let received;
+  const result = await runBoundedWorkflow({
+    request: "Show my Microsoft To Do tasks and summarize them.",
+    db: {},
+    tenantId: "tenant-1",
+    encryptionKey: new Uint8Array(32),
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Review my tasks",
+      steps: [{ kind: "read_outlook_todo", summary: "Read my tasks", details: "List my Microsoft To Do tasks." }]
+    }) } }),
+    fetchContext: async input => {
+      received = input;
+      return "PRIVATE CONNECTED TASK RECORD: Prepare release; due tomorrow.";
+    },
+    stepInfer: async input => ({
+      output: { response: input.messages.at(-1).content.includes("PRIVATE CONNECTED TASK RECORD") ? "You have one task: prepare the release tomorrow." : "" }
+    })
+  });
+  assert.ok(received, JSON.stringify(result));
+  assert.equal(received.tenantId, "tenant-1");
+  assert.deepEqual(received.intents, ["outlook"]);
+  assert.equal(received.resourceKind, "read_outlook_todo");
+  assert.equal(result.status, "completed");
+  assert.match(result.steps[0].result.text, /prepare the release tomorrow/i);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE CONNECTED TASK RECORD/);
+});

@@ -121,3 +121,27 @@ test("uses explicit Outlook intent to read Microsoft To Do tasks and contacts", 
   assert.match(contacts, /Ada Lovelace/);
   assert.match(contacts, /ada@example.test/);
 });
+
+
+test("uses the workflow step resource to select the correct Outlook dataset when requests mention multiple resources", async () => {
+  let taskReads = 0;
+  let contactReads = 0;
+  const connectors = {
+    ...fakeConnectors,
+    outlook: {
+      ...fakeConnectors.outlook,
+      todoLists: async () => { taskReads += 1; return { lists: [{ id: "list-1", display_name: "Tasks" }] }; },
+      todoTasks: async () => ({ tasks: [{ title: "Prepare release" }] }),
+      contacts: async () => { contactReads += 1; return { contacts: [{ display_name: "Ada Lovelace" }] }; }
+    }
+  };
+  const result = await fetchWorkspaceChatContext({
+    intents: ["outlook"],
+    message: "Show my Microsoft To Do tasks and Outlook contacts.",
+    resourceKind: "read_outlook_contacts",
+    db: {}, tenantId: "tenant-1", connectors
+  });
+  assert.match(result, /Ada Lovelace/);
+  assert.equal(contactReads, 1);
+  assert.equal(taskReads, 0);
+});
