@@ -16,6 +16,7 @@ const key=crypto.getRandomValues(new Uint8Array(32));
 const scopes="openid profile email offline_access User.Read Mail.Read Calendars.ReadBasic";
 class MicrosoftDatabase {
   constructor(){this.apps=new Map();this.states=new Map();this.connections=new Map();}
+  batch(statements){return Promise.all(statements.map(statement=>statement.run()));}
   prepare(sql){const db=this;return{values:[],bind(...v){this.values=v;return this;},async first(){
     const v=this.values;
     if(sql.includes("FROM tenant_microsoft_app_credentials"))return db.apps.get(v[0])||null;
@@ -26,9 +27,9 @@ class MicrosoftDatabase {
   },async run(){
     const v=this.values;
     if(sql.includes("INSERT INTO tenant_microsoft_app_credentials"))db.apps.set(v[0],{tenant_id:v[0],client_id:v[1],encrypted_client_secret:v[2],authority:v[3],redirect_uri:v[4],updated_at:v[5]});
-    if(sql.includes("INSERT INTO tenant_microsoft_oauth_states"))db.states.set(v[0],{state_hash:v[0],tenant_id:v[1],started_by:v[2],code_verifier:v[3],expires_at:v[5]});
+    if(sql.includes("INSERT INTO tenant_microsoft_oauth_states"))db.states.set(v[0],{state_hash:v[0],tenant_id:v[1],started_by:v[2],encrypted_code_verifier:v[3],expires_at:v[5]});
     if(sql.includes("INSERT INTO tenant_microsoft_connections"))db.connections.set(v[0],{tenant_id:v[0],encrypted_refresh_token:v[1],display_name:v[2],email:v[3],granted_scopes:v[4],connected_at:v[5],updated_at:v[6]});
-    if(sql.includes("UPDATE tenant_microsoft_connections")){const row=db.connections.get(v[1]);if(row)row.encrypted_refresh_token=v[0];}
+    if(sql.includes("UPDATE tenant_microsoft_connections")){const row=db.connections.get(v[2]);if(row)row.encrypted_refresh_token=v[0];}
     if(sql.includes("DELETE FROM tenant_microsoft_app_credentials"))db.apps.delete(v[0]);
     if(sql.includes("DELETE FROM tenant_microsoft_connections"))db.connections.delete(v[0]);
     if(sql.includes("DELETE FROM tenant_microsoft_oauth_states"))db.states.delete(v[0]);
@@ -63,6 +64,9 @@ test("starts Microsoft PKCE OAuth and stores the client secret encrypted per wor
  assert.notEqual(app.encrypted_client_secret,clientSecret);
  assert.equal(await decryptProviderSecret(app.encrypted_client_secret,key),clientSecret);
  assert.equal(db.states.size,1);
+ const storedState=[...db.states.values()][0];
+ assert.notEqual(storedState.encrypted_code_verifier,undefined);
+ assert.equal(await decryptProviderSecret(storedState.encrypted_code_verifier,key).then(v=>v.length>20),true);
  assert.equal(JSON.stringify(result).includes(clientSecret),false);
 });
 test("completes OAuth only for the same workspace user and encrypts the refresh token",async()=>{
