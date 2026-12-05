@@ -11,6 +11,7 @@ import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeploy
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
+import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
@@ -349,19 +350,22 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     { role: "user", content: userMessage }
   ];
   let inference;
-  if (configuredProvider !== "workers_ai" && typeof tenantProvider.infer === "function") {
-    try {
-      inference = await tenantProvider.infer({ messages, max_tokens: 900, temperature: 0.4 });
-    } catch (error) {
-      console.error("Megan chat provider inference failed:", error instanceof Error ? error.message : "unknown provider error");
-      return errorResponse(error instanceof Error ? error.message.slice(0, 240) : "The workspace AI provider and available fallback models could not respond.", 502);
-    }
-  } else {
-    try {
-      inference = await runWithModelFallback(env.AI, { messages, max_tokens: 900, temperature: 0.4 }, { primaryModel, fallbackModel: env.MEGAN_AI_FALLBACK_MODEL });
-    } catch {
-      return errorResponse("Megan's cloud AI could not respond. Check the configured Workers AI models and try again.", 502);
-    }
+  try {
+    inference = await runOpenJarvisEdgeAgent({
+      messages,
+      provider: configuredProvider,
+      model: tenantProvider.model || primaryModel,
+      infer: tenantProvider.infer,
+      ai: env.AI,
+      primaryModel,
+      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+    });
+  } catch (error) {
+    console.error("Megan edge agent inference failed:", error instanceof Error ? error.message : "unknown agent error");
+    const message = configuredProvider === "workers_ai"
+      ? "Megan's cloud AI could not respond. Check the configured Workers AI models and try again."
+      : (error instanceof Error ? error.message.slice(0, 240) : "The workspace AI provider could not respond.");
+    return errorResponse(message, 502);
   }
   const generated = inference.output;
   const model = inference.model;
