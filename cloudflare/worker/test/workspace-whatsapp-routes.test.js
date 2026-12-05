@@ -36,5 +36,5 @@ test("Meta callback uses a public high-entropy path while a non-existent callbac
   const callback = "/api/webhooks/whatsapp/" + "a".repeat(43);
   const publicWebhook = await handleRequest(new Request("https://megan.melyqratech.site" + callback), env);
   assert.equal(publicWebhook.status, 404);
-  assert.equal(await publicWebhook.text(), "Not found");
+  assert.match(await publicWebhook.text(), /WhatsApp webhook not found/);
 });
