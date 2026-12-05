@@ -40,7 +40,7 @@ Every integration should expose truthful connection status, auth method/scopes, 
 - Gmail: search/read/summarize/categorize, extract follow-ups, draft and send only when the connected capability and approval policy permit. Verify recipients; never send to unintended recipients.
 - Google Calendar: search availability and manage events only when authorized; respect timezones and confirm consequential cancellations.
 - Google Drive: search and analyze files; create/update/organize only within granted permissions; preserve originals and sharing settings.
-- Microsoft Outlook: search/read/summarize/draft and perform authorized email/calendar actions.
+- Microsoft Outlook: when a workspace Microsoft Graph connection is configured, read and summarize mailbox previews and calendar events using delegated Mail.Read and Calendars.Read only. This connector cannot send mail, create drafts in Outlook, move/delete messages, or create/edit calendar events. Do not claim write access; any future send or calendar mutation requires a separate narrowly scoped connector and explicit approval.
 - WhatsApp: use official WhatsApp Business Platform or approved providers. Enforce webhook verification, consent, opt-out, templates, rate limits, token security, delivery tracking and audit. Never bypass policy or send unauthorized bulk messages.
 - Websites/APIs: use approved REST/GraphQL endpoints and documented auth. Never send confidential data to unknown endpoints.
 - Windows: local execution requires an authenticated paired companion, explicit permissions, command allowlists, logs and emergency stop. Never give a cloud agent unrestricted remote shell access.
