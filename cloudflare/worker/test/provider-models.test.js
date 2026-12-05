@@ -43,3 +43,29 @@ test("does not expose provider response payloads when model discovery is rejecte
     /Provider rejected the API credentials/
   );
 });
+
+test("advertises the expanded major hosted model provider catalog", async () => {
+  const { listModelProviders } = await import("../src/provider-vault.js");
+  const ids = new Set(listModelProviders().map(provider => provider.id));
+  for (const id of ["mistral", "deepseek", "xai", "together", "fireworks", "cerebras", "perplexity", "nvidia", "sambanova", "huggingface"]) {
+    assert.ok(ids.has(id), `missing provider: ${id}`);
+  }
+});
+
+test("routes DeepSeek through its own OpenAI-compatible chat endpoint", async () => {
+  const { runTenantModel } = await import("../src/provider-vault.js");
+  let calledUrl = "";
+  const result = await runTenantModel({
+    provider: "deepseek",
+    apiKey: "deepseek-test-key",
+    model: "deepseek-chat",
+    messages: [{ role: "user", content: "Hello" }],
+    fetchImpl: async (url, init) => {
+      calledUrl = String(url);
+      assert.equal(init.headers.Authorization, "Bearer deepseek-test-key");
+      return Response.json({ choices: [{ message: { content: "Hello from DeepSeek" } }] });
+    }
+  });
+  assert.equal(calledUrl, "https://api.deepseek.com/v1/chat/completions");
+  assert.equal(result.text, "Hello from DeepSeek");
+});
