@@ -41,10 +41,14 @@ class ResearchStatement {
   }
 
   async run() {
-    if (this.sql.includes("SET status = 'queued'") && this.sql.includes("execution_token = NULL")) {
+    if (this.sql.includes("SET status = CASE WHEN decision = 'requires_approval' THEN 'failed' ELSE 'queued' END")) {
       const [updatedAt, cutoff] = this.values;
       if (this.db.action?.status === "executing" && this.db.action.updated_at < cutoff) {
-        Object.assign(this.db.action, { status: "queued", execution_token: null, updated_at: updatedAt });
+        const status = this.db.action.decision === "requires_approval" ? "failed" : "queued";
+        const result = status === "failed"
+          ? JSON.stringify({ error: "Execution timed out; delivery status is unknown. Check the WhatsApp conversation before sending again." })
+          : this.db.action.result;
+        Object.assign(this.db.action, { status, result, execution_token: null, updated_at: updatedAt });
         return { success: true, meta: { changes: 1 } };
       }
       return { success: true, meta: { changes: 0 } };
