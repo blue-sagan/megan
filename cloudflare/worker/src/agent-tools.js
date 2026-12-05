@@ -56,7 +56,8 @@ export function listAgentTools() {
 export function getAgentToolCapabilities(env = {}) {
   return TOOL_CATALOG.map(tool => {
     let available = false;
-    if (tool.id === "programmatic_tool_calling" || tool.id === "file_access") available = true;
+    if (tool.id === "programmatic_tool_calling") available = true;
+    if (tool.id === "file_access") available = Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.list === "function");
     if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "code_execution" || tool.id === "apply_patch") {
