@@ -82,7 +82,7 @@ test("completes OAuth only for the same workspace user and encrypts the refresh 
  });
  assert.equal(response.status,302);
  assert.equal(response.headers.get("Location"),"https://megan.melyqratech.site/app?microsoft=connected");
- assert.ok(calls.some(c=>c.url==="https://graph.microsoft.com/v1.0/me"));
+ assert.ok(calls.some(c=>c.url.startsWith("https://graph.microsoft.com/v1.0/me?")));
  const stored=db.connections.get(tenant);
  assert.notEqual(stored.encrypted_refresh_token,"refresh-token");
  assert.equal(await decryptProviderSecret(stored.encrypted_refresh_token,key),"refresh-token");
