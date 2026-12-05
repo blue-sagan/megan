@@ -139,6 +139,10 @@ export async function runBoundedWorkflow({
     }
   }
 
+  const includesIntegrationStep = plan.steps.some(step => Boolean(INTEGRATION_STEP_SERVICES[step.kind]));
+  const executionMode = includesIntegrationStep
+    ? "bounded_preparation_and_explicit_read_only_integrations"
+    : "bounded_preparation_only";
   const results = [];
   let previousContext = "";
   for (let index = 0; index < plan.steps.length; index += 1) {
@@ -211,7 +215,7 @@ export async function runBoundedWorkflow({
         completed_steps: results.filter(item => item.status === "completed").length,
         total_steps: plan.steps.length,
         steps: results,
-        execution_mode: "bounded_preparation_and_explicit_read_only_integrations"
+        execution_mode: executionMode
       };
     }
   }
@@ -222,7 +226,7 @@ export async function runBoundedWorkflow({
     completed_steps: results.length,
     total_steps: plan.steps.length,
     steps: results,
-    execution_mode: "bounded_preparation_only"
+    execution_mode: executionMode
   };
 }
 
