@@ -7,6 +7,7 @@ import {
   applyWorkspacePatch,
   generateWorkspaceImage,
   describeWorkspaceImage,
+  getWorkspaceImageAsset,
   listWorkspaceToolCapabilities
 } from "../src/workspace-tools.js";
 
@@ -172,4 +173,29 @@ test("reports hosted capabilities honestly and keeps paid sandbox and video disa
   assert.equal(capabilities.find(item => item.id === "view_images").available, true);
   assert.equal(capabilities.find(item => item.id === "code_execution").available, false);
   assert.equal(capabilities.find(item => item.id === "video_creation").available, false);
+});
+
+test("serves generated image objects only for the authenticated workspace and allowed image MIME types", async () => {
+  let key = "";
+  const body = new Response("image").body;
+  const asset = await getWorkspaceImageAsset({
+    files: { get: async value => {
+      key = value;
+      return { body, size: 5, httpMetadata: { contentType: "image/jpeg" } };
+    } },
+    ownerId: "owner-a",
+    path: "generated-images/result.jpg"
+  });
+  assert.equal(key, "owner-a/generated-images/result.jpg");
+  assert.equal(asset.contentType, "image/jpeg");
+  await assert.rejects(getWorkspaceImageAsset({
+    files: { get: async () => ({ body, size: 5, httpMetadata: { contentType: "text/html" } }) },
+    ownerId: "owner-a",
+    path: "generated-images/unsafe.jpg"
+  }), { status: 415 });
+  await assert.rejects(getWorkspaceImageAsset({
+    files: { get: async () => null },
+    ownerId: "owner-a",
+    path: "../owner-b/secret.jpg"
+  }), { status: 422 });
 });
