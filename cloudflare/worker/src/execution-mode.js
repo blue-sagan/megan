@@ -3,7 +3,7 @@ export const PC_CONTROL_ACTIONS = Object.freeze([
   "create_directory", "write_file", "copy_file", "move_file", "delete_file",
   "take_screenshot", "keyboard_type", "keyboard_shortcut", "mouse_click",
   "scroll_window", "focus_window", "close_window", "get_system_info",
-  "get_audio_devices", "set_audio_device", "set_volume", "play_audio", "speak_text"
+  "get_audio_devices", "set_volume", "play_audio"
 ]);
 export const PC_CONTROL_RISK_ACTIONS = Object.freeze([
   "delete_file", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"
