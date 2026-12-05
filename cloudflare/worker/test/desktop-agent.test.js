@@ -150,7 +150,7 @@ test("paired device claims only an approved allowlisted launch and reports only 
   });
   const agent = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
   db.action = {
-    id:"action-1",owner_id:"workspace-1",kind:"launch_app",decision:"requires_approval",
+    id:"00000000-0000-4000-8000-000000000001",owner_id:"workspace-1",kind:"launch_app",decision:"requires_approval",
     status:"approved",payload_json:JSON.stringify({app_id:"notepad"}),attempt_count:0
   };
   const claimed = await claimApprovedDesktopAction({ db, agent, now });
@@ -158,10 +158,10 @@ test("paired device claims only an approved allowlisted launch and reports only 
   assert.ok(claimed.lease_token);
   assert.equal(await claimApprovedDesktopAction({ db, agent, now }), null);
   assert.equal(await completeDesktopAction({
-    db,agent,actionId:"action-1",leaseToken:"wrong-token",success:true,result:"Started",now
+    db,agent,actionId:"00000000-0000-4000-8000-000000000001",leaseToken:"wrong-token",success:true,result:"Started",now
   }), null);
   const completed = await completeDesktopAction({
-    db,agent,actionId:"action-1",leaseToken:claimed.lease_token,
+    db,agent,actionId:"00000000-0000-4000-8000-000000000001",leaseToken:claimed.lease_token,
     success:true,result:"Started allowlisted application: notepad.",now
   });
   assert.equal(completed.status,"completed");
