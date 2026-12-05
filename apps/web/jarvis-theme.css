@@ -433,3 +433,81 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 @media(prefers-reduced-motion:reduce){
   .reference-core-grid,.reference-core-sphere,
 }
+
+
+/* Compact, fixed-viewport Megan command centre: dashboard itself never page-scrolls. */
+@media (min-width: 921px) {
+  html:has(.megan-reference-view:not([hidden])) ,
+  body:has(.megan-reference-view:not([hidden])) {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body:has(.megan-reference-view:not([hidden])) .app-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body:has(.megan-reference-view:not([hidden])) .main-content {
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 8px;
+  }
+  body:has(.megan-reference-view:not([hidden])) #app-view-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .megan-reference-view {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .reference-command-center {
+    height: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(190px, 1fr) auto auto auto;
+    gap: clamp(5px, .8vh, 9px);
+    padding: clamp(8px, 1.2vh, 13px) clamp(10px, 1.4vw, 20px);
+    overflow: hidden;
+  }
+  .reference-topline { padding-bottom: clamp(5px, .7vh, 9px); }
+  .reference-hero {
+    min-height: 0;
+    height: 100%;
+    padding: 3px 0;
+    gap: clamp(8px, 1vw, 16px);
+  }
+  .reference-core-stage { min-height: 0; height: 100%; }
+  .reference-core-sphere-wrap { width: min(190px, 28vh); margin-top: 25px; }
+  .reference-mid-grid, .reference-bottom-grid {
+    min-height: 0;
+    margin-top: 0;
+    gap: 8px;
+  }
+  .reference-panel { padding: 9px 11px; }
+  .reference-rail { padding: 9px 10px; }
+  .reference-rail>header, .reference-panel>header { padding-bottom: 6px; margin-bottom: 6px; }
+  .reference-vital-row { padding: 7px 0; }
+  .reference-feed-list { gap: 6px; }
+  .reference-timeline-item { padding: 3px 0; }
+  .reference-agent { padding: 5px 7px; }
+  .reference-resource-dials { padding: 4px 0; }
+  .reference-dial { width: 54px; }
+  .reference-memory-summary { padding: 3px 0; }
+  .reference-memory-visual { height: 22px; }
+  .reference-provider-list { max-height: 58px; overflow: hidden; }
+  .reference-model-active, .reference-platforms { margin-top: 5px; padding-top: 5px; }
+  .reference-voice-dock { margin-top: 0; padding: 7px 10px; }
+  .reference-voice-settings { margin-top: 0; padding: 6px 10px; }
+  .reference-voice-settings .voice-settings { margin: 5px 0; }
+  .reference-voice-settings .voice-response { max-height: 75px; overflow: hidden; }
+  body:has(.megan-reference-view:not([hidden])) .footer { flex: 0 0 auto; margin-top: 5px; padding-top: 5px; }
+}
+@media (max-width: 920px) {
+  body:has(.megan-reference-view:not([hidden])) .main-content { overflow-y: auto; }
+}
