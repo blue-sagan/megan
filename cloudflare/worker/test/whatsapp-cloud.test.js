@@ -277,7 +277,7 @@ test("lists decrypted bounded inbound messages only for the active workspace", a
     webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
   });
   const webhookKey = connected.webhook_url.split("/").pop();
-  const body = JSON.stringify({ object:"whatsapp_business_account", entry:[{changes:[{field:"messages",value:{
+  const body = JSON.stringify({ object:"whatsapp_business_account", entry:[{id:wabaId,changes:[{field:"messages",value:{
     metadata:{phone_number_id:phoneNumberId},contacts:[{wa_id:"15551234567",profile:{name:"Alex"}}],
     messages:[{id:"wamid.inbound-2",from:"15551234567",timestamp:String(Math.floor(now.getTime()/1000)),type:"text",text:{body:"Need help"}}]
   }}]}]});
