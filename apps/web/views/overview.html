@@ -1,72 +1,108 @@
-<div class="app-view" data-app-view="overview">
-  <section class="dashboard-banner" aria-label="Megan voice and text command interface">
-    <img src="https://jarvis.institute/_img/screens/talk-and-type-1920.webp" alt="" />
-    <div class="dashboard-banner-copy"><span>MEGAN · COMMAND INTERFACE</span><strong>Talk and type. Megan is ready.</strong></div>
-  </section>
+<div class="app-view megan-reference-view" data-app-view="overview">
+  <section class="reference-command-center" aria-label="Megan AI command center">
+    <header class="reference-topline">
+      <div class="reference-clock-block">
+        <span class="reference-date" id="dashboard-date">LOADING DATE</span>
+        <strong class="reference-clock" id="dashboard-clock">--:--:--</strong>
+      </div>
+      <form class="reference-search" id="dashboard-search-form" role="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="dashboard-search" type="search" placeholder="Search or tell Megan what to do…" aria-label="Search or send a command to Megan" />
+        <kbd>ENTER</kbd>
+      </form>
+      <div class="reference-system-state"><i></i><span id="dashboard-system">CONNECTING</span></div>
+    </header>
 
-  <section class="megan-dashboard-grid" data-megan-dashboard aria-label="Megan command dashboard">
-    <div class="dashboard-column dashboard-left">
-      <section class="dashboard-panel system-panel">
-        <header><span class="dashboard-kicker">SYSTEM STATUS</span><strong id="dashboard-system">Checking system…</strong></header>
-        <div class="system-metrics">
-          <div><span>CPU</span><b id="dashboard-cpu">Unavailable</b></div>
-          <div><span>RAM</span><b id="dashboard-ram">Unavailable</b></div>
-          <div><span>Network</span><b id="dashboard-network">Unavailable</b></div>
+    <section class="reference-hero" aria-label="Megan AI core and live system status">
+      <aside class="reference-rail reference-vitals" id="dashboard-vitals">
+        <header><span class="reference-kicker">SYSTEM VITALS</span><b id="dashboard-network">NETWORK —</b></header>
+        <div class="reference-vital-row"><span>CPU LOAD</span><strong id="dashboard-cpu">—</strong><div class="reference-meter"><i id="dashboard-cpu-meter"></i></div></div>
+        <div class="reference-vital-row"><span>MEMORY LOAD</span><strong id="dashboard-ram">—</strong><div class="reference-meter"><i id="dashboard-ram-meter"></i></div></div>
+        <div class="reference-vital-foot"><span>WINDOWS COMPANION</span><b id="dashboard-device-state">WAITING</b></div>
+      </aside>
+
+      <div class="reference-core-stage">
+        <div class="reference-core-caption"><span>MEGAN</span><small>AI CORE</small><em>ONLINE-FIRST · PRIVATE WORKSPACE</em></div>
+        <div class="reference-core-orbit orbit-a"></div><div class="reference-core-orbit orbit-b"></div><div class="reference-core-orbit orbit-c"></div>
+        <div class="reference-core-sphere-wrap" id="dashboard-core" data-core-state="standby" aria-label="Megan voice state: standby">
+          <div class="reference-core-grid"></div><div class="reference-core-sphere"></div>
+          <div class="reference-core-glow"></div>
+          <div class="reference-core-wave" id="dashboard-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
-      </section>
-      <section class="dashboard-panel model-panel">
-        <header><span class="dashboard-kicker">AI MODELS</span></header>
-        <div class="model-count"><b id="dashboard-model-count">—</b><span>Connected models</span></div>
-        <div class="active-models"><span>Active working models</span><strong id="dashboard-active-models">Checking…</strong></div>
-      </section>
-    </div>
+        <div class="reference-core-version"><span>MEGAN CORE</span><b id="dashboard-core-status">STANDBY</b></div>
+      </div>
 
-    <div class="dashboard-column dashboard-right">
-      <section class="dashboard-panel platforms-panel">
-        <header><span class="dashboard-kicker">CONNECTED PLATFORMS</span></header>
-        <div id="dashboard-platforms" class="dashboard-platform-list"><p>Checking platform connections…</p></div>
-      </section>
-      <section class="dashboard-panel events-panel">
-        <header><span class="dashboard-kicker">IMPORTANT UPCOMING EVENTS</span></header>
-        <div id="dashboard-events" class="dashboard-event-list">Checking connected calendar…</div>
-      </section>
-    </div>
-
-    <section class="dashboard-panel owner-panel">
-      <header><span class="dashboard-kicker">ACCOUNT OWNER</span></header>
-      <strong id="dashboard-owner">Loading account…</strong>
+      <aside class="reference-rail reference-live-feed">
+        <header><span class="reference-kicker">LIVE INTELLIGENCE</span><b class="reference-live-dot">LIVE</b></header>
+        <div id="dashboard-live-feed" class="reference-feed-list"><p>Loading live activity…</p></div>
+        <div class="reference-rail-footer"><span>ALERTS</span><b id="dashboard-alert-count">0</b></div>
+        <div id="dashboard-alerts" class="reference-alerts" aria-live="polite">Checking alerts…</div>
+      </aside>
     </section>
 
-    <section class="dashboard-panel core-panel" id="voice-console">
-      <header><span class="dashboard-kicker">MEGAN · AI CORE</span><span id="dashboard-core-status">STANDBY</span></header>
-      <div id="dashboard-core" class="dashboard-core" data-core-state="standby" aria-label="Megan voice state: standby">
-        <div class="core-rings"><i></i><i></i><i></i></div>
-        <div class="core-sphere"></div>
-        <div class="dashboard-waveform" id="dashboard-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      </div>
-      <div class="core-states" aria-label="Voice states"><span data-core-state="standby">Standby</span><span data-core-state="listening">Listening</span><span data-core-state="thinking">Thinking</span><span data-core-state="speaking">Speaking</span></div>
-      <div class="core-voice-controls">
-        <button type="button" class="primary-button voice-launch" id="voice-toggle" aria-pressed="false"><span>◉</span><span id="voice-launch-label">Start talking</span></button>
-        <button type="button" class="secondary-button" id="voice-stop">Stop speaking</button>
-      </div>
-      <span id="voice-status" class="voice-status" role="status" aria-live="polite">Microphone is off. Start a voice session to talk to Megan.</span>
+    <section class="reference-mid-grid">
+      <section class="reference-panel reference-agents-panel">
+        <header><span class="reference-kicker">AGENT NETWORK</span><span class="reference-panel-meta" id="dashboard-agent-count">SYNCING</span></header>
+        <div id="dashboard-agents" class="reference-agent-grid"><p>Loading Megan agents…</p></div>
+      </section>
+      <section class="reference-panel reference-timeline-panel">
+        <header><span class="reference-kicker">MISSION TIMELINE</span><span class="reference-panel-meta">UPCOMING · RECENT</span></header>
+        <div id="dashboard-timeline" class="reference-timeline"><p>Loading your schedule…</p></div>
+        <a class="reference-panel-link" href="/app/activity" data-app-link="activity">VIEW FULL ACTIVITY <span>↗</span></a>
+      </section>
+    </section>
+
+    <section class="reference-bottom-grid">
+      <section class="reference-panel reference-resource-panel">
+        <header><span class="reference-kicker">RESOURCE MONITORS</span><span class="reference-panel-meta">LATEST DEVICE SNAPSHOT</span></header>
+        <div class="reference-resource-dials">
+          <div class="reference-dial" id="dashboard-cpu-dial"><div><strong id="dashboard-cpu-dial-value">—</strong><span>CPU</span></div></div>
+          <div class="reference-dial" id="dashboard-ram-dial"><div><strong id="dashboard-ram-dial-value">—</strong><span>RAM</span></div></div>
+          <div class="reference-network"><i></i><strong id="dashboard-network-label">—</strong><span>NETWORK</span></div>
+        </div>
+        <small class="reference-footnote" id="dashboard-telemetry-note">Waiting for authenticated Windows telemetry.</small>
+      </section>
+
+      <section class="reference-panel reference-memory-panel">
+        <header><span class="reference-kicker">MEMORY INSIGHTS</span><span class="reference-panel-meta">YOUR WORKSPACE</span></header>
+        <div class="reference-memory-summary">
+          <div><strong id="dashboard-session-messages">0</strong><span>Session messages</span></div>
+          <div><strong id="dashboard-action-count">0</strong><span>Tracked missions</span></div>
+        </div>
+        <div class="reference-memory-visual" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <a class="reference-panel-link" href="/app/memory" data-app-link="memory">OPEN ACCOUNT MEMORY <span>↗</span></a>
+      </section>
+
+      <section class="reference-panel reference-model-panel">
+        <header><span class="reference-kicker">LLM STATUS</span><span class="reference-panel-meta"><b id="dashboard-model-count">—</b> CONNECTED</span></header>
+        <div id="dashboard-provider-status" class="reference-provider-list"><p>Checking connected providers…</p></div>
+        <div class="reference-model-active"><span>ACTIVE MODEL</span><strong id="dashboard-active-models">Checking…</strong></div>
+        <div class="reference-platforms"><span>CONNECTED PLATFORMS</span><div id="dashboard-platforms" class="reference-platform-list"><p>Checking connections…</p></div></div>
+      </section>
+    </section>
+
+    <section class="reference-voice-dock" aria-label="Talk to Megan">
+      <div class="reference-voice-status"><i></i><span id="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
+      <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="reference-talk-icon">◉</span><span id="voice-launch-label">TALK TO MEGAN</span><span class="reference-talk-hint">START VOICE</span></button>
+      <button type="button" class="reference-stop-button" id="voice-stop">STOP SPEAKING</button>
+      <div class="reference-owner"><span>ACCOUNT OWNER</span><strong id="dashboard-owner">Loading account…</strong></div>
+    </section>
+
+    <details class="reference-voice-settings">
+      <summary>VOICE & CHAT SETTINGS</summary>
       <div class="voice-settings">
         <label for="voice-language">Language</label>
         <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
         <label for="voice-choice">Voice</label>
-        <select id="voice-choice"><option value="kokoro:bm_george">JARVIS · refined British male</option></select>
-        <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview</button>
+        <select id="voice-choice"><option value="kokoro:bm_george">Megan · refined British male</option></select>
+        <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview voice</button>
+        <label for="assistant-personality">Personality</label>
         <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
       </div>
-      <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. Tap Start talking whenever you're ready.</div></div>
-      <details class="text-chat-fallback"><summary>Type to Megan</summary><form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form></details>
-      <small class="chat-disclaimer">Voice engine: JARVIS-style British neural voice via open-source Kokoro on this device; Cloudflare Whisper handles spoken commands. Active model: <span id="chat-provider-status">Checking AI service…</span>.</small>
-    </section>
-
-    <section class="dashboard-panel alerts-panel">
-      <header><span class="dashboard-kicker">ALERTS</span></header>
-      <div id="dashboard-alerts" class="dashboard-alert-list">Checking system alerts…</div>
-    </section>
+      <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. What can I help you accomplish?</div></div>
+      <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
+      <small class="chat-disclaimer">Voice uses the selected open-source Kokoro voice when available, with the configured speech fallback.</small>
+    </details>
   </section>
 
   <div class="dashboard-legacy-support" hidden aria-hidden="true">
