@@ -58,7 +58,7 @@
     return chunks;
   }
 
-  const DEFAULT_OPEN_VOICE = "kokoro:bm_george";
+  const DEFAULT_OPEN_VOICE = "elevenlabs:Fahco4VZzobUeiPqni1S";
 
   function resolveSavedVoiceId(value) {
     const saved = String(value || "").trim();
