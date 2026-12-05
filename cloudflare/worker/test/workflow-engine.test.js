@@ -166,3 +166,44 @@ test("reports a failed step in progress without marking later steps completed", 
   assert.equal(progress.at(-1).steps[0].status, "failed");
   assert.equal(progress.at(-1).completed_steps, 0);
 });
+
+
+test("allows Google workflow reads only when the original request explicitly asks for that Google resource", async () => {
+  let googleReads = 0;
+  await assert.rejects(() => runBoundedWorkflow({
+    request: "Research the latest Gmail features.",
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Research and inspect",
+      steps: [{ kind: "read_google_gmail", summary: "Read inbox", details: "Inspect my Gmail inbox." }]
+    }) } }),
+    fetchGoogleContext: async () => { googleReads += 1; return "Private email."; },
+    stepInfer: async () => ({ output: { response: "Summary." } })
+  }), /explicitly request|authorize|Google service/i);
+  assert.equal(googleReads, 0);
+});
+
+test("summarizes explicitly requested Google Drive workflow reads without retaining raw records", async () => {
+  let received;
+  const result = await runBoundedWorkflow({
+    request: "Show my Google Drive files and summarize recent documents.",
+    db: {},
+    tenantId: "tenant-1",
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Review recent Drive files",
+      steps: [{ kind: "read_google_drive", summary: "Read recent files", details: "List recent Google Drive files." }]
+    }) } }),
+    fetchGoogleContext: async input => {
+      received = input;
+      return "PRIVATE DRIVE RECORD: Board strategy draft.";
+    },
+    stepInfer: async input => ({
+      output: { response: input.messages.at(-1).content.includes("PRIVATE DRIVE RECORD") ? "One recent file is Board strategy draft." : "" }
+    })
+  });
+  assert.equal(received.service, "drive");
+  assert.equal(received.tenantId, "tenant-1");
+  assert.equal(result.status, "completed");
+  assert.equal(result.execution_mode, "bounded_preparation_and_explicit_read_only_integrations");
+  assert.match(result.steps[0].result.text, /Board strategy draft/);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE DRIVE RECORD/);
+});
