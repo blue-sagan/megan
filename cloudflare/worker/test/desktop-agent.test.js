@@ -25,6 +25,13 @@ class DesktopDb {
       values: [],
       bind(...values) { this.values = values; return this; },
       async first() {
+        if (sql.includes("UPDATE desktop_agents SET execution_mode")) {
+          const [mode, id, tenantId] = this.values;
+          const agent = db.agents.get(id);
+          if (!agent || agent.tenant_id !== tenantId || agent.revoked_at) return null;
+          agent.execution_mode = mode;
+          return { id, device_name:agent.device_name, execution_mode:mode, last_seen_at:agent.last_seen_at };
+        }
         if (sql.includes("UPDATE desktop_agent_pairing_codes")) {
           const [usedAt, codeHash, now] = this.values;
           const pairing = db.pairings.get(codeHash);
