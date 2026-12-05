@@ -129,6 +129,13 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   assert.match(shellHtml, /id="account-menu"/, "account menu should own secondary workspace destinations");
   assert.match(shellHtml, /id="sidebar-collapse-toggle"/, "sidebar should have a desktop collapse control");
   assert.match(shellHtml, /assets\/app-bootstrap\.js/, "app views should load as separate modules");
+  assert.doesNotMatch(shellHtml, /id="activity"|id="schedules"|id="connections"|id="memory"/, "view content must not be embedded in the app shell");
+  const primaryNavigation = shellHtml.match(/<nav class="main-nav"[\\s\\S]*?<\\/nav>/)?.[0] || "";
+  assert.doesNotMatch(primaryNavigation, /Activity log|Scheduled research|Connections|Memory/);
+  assert.match(shellHtml, /href="\\/app\\/activity" data-app-link="activity"/);
+  assert.match(shellHtml, /href="\\/app\\/schedules" data-app-link="schedules"/);
+  assert.match(shellHtml, /href="\\/app\\/connections" data-app-link="connections"/);
+  assert.match(shellHtml, /href="\\/app\\/memory" data-app-link="memory"/);
 
   for (const view of ["overview", "activity", "schedules", "connections", "memory", "workspace"]) {
     const response = await request("/assets/views/" + view + ".html");
