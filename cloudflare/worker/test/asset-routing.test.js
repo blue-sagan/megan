@@ -142,6 +142,10 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
     const response = await request("/assets/views/" + view + ".html");
     assert.equal(response.status, 200, view + " view fragment should be independently served");
     assert.match(response.headers.get("content-type"), /text\/html/);
+    const fragment = await response.text();
+    assert.match(fragment, new RegExp('data-app-view="' + view + '"'));
+    const expectedSection = { overview:"command-stage", activity:"activity", schedules:"schedules", connections:"connections", memory:"memory", workspace:"workspace-panel" }[view];
+    assert.ok(fragment.includes('id="' + expectedSection + '"'), view + " fragment should contain its own view section");
   }
 
   const head = await request("/app", { method: "HEAD", headers: { Cookie: cookie } });
