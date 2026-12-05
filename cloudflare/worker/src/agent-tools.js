@@ -58,7 +58,7 @@ export function getAgentToolCapabilities(env = {}) {
     let available = false;
     if (tool.id === "programmatic_tool_calling") available = true;
     if (tool.id === "file_access") available = Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.list === "function");
-    if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function");
+    if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function" && env.FILES && typeof env.FILES.put === "function");
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "code_execution" || tool.id === "apply_patch") {
       available = tool.id === "code_execution"
@@ -93,7 +93,7 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
 
   if (tool === "image_generation") {
     requireApproval(approved, "image generation");
-    if (!env.AI || typeof env.AI.run !== "function") throw fail("Cloudflare Workers AI is not configured for image generation.", 503);
+    if (!env.AI || typeof env.AI.run !== "function" || !env.FILES || typeof env.FILES.put !== "function") throw fail("Cloudflare Workers AI and workspace R2 storage are required for image generation.", 503);
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (prompt.length < 5 || prompt.length > 2000) throw fail("Image prompt must contain 5 to 2000 characters.", 422);
     const output = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt });
@@ -101,7 +101,9 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
     if (!image) throw fail("The configured image model did not return an image.", 502);
     const bytes = typeof image === "string" ? decodeBase64(image, MAX_IMAGE_BYTES) : new Uint8Array(image);
     if (bytes.byteLength > MAX_IMAGE_BYTES) throw fail("Generated image exceeds the response size limit.", 413);
-    return { mime_type: "image/png", image_base64: bytesToBase64(bytes), model: "@cf/black-forest-labs/flux-1-schnell" };
+    const path = `generated-images/${crypto.randomUUID()}.jpg`;
+    await env.FILES.put(`${cleanTenant(tenantId)}/${path}`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
+    return { image_path: path, mime_type: "image/jpeg", model: "@cf/black-forest-labs/flux-1-schnell" };
   }
 
   if (tool === "view_images") {
