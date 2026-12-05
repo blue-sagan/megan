@@ -16,7 +16,8 @@ const labels = {
   submit_expense_report: "Submit expense report",
   purchase_item: "Purchase item",
   publish_post: "Publish post",
-  reply_review: "Reply to review"
+  reply_review: "Reply to review",
+  agent_tool_execution: "Agent tool execution"
 };
 const approvalKinds = new Set([
   "send_message", "send_whatsapp_message", "launch_app", "submit_form", "book_travel", "submit_expense_report",
@@ -216,7 +217,9 @@ async function handleApproval(event) {
         ? "Approval recorded. A paired Windows device may now launch the selected application."
         : action === "approve" && kind === "send_whatsapp_message"
           ? "Approval recorded. Review the recipient and message, then separately confirm sending."
-          : action === "approve"
+          : action === "approve" && kind === "agent_tool_execution"
+            ? "Tool approved and executed. Review the result in Activity."
+            : action === "approve"
             ? "Approval recorded. The action is waiting for its authorized executor."
             : "Task declined.");
     await refresh();
