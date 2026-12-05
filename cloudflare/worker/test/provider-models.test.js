@@ -47,7 +47,7 @@ test("does not expose provider response payloads when model discovery is rejecte
 test("advertises the expanded major hosted model provider catalog", async () => {
   const { listModelProviders } = await import("../src/provider-vault.js");
   const ids = new Set(listModelProviders().map(provider => provider.id));
-  for (const id of ["mistral", "deepseek", "xai", "together", "fireworks", "cerebras", "perplexity", "nvidia", "sambanova", "huggingface"]) {
+  for (const id of ["mistral", "deepseek", "xai", "together", "fireworks", "cerebras", "perplexity", "nvidia", "sambanova", "huggingface", "cohere", "nebius", "deepinfra"]) {
     assert.ok(ids.has(id), `missing provider: ${id}`);
   }
 });
