@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const overview = await readFile(new URL("../../../../apps/web/views/overview.html", import.meta.url), "utf8");
+const overview = await readFile(new URL("../../../apps/web/views/overview.html", import.meta.url), "utf8");
 const dashboard = await readFile(new URL("../../../../apps/web/dashboard.js", import.meta.url), "utf8");
 const theme = await readFile(new URL("../../../../apps/web/jarvis-theme.css", import.meta.url), "utf8");
 
