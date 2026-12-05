@@ -34,7 +34,7 @@
   function setConnected(connected,configured,email,displayName){
     statusNode.textContent=connected?"Connected · read-only":configured?"App configured · not connected":"Setup required";
     detailNode.textContent=connected
-      ?(displayName||"Microsoft account")+(email?" · "+email:"")+" · Mail.Read and Calendars.Read"
+      ?(displayName||"Microsoft account")+(email?" · "+email:"")+" · Mail.Read and Calendars.ReadBasic"
       : "Use a Microsoft Entra app registration for this workspace. Client credentials are encrypted in D1; the redirect URI and delegated read-only permissions are listed below.";
     form.hidden=connected;
     mailButton.disabled=!connected;calendarButton.disabled=!connected;disconnectButton.disabled=!configured&&!connected;
