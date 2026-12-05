@@ -9,6 +9,7 @@ import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiU
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
 import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, disconnectSupabase } from "./supabase.js";
+import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepositories, listWorkspaceGitHubIssues, listWorkspaceGitHubPullRequests, listWorkspaceGitHubBranches, listWorkspaceGitHubCommits, disconnectWorkspaceGitHub } from "./workspace-github.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
@@ -685,7 +686,9 @@ async function handleApi(request, env, identity, url, options = {}) {
       (pathname === "/api/integrations/google/connect" && method === "GET") ||
       (pathname === "/api/integrations/google" && method === "DELETE") ||
       (pathname === "/api/integrations/supabase/connect" && method === "POST") ||
-      (pathname === "/api/integrations/supabase" && method === "DELETE");
+      (pathname === "/api/integrations/supabase" && method === "DELETE") ||
+      (pathname === "/api/workspace/github/connect" && method === "POST") ||
+      (pathname === "/api/workspace/github" && method === "DELETE");
     if (sharedSettingsMutation && !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can change shared integrations or AI provider settings.", 403);
     }
@@ -816,6 +819,81 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/workspace/github/status" && method === "GET") {
+    try {
+      const credential = await (await requireDatabase(env)).prepare(
+        "SELECT encrypted_access_token,account_login,last_verified_at FROM tenant_github_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(workspaceGitHubStatus(credential));
+    } catch (error) {
+      return errorResponse(error.message || "GitHub connection status is unavailable.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/github/connect" && method === "POST") {
+    try {
+      const body = await readJson(request, 8192);
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      const result = await connectWorkspaceGitHub({
+        db: await requireDatabase(env),
+        tenantId: identity.id,
+        accessToken: body.access_token,
+        encryptionKey,
+        fetchImpl: options.fetchImpl || fetch
+      });
+      return json({ ...result, message: "GitHub verified and connected to this workspace with read-only repository permissions." }, 201);
+    } catch (error) {
+      return errorResponse(error.message || "GitHub could not be connected.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/github/repos" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceGitHubRepositories({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "GitHub repositories could not be loaded.", error.status || 500);
+    }
+  }
+  const workspaceGitHubResource = pathname.match(/^\/api\/workspace\/github\/(issues|pull-requests|branches|commits)$/);
+  if (workspaceGitHubResource && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      const optionsForResource = {
+        db: await requireDatabase(env),
+        tenantId: identity.id,
+        encryptionKey,
+        repository: searchParams.get("repository"),
+        fetchImpl: options.fetchImpl || fetch
+      };
+      const readers = {
+        issues: listWorkspaceGitHubIssues,
+        "pull-requests": listWorkspaceGitHubPullRequests,
+        branches: listWorkspaceGitHubBranches,
+        commits: listWorkspaceGitHubCommits
+      };
+      return json(await readers[workspaceGitHubResource[1]](optionsForResource));
+    } catch (error) {
+      return errorResponse(error.message || "GitHub repository data could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/github" && method === "DELETE") {
+    try {
+      return json(await disconnectWorkspaceGitHub({
+        db: await requireDatabase(env), tenantId: identity.id
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "GitHub could not be disconnected.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/health" && method === "GET") {
     const db = await requireDatabase(env);
     const settings = await db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first();
@@ -885,6 +963,16 @@ async function handleApi(request, env, identity, url, options = {}) {
         ).bind(identity.id).first()
       : null;
     const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
+    let workspaceGitHubCredential = null;
+    if (env.DB) {
+      try {
+        workspaceGitHubCredential = await env.DB.prepare(
+          "SELECT encrypted_access_token,account_login,last_verified_at FROM tenant_github_credentials WHERE tenant_id=?"
+        ).bind(identity.id).first();
+      } catch {
+        // Keep the capability manifest usable while the optional workspace GitHub migration is not yet applied.
+      }
+    }
     let supabaseCredential = null;
     if (env.DB) {
       try {
@@ -917,7 +1005,9 @@ async function handleApi(request, env, identity, url, options = {}) {
         gmail: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_calendar: googleConnected ? "google_oauth_readonly" : "not_connected",
         google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
-        github: isPlatformOwner && githubConnectionStatus(env).connected ? "read_only" : "not_connected",
+        github: workspaceGitHubStatus(workspaceGitHubCredential).connected
+          ? "workspace_read_only"
+          : (isPlatformOwner && githubConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         cloudflare: isPlatformOwner && cloudflareConnectionStatus(env).connected ? "read_only" : "not_connected",
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: "not_connected",
