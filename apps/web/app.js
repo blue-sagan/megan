@@ -1,5 +1,6 @@
 const API = "";
 const labels = {
+  workflow_run: "Multi-step workflow",
   read_messages: "Read messages",
   summarize_reviews: "Summarise information",
   research_web: "Web research",
@@ -65,7 +66,7 @@ function updatePermissionPreview() {
   const requiresApproval = approvalKinds.has(kind);
   $("#permission-preview").innerHTML = requiresApproval
     ? '<span class="permission-dot approval"></span><span><strong>Approval required</strong><small>Megan will pause this external action until you approve it.</small></span>'
-    : '<span class="permission-dot auto"></span><span><strong>Preparation task</strong><small>Research and preparation can be queued without submitting, sending or paying.</small></span>';
+    : '<span class="permission-dot auto"></span><span><strong>Bounded workflow</strong><small>Megan can run up to five research and draft steps. External actions still require separate approval.</small></span>';
 }
 async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
@@ -175,13 +176,29 @@ function renderTaskResult(item) {
   const imageLink = imagePath ? "<a href=\"/api/files?path=" + encodeURIComponent(imagePath) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated image</a>" : "";
   const videoUrl = safeHttpUrl(result.video || result.result?.video);
   const videoLink = videoUrl ? "<a href=\"" + escapeHtml(videoUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">Open generated video</a>" : "";
-  if (!text && !sources.length && !imageLink && !videoLink) return "";
+  const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
+  if (!text && !sources.length && !workflowSteps.length && !imageLink && !videoLink) return "";
   const links = sources.length
     ? `<ul class="task-result-sources">${sources.map(source =>
         `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
       ).join("")}</ul>`
     : "";
-  return `<details class="task-result"><summary>View result${sources.length ? ` · ${sources.length} sources` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${imageLink}${videoLink}</details>`;
+  const workflow = workflowSteps.length
+    ? `<ol class="task-workflow-steps">${workflowSteps.map(step => {
+        const stepText = typeof step.result?.text === "string"
+          ? step.result.text
+          : typeof step.error === "string" ? step.error : "No result details returned."; 
+        const stepSources = Array.isArray(step.result?.sources)
+          ? step.result.sources.map(source => {
+              const url = safeHttpUrl(source.url);
+              return url ? `<li><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || url)}</a></li>` : "";
+            }).join("")
+          : "";
+        return `<li><strong>${escapeHtml(step.summary || step.kind || "Workflow step")}</strong> · ${escapeHtml(step.status || "unknown")}<p>${escapeHtml(stepText)}</p>${stepSources ? `<ul class="task-result-sources">${stepSources}</ul>` : ""}</li>`;
+      }).join("")}</ol>`
+    : "";
+  const totalSources = sources.length + workflowSteps.reduce((count, step) => count + (Array.isArray(step.result?.sources) ? step.result.sources.length : 0), 0);
+    return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}${imageLink}${videoLink}</details>`;
 }
 function renderActivity(items) {
   const host = $("#activity-rows");

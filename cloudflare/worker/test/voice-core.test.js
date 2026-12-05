@@ -44,12 +44,16 @@ test("voice selection falls back to a matching language and labels voices clearl
   assert.equal(voice.selectVoice([], "en-US", ""), null);
 });
 
-test("exposes exactly twenty curated open Kokoro voices with valid language metadata", () => {
+test("exposes forty-two curated open Kokoro voices across nine voice locales", () => {
   const catalog = voice.openVoiceCatalog();
-  assert.equal(catalog.length, 20);
-  assert.equal(new Set(catalog.map(item => item.id)).size, 20);
+  assert.equal(catalog.length, 42);
+  assert.equal(new Set(catalog.map(item => item.id)).size, 42);
   assert.ok(catalog.some(item => item.id === "af_heart" && item.language === "en-US"));
   assert.ok(catalog.some(item => item.id === "ff_siwis" && item.language === "fr-FR"));
+  assert.ok(catalog.some(item => item.id === "jf_alpha" && item.language === "ja-JP"));
+  assert.ok(catalog.some(item => item.id === "if_sara" && item.language === "it-IT"));
+  assert.ok(catalog.some(item => item.id === "pf_dora" && item.language === "pt-BR"));
+  assert.ok(catalog.some(item => item.id === "zf_xiaobei" && item.language === "zh-CN"));
   assert.ok(catalog.every(item => item.license === "Apache-2.0"));
 });
 
@@ -65,6 +69,10 @@ test("maps Kokoro voice identifiers to their supported speech locales", () => {
   assert.equal(voice.kokoroLanguageForVoice("ef_dora"), "es");
   assert.equal(voice.kokoroLanguageForVoice("ff_siwis"), "fr-fr");
   assert.equal(voice.kokoroLanguageForVoice("hm_omega"), "hi");
+  assert.equal(voice.kokoroLanguageForVoice("if_sara"), "it");
+  assert.equal(voice.kokoroLanguageForVoice("jf_alpha"), "ja");
+  assert.equal(voice.kokoroLanguageForVoice("pf_dora"), "pt-br");
+  assert.equal(voice.kokoroLanguageForVoice("zf_xiaobei"), "zh");
   assert.equal(voice.kokoroLanguageForVoice("unknown"), null);
 });
 
@@ -74,6 +82,10 @@ test("uses a Kokoro voice only when it matches the selected speech language", ()
   assert.equal(voice.canUseKokoroVoice("ef_dora", "es-ES"), true);
   assert.equal(voice.canUseKokoroVoice("af_heart", "sw-KE"), false);
   assert.equal(voice.canUseKokoroVoice("ff_siwis", "en-US"), false);
+  assert.equal(voice.canUseKokoroVoice("jf_alpha", "ja-JP"), true);
+  assert.equal(voice.canUseKokoroVoice("if_sara", "it-IT"), true);
+  assert.equal(voice.canUseKokoroVoice("pf_dora", "pt-BR"), true);
+  assert.equal(voice.canUseKokoroVoice("zf_xiaobei", "zh-CN"), true);
 });
 
 
@@ -88,4 +100,18 @@ test("cancels pending speech generation when a newer stop or reply supersedes it
   assert.equal(voice.shouldContinueSpeech(4, 4), true);
   assert.equal(voice.shouldContinueSpeech(4, 5), false);
   assert.equal(voice.shouldContinueSpeech("4", 4), false);
+});
+
+
+test("splits long voice replies into bounded chunks without dropping words", () => {
+  const source = ("Megan should finish every sentence clearly. ").repeat(80);
+  const chunks = voice.splitSpeechText(source, 120);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => chunk.length <= 120));
+  assert.equal(chunks.join(" "), source.trim());
+});
+
+test("returns no speech chunks for empty input and preserves short replies", () => {
+  assert.deepEqual(voice.splitSpeechText("   "), []);
+  assert.deepEqual(voice.splitSpeechText("Hello Megan.", 120), ["Hello Megan."]);
 });

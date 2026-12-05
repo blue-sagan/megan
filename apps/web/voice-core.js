@@ -38,6 +38,26 @@
     return name + " — " + locale;
   }
 
+  function splitSpeechText(value, maxChars = 900) {
+    const text = String(value ?? "").replace(/\s+/g, " ").trim();
+    if (!text) return [];
+    const limit = Number.isSafeInteger(maxChars) ? Math.max(80, Math.min(2000, maxChars)) : 900;
+    if (text.length <= limit) return [text];
+    const chunks = [];
+    let remaining = text;
+    while (remaining.length > limit) {
+      const window = remaining.slice(0, limit);
+      const sentenceMatches = [...window.matchAll(/[.!?。！？](?=\s|$)/g)];
+      const sentenceEnd = sentenceMatches.length ? sentenceMatches[sentenceMatches.length - 1].index + 1 : 0;
+      let boundary = sentenceEnd >= Math.floor(limit * 0.55) ? sentenceEnd : window.lastIndexOf(" ");
+      if (boundary < 1) boundary = limit;
+      chunks.push(remaining.slice(0, boundary).trim());
+      remaining = remaining.slice(boundary).trim();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+  }
+
   const OPEN_VOICE_CATALOG = Object.freeze([
     { id: "af_heart", name: "Heart", language: "en-US", accent: "American English", style: "Warm, natural female" },
     { id: "af_bella", name: "Bella", language: "en-US", accent: "American English", style: "Expressive female" },
@@ -58,7 +78,29 @@
     { id: "bm_fable", name: "Fable", language: "en-GB", accent: "British English", style: "Expressive male" },
     { id: "ef_dora", name: "Dora", language: "es-ES", accent: "Spanish", style: "Female" },
     { id: "ff_siwis", name: "Siwis", language: "fr-FR", accent: "French", style: "Female" },
-    { id: "hm_omega", name: "Omega", language: "hi-IN", accent: "Hindi", style: "Male" }
+    { id: "hm_omega", name: "Omega", language: "hi-IN", accent: "Hindi", style: "Male" },
+    { id: "af_sky", name: "Sky", language: "en-US", accent: "American English", style: "Bright female" },
+    { id: "am_adam", name: "Adam", language: "en-US", accent: "American English", style: "Deep male" },
+    { id: "bm_lewis", name: "Lewis", language: "en-GB", accent: "British English", style: "Natural male" },
+    { id: "em_alex", name: "Alex", language: "es-ES", accent: "Spanish", style: "Male" },
+    { id: "hf_alpha", name: "Alpha", language: "hi-IN", accent: "Hindi", style: "Female" },
+    { id: "hf_beta", name: "Beta", language: "hi-IN", accent: "Hindi", style: "Female" },
+    { id: "hm_psi", name: "Psi", language: "hi-IN", accent: "Hindi", style: "Male" },
+    { id: "if_sara", name: "Sara", language: "it-IT", accent: "Italian", style: "Female" },
+    { id: "im_nicola", name: "Nicola", language: "it-IT", accent: "Italian", style: "Male" },
+    { id: "jf_alpha", name: "Alpha", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_gongitsune", name: "Gongitsune", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_nezumi", name: "Nezumi", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jf_tebukuro", name: "Tebukuro", language: "ja-JP", accent: "Japanese", style: "Female" },
+    { id: "jm_kumo", name: "Kumo", language: "ja-JP", accent: "Japanese", style: "Male" },
+    { id: "pf_dora", name: "Dora", language: "pt-BR", accent: "Portuguese", style: "Female" },
+    { id: "pm_alex", name: "Alex", language: "pt-BR", accent: "Portuguese", style: "Male" },
+    { id: "zf_xiaobei", name: "Xiaobei", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoni", name: "Xiaoni", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoxiao", name: "Xiaoxiao", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zf_xiaoyi", name: "Xiaoyi", language: "zh-CN", accent: "Mandarin Chinese", style: "Female" },
+    { id: "zm_yunxi", name: "Yunxi", language: "zh-CN", accent: "Mandarin Chinese", style: "Male" },
+    { id: "zm_yunyang", name: "Yunyang", language: "zh-CN", accent: "Mandarin Chinese", style: "Male" }
   ].map(item => Object.freeze({ ...item, license: "Apache-2.0" })));
 
   function openVoiceCatalog() {
@@ -80,7 +122,7 @@
   function kokoroLanguageForVoice(voiceId) {
     const voice = OPEN_VOICE_CATALOG.find(item => item.id === voiceId);
     if (!voice) return null;
-    return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi" })[voice.language] || null;
+    return ({ "en-US": "en-us", "en-GB": "en-gb", "es-ES": "es", "fr-FR": "fr-fr", "hi-IN": "hi", "it-IT": "it", "ja-JP": "ja", "pt-BR": "pt-br", "zh-CN": "zh" })[voice.language] || null;
   }
 
   function canUseKokoroVoice(voiceId, language) {
@@ -91,7 +133,7 @@
     return Boolean(requested && requested === supported);
   }
 
-  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
+  const api = Object.freeze({ normalizeSpeech, parseWakePhrase, isSupported, selectVoice, voiceOptionLabel, openVoiceCatalog, splitSpeechText, canCaptureMicrophone, shouldApplyTranscription, shouldContinueSpeech, kokoroLanguageForVoice, canUseKokoroVoice });
   root.MeganVoiceCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

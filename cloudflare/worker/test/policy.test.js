@@ -12,7 +12,8 @@ test("allows read-only research and preparation actions into the automatic queue
     "prepare_form",
     "prepare_booking",
     "prepare_expense_report",
-    "draft_reply"
+    "draft_reply",
+    "workflow_run"
   ]) {
     assert.equal(classifyAction(kind), "auto", kind);
   }

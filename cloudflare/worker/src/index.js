@@ -1,6 +1,7 @@
 import { sessionIdentity, beginLogin, finishLogin, endSession, exchangeDesktopCode } from "./session-auth.js";
 import { classifyAction } from "./policy.js";
 import { prepareTask } from "./research.js";
+import { runBoundedWorkflow } from "./workflow-engine.js";
 import { createScheduledTask, listScheduledTasks, listScheduledTaskRuns, disableScheduledTask, runDueSchedules } from "./schedule-runner.js";
 import { buildGoogleAuthorizationUrl, createPkcePair, decodeEncryptionKey, encryptSecret, refreshGoogleAccessToken, hasGoogleReadScopes, hasGoogleDriveReadScope } from "./google-oauth.js";
 import { listAgents, selectAgent, runWithModelFallback, extractAssistantText } from "./ai-core.js";
@@ -11,7 +12,7 @@ import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeploy
 import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, disconnectSupabase } from "./supabase.js";
 import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepositories, listWorkspaceGitHubIssues, listWorkspaceGitHubPullRequests, listWorkspaceGitHubBranches, listWorkspaceGitHubCommits, disconnectWorkspaceGitHub } from "./workspace-github.js";
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
-import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
+import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
 import { claimAction, claimApprovedAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
@@ -61,7 +62,8 @@ const PREPARATION_ACTIONS = new Set([
   "prepare_booking",
   "prepare_expense_report",
   "draft_reply",
-  "summarize_reviews"
+  "summarize_reviews",
+  "workflow_run"
 ]);
 
 const ACTION_STATUSES = new Set([
@@ -159,14 +161,24 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
   try {
     const tenantProvider = await resolveTenantProvider({ db, tenantId: ownerId, env, fetchImpl });
     if (!tenantProvider.connected) throw new Error("No AI model is connected to this workspace.");
-    outcome = await prepareTask(action.kind, action.summary, action.details, {
-      ai: env.AI,
-      infer: tenantProvider.infer,
-      fetchImpl,
-      model: tenantProvider.model || DEFAULT_AI_MODEL,
-      fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
-    });
-    nextStatus = "completed";
+    outcome = action.kind === "workflow_run"
+      ? await runBoundedWorkflow({
+          request: (action.summary + "\n" + action.details).slice(0, 2000),
+          ai: env.AI,
+          infer: tenantProvider.infer,
+          stepInfer: tenantProvider.infer,
+          fetchImpl,
+          model: tenantProvider.model || DEFAULT_AI_MODEL,
+          fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+        })
+      : await prepareTask(action.kind, action.summary, action.details, {
+          ai: env.AI,
+          infer: tenantProvider.infer,
+          fetchImpl,
+          model: tenantProvider.model || DEFAULT_AI_MODEL,
+          fallbackModel: env.MEGAN_AI_FALLBACK_MODEL
+        });
+    nextStatus = outcome?.status === "failed" ? "failed" : "completed";
   } catch (error) {
     outcome = {
       error: error instanceof Error ? error.message : "Megan could not complete this preparation task.",
@@ -1360,6 +1372,47 @@ async function handleApi(request, env, identity, url, options = {}) {
       return errorResponse(error.message || "Outlook calendar events could not be loaded.", error.status || 500);
     }
   }
+  if (pathname === "/api/workspace/microsoft/todo/lists" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftTodoLists({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        top: searchParams.get("top") || 30, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft To Do lists could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/todo/tasks" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftTodoTasks({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        listId: searchParams.get("list_id") || "", top: searchParams.get("top") || 30,
+        fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft To Do tasks could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/contacts" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftContacts({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        top: searchParams.get("top") || 30, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft contacts could not be loaded.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/workspace/microsoft" && method === "DELETE") {
     try {
       return json(await disconnectWorkspaceMicrosoft({
@@ -1506,6 +1559,8 @@ async function handleApi(request, env, identity, url, options = {}) {
       voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
+      workflow_execution: tenantAiAvailable ? "bounded_preparation_only" : "not_configured",
+      bounded_autonomous_execution: tenantAiAvailable,
       preparation_execution: tenantAiAvailable,
       integrations: {
         web_research: tenantAiAvailable ? "available_for_read_only_tasks" : "not_configured",
@@ -1521,6 +1576,8 @@ async function handleApi(request, env, identity, url, options = {}) {
           : (isPlatformOwner && cloudflareConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+        outlook_tasks: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
+        outlook_contacts: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
         whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },

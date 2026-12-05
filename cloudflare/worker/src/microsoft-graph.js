@@ -5,7 +5,7 @@ const APP_ORIGIN = "https://megan.melyqratech.site";
 const REDIRECT_URI = APP_ORIGIN + "/api/workspace/microsoft/callback";
 const GRAPH_ORIGIN = "https://graph.microsoft.com/v1.0";
 const MICROSOFT_SCOPES = Object.freeze([
-  "openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Calendars.ReadBasic"
+  "openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Calendars.ReadBasic", "Tasks.Read", "Contacts.Read"
 ]);
 const CLIENT_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const TENANT_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -110,7 +110,7 @@ async function graphRequest(path, accessToken, fetchImpl) {
   }
   if (!response.ok) {
     if (response.status === 401) throw fail("Microsoft authorization expired. Reconnect Outlook.", 401);
-    if (response.status === 403) throw fail("Microsoft denied access. Reconnect and grant Mail.Read and Calendars.ReadBasic.", 403);
+    if (response.status === 403) throw fail("Microsoft denied access. Reconnect and grant Mail.Read, Calendars.ReadBasic, Tasks.Read and Contacts.Read.", 403);
     if (response.status === 429) throw fail("Microsoft Graph rate limit reached. Try again shortly.", 429);
     throw fail("Microsoft Graph could not complete the read-only request.", 502);
   }
@@ -248,7 +248,7 @@ async function getMicrosoftAccessToken({ db, tenantId, encryptionKey, fetchImpl 
       client_secret: clientSecret,
       refresh_token: refreshToken,
       grant_type: "refresh_token",
-      scope: ["User.Read", "Mail.Read", "Calendars.ReadBasic"].join(" ")
+      scope: ["User.Read", "Mail.Read", "Calendars.ReadBasic", "Tasks.Read", "Contacts.Read"].join(" ")
     }
   });
   if (typeof tokens.refresh_token === "string" && tokens.refresh_token) {
@@ -287,6 +287,48 @@ function sanitizeEvent(value) {
   };
 }
 
+function sanitizeTodoList(value) {
+  return {
+    id: typeof value?.id === "string" ? value.id.slice(0, 256) : "",
+    display_name: typeof value?.displayName === "string" ? value.displayName.slice(0, 160) : "(Unnamed list)",
+    is_owner: Boolean(value?.isOwner),
+    is_shared: Boolean(value?.isShared),
+    well_known_name: typeof value?.wellknownListName === "string" ? value.wellknownListName.slice(0, 80) : null
+  };
+}
+
+function sanitizeTodoTask(value) {
+  return {
+    id: typeof value?.id === "string" ? value.id.slice(0, 256) : "",
+    title: typeof value?.title === "string" ? value.title.slice(0, 300) : "(Untitled task)",
+    status: typeof value?.status === "string" ? value.status.slice(0, 40) : "unknown",
+    importance: typeof value?.importance === "string" ? value.importance.slice(0, 20) : "normal",
+    due_at: typeof value?.dueDateTime?.dateTime === "string" ? value.dueDateTime.dateTime.slice(0, 40) : null,
+    created_at: typeof value?.createdDateTime === "string" ? value.createdDateTime.slice(0, 40) : null,
+    updated_at: typeof value?.lastModifiedDateTime === "string" ? value.lastModifiedDateTime.slice(0, 40) : null,
+    reminder_enabled: Boolean(value?.isReminderOn)
+  };
+}
+
+function sanitizeContact(value) {
+  const firstEmail = Array.isArray(value?.emailAddresses)
+    ? value.emailAddresses.find(item => typeof item?.address === "string")?.address
+    : null;
+  const phones = Array.isArray(value?.businessPhones)
+    ? value.businessPhones.filter(phone => typeof phone === "string").slice(0, 3).map(phone => phone.slice(0, 40))
+    : [];
+  return {
+    id: typeof value?.id === "string" ? value.id.slice(0, 256) : "",
+    display_name: typeof value?.displayName === "string" ? value.displayName.slice(0, 160) : "(Unnamed contact)",
+    given_name: typeof value?.givenName === "string" ? value.givenName.slice(0, 80) : null,
+    surname: typeof value?.surname === "string" ? value.surname.slice(0, 80) : null,
+    email: typeof firstEmail === "string" ? firstEmail.slice(0, 320) : null,
+    business_phones: phones,
+    company: typeof value?.companyName === "string" ? value.companyName.slice(0, 160) : null,
+    job_title: typeof value?.jobTitle === "string" ? value.jobTitle.slice(0, 120) : null
+  };
+}
+
 export async function listWorkspaceMicrosoftMessages({
   db, tenantId, encryptionKey, top = 10, fetchImpl = fetch
 }) {
@@ -319,6 +361,42 @@ export async function listWorkspaceMicrosoftCalendarEvents({
   const payload = await graphRequest("/me/calendarView?" + query.toString(), accessToken, fetchImpl);
   if (!Array.isArray(payload.value)) throw fail("Microsoft Graph returned an unexpected calendar list.", 502);
   return { events: payload.value.slice(0, 20).map(sanitizeEvent) };
+}
+
+export async function listWorkspaceMicrosoftTodoLists({
+  db, tenantId, encryptionKey, top = 30, fetchImpl = fetch
+}) {
+  const accessToken = await getMicrosoftAccessToken({ db, tenantId, encryptionKey, fetchImpl });
+  const count = Math.max(1, Math.min(50, Number.parseInt(top, 10) || 30));
+  const query = new URLSearchParams({ "$top": String(count), "$select": "id,displayName,isOwner,isShared,wellknownListName" });
+  const payload = await graphRequest("/me/todo/lists?" + query.toString(), accessToken, fetchImpl);
+  if (!Array.isArray(payload.value)) throw fail("Microsoft Graph returned an unexpected To Do lists response.", 502);
+  return { lists: payload.value.slice(0, count).map(sanitizeTodoList) };
+}
+
+export async function listWorkspaceMicrosoftTodoTasks({
+  db, tenantId, encryptionKey, listId, top = 30, fetchImpl = fetch
+}) {
+  if (typeof listId !== "string" || !/^[A-Za-z0-9._~!:=+-]{1,256}$/.test(listId)) {
+    throw fail("A valid Microsoft To Do list identifier is required.", 422);
+  }
+  const accessToken = await getMicrosoftAccessToken({ db, tenantId, encryptionKey, fetchImpl });
+  const count = Math.max(1, Math.min(50, Number.parseInt(top, 10) || 30));
+  const query = new URLSearchParams({ "$top": String(count), "$select": "id,title,status,importance,dueDateTime,createdDateTime,lastModifiedDateTime,isReminderOn" });
+  const payload = await graphRequest("/me/todo/lists/" + encodeURIComponent(listId) + "/tasks?" + query.toString(), accessToken, fetchImpl);
+  if (!Array.isArray(payload.value)) throw fail("Microsoft Graph returned an unexpected To Do tasks response.", 502);
+  return { tasks: payload.value.slice(0, count).map(sanitizeTodoTask) };
+}
+
+export async function listWorkspaceMicrosoftContacts({
+  db, tenantId, encryptionKey, top = 30, fetchImpl = fetch
+}) {
+  const accessToken = await getMicrosoftAccessToken({ db, tenantId, encryptionKey, fetchImpl });
+  const count = Math.max(1, Math.min(50, Number.parseInt(top, 10) || 30));
+  const query = new URLSearchParams({ "$top": String(count), "$select": "id,displayName,givenName,surname,emailAddresses,businessPhones,companyName,jobTitle" });
+  const payload = await graphRequest("/me/contacts?" + query.toString(), accessToken, fetchImpl);
+  if (!Array.isArray(payload.value)) throw fail("Microsoft Graph returned an unexpected contacts response.", 502);
+  return { contacts: payload.value.slice(0, count).map(sanitizeContact) };
 }
 
 export async function disconnectWorkspaceMicrosoft({ db, tenantId }) {
