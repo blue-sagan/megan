@@ -45,7 +45,7 @@
         <header><span class="reference-kicker">AGENT NETWORK</span><span class="reference-panel-meta" id="dashboard-agent-count">SYNCING</span></header>
         <div id="dashboard-agents" class="reference-agent-grid"><p>Loading Megan agents…</p></div>
       </section>
-      <section class="reference-panel reference-timeline-panel">
+      <section class="reference-panel reference-timeline-panel" aria-label="Upcoming events and recent missions">
         <header><span class="reference-kicker">MISSION TIMELINE</span><span class="reference-panel-meta">UPCOMING · RECENT</span></header>
         <div id="dashboard-timeline" class="reference-timeline"><p>Loading your schedule…</p></div>
         <a class="reference-panel-link" href="/app/activity" data-app-link="activity">VIEW FULL ACTIVITY <span>↗</span></a>
@@ -63,7 +63,7 @@
         <small class="reference-footnote" id="dashboard-telemetry-note">Waiting for authenticated Windows telemetry.</small>
       </section>
 
-      <section class="reference-panel reference-memory-panel">
+      <section class="reference-panel reference-memory-panel" id="dashboard-memory">
         <header><span class="reference-kicker">MEMORY INSIGHTS</span><span class="reference-panel-meta">YOUR WORKSPACE</span></header>
         <div class="reference-memory-summary">
           <div><strong id="dashboard-session-messages">0</strong><span>Session messages</span></div>
@@ -73,15 +73,15 @@
         <a class="reference-panel-link" href="/app/memory" data-app-link="memory">OPEN ACCOUNT MEMORY <span>↗</span></a>
       </section>
 
-      <section class="reference-panel reference-model-panel">
-        <header><span class="reference-kicker">LLM STATUS</span><span class="reference-panel-meta"><b id="dashboard-model-count">—</b> CONNECTED</span></header>
+      <section class="reference-panel reference-model-panel" aria-label="Connected models and provider status">
+        <header><span class="reference-kicker">LLM STATUS</span><span class="reference-panel-meta" aria-label="Connected models"><b id="dashboard-model-count">—</b> CONNECTED MODELS</span></header>
         <div id="dashboard-provider-status" class="reference-provider-list"><p>Checking connected providers…</p></div>
-        <div class="reference-model-active"><span>ACTIVE MODEL</span><strong id="dashboard-active-models">Checking…</strong></div>
+        <div class="reference-model-active"><span>ACTIVE WORKING MODELS</span><strong id="dashboard-active-models">Checking…</strong></div>
         <div class="reference-platforms"><span>CONNECTED PLATFORMS</span><div id="dashboard-platforms" class="reference-platform-list"><p>Checking connections…</p></div></div>
       </section>
     </section>
 
-    <section class="reference-voice-dock" aria-label="Talk to Megan">
+    <section class="reference-voice-dock" id="voice-console" aria-label="Talk to Megan">
       <div class="reference-voice-status"><i></i><span id="voice-status" class="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
       <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="reference-talk-icon">◉</span><span id="voice-launch-label">TALK TO MEGAN</span><span class="reference-talk-hint">START VOICE</span></button>
       <button type="button" class="reference-stop-button" id="voice-stop">STOP SPEAKING</button>
