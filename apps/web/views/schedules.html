@@ -1,14 +1,15 @@
 <div class="app-view" data-app-view="schedules" hidden>
 <section class="panel schedules-panel" id="schedules">
         <div class="panel-heading">
-          <div><div class="section-kicker">AUTOMATED RESEARCH</div><h2>Scheduled research</h2><p>Run read-only web research on a recurring schedule. Megan never sends, submits or purchases.</p></div>
+          <div><div class="section-kicker">AUTOMATED WORKFLOWS</div><h2>Scheduled workflows</h2><p>Run recurring public research and bounded multi-step preparation. Megan never sends, submits or purchases.</p></div>
           <span class="count-pill" id="schedule-count">Loading…</span>
         </div>
         <form id="schedule-form" class="schedule-form">
-          <div class="schedule-field schedule-title"><label for="schedule-summary">Research topic</label><input id="schedule-summary" maxlength="160" minlength="3" required placeholder="e.g. Monitor Cloudflare product announcements" /></div>
+          <div class="schedule-field schedule-title"><label for="schedule-summary">Task title</label><input id="schedule-summary" maxlength="160" minlength="3" required placeholder="e.g. Prepare a weekly product update" /></div>
+          <div class="schedule-field"><label for="schedule-kind">Workflow type</label><select id="schedule-kind" required><option value="research_web">Recurring web research</option><option value="workflow_run">Multi-step preparation</option></select></div>
           <div class="schedule-field"><label for="schedule-interval">Repeat every</label><select id="schedule-interval" required><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select></div>
-          <div class="schedule-field schedule-instructions"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="2" maxlength="2000" placeholder="Sources to prefer, specific details to track…"></textarea></div>
-          <div class="schedule-submit"><button class="primary-button" id="schedule-create" type="submit">＋ Create schedule</button><small>Minimum interval: 1 hour in this dashboard. Scheduler checks every 5 minutes.</small></div>
+          <div class="schedule-field schedule-instructions"><label for="schedule-details">Instructions <span class="optional">OPTIONAL</span></label><textarea id="schedule-details" rows="2" maxlength="2000" placeholder="Sources to prefer, research steps, output format or details to track…"></textarea></div>
+          <div class="schedule-submit"><button class="primary-button" id="schedule-create" type="submit">＋ Create schedule</button><small>Minimum interval: 1 hour in this dashboard. Scheduled workflows cannot read private connected accounts or perform external actions.</small></div>
         </form>
         <div id="schedule-notice" class="schedule-notice" role="status" aria-live="polite">Loading your schedules…</div>
         <div id="schedule-list" class="schedule-list"><div class="empty-state"><strong>Loading schedules</strong><p>Your recurring research tasks will appear here.</p></div></div>
