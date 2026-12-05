@@ -162,3 +162,26 @@ test("routes approved video creation through Cloudflare AI Gateway", async () =>
   assert.match(savedKey, /^tenant-a\/generated-videos\/[a-f0-9-]{36}\.mp4$/);
   assert.match(result.video_path, /^generated-videos\//);
 });
+
+test("uses the Python Workers compatibility flag and default entrypoint", async () => {
+  let options;
+  let entrypointName = "unset";
+  const result = await executeAgentTool({
+    tool: "code_execution",
+    args: { language: "python", code: "return 42" },
+    tenantId: "tenant-a",
+    approved: true,
+    env: { LOADER: { load(value) {
+      options = value;
+      return { getEntrypoint(name) {
+        entrypointName = name;
+        return { evaluate: async () => 42 };
+      } };
+    } } }
+  });
+  assert.deepEqual(options.compatibilityFlags, ["python_workers"]);
+  assert.equal(options.mainModule, "code.py");
+  assert.match(options.modules["code.py"], /class Default\(WorkerEntrypoint\)/);
+  assert.equal(entrypointName, undefined);
+  assert.equal(result.result, 42);
+});
