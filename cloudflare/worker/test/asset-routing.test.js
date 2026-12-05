@@ -106,6 +106,10 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   const js = await request("/assets/app.js");
   assert.equal(js.status, 200);
   assert.match(js.headers.get("content-type"), /javascript/);
+  const jarvisTheme = await request("/assets/jarvis-theme.css");
+  assert.equal(jarvisTheme.status, 200);
+  assert.match(jarvisTheme.headers.get("content-type"), /text\/css/);
+  assert.match(await jarvisTheme.text(), /\.command-core/);
   const missing = await request("/does-not-exist", { headers: { Cookie: cookie } });
   assert.equal(missing.status, 404);
   await smokeSite(origin, (url, options) => mf.dispatchFetch(url.toString(), options));
