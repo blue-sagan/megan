@@ -14,6 +14,7 @@ import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepos
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
+import { notionConnectionStatus, connectWorkspaceNotion, searchWorkspaceNotion, disconnectWorkspaceNotion, slackConnectionStatus, connectWorkspaceSlack, listWorkspaceSlackChannels, listWorkspaceSlackMessages, disconnectWorkspaceSlack } from "./workspace-productivity.js";
 import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry, setDesktopAgentExecutionMode } from "./desktop-agent.js";
 import { PC_CONTROL_ACTIONS, PC_CONTROL_RISK_ACTIONS, normalizeExecutionMode } from "./execution-mode.js";
@@ -1237,6 +1238,65 @@ async function handleApi(request, env, identity, url, options = {}) {
     } catch (error) {
       return errorResponse(error.message || "Windows device could not be revoked.", error.status || 500);
     }
+  }
+
+  const integrationKey = () => decodeProviderEncryptionKey(
+    env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+  );
+
+  if (pathname === "/api/workspace/notion/status" && method === "GET") {
+    try {
+      const row = await (await requireDatabase(env)).prepare(
+        "SELECT encrypted_access_token,workspace_name,last_verified_at FROM tenant_notion_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(notionConnectionStatus(row));
+    } catch (error) { return errorResponse(error.message || "Notion status is unavailable.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion/connect" && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can connect Notion.", 403);
+    try {
+      const body = await readJson(request, 8192);
+      return json(await connectWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id, accessToken: body.access_token, encryptionKey: integrationKey() }), 201);
+    } catch (error) { return errorResponse(error.message || "Notion could not be connected.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion/search" && method === "GET") {
+    try {
+      return json(await searchWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey(), query: searchParams.get("q") || "" }));
+    } catch (error) { return errorResponse(error.message || "Notion search failed.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion" && method === "DELETE") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can disconnect Notion.", 403);
+    try { return json(await disconnectWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id })); }
+    catch (error) { return errorResponse(error.message || "Notion could not be disconnected.", error.status || 500); }
+  }
+
+  if (pathname === "/api/workspace/slack/status" && method === "GET") {
+    try {
+      const row = await (await requireDatabase(env)).prepare(
+        "SELECT encrypted_bot_token,team_id,team_name,last_verified_at FROM tenant_slack_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(slackConnectionStatus(row));
+    } catch (error) { return errorResponse(error.message || "Slack status is unavailable.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/connect" && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can connect Slack.", 403);
+    try {
+      const body = await readJson(request, 8192);
+      return json(await connectWorkspaceSlack({ db: await requireDatabase(env), tenantId: identity.id, botToken: body.bot_token, encryptionKey: integrationKey() }), 201);
+    } catch (error) { return errorResponse(error.message || "Slack could not be connected.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/channels" && method === "GET") {
+    try { return json(await listWorkspaceSlackChannels({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey() })); }
+    catch (error) { return errorResponse(error.message || "Slack channels could not be loaded.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/messages" && method === "GET") {
+    try { return json(await listWorkspaceSlackMessages({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey(), channelId: searchParams.get("channel_id") })); }
+    catch (error) { return errorResponse(error.message || "Slack messages could not be loaded.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack" && method === "DELETE") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can disconnect Slack.", 403);
+    try { return json(await disconnectWorkspaceSlack({ db: await requireDatabase(env), tenantId: identity.id })); }
+    catch (error) { return errorResponse(error.message || "Slack could not be disconnected.", error.status || 500); }
   }
 
   if (pathname === "/api/workspace/whatsapp/status" && method === "GET") {
