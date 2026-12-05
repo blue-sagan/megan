@@ -29,10 +29,11 @@
     host.innerHTML = alerts.slice(0,6).map(item => '<article class="dashboard-alert ' + (item.status === "failed" ? "alert-error" : "alert-pending") + '"><strong>' + safe(item.summary || item.kind || "Task alert") + '</strong><small>' + safe(item.status === "failed" ? "Failed" : "Awaiting your approval") + '</small></article>').join("");
   }
   async function refresh() {
-    const [health, providers, google, me, agents, actions] = await Promise.all([
+    const [health, providers, google, microsoft, me, agents, actions] = await Promise.all([
       get("/api/health").catch(() => null),
       get("/api/ai/providers").catch(() => null),
       get("/api/integrations/google/status").catch(() => null),
+      get("/api/workspace/microsoft/status").catch(() => null),
       get("/api/me").catch(() => null),
       get("/api/desktop/agents").catch(() => null),
       get("/api/actions?limit=100").catch(() => null)
@@ -53,14 +54,17 @@
       {name:"GitHub",connected:(await get("/api/workspace/github/status").catch(()=>null))?.connected === true},
       {name:"Cloudflare",connected:(await get("/api/workspace/cloudflare/status").catch(()=>null))?.connected === true},
       {name:"Supabase",connected:(await get("/api/integrations/supabase/status").catch(()=>null))?.connected === true},
-      {name:"Microsoft",connected:(await get("/api/workspace/microsoft/status").catch(()=>null))?.connected === true},
+      {name:"Microsoft",connected:microsoft?.connected === true},
       {name:"WhatsApp",connected:(await get("/api/workspace/whatsapp/status").catch(()=>null))?.connected === true}
     ]);
     renderAlerts(Array.isArray(actions?.actions) ? actions.actions : Array.isArray(actions) ? actions : []);
-    if (google?.connected) {
-      const calendar = await get("/api/integrations/google/calendar/events?maxResults=15").catch(() => null);
-      renderEvents(Array.isArray(calendar?.events) ? calendar.events : []);
-    } else renderEvents([]);
+    const eventRequests = [];
+    if (google?.connected) eventRequests.push(get("/api/integrations/google/calendar/events?maxResults=15").then(data => (data.events || []).map(event => ({summary:event.summary,start:event.start,location:event.location}))).catch(() => []));
+    if (microsoft?.connected) eventRequests.push(get("/api/workspace/microsoft/calendar/events?days=30").then(data => (data.events || []).map(event => ({summary:event.subject,start:event.start,location:event.location}))).catch(() => []));
+    const eventGroups = await Promise.all(eventRequests);
+    const events = eventGroups.flat().sort((a,b) => new Date(a.start || 0) - new Date(b.start || 0));
+    renderEvents(events);
+    if (!eventRequests.length) set("dashboard-events", "Connect Google Calendar or Microsoft Outlook to show upcoming events.");
   }
   window.addEventListener("megan:voice-state", event => {
     const state = ["standby","listening","thinking","speaking"].includes(event.detail?.state) ? event.detail.state : "standby";
