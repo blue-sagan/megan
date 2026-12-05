@@ -1,7 +1,7 @@
 import { extractAssistantText, runWithModelFallback } from "./ai-core.js";
 
 const MAX_MESSAGES = 15;
-const MAX_MESSAGE_CHARS = 12_000;
+const MAX_MESSAGE_CHARS = 32_000;
 const MAX_TOTAL_CHARS = 80_000;
 
 /**
