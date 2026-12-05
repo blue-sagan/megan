@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { recordChatToolAccess } from "../src/chat-audit.js";
+
+function fakeDb() {
+  const writes = [];
+  return {
+    writes,
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async run() { writes.push({ sql, values }); return { success: true }; }
+          };
+        }
+      };
+    }
+  };
+}
+
+test("records only service names for requested private integration reads", async () => {
+  const db = fakeDb();
+  await recordChatToolAccess({
+    db,
+    ownerId: "tenant-1",
+    services: ["github", "outlook", "github"],
+    now: new Date("2026-12-05T15:00:00.000Z")
+  });
+  assert.equal(db.writes.length, 1);
+  const write = db.writes[0];
+  assert.match(write.sql, /INSERT INTO audit_events/);
+  assert.equal(write.values[1], "tenant-1");
+  assert.equal(write.values[2], null);
+  assert.equal(write.values[3], "integration_context_requested");
+  assert.deepEqual(JSON.parse(write.values[4]), { source: "chat", services: ["github", "outlook"] });
+  assert.equal(write.values[5], "2026-12-05T15:00:00.000Z");
+});
+
+test("records public research without storing the search query", async () => {
+  const db = fakeDb();
+  await recordChatToolAccess({ db, ownerId: "tenant-2", publicResearch: true });
+  assert.equal(db.writes.length, 1);
+  assert.equal(db.writes[0].values[3], "public_research_requested");
+  assert.deepEqual(JSON.parse(db.writes[0].values[4]), { source: "chat" });
+});
+
+test("does not write audit rows for ordinary chat", async () => {
+  const db = fakeDb();
+  await recordChatToolAccess({ db, ownerId: "tenant-3", services: [], publicResearch: false });
+  assert.equal(db.writes.length, 0);
+});
+
+test("rejects unknown service names rather than logging arbitrary values", async () => {
+  const db = fakeDb();
+  await assert.rejects(
+    recordChatToolAccess({ db, ownerId: "tenant-4", services: ["github", "secret-token"] }),
+    /unsupported integration/
+  );
+  assert.equal(db.writes.length, 0);
+});
