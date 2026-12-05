@@ -388,7 +388,9 @@
       const setting = selectedVoiceSetting();
       if (setting.startsWith("kokoro:")) {
         const voiceId = setting.slice(7);
-        if (!core.kokoroLanguageForVoice(voiceId)) throw new Error("That open-source voice is not supported.");
+        if (!core.kokoroLanguageForVoice(voiceId) || !core.canUseKokoroVoice(voiceId, selectedLanguage())) {
+          throw new Error("That open-source voice does not match the selected language. Using a device voice instead.");
+        }
         setStatus("Preparing Megan's open-source " + voiceId + " voice locally…");
         const engine = await loadKokoro();
         const generated = await engine.generate(String(text).slice(0, 3500), { voice: voiceId });
