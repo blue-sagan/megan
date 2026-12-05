@@ -435,80 +435,87 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 }
 
 
-/* Compact, fixed-viewport Megan command centre: dashboard itself never page-scrolls. */
+/* Comfortable dashboard layout: allow the command centre and all panels to flow naturally. */
 @media (min-width: 921px) {
-  html:has(.megan-reference-view:not([hidden])) ,
+  html:has(.megan-reference-view:not([hidden])),
   body:has(.megan-reference-view:not([hidden])) {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   body:has(.megan-reference-view:not([hidden])) .app-shell {
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
   body:has(.megan-reference-view:not([hidden])) .main-content {
-    height: 100dvh;
-    min-height: 0;
+    height: auto;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    padding-bottom: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: 16px;
   }
   body:has(.megan-reference-view:not([hidden])) #app-view-container {
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
   .megan-reference-view {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
   }
   .reference-command-center {
-    height: 100%;
-    min-height: 0;
+    height: auto;
+    min-height: 100%;
     display: grid;
-    grid-template-rows: auto minmax(190px, 1fr) auto auto auto auto;
-    gap: clamp(5px, .8vh, 9px);
-    padding: clamp(8px, 1.2vh, 13px) clamp(10px, 1.4vw, 20px);
-    overflow: hidden;
+    grid-template-rows: auto auto auto auto auto auto;
+    gap: 14px;
+    padding: clamp(14px, 1.5vh, 22px) clamp(14px, 1.6vw, 24px);
+    overflow: visible;
   }
-  .reference-topline { padding-bottom: clamp(5px, .7vh, 9px); }
+  .reference-topline { padding-bottom: 10px; }
   .reference-hero {
-    min-height: 0;
-    height: 100%;
-    padding: 3px 0;
-    gap: clamp(8px, 1vw, 16px);
+    min-height: 330px;
+    height: auto;
+    padding: 15px 0 20px;
+    gap: clamp(10px, 1.5vw, 24px);
   }
-  .reference-core-stage { min-height: 0; height: 100%; }
-  .reference-core-sphere-wrap { width: min(190px, 28vh); margin-top: 25px; }
+  .reference-core-stage { min-height: 300px; height: auto; }
+  .reference-core-sphere-wrap { width: min(230px, 32vh); margin-top: 25px; }
   .reference-mid-grid, .reference-bottom-grid {
     min-height: 0;
     margin-top: 0;
-    gap: 8px;
+    gap: 12px;
   }
   .reference-bottom-grid .reference-model-panel { grid-column: 1 / -1; }
-  .reference-panel { padding: 9px 11px; }
-  .reference-rail { padding: 9px 10px; }
-  .reference-rail>header, .reference-panel>header { padding-bottom: 6px; margin-bottom: 6px; }
-  .reference-vital-row { padding: 7px 0; }
-  .reference-feed-list { gap: 6px; }
-  .reference-timeline-item { padding: 3px 0; }
-  .reference-agent { padding: 5px 7px; }
-  .reference-resource-dials { padding: 4px 0; }
-  .reference-dial { width: 54px; }
-  .reference-memory-summary { padding: 3px 0; }
-  .reference-memory-visual { height: 22px; }
-  .reference-provider-list { max-height: 58px; overflow: hidden; }
-  .reference-model-active, .reference-platforms { margin-top: 5px; padding-top: 5px; }
-  .reference-voice-dock { margin-top: 0; padding: 7px 10px; }
-  .reference-voice-settings { margin-top: 0; padding: 6px 10px; }
-  .reference-voice-settings .voice-settings { margin: 5px 0; }
-  .reference-voice-settings .voice-response { max-height: 75px; overflow: hidden; }
-  body:has(.megan-reference-view:not([hidden])) .footer { flex: 0 0 auto; margin-top: 5px; padding-top: 5px; }
+  .reference-panel { padding: 13px 15px; }
+  .reference-rail { padding: 12px 13px; }
+  .reference-rail>header, .reference-panel>header { padding-bottom: 9px; margin-bottom: 9px; }
+  .reference-vital-row { padding: 9px 0; }
+  .reference-feed-list { gap: 9px; }
+  .reference-timeline-item { padding: 5px 0; }
+  .reference-agent { padding: 7px 9px; }
+  .reference-provider-list { max-height: none; overflow: visible; }
+  .reference-model-active, .reference-platforms { margin-top: 8px; padding-top: 8px; }
+  .reference-voice-dock { margin-top: 8px; padding: 10px 12px; }
+  .reference-voice-settings { margin-top: 8px; padding: 10px 12px; }
+  .reference-voice-settings .voice-settings { margin: 10px 0; }
+  .reference-voice-settings .voice-response { max-height: none; overflow: visible; }
+  body:has(.megan-reference-view:not([hidden])) .footer { flex: 0 0 auto; margin-top: 8px; padding-top: 8px; }
 }
 @media (max-width: 920px) {
-  body:has(.megan-reference-view:not([hidden])) .main-content { overflow-y: auto; }
+  html:has(.megan-reference-view:not([hidden])),
+  body:has(.megan-reference-view:not([hidden])) {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+  }
+  body:has(.megan-reference-view:not([hidden])) .main-content { overflow-y: visible; }
+  .reference-command-center { height: auto; overflow: visible; }
+  .reference-provider-list { max-height: none; overflow: visible; }
+  .reference-voice-settings .voice-response { max-height: none; overflow: visible; }
 }
