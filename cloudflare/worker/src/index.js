@@ -17,6 +17,7 @@ import { claimAction, claimApprovedAction, completeAction, recoverStaleActions }
 import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
+import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
@@ -433,8 +434,30 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     : DEFAULT_AI_MODEL;
   const agent = selectAgent(userMessage);
 
+  const googleIntents = detectGoogleChatIntent(userMessage);
+  let googleContext = "";
+  if (googleIntents.length) {
+    try {
+      const connection = await db.prepare(
+        "SELECT granted_scopes, refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+      ).bind(identity.id).first();
+      googleContext = await fetchGoogleChatContext({
+        intents: googleIntents,
+        message: userMessage,
+        grantedScopes: connection?.granted_scopes || "",
+        getAccessToken: connection?.refresh_token_encrypted
+          ? () => getGoogleAccessToken(db, env, identity.id, fetchImpl)
+          : null,
+        fetchImpl
+      });
+    } catch (error) {
+      console.error("Megan Google chat tool lookup failed:", error instanceof Error ? error.message : "unknown error");
+      googleContext = "Google read-only lookup is temporarily unavailable. Continue without private Google data and tell the user the lookup could not be completed.";
+    }
+  }
+  const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality));
   const messages = [
-    { role: "system", content: buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality)) },
+    { role: "system", content: googleContext ? systemPrompt + "\n\n" + googleContext : systemPrompt },
     ...history,
     { role: "user", content: userMessage }
   ];
