@@ -65,7 +65,7 @@ export function getAgentToolCapabilities(env = {}) {
         ? typeof env.CODE_SANDBOX.execute === "function"
         : typeof env.CODE_SANDBOX.applyPatch === "function"));
     }
-    if (tool.id === "video_creation") available = Boolean(env.VIDEO_GENERATOR && typeof env.VIDEO_GENERATOR.create === "function");
+    if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function");
     return { ...tool, available };
   });
 }
@@ -176,17 +176,15 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
 
   if (tool === "video_creation") {
     requireApproval(approved, "video creation");
-    if (!env.VIDEO_GENERATOR || typeof env.VIDEO_GENERATOR.create !== "function") {
-      throw fail("A video-generation service adapter is not configured.", 503);
-    }
+    requireApproval(approved, "video creation");
+    if (!env.AI || typeof env.AI.run !== "function") throw fail("Cloudflare AI binding is not configured for video generation.", 503);
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (prompt.length < 10 || prompt.length > 4000) throw fail("Video prompt must contain 10 to 4000 characters.", 422);
-    return env.VIDEO_GENERATOR.create({
-      tenantId: cleanTenant(tenantId),
-      prompt,
-      durationSeconds: Math.min(30, Math.max(3, Number(args.duration_seconds) || 8)),
-      aspectRatio: ["16:9", "9:16", "1:1"].includes(args.aspect_ratio) ? args.aspect_ratio : "16:9"
+    const duration = Math.min(20, Math.max(5, Number(args.duration_seconds) || 5));
+    const result = await env.AI.run("black-forest-labs/flux-3-video", {
+      mode: "t2v", prompt, resolution: "hd", duration, generate_audio: args.generate_audio !== false
     });
+    return { ...result, model: "black-forest-labs/flux-3-video", duration_seconds: duration, billing_note: "Third-party model usage may require Cloudflare AI Gateway Unified Billing credits." };
   }
 
   throw fail("Unknown or unsupported Megan tool.", 404);
