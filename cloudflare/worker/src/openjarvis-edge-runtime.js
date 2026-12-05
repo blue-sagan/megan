@@ -20,12 +20,14 @@ export function validateOpenJarvisConversation(messages) {
   let total = 0;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
-    if (!message || typeof message !== "object" || Array.isArray(message) ||
-        !["system", "user", "assistant"].includes(message.role) ||
-        typeof message.content !== "string" ||
-        message.content.length > MAX_MESSAGE_CHARS ||
-        ["tool_calls", "tool_call_id", "function_call", "functions", "tools", "tool_choice"].some(key => Object.hasOwn(message, key))) {
-      return { valid: false, reason: "Only bounded system, user and assistant messages are allowed; tool execution is disabled." };
+    if (!message || typeof message !== "object" || Array.isArray(message)) {
+      return { valid: false, reason: `Agent message ${index} must be an object.` };
+    }
+    if (!["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string" || message.content.length > MAX_MESSAGE_CHARS) {
+      return { valid: false, reason: `Agent message ${index} has an unsupported role or content shape.` };
+    }
+    if (["tool_calls", "tool_call_id", "function_call", "functions", "tools", "tool_choice"].some(key => Object.hasOwn(message, key))) {
+      return { valid: false, reason: "Tool execution is disabled in the edge agent runtime." };
     }
     if (message.role === "system" && index !== 0) {
       return { valid: false, reason: "Agent system instructions must appear first." };
