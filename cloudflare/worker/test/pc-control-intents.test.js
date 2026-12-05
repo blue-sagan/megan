@@ -12,6 +12,7 @@ test("parses explicit Windows application, website and screenshot requests", () 
 
 test("parses bounded Windows file and folder requests", () => {
   assert.deepEqual(parsePcControlIntent("List files in Downloads").payload,{path:"Downloads"});
+  assert.deepEqual(parsePcControlIntent("Open Downloads folder").payload,{path:"Downloads"});
   assert.equal(parsePcControlIntent("Read file C:\\Users\\Munyi\\Documents\\notes.txt").kind,"read_file");
   assert.equal(parsePcControlIntent("Create folder Documents\\Reports").payload.path,"Documents\\Reports");
   assert.equal(parsePcControlIntent("Search for invoice in Downloads").kind,"search_files");
