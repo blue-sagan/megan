@@ -174,3 +174,10 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 @keyframes megan-orbit{to{transform:rotate(360deg)}}
 @media(max-width:760px){.voice-first-panel{grid-template-columns:1fr}.voice-orb-column{grid-row:1}.voice-orb{width:145px}.voice-first-copy h2{font-size:25px}.provider-actions{flex-wrap:wrap}.provider-actions select{max-width:100%;width:100%}}
 @media(prefers-reduced-motion:reduce){.voice-orb span,.voice-orb:before,.voice-orb:after{animation:none}}
+
+
+/* Shared master agent policy notice in account memory */
+.memory-policy-notice{padding:18px 20px;margin:0 0 22px;border:1px solid rgba(96,190,184,.24);border-radius:12px;background:linear-gradient(135deg,rgba(45,126,132,.12),rgba(28,47,69,.32))}
+.memory-policy-notice h3{font-size:15px;margin:7px 0;color:var(--text-primary,#eef5ff)}
+.memory-policy-notice p{font-size:12px;line-height:1.65;color:var(--text-secondary,#aabbd0);max-width:900px;margin:7px 0}
+.memory-policy-notice small{display:block;font-size:10px;color:#78c9c3;margin-top:10px}
