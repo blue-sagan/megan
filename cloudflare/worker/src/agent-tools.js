@@ -1,0 +1,191 @@
+const TOOL_CATALOG = Object.freeze([
+  { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool" },
+  { id: "image_generation", name: "Image generation", description: "Generate images with the configured Cloudflare Workers AI image model.", approval: "required" },
+  { id: "code_execution", name: "Code execution", description: "Run code inside a separately configured isolated execution sandbox; never in the Worker runtime.", approval: "required" },
+  { id: "file_access", name: "File access", description: "List and read files stored under the authenticated workspace prefix.", approval: "read_only" },
+  { id: "apply_patch", name: "Apply patch", description: "Apply a reviewed patch through the isolated code workspace adapter.", approval: "required" },
+  { id: "view_images", name: "View images", description: "Analyze a user-supplied image with the configured vision model.", approval: "read_only" },
+  { id: "video_creation", name: "Video creation", description: "Create a video through a configured video-generation adapter.", approval: "required" }
+]);
+
+const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_CODE_CHARS = 20000;
+const MAX_PATCH_CHARS = 50000;
+const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[a-zA-Z0-9._ -]+(?:\/[a-zA-Z0-9._ -]+)*$/;
+
+function fail(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
+function cleanTenant(tenantId) {
+  if (typeof tenantId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(tenantId)) {
+    throw fail("An authenticated workspace is required.", 401);
+  }
+  return tenantId;
+}
+
+function requireApproval(approved, tool) {
+  if (approved !== true) throw fail(`Explicit approval is required before ${tool} can run.`, 403);
+}
+
+function bytesToBase64(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64(value, maxBytes) {
+  if (typeof value !== "string" || value.length > Math.ceil(maxBytes * 4 / 3) + 16) {
+    throw fail("Image data is missing or exceeds the size limit.", 413);
+  }
+  const normalized = value.replace(/^data:image\/(?:png|jpeg|webp);base64,/i, "");
+  let binary;
+  try { binary = atob(normalized); } catch { throw fail("Image data must be valid base64.", 422); }
+  if (!binary.length || binary.length > maxBytes) throw fail("Image exceeds the size limit.", 413);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+export function listAgentTools() {
+  return TOOL_CATALOG.map(tool => ({ ...tool }));
+}
+
+export function getAgentToolCapabilities(env = {}) {
+  return TOOL_CATALOG.map(tool => {
+    let available = false;
+    if (tool.id === "programmatic_tool_calling" || tool.id === "file_access") available = true;
+    if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function");
+    if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
+    if (tool.id === "code_execution" || tool.id === "apply_patch") {
+      available = Boolean(env.CODE_SANDBOX && (tool.id === "code_execution"
+        ? typeof env.CODE_SANDBOX.execute === "function"
+        : typeof env.CODE_SANDBOX.applyPatch === "function"));
+    }
+    if (tool.id === "video_creation") available = Boolean(env.VIDEO_GENERATOR && typeof env.VIDEO_GENERATOR.create === "function");
+    return { ...tool, available };
+  });
+}
+
+export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, approved = false, fetchImpl = fetch }) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw fail("Tool arguments must be an object.", 422);
+  if (tool === "programmatic_tool_calling") {
+    const calls = Array.isArray(args.calls) ? args.calls : [];
+    if (!calls.length || calls.length > 5) throw fail("Provide between one and five tool calls.", 422);
+    const results = [];
+    for (const call of calls) {
+      if (!call || typeof call.tool !== "string" || call.tool === "programmatic_tool_calling") {
+        throw fail("Nested or invalid programmatic tool calls are not allowed.", 422);
+      }
+      results.push({
+        tool: call.tool,
+        result: await executeAgentTool({
+          tool: call.tool, args: call.arguments || {}, env, tenantId,
+          approved: approved && call.approved === true, fetchImpl
+        })
+      });
+    }
+    return { results };
+  }
+
+  if (tool === "image_generation") {
+    requireApproval(approved, "image generation");
+    if (!env.AI || typeof env.AI.run !== "function") throw fail("Cloudflare Workers AI is not configured for image generation.", 503);
+    const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+    if (prompt.length < 5 || prompt.length > 2000) throw fail("Image prompt must contain 5 to 2000 characters.", 422);
+    const output = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt });
+    const image = output?.image || output?.data?.[0];
+    if (!image) throw fail("The configured image model did not return an image.", 502);
+    const bytes = typeof image === "string" ? decodeBase64(image, MAX_IMAGE_BYTES) : new Uint8Array(image);
+    if (bytes.byteLength > MAX_IMAGE_BYTES) throw fail("Generated image exceeds the response size limit.", 413);
+    return { mime_type: "image/png", image_base64: bytesToBase64(bytes), model: "@cf/black-forest-labs/flux-1-schnell" };
+  }
+
+  if (tool === "view_images") {
+    const image = decodeBase64(args.image_base64, MAX_IMAGE_BYTES);
+    const prompt = typeof args.prompt === "string" && args.prompt.trim()
+      ? args.prompt.trim().slice(0, 1000)
+      : "Describe this image and answer the user's question.";
+    if (!env.AI || typeof env.AI.run !== "function") throw fail("A vision-capable Workers AI binding is not configured.", 503);
+    const output = await env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", {
+      image: [...image],
+      prompt
+    });
+    const description = output?.description || output?.response || output?.text;
+    if (typeof description !== "string" || !description.trim()) throw fail("The vision model returned no image description.", 502);
+    return { description: description.slice(0, 6000), model: "@cf/llava-hf/llava-1.5-7b-hf" };
+  }
+
+  if (tool === "file_access") {
+    const tenant = cleanTenant(tenantId);
+    if (!env.FILES || typeof env.FILES.get !== "function" || typeof env.FILES.list !== "function") {
+      throw fail("Workspace file storage is not configured.", 503);
+    }
+    const operation = args.operation;
+    if (operation === "list") {
+      const prefix = `${tenant}/`;
+      const result = await env.FILES.list({ prefix, limit: 100 });
+      return { files: (result.objects || []).map(item => ({
+        path: item.key.slice(prefix.length),
+        size: item.size,
+        uploaded: item.uploaded
+      })) };
+    }
+    if (operation !== "read") throw fail("File access supports only list and read operations.", 422);
+    const path = typeof args.path === "string" ? args.path.trim() : "";
+    if (!path || path.length > 300 || !SAFE_PATH.test(path)) throw fail("Invalid file path.", 422);
+    const object = await env.FILES.get(`${tenant}/${path}`);
+    if (!object) throw fail("File not found in this workspace.", 404);
+    if (Number(object.size || 0) > MAX_FILE_BYTES) throw fail("File exceeds the one-megabyte text-read limit.", 413);
+    const contentType = object.httpMetadata?.contentType || "";
+    if (contentType && !/^(text\/|application\/(json|xml|javascript|yaml|toml))/.test(contentType)) {
+      throw fail("Only text-based files can be read by this tool.", 415);
+    }
+    const content = await object.text();
+    if (new TextEncoder().encode(content).byteLength > MAX_FILE_BYTES) throw fail("File exceeds the one-megabyte text-read limit.", 413);
+    return { path, content };
+  }
+
+  if (tool === "code_execution") {
+    requireApproval(approved, "code execution");
+    if (!env.CODE_SANDBOX || typeof env.CODE_SANDBOX.execute !== "function") {
+      throw fail("The isolated code sandbox is not configured. Megan will not execute code inside the Cloudflare Worker.", 503);
+    }
+    const code = typeof args.code === "string" ? args.code : "";
+    const language = typeof args.language === "string" ? args.language.toLowerCase() : "python";
+    if (!code.trim() || code.length > MAX_CODE_CHARS) throw fail("Code must contain 1 to 20000 characters.", 422);
+    if (!["python", "javascript", "typescript"].includes(language)) throw fail("Unsupported sandbox language.", 422);
+    return env.CODE_SANDBOX.execute({ tenantId: cleanTenant(tenantId), language, code, timeoutMs: 10000, memoryMb: 128, network: false });
+  }
+
+  if (tool === "apply_patch") {
+    requireApproval(approved, "applying a patch");
+    if (!env.CODE_SANDBOX || typeof env.CODE_SANDBOX.applyPatch !== "function") {
+      throw fail("The isolated code workspace patch adapter is not configured.", 503);
+    }
+    const patch = typeof args.patch === "string" ? args.patch : "";
+    if (!patch.startsWith("*** Begin Patch") || patch.length > MAX_PATCH_CHARS) {
+      throw fail("Provide a supported patch of no more than 50000 characters.", 422);
+    }
+    return env.CODE_SANDBOX.applyPatch({ tenantId: cleanTenant(tenantId), patch, dryRun: args.dry_run === true });
+  }
+
+  if (tool === "video_creation") {
+    requireApproval(approved, "video creation");
+    if (!env.VIDEO_GENERATOR || typeof env.VIDEO_GENERATOR.create !== "function") {
+      throw fail("A video-generation service adapter is not configured.", 503);
+    }
+    const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+    if (prompt.length < 10 || prompt.length > 4000) throw fail("Video prompt must contain 10 to 4000 characters.", 422);
+    return env.VIDEO_GENERATOR.create({
+      tenantId: cleanTenant(tenantId),
+      prompt,
+      durationSeconds: Math.min(30, Math.max(3, Number(args.duration_seconds) || 8)),
+      aspectRatio: ["16:9", "9:16", "1:1"].includes(args.aspect_ratio) ? args.aspect_ratio : "16:9"
+    });
+  }
+
+  throw fail("Unknown or unsupported Megan tool.", 404);
+}
