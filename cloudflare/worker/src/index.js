@@ -508,7 +508,7 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     const actionResponse = await createAction(new Request("https://megan.melyqratech.site/api/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(pcIntent)
+      body: JSON.stringify({ ...pcIntent, device_id: pairedDevice.id })
     }), env, identity, fetchImpl);
     const actionData = await actionResponse.json().catch(() => ({}));
     if (!actionResponse.ok) return errorResponse(actionData.detail || "Megan could not prepare the Windows operation.", actionResponse.status);
