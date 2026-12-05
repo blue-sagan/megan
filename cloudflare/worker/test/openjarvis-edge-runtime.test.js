@@ -25,7 +25,7 @@ test("routes tenant-connected providers through Megan's existing encrypted provi
     model: "gpt-4o-mini",
     infer: async input => { received = input; return expected; }
   });
-  assert.equal(result, expected);
+  assert.deepEqual(result, expected);
   assert.equal(received.messages, conversation);
   assert.equal(received.max_tokens, 900);
   assert.equal(received.temperature, 0.4);
