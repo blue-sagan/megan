@@ -6,10 +6,23 @@ export function detectPublicResearchIntent(message) {
   return /\b(search (?:the )?web|search online|look up online|research|find sources|browse the web|latest|current|today|this week|recent news)\b/i.test(value);
 }
 
+function safePublicSearchQuery(message) {
+  let query = String(message || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+  const command = query.match(/\\b(?:search (?:the )?web(?: for)?|search online(?: for)?|look up online(?: for)?|research|find sources(?: about)?|browse the web(?: for)?)\\s+(.+)/i);
+  if (command?.[1]) query = command[1];
+  query = query
+    .replace(/\\b(api[_-]?key|access[_-]?token|password|secret)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]")
+    .replace(/\\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\\b/g, "[redacted]")
+    .replace(/\\bBearer\\s+[A-Za-z0-9._~-]{12,}/gi, "Bearer [redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email redacted]")
+    .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, "[phone redacted]");
+  return query.slice(0, 500);
+}
+
 export async function fetchPublicResearchContext({ message, fetchImpl = fetch }) {
   if (!detectPublicResearchIntent(message)) return "";
   try {
-    const sources = await searchWeb(String(message || "").slice(0, 500), fetchImpl);
+    const query = safePublicSearchQuery(message);\n    const sources = await searchWeb(query, fetchImpl);
     const bounded = sources.slice(0, 5).map(source => ({
       title: String(source.title || "").slice(0, 240),
       url: String(source.url || "").slice(0, 1000),
