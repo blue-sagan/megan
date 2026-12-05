@@ -28,6 +28,7 @@
   let kokoro = null;
   let speechAudioContext = null;
   let speechAudioSource = null;
+  let speechGeneration = 0;
 
   function setStatus(message) {
     if (status) status.textContent = message;
@@ -110,6 +111,7 @@
   }
 
   function stopListening() {
+    speechGeneration += 1;
     listening = false;
     waitingForCommand = false;
     sessionActive = false;
@@ -120,7 +122,7 @@
     resumeTimer = null;
     window.speechSynthesis?.cancel();
     if (speechAudioSource) {
-      try { speechAudioSource.onended = null; speechAudioSource.stop(); } catch {}
+      try { speechAudioSource.stop(); } catch {}
       speechAudioSource = null;
     }
     const activeRecorder = recorder;
@@ -216,6 +218,7 @@
 
   function startSegment() {
     if (!canCaptureMicrophone() || !stream) return;
+    if (recorder && recorder.state !== "inactive") return;
     if (!window.MediaRecorder) {
       stopListening();
       setStatus("Audio recording is not supported in this browser. Try the latest Chrome or Edge.");
@@ -374,6 +377,7 @@
 
   async function speak(text) {
     if (!text) return;
+    const generation = ++speechGeneration;
     window.speechSynthesis?.cancel();
     if (speechAudioSource) {
       try { speechAudioSource.onended = null; speechAudioSource.stop(); } catch {}
@@ -394,6 +398,7 @@
         await speakWithSystemVoice(text);
       }
     } catch (error) {
+      if (generation !== speechGeneration) return;
       console.warn("Megan local voice failed; using device voice fallback:", error);
       try {
         setStatus("Open voice unavailable. Using your device voice instead…");
@@ -402,16 +407,16 @@
         setStatus(fallbackError.message || error.message || "Speech playback is unavailable.");
       }
     } finally {
-      resumeMicrophoneAfterSpeech(500);
+      if (generation === speechGeneration) resumeMicrophoneAfterSpeech(500);
     }
   }
 
   function cancelSpeech(resumeMicrophone = true) {
+    speechGeneration += 1;
     window.speechSynthesis?.cancel();
     if (speechAudioSource) {
       const source = speechAudioSource;
       speechAudioSource = null;
-      source.onended = null;
       try { source.stop(); } catch {}
     }
     if (resumeMicrophone && speaking) resumeMicrophoneAfterSpeech(250);
