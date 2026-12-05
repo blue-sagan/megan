@@ -63,7 +63,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Gmail | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Drive | Metadata-only listing with `drive.metadata.readonly`; each signed-in user authorizes their own Google account |
-| GitHub | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |
+| GitHub | Per-workspace encrypted fine-grained token connector for selected repositories; read-only metadata, issues, pull requests, branches and recent commits |
 | Cloudflare | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
 | Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
@@ -95,6 +95,17 @@ Before enabling it in production:
 
 The multi-tenant foundation is delivered as a reviewed code change and requires migration `0008_multi_tenant.sql` before deployment. Do not deploy the new authentication flow until the migration has been applied successfully and the Google sign-in flow has passed production verification.
 
+## GitHub workspace connector
+
+Workspace owners and admins can connect their own GitHub account using a fine-grained personal access token. The token is scoped to the active Megan workspace, encrypted in D1 with AES-256-GCM and used only for fixed-origin GET requests to the GitHub API. The connection does not reuse or expose the platform owner's GitHub token.
+
+Create a fine-grained token restricted to only the repositories Megan should inspect. Grant these repository permissions as **Read-only**: **Metadata**, **Contents**, **Issues** and **Pull requests**. Do not grant write permissions, organization administration, workflows, secrets, deployments or other unrelated scopes. The dashboard currently lists repository metadata, issues, pull requests, branches and recent commit metadata; file contents and all GitHub write actions remain unavailable.
+
+Open **Account → Connections → GitHub**, paste the token and select **Verify & connect**. Megan checks repository access before encrypting the token. The input is cleared after successful connection and the token is never returned to the browser. Select **Load repositories** to inspect only repositories granted to that token. Disconnect removes the workspace credential.
+
+Connector routes are under `/api/workspace/github`. They require the signed-in Google session; connecting and disconnecting are restricted to workspace owners/admins. Migration `0012_workspace_github_connections.sql` creates the per-workspace credential record. The Worker uses `MEGAN_INTEGRATION_ENCRYPTION_KEY`, or the existing `MEGAN_PROVIDER_ENCRYPTION_KEY` / `GOOGLE_TOKEN_ENCRYPTION_KEY` fallback. Never put tokens or encryption keys in Git, browser storage, ordinary variables or chat.
+
+GitHub guidance: [fine-grained personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [repository list endpoint](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user).
 ## Supabase read-only connector
 
 Megan can connect a Supabase account separately for each workspace using a scoped Supabase Personal Access Token. The token is verified against the fixed Supabase Management API projects endpoint before it is stored, encrypted with AES-256-GCM in D1 and scoped to the active workspace. The Connections screen can list project name, reference, organization, region, status and database version. It does not read table rows, run SQL, change schemas, edit project settings, deploy functions or expose Supabase service-role keys.

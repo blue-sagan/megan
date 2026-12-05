@@ -135,6 +135,10 @@ td{color:#c2d1e3;border-color:var(--line)}
 .provider-form input,.provider-form select{width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--border,#dfe3eb);border-radius:9px;background:var(--background,#fff);color:inherit;font:inherit;font-size:13px}
 .provider-form .primary-button{min-height:42px;white-space:nowrap}
 .provider-notice{margin:14px 0 8px;color:var(--muted,#697386);font-size:12px}
+.workspace-github-repo{display:grid;gap:8px;margin-top:8px}
+.workspace-github-repo-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.workspace-github-repo-heading a{font-weight:650;overflow-wrap:anywhere}
+.workspace-github-repo-heading span{flex:0 0 auto;padding:3px 7px;border:1px solid var(--border,#dfe3eb);border-radius:999px;font-size:10px;color:var(--muted,#697386)}
 .connector-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
 .provider-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .provider-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--border,#e7eaf0);border-radius:10px}
