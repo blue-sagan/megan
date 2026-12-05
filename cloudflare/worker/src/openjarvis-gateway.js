@@ -106,3 +106,29 @@ export const OPENJARVIS_LIMITS = Object.freeze({
   max_message_chars: MAX_MESSAGE_CHARS,
   max_total_chars: MAX_TOTAL_CHARS
 });
+
+export function validateOpenJarvisProviderRequest(provider, payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { valid: false, reason: "A model request object is required." };
+  }
+  const allowedKeys = new Set(["model", "messages", "temperature", "max_tokens", "stream"]);
+  if (Object.keys(payload).some(key => !allowedKeys.has(key))) {
+    return { valid: false, reason: "Only bounded, non-streaming chat requests are permitted." };
+  }
+  const chat = validateOpenJarvisChatPayload({
+    provider,
+    model: payload.model,
+    messages: payload.messages,
+    ...(Object.hasOwn(payload, "tools") ? { tools: payload.tools } : {}),
+    ...(Object.hasOwn(payload, "tool_choice") ? { tool_choice: payload.tool_choice } : {}),
+    ...(Object.hasOwn(payload, "functions") ? { functions: payload.functions } : {})
+  });
+  if (!chat.valid) return chat;
+  if (payload.stream !== false ||
+      !Number.isInteger(payload.max_tokens) || payload.max_tokens < 1 || payload.max_tokens > 900 ||
+      typeof payload.temperature !== "number" || !Number.isFinite(payload.temperature) ||
+      payload.temperature < 0 || payload.temperature > 1) {
+    return { valid: false, reason: "Model generation settings are outside the allowed limits." };
+  }
+  return { valid: true, reason: null };
+}
