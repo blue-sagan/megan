@@ -66,7 +66,7 @@ function updatePermissionPreview() {
   const requiresApproval = approvalKinds.has(kind);
   $("#permission-preview").innerHTML = requiresApproval
     ? '<span class="permission-dot approval"></span><span><strong>Approval required</strong><small>Megan will pause this external action until you approve it.</small></span>'
-    : '<span class="permission-dot auto"></span><span><strong>Bounded workflow</strong><small>Megan can run up to five research and draft steps. External actions still require separate approval.</small></span>';
+    : '<span class="permission-dot auto"></span><span><strong>Bounded workflow</strong><small>Megan can run up to five research, analysis and explicitly requested read-only connected-service steps. External actions still require separate approval.</small></span>';
 }
 async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
