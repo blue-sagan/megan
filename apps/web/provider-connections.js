@@ -39,7 +39,7 @@
       const rows = [];
       if (data.workers_ai_connected) {
         const current = data.active_provider === "workers_ai";
-        rows.push('<div class="provider-row"><div><strong>Cloudflare Workers AI</strong><small>Deployment-managed model' + (current ? " · Active model" : "") + '</small></div><div class="provider-actions"><select aria-label="Workers AI model" data-model-select="workers_ai"><option value="' + escapeHtml(data.active_model || "") + '">' + escapeHtml(data.active_model || "Deployment default") + '</option></select>' + (current ? '<span class="provider-active">Active</span>' : '<button type="button" class="text-button" data-provider-activate="workers_ai">Make active</button>') + '</div></div>');
+        rows.push('<div class="provider-row"><div><strong>Cloudflare Workers AI</strong><small>Deployment-managed model' + (current ? " · Active model" : "") + '</small></div><div class="provider-actions"><select aria-label="Workers AI model" data-model-select="workers_ai"><option value="' + escapeHtml(data.workers_ai_model || "") + '">' + escapeHtml(data.workers_ai_model || "Deployment default") + '</option></select>' + (current ? '<span class="provider-active">Active</span>' : '<button type="button" class="text-button" data-provider-activate="workers_ai">Make active</button>') + '</div></div>');
       }
       for (const provider of connectedProviders) {
         const current = data.active_provider === provider.id;
