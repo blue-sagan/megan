@@ -78,7 +78,7 @@ export async function recoverStaleActions(db, {
             result = CASE WHEN decision = 'requires_approval'
               THEN '{"error":"Execution timed out; delivery status is unknown. Check the WhatsApp conversation before sending again."}'
               ELSE result END,
-            execution_token = NULL, updated_at = ?
+            execution_token = NULL, execution_agent_id = NULL, updated_at = ?
       WHERE status = 'executing' AND updated_at < ?`
   ).bind(current.toISOString(), cutoff).run();
   return Number(result.meta?.changes) || 0;
