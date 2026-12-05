@@ -29,7 +29,7 @@ import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { synthesizeSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { inspectPublicPage, BROWSER_MODE_LIMITS } from "./browser-mode.js";
-import { listWorkspaceToolCapabilities, listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
+import { listWorkspaceToolCapabilities, listWorkspaceFiles, readWorkspaceFile, getWorkspaceImageAsset, getWorkspaceFileAsset, uploadWorkspaceFile, describeWorkspaceImage, validateWorkspaceToolRequest, executeApprovedWorkspaceTool } from "./workspace-tools.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -1912,6 +1912,36 @@ async function handleApi(request, env, identity, url, options = {}) {
       return json(await readWorkspaceFile({ files: env.FILES, ownerId: identity.id, path: searchParams.get("path") || "" }));
     } catch (error) {
       return errorResponse(error.message || "Workspace file could not be read.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/files/upload" && method === "POST") {
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 11 * 1024 * 1024) return errorResponse("File upload request exceeds the eleven-megabyte limit.", 413);
+    try {
+      const form = await request.formData();
+      const file = form.get("file");
+      const result = await uploadWorkspaceFile({ files: env.FILES, ownerId: identity.id, file });
+      return json(result, { status: 201 });
+    } catch (error) {
+      return errorResponse(error.message || "Workspace file upload failed.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/files/download" && method === "GET") {
+    try {
+      const asset = await getWorkspaceFileAsset({ files: env.FILES, ownerId: identity.id, path: searchParams.get("path") || "" });
+      const filename = asset.filename.replace(/[\\r\\n"]/g, "_");
+      return new Response(asset.body, {
+        status: 200,
+        headers: {
+          "Content-Type": asset.contentType,
+          "Content-Length": String(asset.size ?? ""),
+          "Content-Disposition": "attachment; filename=\"" + filename.replace(/\\\\/g, "_") + "\"; filename*=UTF-8''" + encodeURIComponent(filename),
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    } catch (error) {
+      return errorResponse(error.message || "Workspace file could not be downloaded.", error.status || 500);
     }
   }
   if (pathname === "/api/workspace/files/image" && method === "GET") {
