@@ -6,7 +6,9 @@ import {
   authenticateDesktopAgent,
   claimApprovedDesktopAction,
   completeDesktopAction,
-  revokeDesktopAgent
+  revokeDesktopAgent,
+  recordDesktopAgentTelemetry,
+  listDesktopAgents
 } from "../src/desktop-agent.js";
 
 class DesktopDb {
@@ -82,6 +84,16 @@ class DesktopDb {
           const agent=db.agents.get(id);
           if (agent && !agent.revoked_at) agent.last_seen_at=lastSeen;
           return { meta: { changes: agent && !agent.revoked_at ? 1 : 0 } };
+        }
+        if (sql.includes("UPDATE desktop_agents SET telemetry_json")) {
+          const [telemetryJson, telemetryUpdatedAt, lastSeenAt, id, tenantId] = v;
+          const agent = db.agents.get(id);
+          if (agent && agent.tenant_id === tenantId && !agent.revoked_at) {
+            agent.telemetry_json = telemetryJson;
+            agent.telemetry_updated_at = telemetryUpdatedAt;
+            agent.last_seen_at = lastSeenAt;
+          }
+          return { meta: { changes: agent && agent.tenant_id === tenantId && !agent.revoked_at ? 1 : 0 } };
         }
         if (sql.includes("UPDATE desktop_agents SET revoked_at")) {
           const [revokedAt,id,tenantId] = v;
@@ -167,4 +179,38 @@ test("paired device claims only an approved allowlisted launch and reports only 
   });
   assert.equal(completed.status,"completed");
   assert.equal(db.action.execution_token,null);
+});
+
+
+test("stores only the latest validated device telemetry for its paired workspace", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
+  const result = await recordDesktopAgentTelemetry({
+    db, agent, cpuPercent:27.4, ramPercent:61.2, networkStatus:"online", now
+  });
+  assert.equal(result.cpu_percent, 27.4);
+  assert.equal(result.ram_percent, 61.2);
+  assert.equal(result.network_status, "online");
+  const [listed] = await listDesktopAgents({ db, tenantId:"workspace-1" });
+  assert.equal(listed.telemetry.cpu_percent, 27.4);
+  assert.equal(listed.telemetry.ram_percent, 61.2);
+  assert.equal(listed.telemetry.network_status, "online");
+  assert.equal(listed.telemetry_updated_at, "2026-12-05T12:00:00.000Z");
+});
+
+test("rejects invalid or out-of-range desktop telemetry", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
+  await assert.rejects(() => recordDesktopAgentTelemetry({
+    db, agent, cpuPercent:101, ramPercent:50, networkStatus:"online", now
+  }), error => error.status === 422);
+  await assert.rejects(() => recordDesktopAgentTelemetry({
+    db, agent, cpuPercent:50, ramPercent:50, networkStatus:"unknown-or-unsafe", now
+  }), error => error.status === 422);
 });
