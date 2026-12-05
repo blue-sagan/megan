@@ -3,7 +3,12 @@ import { searchWeb } from "./research.js";
 export function detectPublicResearchIntent(message) {
   const value = typeof message === "string" ? message : "";
   if (/\b(?:don't|do not|never|stop|avoid)\b.{0,40}\b(search|research|browse|look up)\b/i.test(value)) return false;
-  return /\b(search (?:the )?web|search online|look up online|research|find sources|browse the web|latest|current|today|this week|recent news)\b/i.test(value);
+  if (/\b(my|our)\b.{0,30}\b(inbox|emails?|messages|calendar|drive files|repositories)\b/i.test(value)) return false;
+  const explicitSearch = /\b(search (?:the )?web|search online|look up online|find sources|browse the web)\b/i.test(value);
+  const research = /\bresearch\b/i.test(value);
+  const currentPublicInfo = /\b(latest|current|today|this week|recent news)\b/i.test(value)
+    && !/\b(whatsapp|outlook|gmail|inbox|calendar|messages|drive files)\b/i.test(value);
+  return explicitSearch || research || currentPublicInfo;
 }
 
 function safePublicSearchQuery(message) {
