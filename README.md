@@ -173,7 +173,7 @@ The official Meta WhatsApp Business Cloud API connector is workspace-scoped. D1 
 - Exact STOP, UNSUBSCRIBE, QUIT, END or CANCEL inbound messages create a workspace opt-out record. START / UNSTOP removes that opt-out record. Opted-out recipients are blocked from sending.
 - Rate limits are 5 outbound messages per recipient per hour and 30 per workspace per hour. The webhook body limit is 128 KB. Delivery statuses are updated from signed Meta callbacks.
 - An uncertain network result is marked failed with an explicit unknown-delivery warning. Stale approved sends fail closed and are never automatically retried, to avoid duplicate customer messages.
-- Disconnect removes the workspace's encrypted credentials, stored encrypted message history and opt-out records. Other tenants' records are unaffected.
+- Disconnect removes the workspace's encrypted credentials and stored encrypted message history. Opt-out records are retained across disconnect/reconnect so previous STOP requests remain honoured. Other tenants' records are unaffected.
 
 Megan does not support broadcast campaigns, bulk messaging, templates, WhatsApp groups, media sending or automatic send-on-approval in this release. Obtain and document customers' opt-in consent before business-initiated messaging, send only relevant expected messages, and promptly honor opt-outs. Review the current [WhatsApp Business Messaging Policy](https://business.facebook.com/business/learn/lessons/whatsapp-business-policy-compliance) and [WhatsApp Business Platform API documentation](https://developers.facebook.com/docs/whatsapp/cloud-api/).
 
