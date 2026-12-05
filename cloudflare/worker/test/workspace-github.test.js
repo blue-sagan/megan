@@ -62,7 +62,7 @@ const repoPayload = [{
 function responseFor(url) {
   const value = String(url);
   if (value === "https://api.github.com/user") {
-    return Response.json({ login: "blue-sagan", email: "private@example.test", two_factor_authentication: true });
+    return Response.json({ login: "sagan-workspace-user", email: "private@example.test", two_factor_authentication: true });
   }
   if (value.endsWith("/user/repos?per_page=100&sort=updated&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member")) {
     return Response.json(repoPayload);
@@ -113,8 +113,8 @@ test("verifies and encrypts a fine-grained token using the fixed GitHub reposito
   const stored = db.credentials.get("tenant-one");
   assert.notEqual(stored.encrypted_access_token, token);
   assert.equal(await decryptProviderSecret(stored.encrypted_access_token, key), token);
-  assert.equal(stored.account_login, "blue-sagan");
-  assert.deepEqual(result, { connected: true, mode: "read_only", account_login: "blue-sagan", repositories_count: 1 });
+  assert.equal(stored.account_login, "sagan-workspace-user");
+  assert.deepEqual(result, { connected: true, mode: "read_only", account_login: "sagan-workspace-user", repositories_count: 1 });
   assert.equal(JSON.stringify(result).includes(token), false);
 });
 
