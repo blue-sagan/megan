@@ -4,6 +4,9 @@ import {
   completeWorkspaceMicrosoftOAuth,
   disconnectWorkspaceMicrosoft,
   listWorkspaceMicrosoftCalendarEvents,
+  listWorkspaceMicrosoftContacts,
+  listWorkspaceMicrosoftTodoLists,
+  listWorkspaceMicrosoftTodoTasks,
   listWorkspaceMicrosoftMessages,
   startWorkspaceMicrosoftOAuth,
   workspaceMicrosoftStatus
@@ -13,8 +16,8 @@ import { decryptProviderSecret } from "../src/provider-vault.js";
 const tenant="tenant-one", user="user-one", clientId="12345678-1234-1234-1234-123456789abc";
 const clientSecret="microsoft-client-secret-value";
 const key=crypto.getRandomValues(new Uint8Array(32));
-const scopes="openid profile email offline_access User.Read Mail.Read Calendars.ReadBasic";
-const grantedScopes="User.Read Mail.Read Calendars.ReadBasic";
+const scopes="openid profile email offline_access User.Read Mail.Read Calendars.ReadBasic Tasks.Read Contacts.Read";
+const grantedScopes="User.Read Mail.Read Calendars.ReadBasic Tasks.Read Contacts.Read";
 class MicrosoftDatabase {
   constructor(){this.apps=new Map();this.states=new Map();this.connections=new Map();}
   batch(statements){return Promise.all(statements.map(statement=>statement.run()));}
@@ -42,6 +45,9 @@ function makeResponse(url){
  if(s.includes("/v1.0/me?"))return Response.json({id:"ms-user-123",displayName:"Outlook User",mail:"outlook@example.test",userPrincipalName:"outlook@example.test"});
  if(s.includes("/v1.0/me/messages"))return Response.json({value:[{id:"message-1",subject:"Project update",from:{emailAddress:{name:"Ada",address:"ada@example.test"}},receivedDateTime:"2026-12-05T10:00:00Z",bodyPreview:"Review the launch plan",isRead:false,webLink:"https://outlook.office.com/mail/item/message-1",body:{content:"never included"}}]});
  if(s.includes("/v1.0/me/calendarView"))return Response.json({value:[{id:"event-1",subject:"Planning",start:{dateTime:"2026-12-06T10:00:00",timeZone:"UTC"},end:{dateTime:"2026-12-06T11:00:00",timeZone:"UTC"},location:{displayName:"Teams"},webLink:"https://outlook.office.com/calendar/item/event-1",body:{content:"private body"}}]});
+ if(s.includes("/v1.0/me/todo/lists/list-1/tasks"))return Response.json({value:[{id:"todo-1",title:"Prepare release",status:"notStarted",importance:"high",createdDateTime:"2026-12-05T10:00:00Z",body:{content:"private task body"}}]});
+ if(s.includes("/v1.0/me/todo/lists"))return Response.json({value:[{id:"list-1",displayName:"Tasks",isOwner:true,isShared:false,wellknownListName:"defaultList"}]});
+ if(s.includes("/v1.0/me/contacts"))return Response.json({value:[{id:"contact-1",displayName:"Ada Lovelace",givenName:"Ada",surname:"Lovelace",emailAddresses:[{address:"ada@example.test",name:"Ada"}],businessPhones:["+254700000000"],companyName:"Analytical Engines",jobTitle:"Engineer",personalNotes:"private notes"}]});
  throw new Error("Unexpected Microsoft Graph endpoint: "+s);
 }
 test("reports configured and connected Outlook status without exposing credentials",()=>{
@@ -61,6 +67,8 @@ test("starts Microsoft PKCE OAuth and stores the client secret encrypted per wor
  assert.ok(url.searchParams.get("state"));
  assert.ok(url.searchParams.get("scope").includes("Mail.Read"));
  assert.ok(url.searchParams.get("scope").includes("Calendars.ReadBasic"));
+ assert.ok(url.searchParams.get("scope").includes("Tasks.Read"));
+ assert.ok(url.searchParams.get("scope").includes("Contacts.Read"));
  const app=db.apps.get(tenant);
  assert.notEqual(app.encrypted_client_secret,clientSecret);
  assert.equal(await decryptProviderSecret(app.encrypted_client_secret,key),clientSecret);
