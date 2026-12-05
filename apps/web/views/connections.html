@@ -16,7 +16,37 @@
         <div class="connector-grid">
           <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
           <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status">Not connected</span></div><strong>Slack</strong><p>Summarise channels, find information and draft team updates.</p><small>Messages require approval before sending</small></article>
+          
+          <article class="connector-card" data-workspace-notion>
+            <div class="connector-top"><span class="connector-logo web">N</span><span class="connector-status" id="workspace-notion-status">Checking…</span></div>
+            <strong>Notion</strong><p>Search pages and databases shared with Megan's internal integration.</p>
+            <small id="workspace-notion-detail">Read-only access. Megan does not edit Notion pages.</small>
+            <form id="workspace-notion-connect-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-notion-token">Notion integration secret</label><input id="workspace-notion-token" name="access_token" type="password" maxlength="256" autocomplete="new-password" placeholder="ntn_… or secret_…" required /></div>
+              <button type="submit" class="secondary-button" id="workspace-notion-connect-button">Verify & connect</button>
+            </form>
+            <form id="workspace-notion-search-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-notion-query">Search shared pages</label><input id="workspace-notion-query" maxlength="100" placeholder="Search Notion…" /></div>
+              <button type="submit" class="secondary-button" id="workspace-notion-search-button">Search Notion</button>
+            </form>
+            <button type="button" class="text-button" id="workspace-notion-disconnect" disabled>Disconnect</button>
+            <div id="workspace-notion-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div id="workspace-notion-results" class="google-results" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create an internal integration in Notion and explicitly share the pages or databases Megan may read. <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener noreferrer">Manage Notion integrations</a>.</small>
+          </article>
+          <article class="connector-card" data-workspace-slack>
+            <div class="connector-top"><span class="connector-logo slack">#</span><span class="connector-status" id="workspace-slack-status">Checking…</span></div>
+            <strong>Slack</strong><p>Read channels and recent messages available to your Slack bot.</p>
+            <small id="workspace-slack-detail">Read-only channel history. Megan cannot send Slack messages through this connector.</small>
+            <form id="workspace-slack-connect-form" class="provider-form">
+              <div class="provider-key-field"><label for="workspace-slack-token">Slack Bot User OAuth Token</label><input id="workspace-slack-token" name="bot_token" type="password" maxlength="256" autocomplete="new-password" placeholder="xoxb-…" required /></div>
+              <button type="submit" class="secondary-button" id="workspace-slack-connect-button">Verify & connect</button>
+            </form>
+            <div class="connector-actions"><select id="workspace-slack-channel" aria-label="Slack channel" disabled><option value="">Load channels first</option></select><button type="button" class="secondary-button" id="workspace-slack-load-channels" disabled>Load channels</button><button type="button" class="secondary-button" id="workspace-slack-load-messages" disabled>Load messages</button><button type="button" class="text-button" id="workspace-slack-disconnect" disabled>Disconnect</button></div>
+            <div id="workspace-slack-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div id="workspace-slack-results" class="google-results" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create a Slack app and grant read-only scopes such as <strong>channels:read, groups:read, channels:history and groups:history</strong>. Invite the bot to each channel it should read. <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">Manage Slack apps</a>.</small>
+          </article>
           <article class="connector-card" data-workspace-github>
             <div class="connector-top"><span class="connector-logo web">GH</span><span class="connector-status" id="workspace-github-status">Checking…</span></div>
             <strong>GitHub</strong>
@@ -151,7 +181,7 @@
           <article class="connector-card" data-desktop-agents>
             <div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status" id="desktop-agent-status">Checking…</span></div>
             <strong>Windows companion</strong>
-            <p>Pair this Windows computer with your Megan workspace. Only human-approved launches of Notepad, Calculator, File Explorer and VS Code are enabled.</p>
+            <p>Pair this Windows computer for local control. X-Mode runs routine operations directly; Work Mode requires your approval before each operation.</p>
             <p><a class="text-button" href="https://github.com/blue-sagan/megan/releases/download/windows-companion-v1.0.0/Megan-Windows-Companion.exe" target="_blank" rel="noopener noreferrer">Download Windows companion executable ↓</a> · <a class="text-button" href="https://github.com/blue-sagan/megan/blob/main/apps/windows-agent/README.md" target="_blank" rel="noopener noreferrer">Setup instructions</a></p>
             <form id="desktop-agent-pairing-form" class="provider-form">
               <div class="provider-key-field"><label for="desktop-agent-device-name">Device name</label><input id="desktop-agent-device-name" name="device_name" maxlength="80" value="Windows PC" autocomplete="off" required /></div>
@@ -177,7 +207,7 @@
               <div class="provider-key-field">
                 <label for="desktop-agent-control-kind">Windows operation</label>
                 <select id="desktop-agent-control-kind">
-                  <option value="list_directory">List a folder</option><option value="search_files">Search for files</option><option value="read_file">Read a text file</option><option value="create_directory">Create a folder</option><option value="write_file">Create a text file</option><option value="copy_file">Copy a file</option><option value="move_file">Move a file</option><option value="delete_file">Delete a file (always approval)</option><option value="open_url">Open a website</option><option value="keyboard_type">Type into active window</option><option value="keyboard_shortcut">Send keyboard shortcut</option><option value="mouse_click">Click screen coordinates</option><option value="scroll_window">Scroll active window</option><option value="focus_window">Focus a window</option><option value="close_window">Close a window</option><option value="set_volume">Set speaker volume</option><option value="get_audio_devices">List audio device counts</option><option value="set_volume">Set speaker volume</option><option value="play_audio">Play local WAV/MIDI file</option><option value="take_screenshot">Capture screen</option><option value="get_system_info">Get PC system information</option>
+                  <option value="list_directory">List a folder</option><option value="search_files">Search for files</option><option value="read_file">Read a text file</option><option value="create_directory">Create a folder</option><option value="write_file">Create a text file</option><option value="copy_file">Copy a file</option><option value="move_file">Move a file</option><option value="delete_file">Delete a file (always approval)</option><option value="open_url">Open a website</option><option value="keyboard_type">Type into active window</option><option value="keyboard_shortcut">Send keyboard shortcut</option><option value="mouse_click">Click screen coordinates</option><option value="scroll_window">Scroll active window</option><option value="focus_window">Focus a window</option><option value="close_window">Close a window</option><option value="set_volume">Set speaker volume</option><option value="get_audio_devices">List audio device counts</option><option value="play_audio">Play local WAV/MIDI file</option><option value="take_screenshot">Capture screen</option><option value="get_system_info">Get PC system information</option>
                 </select>
               </div>
               <div class="provider-key-field"><label for="desktop-agent-control-path">File or folder path / URL / window title</label><input id="desktop-agent-control-path" maxlength="2048" autocomplete="off" placeholder="C:\Users\you\Documents or https://example.com" /></div>
