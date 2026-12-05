@@ -37,7 +37,30 @@
             <div class="google-results" id="workspace-github-repositories" aria-live="polite"></div>
             <small class="chat-disclaimer">Create a fine-grained token for selected repositories with <strong>Metadata: Read-only, Contents: Read-only, Issues: Read-only and Pull requests: Read-only</strong>. Never grant write permissions. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a GitHub token</a>.</small>
           </article>
-          <article class="connector-card" data-cloudflare-connector><div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status" id="cloudflare-connection-status">Checking…</span></div><strong>Cloudflare</strong><p>Inspect Workers and deployment history.</p><small id="cloudflare-connection-detail">Read-only access; no Worker settings or deployments are changed.</small><button type="button" class="secondary-button" id="cloudflare-load-workers">Load Workers</button><div class="google-results" id="cloudflare-results" aria-live="polite"></div></article>
+          <article class="connector-card" data-workspace-cloudflare>
+            <div class="connector-top"><span class="connector-logo web">CF</span><span class="connector-status" id="workspace-cloudflare-status">Checking…</span></div>
+            <strong>Cloudflare</strong>
+            <p>Connect your own Cloudflare account to inspect Workers and deployment history.</p>
+            <small id="workspace-cloudflare-detail">Read-only workspace connection. Megan will not share the platform owner's Cloudflare credentials.</small>
+            <form id="workspace-cloudflare-connect-form" class="provider-form">
+              <div class="provider-key-field">
+                <label for="workspace-cloudflare-account-id">Cloudflare Account ID</label>
+                <input id="workspace-cloudflare-account-id" name="account_id" type="text" inputmode="text" maxlength="32" minlength="32" pattern="[A-Fa-f0-9]{32}" autocomplete="off" spellcheck="false" placeholder="32-character account ID" required />
+              </div>
+              <div class="provider-key-field">
+                <label for="workspace-cloudflare-token">Cloudflare API token</label>
+                <input id="workspace-cloudflare-token" name="access_token" type="password" maxlength="256" autocomplete="new-password" spellcheck="false" placeholder="Paste a Workers Scripts Read token" required />
+              </div>
+              <button type="submit" class="secondary-button" id="workspace-cloudflare-connect-button">Verify & connect</button>
+            </form>
+            <div class="connector-actions">
+              <button type="button" class="secondary-button" id="workspace-cloudflare-load-workers" disabled>Load Workers</button>
+              <button type="button" class="text-button" id="workspace-cloudflare-disconnect" disabled>Disconnect</button>
+            </div>
+            <div id="workspace-cloudflare-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div class="google-results" id="workspace-cloudflare-workers" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create an account-scoped API token with <strong>Workers Scripts: Read</strong> only. No edit, deployment, DNS, D1, R2 or account-administration permissions are required. <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">Manage Cloudflare API tokens</a>.</small>
+          </article>
           <article class="connector-card" data-supabase-connector>
             <div class="connector-top"><span class="connector-logo web">S</span><span class="connector-status" id="supabase-connection-status">Checking…</span></div>
             <strong>Supabase</strong>
