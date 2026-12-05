@@ -47,9 +47,13 @@ test("voice selection falls back to a matching language and labels voices clearl
 test("exposes forty-two curated open Kokoro voices across nine voice locales", () => {
   const catalog = voice.openVoiceCatalog();
   assert.equal(catalog.length, 42);
-  assert.equal(new Set(catalog.map(item => item.id)).size, 20);
+  assert.equal(new Set(catalog.map(item => item.id)).size, 42);
   assert.ok(catalog.some(item => item.id === "af_heart" && item.language === "en-US"));
   assert.ok(catalog.some(item => item.id === "ff_siwis" && item.language === "fr-FR"));
+  assert.ok(catalog.some(item => item.id === "jf_alpha" && item.language === "ja-JP"));
+  assert.ok(catalog.some(item => item.id === "if_sara" && item.language === "it-IT"));
+  assert.ok(catalog.some(item => item.id === "pf_dora" && item.language === "pt-BR"));
+  assert.ok(catalog.some(item => item.id === "zf_xiaobei" && item.language === "zh-CN"));
   assert.ok(catalog.every(item => item.license === "Apache-2.0"));
 });
 
