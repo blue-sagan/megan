@@ -64,7 +64,7 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Google Calendar | Google OAuth read-only connector implemented; requires Google credentials and user authorization |
 | Google Drive | Metadata-only listing with `drive.metadata.readonly`; each signed-in user authorizes their own Google account |
 | GitHub | Per-workspace encrypted fine-grained token connector for selected repositories; read-only metadata, issues, pull requests, branches and recent commits |
-| Cloudflare | Platform-owner read-only connector implemented; customer self-service OAuth is not yet available |
+| Cloudflare | Per-workspace encrypted API token connector for read-only Worker metadata and deployment history; workspace owner/admin must connect a scoped token |
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
 | Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
 | Slack | Not connected |
@@ -106,6 +106,15 @@ Open **Account → Connections → GitHub**, paste the token and select **Verify
 Connector routes are under `/api/workspace/github`. They require the signed-in Google session; connecting and disconnecting are restricted to workspace owners/admins. Migration `0012_workspace_github_connections.sql` creates the per-workspace credential record. The Worker uses `MEGAN_INTEGRATION_ENCRYPTION_KEY`, or the existing `MEGAN_PROVIDER_ENCRYPTION_KEY` / `GOOGLE_TOKEN_ENCRYPTION_KEY` fallback. Never put tokens or encryption keys in Git, browser storage, ordinary variables or chat.
 
 GitHub guidance: [fine-grained personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [repository list endpoint](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user).
+## Cloudflare workspace connector
+
+Workspace owners and admins can connect their own Cloudflare account separately from the platform owner's Cloudflare credentials. The account ID and API token are stored per workspace, and the token is encrypted in D1 with AES-256-GCM. Connection verifies the token with Cloudflare and then checks the selected account's Workers Scripts read permission before storing it.
+
+Create a Cloudflare API token scoped to the intended account with **Workers Scripts: Read** permission only. The Workers Scripts list endpoint accepts this permission, and the Worker deployment-history endpoint also requires Workers Scripts Read. Do not grant Workers Scripts Write, Workers Admin, Workers Editor, DNS, D1, R2, Secrets, account-management or other mutation permissions. <https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/list/> <https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/deployments/methods/list/>
+
+Find the Cloudflare account ID on that account's Overview page. In Megan, open **Account → Connections → Cloudflare**, enter the 32-character account ID and token, then choose **Verify & connect**. The token is verified before encryption, the browser input is cleared after successful connection, and the token is never returned to the dashboard. Select **Load Workers** to inspect Worker metadata and expand a Worker to see deployment history.
+
+The workspace connector uses fixed-origin Cloudflare API GET requests only. It does not download Worker source, list secret values, or change Workers, deployments, DNS, D1, R2, Pages, account settings or routing. Connect and disconnect require the workspace owner/admin role; all reads require the signed-in Google session. Migration `0013_workspace_cloudflare_connections.sql` stores the encrypted account credential. The Worker uses `MEGAN_INTEGRATION_ENCRYPTION_KEY`, or the existing `MEGAN_PROVIDER_ENCRYPTION_KEY` / `GOOGLE_TOKEN_ENCRYPTION_KEY` fallback. Never put API tokens or encryption keys in Git, browser storage, ordinary variables or chat.
 ## Supabase read-only connector
 
 Megan can connect a Supabase account separately for each workspace using a scoped Supabase Personal Access Token. The token is verified against the fixed Supabase Management API projects endpoint before it is stored, encrypted with AES-256-GCM in D1 and scoped to the active workspace. The Connections screen can list project name, reference, organization, region, status and database version. It does not read table rows, run SQL, change schemas, edit project settings, deploy functions or expose Supabase service-role keys.
