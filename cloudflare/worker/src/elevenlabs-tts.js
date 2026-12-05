@@ -1,7 +1,15 @@
 export const ARCHER_VOICE_ID = "Fahco4VZzobUeiPqni1S";
+export const APPROVED_ELEVENLABS_VOICES = Object.freeze({
+  "Fahco4VZzobUeiPqni1S": "Archer",
+  "VsQmyFHffusQDewmHB5v": "Edward Sterling",
+  "s87qk6FXMZ7DioZFB0a8": "Alden"
+});
 export const MAX_SPEECH_TEXT_LENGTH = 4000;
 
-export async function synthesizeArcherSpeech({ text, apiKey, fetchImpl = fetch }) {
+export async function synthesizeSpeech({ text, voiceId = ARCHER_VOICE_ID, apiKey, fetchImpl = fetch }) {
+  if (!Object.hasOwn(APPROVED_ELEVENLABS_VOICES, voiceId)) {
+    throw Object.assign(new Error("That ElevenLabs voice is not approved for Megan."), { status: 400 });
+  }
   const input = typeof text === "string" ? text.trim() : "";
   if (!input) throw Object.assign(new Error("Speech text is required."), { status: 422 });
   if (input.length > MAX_SPEECH_TEXT_LENGTH) {
@@ -14,7 +22,7 @@ export async function synthesizeArcherSpeech({ text, apiKey, fetchImpl = fetch }
   let upstream;
   try {
     upstream = await fetchImpl(
-      "https://api.elevenlabs.io/v1/text-to-speech/" + ARCHER_VOICE_ID + "?output_format=mp3_44100_128",
+      "https://api.elevenlabs.io/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128",
       {
         method: "POST",
         headers: {
@@ -60,6 +68,8 @@ export async function synthesizeArcherSpeech({ text, apiKey, fetchImpl = fetch }
     }
   });
 }
+
+export async function synthesizeArcherSpeech(options) { return synthesizeSpeech({ ...options, voiceId: ARCHER_VOICE_ID }); }
 
 export async function checkElevenLabsConnection({ apiKey, fetchImpl = fetch }) {
   if (typeof apiKey !== "string" || !apiKey.trim()) {
