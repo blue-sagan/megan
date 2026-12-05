@@ -8,6 +8,7 @@ import { listModelProviders, encryptProviderSecret, decodeProviderEncryptionKey,
 import { getAiUsageSnapshot, recordAiUsageCompletion, reserveAiUsage, resolveAiUsageLimits } from "./usage.js";
 import { githubConnectionStatus, listGitHubRepositories, listGitHubIssues, listGitHubPullRequests } from "./github.js";
 import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeployments } from "./cloudflare.js";
+import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, disconnectSupabase } from "./supabase.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
@@ -682,7 +683,9 @@ async function handleApi(request, env, identity, url, options = {}) {
       (pathname === "/api/ai/providers/active" && method === "PUT") ||
       (pathname.startsWith("/api/ai/providers/") && method === "DELETE") ||
       (pathname === "/api/integrations/google/connect" && method === "GET") ||
-      (pathname === "/api/integrations/google" && method === "DELETE");
+      (pathname === "/api/integrations/google" && method === "DELETE") ||
+      (pathname === "/api/integrations/supabase/connect" && method === "POST") ||
+      (pathname === "/api/integrations/supabase" && method === "DELETE");
     if (sharedSettingsMutation && !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can change shared integrations or AI provider settings.", 403);
     }
@@ -758,6 +761,61 @@ async function handleApi(request, env, identity, url, options = {}) {
     try { return json(await listCloudflareDeployments(env, searchParams.get("script"), options.fetchImpl || fetch)); }
     catch (error) { return errorResponse(error.message || "Cloudflare request failed.", error.status || 502); }
   }
+  if (pathname === "/api/integrations/supabase/status" && method === "GET") {
+    try {
+      const db = await requireDatabase(env);
+      const credential = await db.prepare(
+        "SELECT encrypted_access_token,last_verified_at FROM tenant_supabase_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(supabaseConnectionStatus(credential));
+    } catch (error) {
+      return errorResponse(error.message || "Supabase connection status is unavailable.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/integrations/supabase/connect" && method === "POST") {
+    try {
+      const body = await readJson(request, 8192);
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      const result = await connectSupabase({
+        db: await requireDatabase(env),
+        tenantId: identity.id,
+        accessToken: body.access_token,
+        encryptionKey,
+        fetchImpl: options.fetchImpl || fetch
+      });
+      return json({ ...result, message: "Supabase verified and connected to this workspace with read-only access." }, 201);
+    } catch (error) {
+      return errorResponse(error.message || "Supabase could not be connected.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/integrations/supabase/projects" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listSupabaseProjects({
+        db: await requireDatabase(env),
+        tenantId: identity.id,
+        encryptionKey,
+        fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Supabase projects could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/integrations/supabase" && method === "DELETE") {
+    try {
+      return json(await disconnectSupabase({
+        db: await requireDatabase(env),
+        tenantId: identity.id
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Supabase could not be disconnected.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/health" && method === "GET") {
     const db = await requireDatabase(env);
     const settings = await db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first();
@@ -827,6 +885,9 @@ async function handleApi(request, env, identity, url, options = {}) {
         ).bind(identity.id).first()
       : null;
     const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
+    const supabaseCredential = env.DB
+      ? await env.DB.prepare("SELECT encrypted_access_token,last_verified_at FROM tenant_supabase_credentials WHERE tenant_id=?").bind(identity.id).first()
+      : null;
     const tenantSettings = env.DB
       ? await env.DB.prepare("SELECT provider FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
       : null;
@@ -839,7 +900,7 @@ async function handleApi(request, env, identity, url, options = {}) {
       mode: "online-first",
       cloud_ai: tenantAiAvailable,
       task_planning: true,
-      voice: { wake_phrase: "Hey Megan", speech_recognition: "browser_dependent", speech_synthesis: "browser_dependent", requires_user_activation: true },
+      voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
       personalities: availablePersonalities(),
       autonomous_execution: false,
       preparation_execution: tenantAiAvailable,
@@ -851,7 +912,7 @@ async function handleApi(request, env, identity, url, options = {}) {
         google_drive: hasGoogleDriveReadScope(googleConnection?.granted_scopes) ? "google_oauth_readonly" : "not_connected",
         github: isPlatformOwner && githubConnectionStatus(env).connected ? "read_only" : "not_connected",
         cloudflare: isPlatformOwner && cloudflareConnectionStatus(env).connected ? "read_only" : "not_connected",
-        supabase: "not_connected",
+        supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
         outlook: "not_connected",
         whatsapp: "not_connected",
         slack: "not_connected"
