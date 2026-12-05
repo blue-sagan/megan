@@ -180,9 +180,8 @@ async function start() {
     await loadScripts();
   } catch (error) {
     console.error("Megan app bootstrap failed:", error);
-    mount.innerHTML = '<section class="panel app-load-error"><h2>Unable to load Megan</h2><p>' +
-      String(error.message || "A dashboard module could not be loaded.") +
-      '</p><button type="button" class="secondary-button" id="app-retry">Try again</button></section>';
+    mount.innerHTML = '<section class="panel app-load-error"><h2>Unable to load Megan</h2><p id="app-load-error-message"></p><button type="button" class="secondary-button" id="app-retry">Try again</button></section>';
+    mount.querySelector("#app-load-error-message").textContent = String(error.message || "A dashboard module could not be loaded.");
     mount.querySelector("#app-retry")?.addEventListener("click", () => location.reload());
   }
 }
