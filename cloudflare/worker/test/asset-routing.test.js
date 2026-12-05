@@ -70,7 +70,9 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   for (const path of ["/", "/landing", "/landing/"]) {
     const response = await request(path);
     assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")} ${await response.clone().text()}`);
-    assert.match(await response.text(), /href="\/auth\/google"/);
+    const landingHtml = await response.text();
+    assert.match(landingHtml, /href="\/auth\/google"/);
+    assert.match(landingHtml, /src="\/m3gan-logo\.svg"/);
   }
   for (const [path, title] of [["/privacy.html", "Privacy Policy"], ["/terms.html", "Terms of Service"], ["/legal-notice.html", "Legal Notice"], ["/refund-policy.html", "Refund Policy"], ["/legal.css", null]]) {
     const response = await request(path);
@@ -111,7 +113,10 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   for (const path of ["/app", "/app/"]) {
     const response = await request(path, { headers: { Cookie: cookie } });
     assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")}`);
-    assert.match(await response.text(), /<title>.*M[3E]GAN/i);
+    const appHtml = await response.text();
+    assert.match(appHtml, /<title>.*M[3E]GAN/i);
+    assert.match(appHtml, /href="\/m3gan-app-logo\.webp"/);
+    assert.match(appHtml, /src="\/m3gan-app-logo\.webp"/);
   }
   const head = await request("/app", { method: "HEAD", headers: { Cookie: cookie } });
   assert.equal(head.status, 200);
