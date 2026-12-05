@@ -1,5 +1,6 @@
 const API = "";
 const labels = {
+  workflow_run: "Multi-step workflow",
   read_messages: "Read messages",
   summarize_reviews: "Summarise information",
   research_web: "Web research",
@@ -64,7 +65,7 @@ function updatePermissionPreview() {
   const requiresApproval = approvalKinds.has(kind);
   $("#permission-preview").innerHTML = requiresApproval
     ? '<span class="permission-dot approval"></span><span><strong>Approval required</strong><small>Megan will pause this external action until you approve it.</small></span>'
-    : '<span class="permission-dot auto"></span><span><strong>Preparation task</strong><small>Research and preparation can be queued without submitting, sending or paying.</small></span>';
+    : '<span class="permission-dot auto"></span><span><strong>Bounded workflow</strong><small>Megan can run up to five research and draft steps. External actions still require separate approval.</small></span>';
 }
 async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
