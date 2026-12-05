@@ -59,7 +59,7 @@ export async function fetchGoogleChatContext({
 
     if (allowed.includes("gmail")) {
       const url = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
-      const unread = /\bunread\b/i.test(intents.join(" "));
+      const unread = /\bunread\b/i.test(message);
       url.search = new URLSearchParams({ maxResults: "6", q: unread ? "in:inbox is:unread" : "in:inbox" }).toString();
       const list = await readJson(await fetchImpl(url, { headers, signal: AbortSignal.timeout(10000) }), "Gmail");
       const messages = Array.isArray(list.messages) ? list.messages.slice(0, 6) : [];
