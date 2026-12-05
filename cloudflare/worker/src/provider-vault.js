@@ -14,7 +14,10 @@ const PROVIDERS = Object.freeze({
   perplexity: { name: "Perplexity", origin: "https://api.perplexity.ai", modelsPath: "/models", chatPath: "/chat/completions", auth: "bearer", defaultModel: "sonar" },
   nvidia: { name: "NVIDIA NIM", origin: "https://integrate.api.nvidia.com", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta/llama-3.3-70b-instruct" },
   sambanova: { name: "SambaNova", origin: "https://api.sambanova.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "Meta-Llama-3.3-70B-Instruct" },
-  huggingface: { name: "Hugging Face", origin: "https://router.huggingface.co", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Llama-3.3-70B-Instruct" }
+  huggingface: { name: "Hugging Face", origin: "https://router.huggingface.co", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Llama-3.3-70B-Instruct" },
+  cohere: { name: "Cohere", origin: "https://api.cohere.ai", modelsPath: "/v1/models", chatPath: "/compatibility/v1/chat/completions", auth: "bearer", defaultModel: "command-a-plus-05-2026" },
+  nebius: { name: "Nebius AI Studio", origin: "https://api.studio.nebius.ai", modelsPath: "/v1/models", chatPath: "/v1/chat/completions", auth: "bearer", defaultModel: "meta-llama/Meta-Llama-3.1-70B-Instruct" },
+  deepinfra: { name: "DeepInfra", origin: "https://api.deepinfra.com", modelsPath: "/v1/openai/models", chatPath: "/v1/openai/chat/completions", auth: "bearer", defaultModel: "meta-llama/Meta-Llama-3.1-70B-Instruct" }
 });
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
