@@ -3,6 +3,7 @@ import { decodeProviderEncryptionKey, decryptProviderSecret } from "./provider-v
 import {
   getOpenJarvisProvider,
   isAllowedOpenJarvisEgressRequest,
+  validateOpenJarvisProviderRequest,
   validateOpenJarvisChatPayload
 } from "./openjarvis-gateway.js";
 
@@ -50,22 +51,8 @@ export class OpenJarvisProviderEgress extends WorkerEntrypoint {
       return new Response("Invalid model request", { status: 400 });
     }
 
-    const validated = validateOpenJarvisChatPayload({
-      provider,
-      model: payload?.model,
-      messages: payload?.messages,
-      ...(Object.hasOwn(payload || {}, "tools") ? { tools: payload.tools } : {}),
-      ...(Object.hasOwn(payload || {}, "tool_choice") ? { tool_choice: payload.tool_choice } : {}),
-      ...(Object.hasOwn(payload || {}, "functions") ? { functions: payload.functions } : {})
-    });
-    const allowedRequestKeys = new Set(["model", "messages", "temperature", "max_tokens", "stream"]);
-    const requestKeys = payload && typeof payload === "object" ? Object.keys(payload) : [];
-    if (!validated.valid ||
-        requestKeys.some(key => !allowedRequestKeys.has(key)) ||
-        payload?.stream !== false ||
-        !Number.isInteger(payload?.max_tokens) || payload.max_tokens < 1 || payload.max_tokens > 900 ||
-        typeof payload?.temperature !== "number" || !Number.isFinite(payload.temperature) ||
-        payload.temperature < 0 || payload.temperature > 1) {
+    const validated = validateOpenJarvisProviderRequest(provider, payload);
+    if (!validated.valid) {
       return new Response("Model request is outside the allowed chat-only policy", { status: 403 });
     }
 
