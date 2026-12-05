@@ -885,9 +885,16 @@ async function handleApi(request, env, identity, url, options = {}) {
         ).bind(identity.id).first()
       : null;
     const googleConnected = hasGoogleReadScopes(googleConnection?.granted_scopes);
-    const supabaseCredential = env.DB
-      ? await env.DB.prepare("SELECT encrypted_access_token,last_verified_at FROM tenant_supabase_credentials WHERE tenant_id=?").bind(identity.id).first()
-      : null;
+    let supabaseCredential = null;
+    if (env.DB) {
+      try {
+        supabaseCredential = await env.DB.prepare(
+          "SELECT encrypted_access_token,last_verified_at FROM tenant_supabase_credentials WHERE tenant_id=?"
+        ).bind(identity.id).first();
+      } catch {
+        // Keep the capability manifest usable while an optional connector migration is not yet applied.
+      }
+    }
     const tenantSettings = env.DB
       ? await env.DB.prepare("SELECT provider FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
       : null;
