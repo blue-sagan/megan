@@ -37,7 +37,7 @@ export function parsePcControlIntent(message) {
   match = value.match(/\b(?:set|turn)\s+(?:the\s+)?(?:speaker\s+)?volume\s+(?:to\s+)?(\d{1,3})\s*%?\b/i);
   if (match) return action("set_volume", "Set Windows speaker volume", { level: Number(match[1]) });
 
-  match = value.match(/\b(?:search|find)\s+(?:for\s+)?(.+?)\s+in\s+((?:[A-Za-z]:\\|~\\|Desktop|Documents|Downloads|Pictures|Music|Videos)[^\r\n]+)$/i);
+  match = value.match(/\b(?:search|find)\s+(?:for\s+)?(.+?)\s+in\s+((?:[A-Za-z]:\\|~\\|Desktop|Documents|Downloads|Pictures|Music|Videos)[^\r\n]*)$/i);
   if (match) return action("search_files", "Search Windows files for " + match[1].slice(0, 80), { path: pathValue(match[2]), query: clean(match[1], 120) });
   match = value.match(/\b(?:list|show|browse|open)\s+(?:the\s+)?(?:files|contents|folder|directory)\s+(?:in|at|of)?\s*((?:[A-Za-z]:\\|~\\|Desktop|Documents|Downloads|Pictures|Music|Videos)[^\r\n]*)$/i);
   if (match) return action("list_directory", "List Windows folder " + pathValue(match[1]).slice(0, 100), { path: pathValue(match[1]) });
