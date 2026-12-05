@@ -13,6 +13,8 @@ test("detects only explicit Google service requests", () => {
   assert.deepEqual(detectGoogleChatIntent("What meetings are on my calendar?"), ["calendar"]);
   assert.deepEqual(detectGoogleChatIntent("Find recent files in Google Drive"), ["drive"]);
   assert.deepEqual(detectGoogleChatIntent("Help me plan a project"), []);
+  assert.deepEqual(detectGoogleChatIntent("Draft an email to the supplier"), []);
+  assert.deepEqual(detectGoogleChatIntent("I do not want to use Gmail"), []);
   assert.deepEqual(detectGoogleChatIntent("Check Gmail and my calendar"), ["gmail", "calendar"]);
 });
 
