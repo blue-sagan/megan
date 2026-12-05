@@ -1,75 +1,80 @@
-<div class="app-view" data-app-view="overview" >
-<section class="page-intro">
-        <div><div class="eyebrow">MEGAN · JARVIS COMMAND INTERFACE</div><h1>Command center. <span>Ready for your next objective?</span></h1><p>Research, plan and coordinate your work from one secure workspace. Consequential actions stay under your control.</p></div>
-        <button class="primary-button" id="new-task-top"><span>＋</span> Create task</button>
-      </section>
+<div class="app-view" data-app-view="overview">
+  <section class="dashboard-banner" aria-label="Megan voice and text command interface">
+    <img src="https://jarvis.institute/_img/screens/talk-and-type-1920.webp" alt="" />
+    <div class="dashboard-banner-copy"><span>MEGAN · COMMAND INTERFACE</span><strong>Talk and type. Megan is ready.</strong></div>
+  </section>
 
-      <section class="command-stage" aria-label="Megan JARVIS command core">
-        <article class="command-core">
-          <div class="core-orb-wrap" aria-hidden="true"><div class="core-orb"></div><div class="core-orbit"></div><div class="core-orbit second"></div></div>
-          <div class="core-copy">
-            <div class="section-kicker">MEGAN · INTELLIGENCE CORE</div>
-            <h2>Your command. One intelligence.</h2>
-            <p>A unified workspace for conversation, research, memory and connected services. Megan reports live service state and keeps consequential actions under your control.</p>
-            <div class="core-state-row"><span class="core-state" id="core-state"><span class="live-dot"></span> CHECKING SYSTEM</span><span class="core-model" id="core-model">Cloud model status loading</span></div>
-          </div>
-        </article>
-        <article class="globe-panel">
-          <div class="globe-copy"><div class="section-kicker">CONNECTED WORKSPACE</div><strong>Global intelligence view</strong><p>Your private workspace, cloud services and activity in one command interface.</p></div>
-          <div class="globe-visual" aria-hidden="true"><div class="globe-ring"></div></div>
-        </article>
-      </section>
-
-      <section class="status-strip" aria-label="System status">
-        <div class="status-main"><span class="pulse"></span><div><strong id="system-status">Megan cloud core</strong><small id="system-detail">Checking secure cloud connection…</small></div></div>
-        <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon">⇢</span><div><strong id="agent-status">Online task queue</strong><small>Planning and approvals</small></div></div>
-        <div class="status-divider"></div>
-        <div class="status-item"><span class="mini-icon purple">✧</span><div><strong id="ai-status">Workers AI status unknown</strong><small>Cloud inference</small></div></div><div class="status-divider"></div><div class="status-item"><span class="mini-icon">◷</span><div><strong id="usage-status">AI usage checking</strong><small>Daily request allowance</small></div></div>
-      </section>
-
-      <section class="panel voice-first-panel" id="voice-console" aria-label="Talk to Megan">
-        <div class="voice-first-copy">
-          <div class="section-kicker">MEGAN · HANDS-FREE COMMAND</div>
-          <h2>Talk to Megan</h2>
-          <p>Your voice is the primary way to work with Megan. Start a voice session, say “Hey Megan”, then speak naturally.</p>
-          <button type="button" class="primary-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="voice-launch-icon">◉</span><span id="voice-launch-label">Start talking</span></button>
-          <span id="voice-status" class="voice-status" role="status" aria-live="polite">Microphone is off. Tap Start talking and allow microphone access.</span>
-          <div class="voice-settings">
-            <label for="voice-language">Voice language</label>
-            <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option><option value="hi-IN">Hindi</option><option value="it-IT">Italian</option><option value="ja-JP">Japanese</option><option value="pt-BR">Portuguese (Brazil)</option><option value="zh-CN">Mandarin Chinese</option></select>
-            <label for="voice-choice">Megan’s speaking voice</label>
-            <select id="voice-choice" aria-label="Choose Megan’s speaking voice"><option value="kokoro:af_heart">Heart · American English · open voice</option></select>
-            <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview voice</button>
-            <label for="assistant-personality">Personality</label>
-            <select id="assistant-personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
-          </div>
-          <button type="button" class="text-button voice-stop" id="voice-stop">Stop Megan speaking</button>
-          <p class="voice-support-note">20 Apache-2.0 Kokoro neural voices run locally on this device after a one-time model download (about 80–100 MB). Device voices remain available too. While Megan speaks, microphone capture is muted and discarded; it resumes after playback. Cloudflare Whisper handles your spoken commands.</p>
+  <section class="megan-dashboard-grid" data-megan-dashboard aria-label="Megan command dashboard">
+    <div class="dashboard-column dashboard-left">
+      <section class="dashboard-panel system-panel">
+        <header><span class="dashboard-kicker">SYSTEM STATUS</span><strong id="dashboard-system">Checking system…</strong></header>
+        <div class="system-metrics">
+          <div><span>CPU</span><b id="dashboard-cpu">Unavailable</b></div>
+          <div><span>RAM</span><b id="dashboard-ram">Unavailable</b></div>
+          <div><span>Network</span><b id="dashboard-network">Unavailable</b></div>
         </div>
-        <div class="voice-orb-column"><div class="voice-orb" aria-hidden="true"><span></span></div><div class="voice-live-indicator"><i></i><span id="chat-status">VOICE SYSTEM STANDBY</span></div></div>
-        <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. Tap Start talking whenever you're ready.</div></div>
-        <details class="text-chat-fallback"><summary>Prefer typing? Open text chat</summary>
-          <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
-        </details>
-        <small class="chat-disclaimer">Active model: <span id="chat-provider-status">Checking AI service…</span>. Change your model in Account → Connections & setup.</small>
       </section>
-
-      <section class="metric-grid" aria-label="Task summary">
-        <article class="metric-card"><div class="metric-top"><span>Total tasks</span><span class="metric-symbol">▤</span></div><strong class="metric-value" id="metric-total">0</strong><small>Recorded in your workspace</small></article>
-        <article class="metric-card accent-card"><div class="metric-top"><span>Need your approval</span><span class="metric-symbol">◷</span></div><strong class="metric-value" id="metric-pending">0</strong><small>External actions pause here</small></article>
-        <article class="metric-card"><div class="metric-top"><span>In the queue</span><span class="metric-symbol">⇢</span></div><strong class="metric-value" id="metric-queued">0</strong><small>Prepared or awaiting execution</small></article>
-        <article class="metric-card"><div class="metric-top"><span>Completed</span><span class="metric-symbol success">✓</span></div><strong class="metric-value" id="metric-completed">0</strong><small>Confirmed task outcomes</small></article>
+      <section class="dashboard-panel model-panel">
+        <header><span class="dashboard-kicker">AI MODELS</span></header>
+        <div class="model-count"><b id="dashboard-model-count">—</b><span>Connected models</span></div>
+        <div class="active-models"><span>Active working models</span><strong id="dashboard-active-models">Checking…</strong></div>
       </section>
+    </div>
 
-      <div class="content-grid">
-        <section class="panel quick-panel">
-          <div class="section-kicker">START A WORKFLOW</div><h2>Quick tasks</h2><p>Prepare the work now; connect accounts to let Megan carry it out.</p>
-          <button class="quick-action" data-kind="research_web"><span class="quick-icon lilac">⌕</span><span><strong>Research a topic</strong><small>Research plan · automatic preparation</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="compare_prices"><span class="quick-icon blue">⇄</span><span><strong>Compare prices</strong><small>Compare options · read-only</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="prepare_form"><span class="quick-icon amber">▤</span><span><strong>Prepare a form</strong><small>Fill and review before submission</small></span><span class="quick-arrow">↗</span></button>
-          <button class="quick-action" data-kind="prepare_booking"><span class="quick-icon green">✈</span><span><strong>Plan a booking</strong><small>Options and details before checkout</small></span><span class="quick-arrow">↗</span></button>
-          <div class="quick-note"><span>ⓘ</span> Read-only research and draft preparation can run automatically. Gmail, Calendar, Slack and external sends, submissions, bookings and purchases are not connected.</div>
-        </section>
+    <div class="dashboard-column dashboard-right">
+      <section class="dashboard-panel platforms-panel">
+        <header><span class="dashboard-kicker">CONNECTED PLATFORMS</span></header>
+        <div id="dashboard-platforms" class="dashboard-platform-list"><p>Checking platform connections…</p></div>
+      </section>
+      <section class="dashboard-panel events-panel">
+        <header><span class="dashboard-kicker">IMPORTANT UPCOMING EVENTS</span></header>
+        <div id="dashboard-events" class="dashboard-event-list">Checking connected calendar…</div>
+      </section>
+    </div>
+
+    <section class="dashboard-panel owner-panel">
+      <header><span class="dashboard-kicker">ACCOUNT OWNER</span></header>
+      <strong id="dashboard-owner">Loading account…</strong>
+    </section>
+
+    <section class="dashboard-panel core-panel">
+      <header><span class="dashboard-kicker">MEGAN · AI CORE</span><span id="dashboard-core-status">STANDBY</span></header>
+      <div id="dashboard-core" class="dashboard-core" data-core-state="standby" aria-label="Megan voice state: standby">
+        <div class="core-rings"><i></i><i></i><i></i></div>
+        <div class="core-sphere"></div>
+        <div class="dashboard-waveform" id="dashboard-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
+      <div class="core-states" aria-label="Voice states"><span data-core-state="standby">Standby</span><span data-core-state="listening">Listening</span><span data-core-state="thinking">Thinking</span><span data-core-state="speaking">Speaking</span></div>
+      <div class="core-voice-controls">
+        <button type="button" class="primary-button voice-launch" id="voice-toggle" aria-pressed="false"><span>◉</span><span id="voice-launch-label">Start talking</span></button>
+        <button type="button" class="secondary-button" id="voice-stop">Stop speaking</button>
+      </div>
+      <span id="voice-status" class="voice-status" role="status" aria-live="polite">Microphone is off. Start a voice session to talk to Megan.</span>
+      <div class="voice-settings">
+        <label for="voice-language">Language</label>
+        <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
+        <label for="voice-choice">Voice</label>
+        <select id="voice-choice"><option value="kokoro:af_heart">Heart · open neural voice</option></select>
+        <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview</button>
+        <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
+      </div>
+      <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. Tap Start talking whenever you're ready.</div></div>
+      <details class="text-chat-fallback"><summary>Type to Megan</summary><form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form></details>
+      <small class="chat-disclaimer">Voice engine: open-source Kokoro on this device; Cloudflare Whisper handles spoken commands. Active model: <span id="chat-provider-status">Checking AI service…</span>.</small>
+    </section>
+
+    <section class="dashboard-panel alerts-panel">
+      <header><span class="dashboard-kicker">ALERTS</span></header>
+      <div id="dashboard-alerts" class="dashboard-alert-list">Checking system alerts…</div>
+    </section>
+  </section>
+
+  <div class="dashboard-legacy-support" hidden aria-hidden="true">
+    <button id="new-task-top" type="button">Create task</button>
+    <span id="core-state">CHECKING SYSTEM</span><span id="core-model">Cloud model status loading</span>
+    <span id="system-status">Megan cloud core</span><span id="system-detail">Checking…</span>
+    <span id="agent-status">Task queue</span><span id="ai-status">AI status</span><span id="usage-status">Usage</span>
+    <span id="metric-total">0</span><span id="metric-pending">0</span><span id="metric-queued">0</span><span id="metric-completed">0</span>
+    <span id="nav-pending">0</span><span id="approval-count">0 pending</span>
+  </div>
 </div>
