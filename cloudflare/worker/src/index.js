@@ -11,6 +11,7 @@ import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeploy
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
+import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -669,7 +670,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     if (!membership) return errorResponse("Your workspace membership is no longer active.", 403);
     workspaceRole = membership.role;
     const workspaceControlAction = pathname === "/api/workspace/switch" || pathname === "/api/workspace/invitations/accept";
-    if (["POST","PUT","PATCH","DELETE"].includes(method) && !canWriteWorkspace(workspaceRole) && !workspaceControlAction) {
+    if (["POST","PUT","PATCH","DELETE"].includes(method) && pathname !== "/api/voice/transcribe" && !canWriteWorkspace(workspaceRole) && !workspaceControlAction) {
       return errorResponse("Your workspace role is read-only.", 403);
     }
     const sharedSettingsMutation =
@@ -958,6 +959,15 @@ async function handleApi(request, env, identity, url, options = {}) {
     const db = await requireDatabase(env);
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
+  }
+  if (pathname === "/api/voice/transcribe" && method === "POST") {
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > MAX_AUDIO_BYTES) return errorResponse("Voice recording is too large. Keep each recording under two megabytes.", 413);
+    const contentType = request.headers.get("Content-Type") || "";
+    const language = request.headers.get("X-Megan-Voice-Language") || "";
+    const audio = await request.arrayBuffer();
+    try { return json(await transcribeAudio({ audio, contentType, language, ai: env.AI })); }
+    catch (error) { return errorResponse(error.message || "Voice transcription failed.", error.status || 502); }
   }
   if (pathname === "/api/chat" && method === "POST") return handleChat(request, env, identity, options.fetchImpl || fetch);
   if (pathname.startsWith("/api/agent/")) {
