@@ -833,3 +833,94 @@ test("processes the Google login callback even if Cloudflare adds an Access asse
   assert.equal(response.status, 400);
   assert.match(await response.text(), /Google login state expired/);
 });
+
+
+test("workspace tool capability endpoint reports private storage and no Windows requirement", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/tools", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, FILES: { get() {}, list() {}, put() {} }, AI: { run() {} } },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.storage.available, true);
+  assert.equal(payload.windows_companion_required, false);
+  assert.equal(payload.tools.find(tool => tool.id === "image_generation").available, true);
+  assert.equal(payload.tools.find(tool => tool.id === "code_execution").available, false);
+});
+
+test("workspace file list and read routes are authenticated and tenant-scoped", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  const files = {
+    async list({ prefix }) {
+      return { objects: [
+        { key: prefix + "notes.txt", size: 5 },
+        { key: "other-tenant/secret.txt", size: 6 }
+      ] };
+    },
+    async get(key) {
+      assert.equal(key, "user-subject-123/notes.txt");
+      return { size: 5, httpMetadata: { contentType: "text/plain" }, text: async () => "hello" };
+    }
+  };
+  const listResponse = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, FILES: files },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const listing = await listResponse.json();
+  assert.equal(listResponse.status, 200);
+  assert.deepEqual(listing.files.map(file => file.path), ["notes.txt"]);
+
+  const readResponse = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files/read?path=notes.txt", {
+      headers: { "Cf-Access-Jwt-Assertion": token }
+    }),
+    { ...fixture.env, FILES: files },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const read = await readResponse.json();
+  assert.equal(readResponse.status, 200);
+  assert.equal(read.content, "hello");
+});
+
+test("workspace file routes reject unauthenticated access", async () => {
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/workspace/files"),
+    { FILES: { async list() { return { objects: [] }; } } }
+  );
+  assert.equal(response.status, 401);
+});
+
+test("image understanding route calls Workers AI for an authenticated user image", async () => {
+  const fixture = await createAccessFixture();
+  const token = await fixture.signToken();
+  let calledModel = "";
+  const response = await handleRequest(
+    new Request("https://agent.example.test/api/tools/view-image", {
+      method: "POST",
+      headers: {
+        "Cf-Access-Jwt-Assertion": token,
+        "Origin": "https://agent.example.test",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ image_base64: "aGVsbG8=", mime_type: "image/jpeg", prompt: "Describe the image" })
+    }),
+    {
+      ...fixture.env,
+      AI: { run: async model => { calledModel = model; return { answer: "A simple test image." }; } }
+    },
+    { fetchImpl: fixture.fetchImpl }
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(calledModel, "@cf/moondream/moondream3.1-9B-A2B");
+  assert.equal(payload.description, "A simple test image.");
+});
