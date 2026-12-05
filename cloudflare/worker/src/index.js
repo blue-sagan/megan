@@ -332,7 +332,7 @@ async function executeApprovedWhatsAppAction(env, identity, actionId, fetchImpl 
     status = "failed";
     outcome = {
       error: error instanceof Error ? error.message.slice(0, 400) : "WhatsApp delivery failed.",
-      delivery_outcome_unknown: error?.status === 504
+      delivery_outcome_unknown: error?.status === 504 || /delivery status is unknown|check the conversation before attempting another send/i.test(error?.message || "")
     };
   }
 
