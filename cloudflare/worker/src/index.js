@@ -14,6 +14,7 @@ import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceClo
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
 import { claimAction, claimApprovedAction, completeAction, recoverStaleActions } from "./task-runner.js";
+import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction } from "./desktop-agent.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
@@ -229,6 +230,15 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
       return errorResponse("WhatsApp message text must contain 1 to 4000 characters.", 422);
     }
     payload = { to: recipient, text };
+  } else if (kind === "launch_app") {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+      ? body.payload
+      : {};
+    const appId = typeof supplied.app_id === "string" ? supplied.app_id : "";
+    if (!["notepad", "calculator", "explorer", "vscode"].includes(appId)) {
+      return errorResponse("Choose an application from the Windows companion allowlist.", 422);
+    }
+    payload = { app_id: appId };
   }
 
   const db = await requireDatabase(env);
@@ -1043,6 +1053,41 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/desktop/agents" && method === "GET") {
+    if (!canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can manage paired Windows devices.", 403);
+    }
+    return json({ agents: await listDesktopAgents({ db: await requireDatabase(env), tenantId: identity.id }) });
+  }
+  if (pathname === "/api/desktop/agents/pairing" && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can pair a Windows device.", 403);
+    }
+    try {
+      const body = await readJson(request, 2048);
+      const pairing = await createDesktopAgentPairing({
+        db: await requireDatabase(env), tenantId: identity.id, userId: identity.userId,
+        deviceName: body.device_name
+      });
+      return json(pairing, 201);
+    } catch (error) {
+      return errorResponse(error.message || "Windows device pairing could not be created.", error.status || 500);
+    }
+  }
+  const desktopAgentRevokeMatch = pathname.match(/^\/api\/desktop\/agents\/([a-f0-9-]{36})$/i);
+  if (desktopAgentRevokeMatch && method === "DELETE") {
+    if (!canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can revoke a Windows device.", 403);
+    }
+    try {
+      return json(await revokeDesktopAgent({
+        db: await requireDatabase(env), tenantId: identity.id, agentId: desktopAgentRevokeMatch[1]
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Windows device could not be revoked.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/workspace/whatsapp/status" && method === "GET") {
     if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can view WhatsApp webhook credentials.", 403);
@@ -1609,6 +1654,58 @@ async function serveAsset(request, env) {
 
 export async function handleRequest(request, env, authOptions = {}) {
   const url = new URL(request.url), method = request.method.toUpperCase();
+  if (url.pathname === "/api/desktop/agent/pair" && method === "POST") {
+    if (url.protocol !== "https:") {
+      return withSecurityHeaders(errorResponse("Windows companion pairing requires HTTPS.", 403));
+    }
+    try {
+      const body = await readJson(request, 2048);
+      const paired = await pairDesktopAgent({
+        db: await requireDatabase(env), pairingCode: body.pairing_code,
+        deviceName: body.device_name
+      });
+      return withSecurityHeaders(json(paired, 201));
+    } catch (error) {
+      return withSecurityHeaders(errorResponse(error.message || "Windows companion pairing failed.", error.status || 500));
+    }
+  }
+  if (url.pathname === "/api/desktop/agent/claim" && method === "POST") {
+    if (url.protocol !== "https:") {
+      return withSecurityHeaders(errorResponse("Windows companion connections require HTTPS.", 403));
+    }
+    try {
+      const bearer = request.headers.get("Authorization") || "";
+      const token = bearer.startsWith("Bearer ") ? bearer.slice(7).trim() : "";
+      const db = await requireDatabase(env);
+      const agent = await authenticateDesktopAgent({ db, token });
+      if (!agent) return withSecurityHeaders(errorResponse("Paired Windows device authentication failed or was revoked.", 401));
+      const action = await claimApprovedDesktopAction({ db, agent });
+      return withSecurityHeaders(json({ action }));
+    } catch (error) {
+      return withSecurityHeaders(errorResponse(error.message || "Windows companion could not claim an action.", error.status || 500));
+    }
+  }
+  const desktopAgentResult = url.pathname.match(/^\/api\/desktop\/agent\/result\/([a-f0-9-]{36})$/i);
+  if (desktopAgentResult && method === "POST") {
+    if (url.protocol !== "https:") {
+      return withSecurityHeaders(errorResponse("Windows companion connections require HTTPS.", 403));
+    }
+    try {
+      const bearer = request.headers.get("Authorization") || "";
+      const token = bearer.startsWith("Bearer ") ? bearer.slice(7).trim() : "";
+      const db = await requireDatabase(env);
+      const agent = await authenticateDesktopAgent({ db, token });
+      if (!agent) return withSecurityHeaders(errorResponse("Paired Windows device authentication failed or was revoked.", 401));
+      const body = await readJson(request, 4096);
+      const result = await completeDesktopAction({
+        db, agent, actionId: desktopAgentResult[1], leaseToken: body.lease_token,
+        success: body.success === true, result: body.result
+      });
+      return withSecurityHeaders(json(result));
+    } catch (error) {
+      return withSecurityHeaders(errorResponse(error.message || "Windows companion result could not be recorded.", error.status || 500));
+    }
+  }
   const whatsappWebhook = url.pathname.match(/^\/api\/webhooks\/whatsapp\/([A-Za-z0-9_-]{40,64})$/);
   if (whatsappWebhook) {
     if (method !== "GET" && method !== "POST") {

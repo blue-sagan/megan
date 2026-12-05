@@ -143,7 +143,33 @@
             </form>
             <small class="chat-disclaimer">Meta webhook must be configured with the URL and verify token shown after connection. Free-form replies are limited to a recent inbound conversation (24-hour window); message templates outside that window are not enabled. STOP / UNSUBSCRIBE requests are honoured. Use the official <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta developer dashboard</a>.</small>
           </article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
+          <article class="connector-card" data-desktop-agents>
+            <div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status" id="desktop-agent-status">Checking…</span></div>
+            <strong>Windows companion</strong>
+            <p>Pair this Windows computer with your Megan workspace. Only human-approved launches of Notepad, Calculator, File Explorer and VS Code are enabled.</p>
+            <p><a class="text-button" href="https://github.com/blue-sagan/megan/releases/download/windows-companion-v1.0.0/Megan-Windows-Companion.exe" target="_blank" rel="noopener noreferrer">Download Windows companion executable ↓</a> · <a class="text-button" href="https://github.com/blue-sagan/megan/blob/main/apps/windows-agent/README.md" target="_blank" rel="noopener noreferrer">Setup instructions</a></p>
+            <form id="desktop-agent-pairing-form" class="provider-form">
+              <div class="provider-key-field"><label for="desktop-agent-device-name">Device name</label><input id="desktop-agent-device-name" name="device_name" maxlength="80" value="Windows PC" autocomplete="off" required /></div>
+              <button type="submit" class="secondary-button" id="desktop-agent-pairing-button">Generate one-time pairing code</button>
+            </form>
+            <div id="desktop-agent-pairing-code" class="google-results" hidden aria-live="polite"></div>
+            <div id="desktop-agent-notice" class="provider-notice" role="status" aria-live="polite">Loading paired Windows devices…</div>
+            <div id="desktop-agent-list" class="google-results" aria-live="polite"></div>
+            <button type="button" class="text-button" id="desktop-agent-refresh">Refresh paired devices</button>
+            <form id="desktop-agent-launch-form" class="provider-form">
+              <div class="provider-key-field">
+                <label for="desktop-agent-app">Request an app launch</label>
+                <select id="desktop-agent-app" name="app_id">
+                  <option value="notepad">Notepad</option>
+                  <option value="calculator">Calculator</option>
+                  <option value="explorer">File Explorer</option>
+                  <option value="vscode">Visual Studio Code</option>
+                </select>
+              </div>
+              <button type="submit" class="secondary-button" id="desktop-agent-launch-button">Send to approval inbox</button>
+            </form>
+            <small class="chat-disclaimer">Pairing codes expire in 10 minutes and can be used once. Device credentials are stored with Windows DPAPI and can be revoked here. Launching a program requires approval in Megan first. No PowerShell, arbitrary shell commands, file reading or writing, keyboard/mouse control, software installation or unattended computer control is available.</small>
+          </article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
         </div>
         <p class="connection-note">Your AI model, Google and Supabase connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
