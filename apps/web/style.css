@@ -187,7 +187,7 @@ td{color:#c2d1e3;border-color:var(--line)}
 .sidebar-collapse-toggle{width:30px;height:30px;flex:0 0 30px;border:1px solid #34445b;border-radius:8px;background:#1b2940;color:#cbd5e1;font-size:19px;line-height:1;cursor:pointer}
 .sidebar-collapse-toggle:hover{background:#293b56;color:#fff}
 .account-menu-wrap{position:relative;margin-top:0;padding-top:12px;border-top:1px solid #29354a}
-.profile-row{width:100%;border:0;border-radius:9px;background:transparent;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 4px 5px;text-align:left;cursor:pointer;font:inherit}
+.profile-row{width:100%;border:0;border-top:0;border-radius:9px;background:transparent;color:#fff;display:flex;align-items:center;gap:10px;padding:8px 4px 5px;text-align:left;cursor:pointer;font:inherit}
 .profile-row:hover{background:#1b2940}
 .profile-copy{min-width:0;flex:1}
 .profile-copy strong{font-size:11px;display:block}
