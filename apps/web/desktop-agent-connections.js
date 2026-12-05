@@ -36,7 +36,7 @@
         ${agent.status==="active" ? '<button type="button" class="text-button" data-revoke-agent="'+escapeHtml(agent.id)+'">Revoke device</button>' : ""}
       </article>`).join("") : '<p class="workspace-empty">No Windows devices have been paired to this workspace.</p>';
     notice(active.length
-      ? active.length+" Windows device(s) can receive approved app-launch tasks when online."
+      ? active.length+" Windows device(s) are paired. Execution mode is saved per device."
       : "No active device is paired. Generate a code, then enter it into the Windows companion.");
   }
 
@@ -81,6 +81,19 @@
     finally{button.disabled=false;}
   });
 
+  $("#desktop-agent-list").addEventListener("change",async event=>{
+    const selector=event.target.closest("[data-device-mode]");
+    if(!selector)return;
+    selector.disabled=true;
+    try{
+      const updated=await request("/api/desktop/agents/"+encodeURIComponent(selector.dataset.deviceMode)+"/mode",{
+        method:"POST",body:JSON.stringify({mode:selector.value})
+      });
+      notice("Saved "+(updated.execution_mode==="x"?"X-Mode":"Work Mode")+" for "+updated.device_name+".");
+      await loadAgents();
+    }catch(error){notice(error.message,true);await loadAgents().catch(()=>{});}
+  });
+
   $("#desktop-agent-list").addEventListener("click",async event=>{
     const button=event.target.closest("[data-revoke-agent]");
     if(!button)return;
@@ -107,12 +120,12 @@
         body:JSON.stringify({
           kind:"launch_app",
           summary:"Launch "+(labels[appId]||"approved app")+" on paired Windows device",
-          details:"Megan will send this fixed application launch only to an active paired device after you approve it."
+          details:"Megan sends this allowlisted application launch to your active paired Windows device. Work Mode requires approval; X-Mode runs routine actions directly."
           ,payload:{app_id:appId}
         })
       });
-      notice("Launch request created. Review and approve it in the Approvals inbox. It will not run before approval.");
-      document.querySelector('[data-app-link="approvals"]')?.click();
+      notice(action.decision==="auto"?"X-Mode task queued for direct execution.":"Work Mode task created. Review and approve it in the Approvals inbox.");
+      if(action.decision!=="auto") document.querySelector('[data-app-link="approvals"]')?.click();
     }catch(error){notice(error.message,true);}
     finally{button.disabled=false;}
   });
