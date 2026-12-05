@@ -139,6 +139,8 @@ function installAccountMenu() {
       if (name) name.textContent = localPart || "Account";
       if (emailLabel) emailLabel.textContent = email;
       if (avatar) avatar.textContent = (localPart || email).slice(0, 1).toUpperCase();
+      const topbarAvatar = document.querySelector(".topbar-right .avatar");
+      if (topbarAvatar) topbarAvatar.textContent = (localPart || email).slice(0, 1).toUpperCase();
     })
     .catch(() => {});
   document.addEventListener("click", (event) => {
