@@ -48,8 +48,8 @@ test("applies exact-match patches only within the authenticated workspace", asyn
     args: { path: "src/main.js", old_text: "41", new_text: "42" },
     env: {
       FILES: {
-        get: async key => ({ size: stored.length, text: async () => stored }),
-        put: async (key, value) => { writtenKey = key; stored = value; }
+        get: async key => ({ size: stored.length, etag: "etag-1", text: async () => stored }),
+        put: async (key, value, options) => { writtenKey = key; stored = value; assert.equal(options.onlyIf.etagMatches, "etag-1"); return {}; }
       }
     },
     approved: true,
@@ -70,7 +70,7 @@ test("writes text files only under the authenticated workspace prefix", async ()
     env: { FILES: {
       list: async () => ({ objects: [] }),
       get: async () => null,
-      put: async (key, content) => { writtenKey = key; writtenContent = content; }
+      put: async (key, content, options) => { writtenKey = key; writtenContent = content; assert.equal(options.onlyIf.etagDoesNotMatch, "*"); return {}; }
     } }
   });
   assert.equal(writtenKey, "tenant-a/notes/plan.txt");
