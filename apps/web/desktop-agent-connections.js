@@ -35,6 +35,16 @@
         <small>Last seen: ${escapeHtml(agent.last_seen_at || "Not yet connected")}</small>
         ${agent.status==="active" ? `<label>Execution mode <select data-device-mode="${escapeHtml(agent.id)}"><option value="work" ${agent.execution_mode!=="x"?"selected":""}>Work Mode · approval required</option><option value="x" ${agent.execution_mode==="x"?"selected":""}>X-Mode · direct local control</option></select></label><button type="button" class="text-button" data-revoke-agent="${escapeHtml(agent.id)}">Revoke device</button>` : ""}
       </article>`).join("") : '<p class="workspace-empty">No Windows devices have been paired to this workspace.</p>';
+    const targetSelector=$("#desktop-agent-target-device");
+    if(targetSelector){
+      const selected=targetSelector.value;
+      targetSelector.replaceChildren(new Option("Most recently active paired device",""));
+      for(const device of agents.filter(item=>item.status==="active")){
+        targetSelector.add(new Option(device.device_name+" · "+(device.execution_mode==="x"?"X-Mode":"Work Mode"),device.id));
+      }
+      targetSelector.value=agents.some(item=>item.id===selected&&item.status==="active")?selected:"";
+      targetSelector.disabled=!active.length;
+    }
     notice(active.length
       ? active.length+" Windows device(s) are paired. Execution mode is saved per device."
       : "No active device is paired. Generate a code, then enter it into the Windows companion.");
@@ -143,6 +153,7 @@
       };
       const action=await request("/api/actions",{method:"POST",body:JSON.stringify({
         kind,summary:summaryMap[kind]||"Windows PC operation",details:"Requested from the paired Windows control panel.",
+        device_id:$("#desktop-agent-target-device")?.value||undefined,
         payload
       })});
       notice(action.decision==="auto"?"X-Mode task queued for direct execution.":action.status==="pending_approval"?"Work Mode task is waiting in your approval inbox.":"Windows task created.");
