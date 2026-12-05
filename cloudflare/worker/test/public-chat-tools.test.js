@@ -48,3 +48,18 @@ test("reports a safe unavailable message when web search fails", async () => {
   assert.match(result, /public web search is unavailable/i);
   assert.doesNotMatch(result, /network failure/);
 });
+
+test("redacts obvious credentials and personal contact details from public search queries", async () => {
+  let query = "";
+  await fetchPublicResearchContext({
+    message: "Search the web for API security api_key=sk-secret-value-123456789012345 user@example.com +254 700 123 456",
+    fetchImpl: async url => {
+      query = new URL(String(url)).searchParams.get("q");
+      return new Response('<a class="result__a" href="https://example.com/safe">Safe source</a>', { status: 200 });
+    }
+  });
+  assert.doesNotMatch(query, /sk-secret-value/);
+  assert.doesNotMatch(query, /user@example.com/);
+  assert.doesNotMatch(query, /254 700 123 456/);
+  assert.match(query, /redacted/);
+});
