@@ -41,7 +41,7 @@
     if (indicator) indicator.textContent = message.toUpperCase();
     const normalized = String(message || "").toLowerCase();
     const state = normalized.includes("speaking") ? "speaking"
-      : normalized.includes("listening") || normalized.includes("microphone") || normalized.includes("permission") ? "listening"
+      : normalized.includes("listening") || normalized.includes("voice active") || normalized.includes("microphone") || normalized.includes("permission") ? "listening"
       : normalized.includes("sending") || normalized.includes("preparing") || normalized.includes("loading") || normalized.includes("transcrib") ? "thinking"
       : "standby";
     window.dispatchEvent(new CustomEvent("megan:voice-state", { detail: { state } }));
