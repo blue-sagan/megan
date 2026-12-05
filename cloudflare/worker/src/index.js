@@ -1044,7 +1044,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/workspace/whatsapp/status" && method === "GET") {
-    if (workspaceRole && !canManageWorkspaceSettings(workspaceRole)) {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can view WhatsApp webhook credentials.", 403);
     }
     try {
@@ -1059,6 +1059,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
   if (pathname === "/api/workspace/whatsapp/connect" && method === "POST") {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can connect WhatsApp.", 403);
+    }
     try {
       const body = await readJson(request, 12_000);
       const encryptionKey = decodeProviderEncryptionKey(
@@ -1090,6 +1093,9 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
   if (pathname === "/api/workspace/whatsapp" && method === "DELETE") {
+    if (!workspaceRole || !canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can disconnect WhatsApp.", 403);
+    }
     try {
       return json(await disconnectWorkspaceWhatsApp({
         db: await requireDatabase(env), tenantId: identity.id
