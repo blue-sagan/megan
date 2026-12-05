@@ -6,6 +6,9 @@
   const capabilities = $("#workspace-tools-capabilities");
   const filesHost = $("#workspace-files-list");
   const preview = $("#workspace-file-preview");
+  const imagePreview = $("#workspace-file-image-preview");
+  const moreButton = $("#workspace-files-more");
+  let nextCursor = null;
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -46,21 +49,52 @@
     }
   }
 
-  async function refreshFiles() {
-    filesHost.textContent = "Loading private workspace files…";
+  function isImagePath(path) {
+    return /^generated-images\\/[a-zA-Z0-9._ -]+\\.(?:jpe?g|png|webp)$/i.test(path);
+  }
+
+  function renderFileRows(files, append = false) {
+    if (!append) filesHost.innerHTML = "";
+    const fragment = document.createDocumentFragment();
+    for (const file of files) {
+      const row = document.createElement("div");
+      row.className = "workspace-file-row";
+      const details = document.createElement("span");
+      const name = document.createElement("strong");
+      name.textContent = file.path;
+      const size = document.createElement("small");
+      size.textContent = (file.size_bytes ?? "—") + " bytes";
+      details.append(name, size);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "text-button";
+      button.dataset[isImagePath(file.path) ? "workspaceImage" : "workspaceRead"] = file.path;
+      button.textContent = isImagePath(file.path) ? "View image" : "Open";
+      row.append(details, button);
+      fragment.append(row);
+    }
+    filesHost.append(fragment);
+  }
+
+  async function refreshFiles({ append = false } = {}) {
+    if (!append) {
+      nextCursor = null;
+      filesHost.textContent = "Loading private workspace files…";
+    }
     try {
-      const data = await request("/api/workspace/files?limit=100");
-      if (!data.files?.length) {
+      const params = new URLSearchParams({ limit: "100" });
+      if (append && nextCursor) params.set("cursor", nextCursor);
+      const data = await request("/api/workspace/files?" + params.toString());
+      if (!data.files?.length && !append) {
         filesHost.textContent = "No files in this workspace yet. Create a text file or generate an image below.";
-        return;
+      } else if (data.files?.length) {
+        renderFileRows(data.files, append);
       }
-      filesHost.innerHTML = data.files.map(file =>
-        '<div class="workspace-file-row"><span><strong>' + escapeHtml(file.path) +
-        '</strong><small>' + (file.size_bytes ?? "—") + ' bytes</small></span><button type="button" class="text-button" data-workspace-read="' +
-        escapeHtml(file.path) + '">Open</button></div>'
-      ).join("") + (data.truncated ? '<small>Showing the first 100 files. Additional pages can be loaded using the API cursor.</small>' : "");
+      nextCursor = data.truncated && data.cursor ? data.cursor : null;
+      moreButton.hidden = !nextCursor;
     } catch (error) {
       filesHost.textContent = error.message;
+      moreButton.hidden = true;
     }
   }
 
@@ -78,17 +112,31 @@
   }
 
   $("#workspace-files-refresh").addEventListener("click", refreshFiles);
+  moreButton.addEventListener("click", () => refreshFiles({ append: true }));
+
   filesHost.addEventListener("click", async event => {
-    const button = event.target.closest("[data-workspace-read]");
+    const button = event.target.closest("button[data-workspace-read],button[data-workspace-image]");
     if (!button) return;
-    const path = button.dataset.workspaceRead;
+    const path = button.dataset.workspaceRead || button.dataset.workspaceImage;
     button.disabled = true;
-    preview.hidden = false;
-    preview.textContent = "Reading " + path + "…";
     try {
-      const data = await request("/api/workspace/files/read?path=" + encodeURIComponent(path));
-      preview.textContent = data.content;
+      if (button.dataset.workspaceImage) {
+        const image = document.createElement("img");
+        image.alt = "Private workspace image: " + path;
+        image.loading = "lazy";
+        image.src = "/api/workspace/files/image?path=" + encodeURIComponent(path);
+        imagePreview.replaceChildren(image);
+        imagePreview.hidden = false;
+        preview.hidden = true;
+      } else {
+        imagePreview.hidden = true;
+        preview.hidden = false;
+        preview.textContent = "Reading " + path + "…";
+        const data = await request("/api/workspace/files/read?path=" + encodeURIComponent(path));
+        preview.textContent = data.content;
+      }
     } catch (error) {
+      preview.hidden = false;
       preview.textContent = error.message;
     } finally {
       button.disabled = false;
@@ -98,7 +146,9 @@
   $("#workspace-file-write-form").addEventListener("submit", async event => {
     event.preventDefault();
     const button = $("#workspace-file-write-submit");
+    const notice = $("#workspace-file-write-notice");
     button.disabled = true;
+    notice.textContent = "Preparing approval request…";
     const path = $("#workspace-file-write-path").value.trim();
     const content = $("#workspace-file-write-content").value;
     const overwrite = $("#workspace-file-overwrite").checked;
@@ -113,9 +163,9 @@
         (overwrite ? "This request will replace an existing file if approved." : "This request will not overwrite an existing file."));
       $("#workspace-file-write-content").value = "";
       $("#workspace-file-overwrite").checked = false;
-      alert("File change request created. Review and approve it in Megan's Approvals view.");
+      notice.textContent = "Request created. Open Approvals to review the full file content, approve it, then separately execute it.";
     } catch (error) {
-      alert(error.message);
+      notice.textContent = error.message;
     } finally {
       button.disabled = false;
     }
@@ -125,7 +175,9 @@
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector("button[type=submit]");
+    const notice = $("#workspace-file-patch-notice");
     button.disabled = true;
+    notice.textContent = "Preparing exact-match patch request…";
     const path = $("#workspace-patch-path").value.trim();
     const oldText = $("#workspace-patch-old").value;
     const newText = $("#workspace-patch-new").value;
@@ -134,9 +186,9 @@
         "Patch workspace file: " + path,
         "Megan will replace exactly one occurrence of the old text. The exact old and new text are stored with this approval request.");
       form.reset();
-      alert("Patch request created. Review the exact change in Approvals before executing it.");
+      notice.textContent = "Patch request created. Review the exact old and new text in Approvals, approve it, then separately execute it.";
     } catch (error) {
-      alert(error.message);
+      notice.textContent = error.message;
     } finally {
       button.disabled = false;
     }
@@ -196,7 +248,25 @@
     }
   });
 
-  document.addEventListener("megan:workspace-tool-completed", refreshFiles);
+  document.addEventListener("megan:workspace-tool-completed", event => {
+    refreshFiles();
+    const action = event.detail?.action;
+    if (!action || action.kind !== "agent_tool_execution") return;
+    let result = {};
+    try { result = JSON.parse(action.result || "{}"); } catch {}
+    if (result.image_path) {
+      const image = document.createElement("img");
+      image.alt = "Image generated by Megan";
+      image.loading = "lazy";
+      image.src = "/api/workspace/files/image?path=" + encodeURIComponent(result.image_path);
+      imagePreview.replaceChildren(image);
+      imagePreview.hidden = false;
+      $("#workspace-image-generate-result").textContent = "Image generated and stored privately in this workspace.";
+    }
+    if (action.status === "failed") {
+      $("#workspace-image-generate-result").textContent = result.error || "The approved workspace tool failed.";
+    }
+  });
   loadCapabilities();
   refreshFiles();
 })();
