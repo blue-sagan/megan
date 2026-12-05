@@ -10,7 +10,6 @@ import { decryptProviderSecret } from "../src/provider-vault.js";
 
 const token = "sbp_fc_test_scoped_read_only_token_123456789";
 const key = crypto.getRandomValues(new Uint8Array(32));
-const keyText = Buffer.from(key).toString("base64url");
 
 class SupabaseDatabase {
   constructor() { this.credential = null; this.statements = []; }
