@@ -62,7 +62,7 @@
 
   function resolveSavedVoiceId(value) {
     const saved = String(value || "").trim();
-    if (!saved || saved === "kokoro:af_heart" || saved === "af_heart") return DEFAULT_OPEN_VOICE;
+    if (!saved) return DEFAULT_OPEN_VOICE;
     return saved;
   }
 
