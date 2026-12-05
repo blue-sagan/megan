@@ -82,7 +82,40 @@
             <small class="chat-disclaimer">Use a scoped token with Projects read-only permission. The token is encrypted per workspace and is never shown again. <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener noreferrer">Manage Supabase tokens</a>.</small>
           </article>
           <article class="connector-card" data-google-connector="drive"><div class="connector-top"><span class="connector-logo calendar">D</span><span class="connector-status" id="drive-connection-status">Checking…</span></div><strong>Google Drive</strong><p>List files in your authorized Drive workspace.</p><small id="drive-connection-detail">Read-only file metadata; files are not modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="drive">List Drive files</button><div class="google-results" id="drive-results" aria-live="polite"></div></article>
-          <article class="connector-card"><div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status">Not connected</span></div><strong>Microsoft Outlook</strong><p>Prepare inbox summaries and draft replies.</p><small>Microsoft OAuth setup required</small></article>
+          <article class="connector-card" data-workspace-microsoft>
+            <div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status" id="workspace-microsoft-status">Checking…</span></div>
+            <strong>Microsoft Outlook</strong>
+            <p>Connect a Microsoft 365 or personal Outlook mailbox and calendar to Megan.</p>
+            <small id="workspace-microsoft-detail">Workspace-owned OAuth. Mail and calendar permissions are read-only.</small>
+            <form id="workspace-microsoft-connect-form" class="provider-form">
+              <div class="provider-key-field">
+                <label for="workspace-microsoft-client-id">Microsoft Entra Application (client) ID</label>
+                <input id="workspace-microsoft-client-id" name="client_id" type="text" maxlength="36" pattern="[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12}" autocomplete="off" spellcheck="false" placeholder="Application client ID" required />
+              </div>
+              <div class="provider-key-field">
+                <label for="workspace-microsoft-client-secret">Client secret value</label>
+                <input id="workspace-microsoft-client-secret" name="client_secret" type="password" maxlength="512" autocomplete="new-password" spellcheck="false" placeholder="Paste the client secret value" required />
+              </div>
+              <div class="provider-key-field">
+                <label for="workspace-microsoft-authority">Microsoft directory</label>
+                <select id="workspace-microsoft-authority" name="authority">
+                  <option value="common">Common (work, school and personal accounts)</option>
+                  <option value="organizations">Organizations only</option>
+                  <option value="consumers">Personal Microsoft accounts only</option>
+                </select>
+              </div>
+              <button type="submit" class="secondary-button" id="workspace-microsoft-connect-button">Connect Microsoft</button>
+            </form>
+            <div class="connector-actions">
+              <button type="button" class="secondary-button" id="workspace-microsoft-load-mail" disabled>Load inbox preview</button>
+              <button type="button" class="secondary-button" id="workspace-microsoft-load-calendar" disabled>Load calendar</button>
+              <button type="button" class="text-button" id="workspace-microsoft-disconnect" disabled>Disconnect</button>
+            </div>
+            <div id="workspace-microsoft-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
+            <div class="google-results" id="workspace-microsoft-mail" aria-live="polite"></div>
+            <div class="google-results" id="workspace-microsoft-calendar" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create a Microsoft Entra app registration with a **Web** redirect URI of <code>https://megan.melyqratech.site/api/workspace/microsoft/callback</code>. Grant delegated <strong>Mail.Read</strong> and <strong>Calendars.Read</strong> only. No send-mail or calendar-write permission is requested. The client secret is encrypted per workspace and never shown again. <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Open Entra app registrations</a>.</small>
+          </article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status">Not connected</span></div><strong>WhatsApp</strong><p>Prepare business conversations and message drafts.</p><small>WhatsApp Business API setup required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status">Not available</span></div><strong>Windows companion</strong><p>Local desktop control is not enabled in this release.</p><small>Desktop agent and explicit permissions required</small></article>
           <article class="connector-card"><div class="connector-top"><span class="connector-logo web">⌕</span><span class="connector-status">Built in</span></div><strong>Web research</strong><p>Search current sources, compare options and provide source links.</p><small>Available for read-only task workflows</small></article>
