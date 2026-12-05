@@ -75,7 +75,7 @@ function showView(name, options = {}) {
   });
   if (!options.preserveScroll) window.scrollTo({ top: 0, behavior: "auto" });
   const title = {
-    overview: "JARVIS COMMAND CENTER",
+    overview: "MEGAN COMMAND CENTER",
     approvals: "APPROVAL INBOX",
     activity: "ACTIVITY LOG",
     schedules: "SCHEDULED RESEARCH",
