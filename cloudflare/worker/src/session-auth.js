@@ -54,17 +54,18 @@ function safeLoginReturnTo(value) {
   } catch { return "/app"; }
 }
 
-export async function beginLogin(env, returnTo = "/app") {
+export async function beginLogin(env, returnTo = "/app", desktopChallenge = null) {
   if (!env.DB || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     return new Response("Google sign-in is not configured.", { status: 503 });
   }
+  if (desktopChallenge !== null && (typeof desktopChallenge !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(desktopChallenge))) return new Response("Desktop sign-in challenge is invalid.", { status: 400 });
   const state = randomToken();
   const verifier = randomToken();
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
   const now = new Date();
   await env.DB.prepare(
-    "INSERT INTO m3gan_login_states(state_hash,code_verifier,created_at,expires_at,return_to) VALUES(?,?,?,?,?)"
-  ).bind(await sha256(state), verifier, now.toISOString(), new Date(now.getTime() + 600000).toISOString(), safeLoginReturnTo(returnTo)).run();
+    "INSERT INTO m3gan_login_states(state_hash,code_verifier,created_at,expires_at,return_to,desktop_challenge) VALUES(?,?,?,?,?,?)"
+  ).bind(await sha256(state), verifier, now.toISOString(), new Date(now.getTime() + 600000).toISOString(), safeLoginReturnTo(returnTo), desktopChallenge).run();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   Object.entries({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: "code",
@@ -82,7 +83,7 @@ export async function finishLogin(request, env, fetcher = fetch) {
   if (!state || !code) return new Response("Incomplete Google callback.", { status: 400 });
 
   const loginState = await env.DB.prepare(
-    "DELETE FROM m3gan_login_states WHERE state_hash=? AND expires_at>? RETURNING code_verifier,return_to"
+    "DELETE FROM m3gan_login_states WHERE state_hash=? AND expires_at>? RETURNING code_verifier,return_to,desktop_challenge"
   ).bind(await sha256(state), new Date().toISOString()).first();
   if (!loginState) return new Response("Google login state expired. Try again.", { status: 400 });
 
@@ -153,6 +154,20 @@ export async function finishLogin(request, env, fetcher = fetch) {
     ]);
   }
 
+  if (loginState.desktop_challenge) {
+    const desktopCode = randomToken();
+    await env.DB.prepare(
+      "INSERT INTO m3gan_desktop_auth_codes(code_hash,challenge_hash,user_id,tenant_id,email,created_at,expires_at) VALUES(?,?,?,?,?,?,?)"
+    ).bind(
+      await sha256(desktopCode), loginState.desktop_challenge, userId, tenantId, email,
+      timestamp, new Date(Date.now() + 120000).toISOString()
+    ).run();
+    return new Response(null, {
+      status: 302,
+      headers: { Location: "megan://auth/callback?code=" + encodeURIComponent(desktopCode), "Cache-Control": "no-store" }
+    });
+  }
+
   const sessionToken = randomToken();
   await env.DB.prepare(
     "INSERT INTO m3gan_sessions(token_hash,owner_id,email,created_at,expires_at,user_id) VALUES(?,?,?,?,?,?)"
@@ -165,6 +180,25 @@ export async function finishLogin(request, env, fetcher = fetch) {
       "Cache-Control": "no-store"
     }
   });
+}
+
+export async function exchangeDesktopCode(env, code, verifier) {
+  if (typeof code !== "string" || code.length < 40 || code.length > 128 ||
+      typeof verifier !== "string" || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) {
+    throw new Error("Desktop sign-in code is invalid or expired. Start again.");
+  }
+  const codeRow = await env.DB.prepare(
+    "DELETE FROM m3gan_desktop_auth_codes WHERE code_hash=? AND expires_at>? RETURNING challenge_hash,user_id,tenant_id,email"
+  ).bind(await sha256(code), new Date().toISOString()).first();
+  if (!codeRow || await sha256(verifier) !== codeRow.challenge_hash) {
+    throw new Error("Desktop sign-in code is invalid or expired. Start again.");
+  }
+  const sessionToken = randomToken();
+  const expiresAt = new Date(Date.now() + 604800000).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO m3gan_sessions(token_hash,owner_id,email,created_at,expires_at,user_id) VALUES(?,?,?,?,?,?)"
+  ).bind(await sha256(sessionToken), codeRow.tenant_id, codeRow.email, new Date().toISOString(), expiresAt, codeRow.user_id).run();
+  return { sessionToken, email: codeRow.email, expiresAt };
 }
 
 export async function endSession(request, env) {
