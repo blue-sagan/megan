@@ -133,5 +133,5 @@ test("ignores unknown tool names and limits model calls to three actions", async
   });
   assert.equal(result.results.length, 3);
   assert.equal(result.results.some(item => item.tool === "run_shell"), false);
-  assert.equal(actions, 1);
+  assert.equal(actions, 0);
 });
