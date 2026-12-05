@@ -33,20 +33,20 @@ class MicrosoftDatabase {
     if(sql.includes("UPDATE tenant_microsoft_connections")){const row=db.connections.get(v[2]);if(row)row.encrypted_refresh_token=v[0];}
     if(sql.includes("DELETE FROM tenant_microsoft_app_credentials"))db.apps.delete(v[0]);
     if(sql.includes("DELETE FROM tenant_microsoft_connections"))db.connections.delete(v[0]);
-    if(sql.includes("DELETE FROM tenant_microsoft_oauth_states"))db.states.delete(v[0]);
+    if(sql.includes("DELETE FROM tenant_microsoft_oauth_states")){for(const [hash,row] of db.states){if(row.tenant_id===v[0])db.states.delete(hash);}}
     return{meta:{changes:1}};
   }};}
 }
 function makeResponse(url){
  const s=String(url);
- if(s.endsWith("/v1.0/me"))return Response.json({id:"ms-user-123",displayName:"Outlook User",mail:"outlook@example.test",userPrincipalName:"outlook@example.test"});
+ if(s.includes("/v1.0/me?"))return Response.json({id:"ms-user-123",displayName:"Outlook User",mail:"outlook@example.test",userPrincipalName:"outlook@example.test"});
  if(s.includes("/v1.0/me/messages"))return Response.json({value:[{id:"message-1",subject:"Project update",from:{emailAddress:{name:"Ada",address:"ada@example.test"}},receivedDateTime:"2026-12-05T10:00:00Z",bodyPreview:"Review the launch plan",isRead:false,webLink:"https://outlook.office.com/mail/item/message-1",body:{content:"never included"}}]});
  if(s.includes("/v1.0/me/calendarView"))return Response.json({value:[{id:"event-1",subject:"Planning",start:{dateTime:"2026-12-06T10:00:00",timeZone:"UTC"},end:{dateTime:"2026-12-06T11:00:00",timeZone:"UTC"},location:{displayName:"Teams"},webLink:"https://outlook.office.com/calendar/item/event-1",body:{content:"private body"}}]});
  throw new Error("Unexpected Microsoft Graph endpoint: "+s);
 }
 test("reports configured and connected Outlook status without exposing credentials",()=>{
  assert.deepEqual(workspaceMicrosoftStatus(null,null),{configured:false,connected:false,email:null,display_name:null,mode:"read_only"});
- assert.deepEqual(workspaceMicrosoftStatus({client_id:clientId},{email:"outlook@example.test",display_name:"Outlook User"}),{configured:true,connected:true,email:"outlook@example.test",display_name:"Outlook User",mode:"read_only"});
+ assert.deepEqual(workspaceMicrosoftStatus({client_id:clientId,encrypted_client_secret:"encrypted-secret"},{encrypted_refresh_token:"encrypted-refresh",email:"outlook@example.test",display_name:"Outlook User"}),{configured:true,connected:true,email:"outlook@example.test",display_name:"Outlook User",mode:"read_only"});
 });
 test("starts Microsoft PKCE OAuth and stores the client secret encrypted per workspace",async()=>{
  const db=new MicrosoftDatabase();
