@@ -56,6 +56,7 @@ export async function fetchWorkspaceChatContext({
   encryptionKey,
   fetchImpl = fetch,
   now = new Date(),
+  resourceKind = "",
   connectors = CONNECTORS
 }) {
   const requested = Array.isArray(intents) ? [...new Set(intents)].filter(item => ["github", "cloudflare", "supabase", "outlook", "whatsapp"].includes(item)) : [];
@@ -70,9 +71,9 @@ export async function fetchWorkspaceChatContext({
     try {
       if (service === "github") {
         const repository = extractRepository(message);
-        if (repository && /\b(pull requests?|prs?)\b/i.test(message)) {
+        if (repository && (resourceKind === "read_github_pull_requests" || (!resourceKind && /\b(pull requests?|prs?)\b/i.test(message)))) {
           output.github = await connectors.github.pullRequests({ ...options, repository });
-        } else if (repository && /\bissues?\b/i.test(message)) {
+        } else if (repository && (resourceKind === "read_github_issues" || (!resourceKind && /\bissues?\b/i.test(message)))) {
           output.github = await connectors.github.issues({ ...options, repository });
         } else {
           const result = await connectors.github.repositories(options);
@@ -89,7 +90,7 @@ export async function fetchWorkspaceChatContext({
         }
       } else if (service === "cloudflare") {
         const workerName = extractWorkerName(message);
-        if (workerName && /\bdeployments?\b/i.test(message)) {
+        if (workerName && (resourceKind === "read_cloudflare_deployments" || (!resourceKind && /\bdeployments?\b/i.test(message)))) {
           output.cloudflare = await connectors.cloudflare.deployments({ ...options, scriptName: workerName });
         } else {
           const result = await connectors.cloudflare.workers(options);
@@ -128,7 +129,7 @@ export async function fetchWorkspaceChatContext({
           note: "This is a bounded read-only message history preview. Sending remains a separate approval-required action and is not performed by chat context retrieval."
         };
       } else if (service === "outlook") {
-        if (/\b(tasks?|to-do|todo)\b/i.test(message)) {
+        if (resourceKind === "read_outlook_todo" || (!resourceKind && /\b(tasks?|to-do|todo)\b/i.test(message))) {
           const listResult = await connectors.outlook.todoLists({ ...options, top: 30 });
           const lists = Array.isArray(listResult?.lists) ? listResult.lists : [];
           const selectedList = lists.find(item => item.well_known_name === "defaultList") || lists[0];
@@ -146,7 +147,7 @@ export async function fetchWorkspaceChatContext({
               }))
             };
           }
-        } else if (/\bcontacts?\b/i.test(message)) {
+        } else if (resourceKind === "read_outlook_contacts" || (!resourceKind && /\bcontacts?\b/i.test(message))) {
           const result = await connectors.outlook.contacts({ ...options, top: 30 });
           output.outlook = {
             contacts: (Array.isArray(result?.contacts) ? result.contacts : []).slice(0, 30).map(item => ({
@@ -156,7 +157,7 @@ export async function fetchWorkspaceChatContext({
               job_title: safeText(item.job_title, 100)
             }))
           };
-        } else if (/\b(calendar|meetings?|events?|appointments?)\b/i.test(message)) {
+        } else if (resourceKind === "read_outlook_calendar" || (!resourceKind && /\b(calendar|meetings?|events?|appointments?)\b/i.test(message))) {
           const result = await connectors.outlook.events({ ...options, days: 14, now });
           output.outlook = { calendar_events: result?.events || [] };
         } else {
