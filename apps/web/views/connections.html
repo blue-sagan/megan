@@ -13,6 +13,21 @@
           <div id="ai-provider-list" class="provider-list"></div>
           <small class="chat-disclaimer">Megan never displays or sends your API key to other workspaces. You can disconnect a provider at any time. Provider usage charges are billed by the provider to your account.</small>
         </article>
+        <article class="connector-card cloud-browser-card" data-cloud-browser>
+          <div class="connector-top"><span class="connector-logo web">WEB</span><span class="connector-status" id="cloud-browser-status">Checking…</span></div>
+          <strong>Cloud Browser Mode</strong>
+          <p>Let Megan open a public website in a secure cloud browser and extract its visible text. No Windows executable or browser extension is needed.</p>
+          <form id="cloud-browser-form" class="provider-form">
+            <div class="provider-key-field">
+              <label for="cloud-browser-url">Public website URL</label>
+              <input id="cloud-browser-url" name="url" type="url" inputmode="url" maxlength="2048" placeholder="https://example.com/article" autocomplete="url" required />
+            </div>
+            <button type="submit" class="secondary-button" id="cloud-browser-submit">Inspect webpage</button>
+          </form>
+          <div id="cloud-browser-notice" class="provider-notice" role="status" aria-live="polite">Checking Cloud Browser availability…</div>
+          <pre id="cloud-browser-result" class="google-results cloud-browser-result" hidden aria-live="polite"></pre>
+          <small class="chat-disclaimer">Read-only public pages only. It does not sign into websites, submit forms, purchase items, or control Windows apps. Page text is untrusted input. Usage follows your Cloudflare Browser Run account limits.</small>
+        </article>
         <div class="connector-grid">
           <article class="connector-card" data-google-connector="gmail"><div class="connector-top"><span class="connector-logo gmail">G</span><span class="connector-status" id="gmail-connection-status">Checking…</span></div><strong>Gmail</strong><p>Read-only inbox access for the first integration stage.</p><small id="gmail-connection-detail">Messages are not sent or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="gmail">Load recent emails</button><div class="google-results" id="gmail-results" aria-live="polite"></div></article>
           <article class="connector-card" data-google-connector="calendar"><div class="connector-top"><span class="connector-logo calendar">▦</span><span class="connector-status" id="calendar-connection-status">Checking…</span></div><strong>Google Calendar</strong><p>Read-only calendar access for the first integration stage.</p><small id="calendar-connection-detail">Events are not created or modified.</small><button type="button" class="secondary-button connector-connect" data-google-connect>Connect Google</button><button type="button" class="text-button google-load" data-google-load="calendar">Load upcoming events</button><div class="google-results" id="calendar-results" aria-live="polite"></div></article>
