@@ -207,3 +207,19 @@ test("summarizes explicitly requested Google Drive workflow reads without retain
   assert.match(result.steps[0].result.text, /Board strategy draft/);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE DRIVE RECORD/);
 });
+
+
+test("scheduled workflows refuse private integration steps even when the text mentions a connected account", async () => {
+  let reads = 0;
+  await assert.rejects(() => runBoundedWorkflow({
+    request: "Show my Google Drive files.",
+    allowPrivateIntegrations: false,
+    infer: async () => ({ output: { response: JSON.stringify({
+      title: "Review Drive",
+      steps: [{ kind: "read_google_drive", summary: "Read Drive files", details: "List my files." }]
+    }) } }),
+    fetchGoogleContext: async () => { reads += 1; return "private data"; },
+    stepInfer: async () => ({ output: { response: "Summary." } })
+  }), /private integration|not enabled|scheduled/i);
+  assert.equal(reads, 0);
+});
