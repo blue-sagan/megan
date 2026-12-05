@@ -307,6 +307,7 @@ export async function handleWorkspaceWhatsAppWebhook({
     for (const change of entry.changes.slice(0, 20)) {
       if (change?.field !== "messages") continue;
       const value = change.value || {};
+      if (String(value.metadata?.phone_number_id || "") !== credential.phone_number_id) continue;
       await storeInboundMessage({ db, tenantId: credential.tenant_id, value, encryptionKey, now });
       await updateMessageStatuses({ db, tenantId: credential.tenant_id, value, now });
     }
