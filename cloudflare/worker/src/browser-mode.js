@@ -89,7 +89,7 @@ export async function inspectPublicPage({ browser, url, now = new Date() } = {})
   if (!markdown.trim()) throw browserError("The webpage did not provide readable text.", 422);
 
   const browserTimeHeader = response?.headers?.get?.("X-Browser-Ms-Used");
-  const browserTimeMs = typeof browserTimeHeader === "string" && /^\\d+$/.test(browserTimeHeader)
+  const browserTimeMs = typeof browserTimeHeader === "string" && /^\d+$/.test(browserTimeHeader)
     ? Number(browserTimeHeader)
     : null;
 
