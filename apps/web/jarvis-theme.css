@@ -195,8 +195,9 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 .dashboard-banner-copy{position:absolute;z-index:1;left:clamp(16px,3vw,32px);bottom:20px;display:grid;gap:7px}
 .dashboard-banner-copy span,.dashboard-kicker{font-size:9px;letter-spacing:1.35px;font-weight:800;color:#a99aff}
 .dashboard-banner-copy strong{font:600 clamp(18px,2.4vw,28px) 'Space Grotesk',sans-serif;color:#f4f6ff}
-.megan-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.megan-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1fr);grid-template-areas:"top-left . top-right" "bottom-left bottom-center bottom-right";gap:14px;align-items:stretch}
 .dashboard-column{display:grid;gap:14px;min-width:0}
+.dashboard-left{grid-area:top-left}.dashboard-right{grid-area:top-right}
 .dashboard-panel{min-width:0;padding:17px 18px;border:1px solid rgba(139,156,205,.18);border-radius:13px;background:linear-gradient(145deg,rgba(16,22,46,.94),rgba(9,14,31,.96));box-shadow:0 14px 40px rgba(0,0,0,.22);backdrop-filter:blur(12px)}
 .dashboard-panel header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
 .dashboard-panel header>strong{font-size:11px;color:#c8d5f3}
@@ -217,9 +218,9 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 .dashboard-event,.dashboard-alert{display:grid;gap:5px;padding:9px 10px;background:rgba(4,9,23,.48);border:1px solid rgba(139,156,205,.12);border-radius:8px}
 .dashboard-event strong,.dashboard-alert strong{font-size:11px;color:#e3eaff}
 .dashboard-event small,.dashboard-alert small{font-size:9px;color:#8c9bbb}
-.owner-panel{display:flex;flex-direction:column;gap:12px;justify-content:center}
+.owner-panel{grid-area:bottom-left;display:flex;flex-direction:column;gap:12px;justify-content:center}
 .owner-panel>strong{font-size:13px;color:#eaf0ff;overflow-wrap:anywhere}
-.core-panel{grid-column:1/-1;display:grid;justify-items:center;text-align:center;position:relative;overflow:hidden;padding:18px 20px 15px;background:radial-gradient(ellipse at 50% 43%,rgba(73,75,179,.23),transparent 43%),linear-gradient(145deg,rgba(13,20,45,.97),rgba(5,10,25,.98))}
+.core-panel{grid-area:bottom-center;display:grid;justify-items:center;text-align:center;position:relative;overflow:hidden;padding:18px 20px 15px;background:radial-gradient(ellipse at 50% 43%,rgba(73,75,179,.23),transparent 43%),linear-gradient(145deg,rgba(13,20,45,.97),rgba(5,10,25,.98))}
 .core-panel>header{width:100%;text-align:left}
 .core-panel>header>span:last-child{font-size:9px;letter-spacing:1px;color:#8d9aba}
 .dashboard-core{width:min(250px,62vw);aspect-ratio:1;position:relative;display:grid;place-items:center;margin:0 auto 4px;isolation:isolate}
@@ -245,8 +246,8 @@ body{background:radial-gradient(ellipse at 72% 4%,rgba(83,56,176,.18),transparen
 .core-panel .voice-response{width:100%;max-width:760px;text-align:left;max-height:120px}
 .core-panel .text-chat-fallback{width:100%;max-width:760px;text-align:left}
 .core-panel .chat-disclaimer{color:#7888aa}
-.alert-error{border-color:rgba(240,120,142,.25)}.alert-error small{color:#ff9eae}.alert-pending{border-color:rgba(230,182,106,.22)}.alert-pending small{color:#f0c47f}
+.alerts-panel{grid-area:bottom-right}.alert-error{border-color:rgba(240,120,142,.25)}.alert-error small{color:#ff9eae}.alert-pending{border-color:rgba(230,182,106,.22)}.alert-pending small{color:#f0c47f}
 .dashboard-legacy-support{display:none!important}
 @keyframes dashboardWave{0%,100%{height:7px;opacity:.55}50%{height:32px;opacity:1}}
-@media(max-width:760px){.megan-dashboard-grid{grid-template-columns:1fr}.core-panel{grid-column:auto}.dashboard-banner{height:125px}.dashboard-panel{padding:15px}.dashboard-platform-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.megan-dashboard-grid{grid-template-columns:1fr;grid-template-areas:"top-left" "top-right" "bottom-left" "bottom-center" "bottom-right"}.dashboard-banner{height:125px}.dashboard-panel{padding:15px}.dashboard-platform-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.dashboard-waveform i{animation:none!important}}
