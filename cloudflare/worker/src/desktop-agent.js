@@ -1,3 +1,5 @@
+import { PC_CONTROL_ACTIONS, PC_CONTROL_RISK_ACTIONS, normalizeExecutionMode } from "./execution-mode.js";
+
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
@@ -97,7 +99,7 @@ export async function authenticateDesktopAgent({ db, token, now = new Date() }) 
   if (typeof token !== "string" || token.length < 40 || token.length > 64) return null;
   const tokenHash = await hashSecret(token);
   const agent = await db.prepare(
-    "SELECT a.id, a.tenant_id, a.user_id, a.device_name, a.created_at, a.last_seen_at FROM desktop_agents a JOIN tenants t ON t.id=a.tenant_id AND t.status='active' JOIN users u ON u.id=a.user_id AND u.status='active' WHERE a.token_hash=? AND a.revoked_at IS NULL"
+    "SELECT a.id, a.tenant_id, a.user_id, a.device_name, a.created_at, a.last_seen_at, a.execution_mode FROM desktop_agents a JOIN tenants t ON t.id=a.tenant_id AND t.status='active' JOIN users u ON u.id=a.user_id AND u.status='active' WHERE a.token_hash=? AND a.revoked_at IS NULL"
   ).bind(tokenHash).first();
   if (!agent) return null;
   await db.prepare("UPDATE desktop_agents SET last_seen_at=? WHERE id=? AND revoked_at IS NULL")
@@ -108,7 +110,7 @@ export async function authenticateDesktopAgent({ db, token, now = new Date() }) 
 export async function listDesktopAgents({ db, tenantId }) {
   validDb(db);
   const result = await db.prepare(
-    "SELECT id, device_name, created_at, last_seen_at, revoked_at, telemetry_json, telemetry_updated_at FROM desktop_agents WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50"
+    "SELECT id, device_name, created_at, last_seen_at, revoked_at, telemetry_json, telemetry_updated_at, execution_mode FROM desktop_agents WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50"
   ).bind(tenantId).all();
   return (result.results || []).map(row => {
     let telemetry = null;
@@ -129,10 +131,29 @@ export async function revokeDesktopAgent({ db, tenantId, agentId, now = new Date
   ).bind(revokedAt, agentId, tenantId).run();
   if (!result.meta?.changes) throw fail("Paired Windows device not found or already revoked.", 404);
   await db.prepare(
-    "UPDATE actions SET status='failed', result=?, updated_at=?, execution_token=NULL, execution_agent_id=NULL WHERE owner_id=? AND kind='launch_app' AND status='executing' AND execution_agent_id=?"
+    "UPDATE actions SET status='failed', result=?, updated_at=?, execution_token=NULL, execution_agent_id=NULL WHERE owner_id=? AND execution_agent_id=? AND status='executing'"
   ).bind(JSON.stringify({ error: "The paired Windows device was revoked while this action was running." }),
     revokedAt, tenantId, agentId).run();
   return { revoked: true, agent_id: agentId, revoked_at: revokedAt };
+}
+
+export async function setDesktopAgentExecutionMode({ db, tenantId, agentId, mode, now = new Date() }) {
+  validDb(db);
+  const normalized = typeof mode === "string" ? mode.trim().toLowerCase() : "";
+  if (!["x", "x-mode", "work", "work-mode"].includes(normalized)) {
+    throw fail("Choose X-Mode or Work Mode.", 422);
+  }
+  const executionMode = normalizeExecutionMode(normalized);
+  const updatedAt = timestamp(now);
+  const updated = await db.prepare(
+    "UPDATE desktop_agents SET execution_mode=? WHERE id=? AND tenant_id=? AND revoked_at IS NULL RETURNING id, device_name, execution_mode, last_seen_at"
+  ).bind(executionMode, agentId, tenantId).first();
+  if (!updated) throw fail("Active paired Windows device not found.", 404);
+  await db.prepare(
+    "INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at) VALUES (?, ?, NULL, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), tenantId, "desktop_execution_mode_changed",
+    JSON.stringify({ device_id: agentId, execution_mode: executionMode }), updatedAt).run();
+  return updated;
 }
 
 export async function claimApprovedDesktopAction({ db, agent, now = new Date() }) {
@@ -140,30 +161,23 @@ export async function claimApprovedDesktopAction({ db, agent, now = new Date() }
   if (!agent?.id || !agent?.tenant_id) throw fail("A paired Windows device is required.", 401);
   const nowIso = timestamp(now);
   const leaseToken = randomSecret();
+  const kinds = [...new Set([...PC_CONTROL_ACTIONS, ...PC_CONTROL_RISK_ACTIONS])];
+  const placeholders = kinds.map(() => "?").join(",");
   const action = await db.prepare(
     `UPDATE actions
         SET status='executing', execution_token=?, execution_agent_id=?,
             attempt_count=attempt_count+1, updated_at=?
       WHERE id=(
         SELECT id FROM actions
-         WHERE owner_id=? AND kind='launch_app'
-           AND decision='requires_approval' AND status='approved'
+         WHERE owner_id=? AND kind IN (${placeholders})
+           AND ((decision='requires_approval' AND status='approved')
+             OR (decision='auto' AND status='queued' AND ?='x'))
          ORDER BY created_at ASC LIMIT 1
       )
-        AND owner_id=? AND kind='launch_app'
-        AND decision='requires_approval' AND status='approved'
       RETURNING id, kind, summary, details, payload_json, updated_at`
-  ).bind(leaseToken, agent.id, nowIso, agent.tenant_id, agent.tenant_id).first();
+  ).bind(leaseToken, agent.id, nowIso, agent.tenant_id, ...kinds, normalizeExecutionMode(agent.execution_mode)).first();
   if (!action) return null;
-  const payload = JSON.parse(action.payload_json || "{}");
-  if (!["notepad", "calculator", "explorer", "vscode"].includes(payload.app_id)) {
-    await db.prepare(
-      "UPDATE actions SET status='failed', result=?, updated_at=?, execution_token=NULL, execution_agent_id=NULL WHERE id=? AND owner_id=? AND status='executing' AND execution_token=?"
-    ).bind(JSON.stringify({ error: "Requested application is not on the Windows companion allowlist." }),
-      nowIso, action.id, agent.tenant_id, leaseToken).run();
-    return null;
-  }
-  return mapAction(action, leaseToken);
+  return { ...mapAction(action, leaseToken), execution_mode: normalizeExecutionMode(agent.execution_mode) };
 }
 
 export async function completeDesktopAction({
@@ -176,15 +190,17 @@ export async function completeDesktopAction({
     throw fail("A valid action ID and execution lease are required.", 422);
   }
   const status = success === true ? "completed" : "failed";
-  const details = typeof result === "string" ? result.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, 2000) : "";
+  const details = typeof result === "string" ? result.replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/g, "").slice(0, 2000) : "";
   const updatedAt = timestamp(now);
+  const kinds = [...new Set([...PC_CONTROL_ACTIONS, ...PC_CONTROL_RISK_ACTIONS])];
+  const placeholders = kinds.map(() => "?").join(",");
   const updated = await db.prepare(
     `UPDATE actions
         SET status=?, result=?, updated_at=?, execution_token=NULL, execution_agent_id=NULL
-      WHERE id=? AND owner_id=? AND kind='launch_app' AND status='executing'
+      WHERE id=? AND owner_id=? AND kind IN (${placeholders}) AND status='executing'
         AND execution_agent_id=? AND execution_token=?
       RETURNING id, status, updated_at`
-  ).bind(status, JSON.stringify({ result: details }), updatedAt, actionId, agent.tenant_id, agent.id, leaseToken).first();
+  ).bind(status, JSON.stringify({ result: details }), updatedAt, actionId, agent.tenant_id, ...kinds, agent.id, leaseToken).first();
   if (!updated) throw fail("This action lease is no longer valid or the device was revoked.", 409);
   await db.prepare(
     "INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at) VALUES (?, ?, ?, ?, ?, ?)"
