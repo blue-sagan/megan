@@ -10,6 +10,7 @@ const TOOL_CATALOG = Object.freeze([
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_CODE_CHARS = 20000;
 const MAX_PATCH_CHARS = 50000;
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[a-zA-Z0-9._ -]+(?:\/[a-zA-Z0-9._ -]+)*$/;
@@ -65,7 +66,7 @@ export function getAgentToolCapabilities(env = {}) {
         ? Boolean((env.LOADER && typeof env.LOADER.load === "function") || (env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function"))
         : Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.put === "function");
     }
-    if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function");
+    if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function" && env.FILES && typeof env.FILES.put === "function");
     return { ...tool, available };
   });
 }
@@ -225,14 +226,31 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
   if (tool === "video_creation") {
     requireApproval(approved, "video creation");
     requireApproval(approved, "video creation");
-    if (!env.AI || typeof env.AI.run !== "function") throw fail("Cloudflare AI binding is not configured for video generation.", 503);
+    if (!env.AI || typeof env.AI.run !== "function" || !env.FILES || typeof env.FILES.put !== "function") {
+      throw fail("Cloudflare AI and workspace R2 storage are required for video generation.", 503);
+    }
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (prompt.length < 10 || prompt.length > 4000) throw fail("Video prompt must contain 10 to 4000 characters.", 422);
     const duration = Math.min(20, Math.max(5, Number(args.duration_seconds) || 5));
     const result = await env.AI.run("black-forest-labs/flux-3-video", {
       mode: "t2v", prompt, resolution: "hd", duration, generate_audio: args.generate_audio !== false
     });
-    return { ...result, model: "black-forest-labs/flux-3-video", duration_seconds: duration, billing_note: "Third-party model usage may require Cloudflare AI Gateway Unified Billing credits." };
+    const videoUrl = result?.result?.video || result?.video;
+    if (typeof videoUrl !== "string") throw fail("Video model did not return a downloadable video.", 502);
+    let parsedUrl;
+    try { parsedUrl = new URL(videoUrl); } catch { throw fail("Video model returned an invalid result URL.", 502); }
+    if (parsedUrl.protocol !== "https:" || !(parsedUrl.hostname === "aig.cloudflare.com" || parsedUrl.hostname.endsWith(".aig.cloudflare.com"))) {
+      throw fail("Video model returned a URL outside the approved Cloudflare media host.", 502);
+    }
+    const response = await fetchImpl(parsedUrl.href);
+    if (!response.ok) throw fail("Megan could not retrieve the generated video before its temporary URL expired.", 502);
+    const declaredSize = Number(response.headers.get("Content-Length") || 0);
+    if (declaredSize > MAX_VIDEO_BYTES) throw fail("Generated video exceeds the 50 MB workspace storage limit.", 413);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.byteLength || bytes.byteLength > MAX_VIDEO_BYTES) throw fail("Generated video is empty or exceeds the 50 MB workspace storage limit.", 413);
+    const path = `generated-videos/${crypto.randomUUID()}.mp4`;
+    await env.FILES.put(`${cleanTenant(tenantId)}/${path}`, bytes, { httpMetadata: { contentType: "video/mp4" } });
+    return { video_path: path, model: "black-forest-labs/flux-3-video", duration_seconds: duration, size_bytes: bytes.byteLength, billing_note: "Third-party model usage may require Cloudflare AI Gateway Unified Billing credits. The generated video is saved privately to this workspace." };
   }
 
   throw fail("Unknown or unsupported Megan tool.", 404);
