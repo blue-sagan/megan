@@ -59,7 +59,7 @@ export const WORKSPACE_FUNCTION_TOOLS = Object.freeze([
 
 export function shouldUseWorkspaceFunctionCalling(message) {
   if (typeof message !== "string") return false;
-  return /(?:\b(?:list|read|open|find|search|upload|download)\b.{0,80}\b(?:files?|folders?|documents?|workspace)\b|\b(?:my|the|workspace|project)\s+(?:files?|folders?|documents?|storage)\b|\b(?:create|write|save|edit|update|patch)\b.{0,80}\b(?:files?|documents?|workspace)\b|\b(?:generate|create|make)\b.{0,60}\b(?:images?|pictures?|illustrations?|logos?)\b|\b(?:view|describe|analy[sz]e)\b.{0,60}\b(?:images?|pictures?|photos?)\b)/i.test(message);
+  return /(?:\b(?:list|read|open|find|search|upload|download)\b.{0,80}\b(?:files?|folders?|documents?|workspace)\b|\b(?:read|open|show|view|summari[sz]e|inspect)\b.{0,100}\b[a-z0-9._-]+(?:\/[a-z0-9._-]+)*\.(?:txt|md|csv|json|xml|js|ts|py|html|css)\b|\b(?:my|the|workspace|project)\s+(?:files?|folders?|documents?|storage)\b|\b(?:create|write|save|edit|update|patch)\b.{0,80}\b(?:files?|documents?|workspace)\b|\b(?:generate|create|make)\b.{0,60}\b(?:images?|pictures?|illustrations?|logos?)\b|\b(?:view|describe|analy[sz]e)\b.{0,60}\b(?:images?|pictures?|photos?)\b)/i.test(message);
 }
 
 function parseArguments(value) {
