@@ -419,6 +419,11 @@ test("marks accepted sends with failed local delivery logging as uncertain and n
     db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
     webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
   });
+  db.messages.set("wamid.latest-db-failure", {
+    id:"row-in",provider_message_id:"wamid.latest-db-failure",tenant_id:tenantId,direction:"inbound",
+    wa_id:"15551234567",contact_name:"Alex",encrypted_text:"unused",message_type:"text",
+    status:"received",created_at:new Date(now.getTime()-60*60*1000).toISOString()
+  });
   db.action = {
     id:"action-db-failure", owner_id:tenantId, kind:"send_whatsapp_message",
     decision:"requires_approval", status:"executing", execution_token:"lease-db-failure"
@@ -431,5 +436,6 @@ test("marks accepted sends with failed local delivery logging as uncertain and n
     fetchImpl:async(url,init)=>{calls++;return metaResponse(url,init);}
   }), error => error.status === 504 && /Check the conversation/.test(error.message));
   assert.equal(calls, 1, "Meta is contacted only once");
-  assert.equal(db.messages.size, 0, "failed local write is not reported as a stored message");
+  assert.equal([...db.messages.values()].filter(message => message.direction === "outbound").length, 0,
+    "failed local write is not reported as a stored outbound message");
 });
