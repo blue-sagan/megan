@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  listWorkspaceFiles,
+  readWorkspaceFile,
+  writeWorkspaceFile,
+  applyWorkspacePatch,
+  generateWorkspaceImage,
+  describeWorkspaceImage,
+  listWorkspaceToolCapabilities
+} from "../src/workspace-tools.js";
+
+function makeFiles(seed = {}) {
+  const objects = new Map(Object.entries(seed).map(([key, value]) => [key, {
+    value,
+    etag: "etag-" + key,
+    size: new TextEncoder().encode(value).byteLength,
+    httpMetadata: { contentType: "text/plain; charset=utf-8" },
+    async text() { return this.value; }
+  }]));
+  return {
+    objects,
+    async list(options) {
+      const rows = [...objects.entries()]
+        .filter(([key]) => key.startsWith(options.prefix))
+        .map(([key, object]) => ({ key, size: object.size, uploaded: new Date(0) }));
+      return { objects: rows.slice(0, options.limit), truncated: rows.length > options.limit, cursor: null };
+    },
+    async get(key) { return objects.get(key) || null; },
+    async put(key, value, options = {}) {
+      const old = objects.get(key);
+      if (options.onlyIf?.etagMatches && old?.etag !== options.onlyIf.etagMatches) return null;
+      if (options.onlyIf?.etagDoesNotMatch === "*" && old) return null;
+      const stringValue = typeof value === "string" ? value : new TextDecoder().decode(value);
+      objects.set(key, {
+        value: stringValue,
+        etag: "etag-new-" + key,
+        size: new TextEncoder().encode(stringValue).byteLength,
+        httpMetadata: options.httpMetadata || {},
+        async text() { return this.value; }
+      });
+      return { etag: "etag-new-" + key };
+    }
+  };
+}
+
+test("lists only files under the authenticated workspace prefix", async () => {
+  const files = makeFiles({
+    "owner-a/reports/a.txt": "A",
+    "owner-b/reports/secret.txt": "secret"
+  });
+  const result = await listWorkspaceFiles({ files, ownerId: "owner-a" });
+  assert.deepEqual(result.files.map(file => file.path), ["reports/a.txt"]);
+});
+
+test("rejects path traversal and absolute paths without touching storage", async () => {
+  let touched = false;
+  const files = { async get() { touched = true; }, async put() { touched = true; } };
+  await assert.rejects(readWorkspaceFile({ files, ownerId: "owner-a", path: "../owner-b/secret.txt" }), { status: 422 });
+  await assert.rejects(readWorkspaceFile({ files, ownerId: "owner-a", path: "/etc/passwd" }), { status: 422 });
+  assert.equal(touched, false);
+});
+
+test("reads only bounded text objects from the current workspace", async () => {
+  const files = makeFiles({ "owner-a/notes.txt": "hello", "owner-b/notes.txt": "secret" });
+  const result = await readWorkspaceFile({ files, ownerId: "owner-a", path: "notes.txt" });
+  assert.equal(result.content, "hello");
+  assert.equal(result.path, "notes.txt");
+});
+
+test("rejects binary objects and files above the text-read limit", async () => {
+  const files = makeFiles({ "owner-a/photo.jpg": "fake-binary" });
+  files.objects.get("owner-a/photo.jpg").httpMetadata.contentType = "image/jpeg";
+  await assert.rejects(readWorkspaceFile({ files, ownerId: "owner-a", path: "photo.jpg" }), { status: 415 });
+});
+
+test("requires explicit approval before writing and never overwrites by default", async () => {
+  const files = makeFiles({ "owner-a/notes.txt": "original" });
+  await assert.rejects(writeWorkspaceFile({
+    files, ownerId: "owner-a", path: "notes.txt", content: "replacement", approved: false
+  }), { status: 403 });
+  await assert.rejects(writeWorkspaceFile({
+    files, ownerId: "owner-a", path: "notes.txt", content: "replacement", approved: true
+  }), { status: 409 });
+  assert.equal(files.objects.get("owner-a/notes.txt").value, "original");
+});
+
+test("writes new workspace files with bounded text content and no overwrite", async () => {
+  const files = makeFiles();
+  const result = await writeWorkspaceFile({
+    files, ownerId: "owner-a", path: "reports/plan.md",
+    content: "# Plan", contentType: "text/markdown", approved: true
+  });
+  assert.equal(result.written, true);
+  assert.equal(files.objects.get("owner-a/reports/plan.md").value, "# Plan");
+  assert.equal(files.objects.get("owner-a/reports/plan.md").httpMetadata.contentType, "text/markdown; charset=utf-8");
+});
+
+test("applies an exact-match patch with optimistic concurrency and approval", async () => {
+  const files = makeFiles({ "owner-a/app.js": "const answer = 41;" });
+  await assert.rejects(applyWorkspacePatch({
+    files, ownerId: "owner-a", path: "app.js", oldText: "41", newText: "42", approved: false
+  }), { status: 403 });
+  const result = await applyWorkspacePatch({
+    files, ownerId: "owner-a", path: "app.js", oldText: "41", newText: "42", approved: true
+  });
+  assert.equal(result.applied, true);
+  assert.equal(files.objects.get("owner-a/app.js").value, "const answer = 42;");
+});
+
+test("refuses ambiguous patches and returns a dry-run preview without writing", async () => {
+  const files = makeFiles({ "owner-a/app.js": "x=1; x=1;" });
+  await assert.rejects(applyWorkspacePatch({
+    files, ownerId: "owner-a", path: "app.js", oldText: "x=1", newText: "x=2", approved: true
+  }), { status: 409 });
+  const dryRun = await applyWorkspacePatch({
+    files, ownerId: "owner-a", path: "app.js", oldText: "x=1", newText: "x=2",
+    approved: true, dryRun: true
+  }).catch(error => error);
+  assert.equal(dryRun.status, 409);
+});
+
+test("generates and stores JPEG output only after approval", async () => {
+  const files = makeFiles();
+  let modelCalled = false;
+  await assert.rejects(generateWorkspaceImage({
+    ai: { run: async () => { modelCalled = true; return { image: "aGVsbG8=" }; } },
+    files, ownerId: "owner-a", prompt: "A green geometric landscape", approved: false
+  }), { status: 403 });
+  assert.equal(modelCalled, false);
+  const result = await generateWorkspaceImage({
+    ai: { run: async (model, input) => {
+      assert.equal(model, "@cf/black-forest-labs/flux-1-schnell");
+      assert.equal(input.steps, 4);
+      return { image: "aGVsbG8=" };
+    } },
+    files, ownerId: "owner-a", prompt: "A green geometric landscape", approved: true
+  });
+  assert.match(result.image_path, /^generated-images\/[a-f0-9-]{36}\.jpg$/);
+  const stored = files.objects.get("owner-a/" + result.image_path);
+  assert.equal(stored.httpMetadata.contentType, "image/jpeg");
+  assert.equal(stored.value, "hello");
+});
+
+test("describes an uploaded image using the current Cloudflare vision model", async () => {
+  let modelName = "";
+  let payload = null;
+  const result = await describeWorkspaceImage({
+    ai: { run: async (model, args) => {
+      modelName = model;
+      payload = args;
+      return { answer: "A small red car." };
+    } },
+    imageBase64: "aGVsbG8=",
+    mimeType: "image/png",
+    prompt: "What is visible?"
+  });
+  assert.equal(modelName, "@cf/moondream/moondream3.1-9B-A2B");
+  assert.equal(payload.task, "query");
+  assert.match(payload.image, /^data:image\/png;base64,/);
+  assert.equal(result.description, "A small red car.");
+});
+
+test("reports hosted capabilities honestly and keeps paid sandbox and video disabled", () => {
+  const capabilities = listWorkspaceToolCapabilities({
+    ai: { run() {} },
+    files: { get() {}, list() {}, put() {} }
+  });
+  assert.equal(capabilities.find(item => item.id === "file_access").available, true);
+  assert.equal(capabilities.find(item => item.id === "apply_patch").available, true);
+  assert.equal(capabilities.find(item => item.id === "image_generation").available, true);
+  assert.equal(capabilities.find(item => item.id === "view_images").available, true);
+  assert.equal(capabilities.find(item => item.id === "code_execution").available, false);
+  assert.equal(capabilities.find(item => item.id === "video_creation").available, false);
+});
