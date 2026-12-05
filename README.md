@@ -43,7 +43,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
 - Unknown and destructive actions, shell execution, financial transfers and desktop control remain blocked.
-- Sending, publishing, form submissions, booking confirmations and purchases remain approval-gated and are not executed because their connectors/executors are not connected.
+- WhatsApp free-form customer-service replies have an official Meta Cloud API executor, but require an approval decision and a separate explicit send confirmation. Other external messages, publishing, form submissions, booking confirmations and purchases remain approval-gated without executors.
 
 ## Voice mode and personalities
 
@@ -67,14 +67,14 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Cloudflare | Per-workspace encrypted API token connector for read-only Worker metadata and deployment history; workspace owner/admin must connect a scoped token |
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
 | Microsoft Outlook | Per-workspace Entra app registration and OAuth connector; read-only inbox previews and calendar events; owner/admin must configure and authorize |
-| WhatsApp | Not connected; official WhatsApp Business provider authorization and approved-action controls still to implement |
+| WhatsApp | Official Meta Cloud API connector implemented; owner/admin supplies workspace credentials, receives signed webhooks, views encrypted inbound messages, and can send only an explicitly approved and separately confirmed text reply within the customer-service window |
 | Slack | Not connected |
-| External sending/submission/purchases | Approval queue only; executors are not enabled |
+| External actions | WhatsApp support-reply executor available with two-step approval/confirmation; other sending, publishing, submissions, bookings and purchases remain approval-queue only |
 | Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
-Routine research and preparation can run automatically. Sending messages, publishing, form submission, booking confirmation and purchases require approval when their executors are implemented. Approval alone does not execute an external action.
+Routine research and preparation can run automatically. WhatsApp replies require an approval decision and a second explicit send confirmation; all other external messaging, publishing, form submissions, booking confirmation and purchases remain non-executable until their own connector and executor are implemented.
 
 Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
 
@@ -152,6 +152,31 @@ Megan supports one Microsoft Entra app registration per workspace. This keeps ea
 The Graph endpoints use HTTPS GET only, fixed Microsoft Graph origin, redirects rejected, explicit timeouts and sanitized output. App credentials, refresh tokens and the PKCE verifier are encrypted using the existing 256-bit integration key. D1 migration `0014_workspace_microsoft_connections.sql` adds the tenant-owned credential, OAuth state and connection tables. Connect/disconnect are restricted to workspace owners/admins and every route requires the signed-in Google session.
 
 Microsoft documentation: [Register an application](https://learn.microsoft.com/en-us/graph/auth-register-app-v2), [authorization code flow](https://learn.microsoft.com/en-us/graph/auth-v2-user), [list messages and permissions](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0), [calendarView and least-privileged permission](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview?view=graph-rest-1.0), [Calendars.ReadBasic permission](https://learn.microsoft.com/en-us/graph/permissions-reference?view=graph-rest-1.0).
+
+## WhatsApp Business Cloud API connector
+
+The official Meta WhatsApp Business Cloud API connector is workspace-scoped. D1 migration `0015_workspace_whatsapp_connections.sql` stores encrypted App Secret, system-user access token, high-entropy webhook path key and verify token. Only workspace owners/admins can connect, disconnect or retrieve webhook configuration. All connection and message routes require the signed-in Google session; the Meta webhook endpoint is public only at its unguessable callback path and validates Meta's HMAC-SHA256 signature against the encrypted App Secret. It checks that inbound webhook events reference the connected WABA and phone-number ID, limits request bodies to 128 KB, deduplicates provider message IDs and stores message text encrypted.
+
+### Setup
+
+1. In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create or select a business app with the WhatsApp product and complete the WhatsApp Business Account / phone-number setup.
+2. Create a system-user access token scoped to the specific business assets. The connector checks the App ID, App Secret, token, WABA ID and Phone Number ID against Meta before saving anything.
+3. In Megan, open **Account → Connections → WhatsApp Business** and enter the Meta App ID, 32-character hexadecimal App Secret, system-user access token, WABA ID and Phone Number ID. Select **Verify & connect**. Secrets are encrypted server-side and cleared from the form after submission.
+4. Copy the generated callback URL and verify token into the Meta app's WhatsApp webhook configuration. Subscribe the app to the `messages` field. The callback endpoint verifies GET subscription challenges and checks `X-Hub-Signature-256` on POST events.
+5. Send a test message to the connected WhatsApp Business number and load recent messages in Megan to verify inbound processing.
+
+### Sending and customer safeguards
+
+- A reply created in Megan is stored as `send_whatsapp_message` with `pending_approval`. The approval card displays the exact recipient and message body.
+- Approval does not send anything. After approving, the user must press **Send approved reply** and confirm the browser prompt. The server atomically claims the approved action with a one-time lease before calling Meta.
+- Free-form text is limited to a recent inbound customer-service conversation (24-hour window). Approved message templates outside that window are not implemented; Megan rejects those sends rather than bypassing the window.
+- Exact STOP, UNSUBSCRIBE, QUIT, END or CANCEL inbound messages create a workspace opt-out record. START / UNSTOP removes that opt-out record. Opted-out recipients are blocked from sending.
+- Rate limits are 5 outbound messages per recipient per hour and 30 per workspace per hour. The webhook body limit is 128 KB. Delivery statuses are updated from signed Meta callbacks.
+- An uncertain network result is marked failed with an explicit unknown-delivery warning. Stale approved sends fail closed and are never automatically retried, to avoid duplicate customer messages.
+- Disconnect removes the workspace's encrypted credentials, stored encrypted message history and opt-out records. Other tenants' records are unaffected.
+
+Megan does not support broadcast campaigns, bulk messaging, templates, WhatsApp groups, media sending or automatic send-on-approval in this release. Obtain and document customers' opt-in consent before business-initiated messaging, send only relevant expected messages, and promptly honor opt-outs. Review the current [WhatsApp Business Messaging Policy](https://business.facebook.com/business/learn/lessons/whatsapp-business-policy-compliance) and [WhatsApp Business Platform API documentation](https://developers.facebook.com/docs/whatsapp/cloud-api/).
+
 ## Cloudflare and model usage
 
 The Worker source and deployment configuration live in `cloudflare/worker`. Production uses a dedicated Megan D1 database, a restricted Access app and the AI binding. No Melyqra Pay or iHotel resources are reused.
