@@ -5,7 +5,7 @@ const APP_ORIGIN = "https://megan.melyqratech.site";
 const REDIRECT_URI = APP_ORIGIN + "/api/workspace/microsoft/callback";
 const GRAPH_ORIGIN = "https://graph.microsoft.com/v1.0";
 const MICROSOFT_SCOPES = Object.freeze([
-  "openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Calendars.Read"
+  "openid", "profile", "email", "offline_access", "User.Read", "Mail.Read", "Calendars.ReadBasic"
 ]);
 const CLIENT_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const TENANT_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -110,7 +110,7 @@ async function graphRequest(path, accessToken, fetchImpl) {
   }
   if (!response.ok) {
     if (response.status === 401) throw fail("Microsoft authorization expired. Reconnect Outlook.", 401);
-    if (response.status === 403) throw fail("Microsoft denied access. Reconnect and grant Mail.Read and Calendars.Read.", 403);
+    if (response.status === 403) throw fail("Microsoft denied access. Reconnect and grant Mail.Read and Calendars.ReadBasic.", 403);
     if (response.status === 429) throw fail("Microsoft Graph rate limit reached. Try again shortly.", 429);
     throw fail("Microsoft Graph could not complete the read-only request.", 502);
   }
@@ -210,8 +210,8 @@ export async function completeWorkspaceMicrosoftOAuth({
     }
   });
   const granted = new Set(String(tokens.scope || "").split(/\s+/).filter(Boolean));
-  if (!granted.has("Mail.Read") || !granted.has("Calendars.Read") || !granted.has("offline_access")) {
-    throw fail("Microsoft did not grant the required read-only Mail.Read and Calendars.Read permissions.", 403);
+  if (!granted.has("Mail.Read") || !granted.has("Calendars.ReadBasic") || !granted.has("offline_access")) {
+    throw fail("Microsoft did not grant the required read-only Mail.Read and Calendars.ReadBasic permissions.", 403);
   }
   if (typeof tokens.refresh_token !== "string" || !tokens.refresh_token) {
     throw fail("Microsoft did not return a refresh token. Confirm offline_access is enabled in the app registration.", 409);
