@@ -389,7 +389,9 @@ test("serves an online-first Megan capability manifest without claiming connecto
     voice: { wake_phrase: "Hey Megan", speech_recognition: "cloudflare_workers_ai_whisper", speech_synthesis: "browser_dependent", requires_user_activation: true },
     personalities: ["balanced", "friendly", "concise", "professional", "coach", "creative"],
     autonomous_execution: false,
+    bounded_autonomous_execution: false,
     preparation_execution: false,
+    workflow_execution: "not_configured",
     integrations: {
       web_research: "not_configured",
       websites_apis: "not_configured",
@@ -400,6 +402,8 @@ test("serves an online-first Megan capability manifest without claiming connecto
       cloudflare: "not_connected",
       supabase: "not_connected",
       outlook: "not_connected",
+      outlook_tasks: "not_connected",
+      outlook_contacts: "not_connected",
       whatsapp: "not_connected",
       slack: "not_connected"
     },
