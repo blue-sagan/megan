@@ -5,9 +5,7 @@ export const PC_CONTROL_ACTIONS = Object.freeze([
   "scroll_window", "focus_window", "close_window", "get_system_info",
   "get_audio_devices", "set_volume", "play_audio"
 ]);
-export const PC_CONTROL_RISK_ACTIONS = Object.freeze([
-  "delete_file", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"
-]);
+export const PC_CONTROL_RISK_ACTIONS = Object.freeze(["delete_file", "close_window"]);
 const routine = new Set(PC_CONTROL_ACTIONS.filter(kind => !PC_CONTROL_RISK_ACTIONS.includes(kind)));
 const risk = new Set(PC_CONTROL_RISK_ACTIONS);
 
