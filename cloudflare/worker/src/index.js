@@ -266,7 +266,14 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   let executionMode = "work";
   let targetAgentId = null;
   if (pcAction) {
-    const paired = await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
+    const requestedDeviceId = typeof body.device_id === "string" ? body.device_id : "";
+    if (requestedDeviceId && !/^[a-f0-9-]{36}$/i.test(requestedDeviceId)) {
+      return errorResponse("The selected Windows device is invalid.", 422);
+    }
+    const paired = requestedDeviceId
+      ? await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE id=? AND tenant_id=? AND revoked_at IS NULL").bind(requestedDeviceId, identity.id).first()
+      : await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
+    if (requestedDeviceId && !paired) return errorResponse("The selected paired Windows device is unavailable.", 404);
     executionMode = normalizeExecutionMode(paired?.execution_mode);
     targetAgentId = paired?.id || null;
   }
