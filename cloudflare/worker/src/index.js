@@ -315,6 +315,9 @@ async function transitionAction(env, identity, actionId, nextStatus) {
     return errorResponse(`Cannot change an action in state '${existing.status}'.`, 409);
   }
 
+  if (nextStatus === "approved" && updated.kind === "agent_tool_execution") {
+    return executeApprovedAgentTool(env, identity, actionId);
+  }
   return json(mapAction(updated));
 }
 
