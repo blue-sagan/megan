@@ -159,7 +159,7 @@ test("paired device claims only an approved allowlisted launch and reports only 
   assert.ok(claimed.lease_token);
   assert.equal(await claimApprovedDesktopAction({ db, agent, now }), null);
   assert.equal(await completeDesktopAction({
-    db,agent,actionId:"00000000-0000-4000-8000-000000000001",leaseToken:"wrong-token",success:true,result:"Started",now
+    db,agent,actionId:"00000000-0000-4000-8000-000000000001",leaseToken:"z".repeat(43),success:true,result:"Started",now
   }), null);
   const completed = await completeDesktopAction({
     db,agent,actionId:"00000000-0000-4000-8000-000000000001",leaseToken:claimed.lease_token,
