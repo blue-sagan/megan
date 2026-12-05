@@ -154,7 +154,7 @@ class PcControlTests(unittest.TestCase):
     def test_path_resolution_is_confined_to_explicit_user_roots(self):
         with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as outside:
             root = Path(folder)
-            self.assertEqual(companion.resolve_user_path(str(root / "note.txt"), [root]), root / "note.txt")
+            self.assertEqual(companion.resolve_user_path(str(root / "note.txt"), [root]), (root / "note.txt").resolve(strict=False))
             with self.assertRaises(ValueError):
                 companion.resolve_user_path(str(Path(outside) / "secret.txt"), [root])
             with self.assertRaises(ValueError):
