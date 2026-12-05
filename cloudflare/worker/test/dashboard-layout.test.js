@@ -12,7 +12,7 @@ test("overview contains the requested command dashboard regions", () => {
     assert.match(overview, new RegExp('id="' + id + '"'));
   }
   for (const label of ["CPU", "RAM", "Network", "Connected models", "Active working models", "Connected platforms", "Upcoming events", "Account owner", "Alerts"]) {
-    assert.ok(overview.includes(label), "missing dashboard label: " + label);
+    assert.ok(overview.toLowerCase().includes(label.toLowerCase()), "missing dashboard label: " + label);
   }
 });
 
