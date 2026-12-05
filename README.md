@@ -117,6 +117,12 @@ The Windows companion, local Ollama runtime, PC control, offline buffering and l
 Megan remains separate from Melyqra Pay and iHotel. Do not reuse their databases, secrets, payment integrations or deployments.
 
 
+## Modular dashboard and account navigation
+
+The authenticated dashboard is not a single monolithic HTML document. `apps/web/index.html` contains the shared application shell; independent view fragments live in `apps/web/views/` for overview, activity, scheduled research, connections, team workspace and memory. `app-bootstrap.js` loads those views and the feature modules in a controlled order. Shared styles remain in the stylesheet files, while each feature keeps its own JavaScript module.
+
+The sidebar can be collapsed on desktop and opened on mobile. Its primary navigation is limited to Overview, Approvals and Team workspace. Activity log, Scheduled research, Connections & setup, and Memory are grouped under the Account profile menu. Direct dashboard routes such as `/app/activity`, `/app/schedules`, `/app/connections`, `/app/memory` and `/app/workspace` resolve through the same Google-authenticated application shell.
+
 ## Workspace teams and multi-tenant access
 
 Each Google identity starts with a private personal workspace. Workspace owners can invite teammates from **Team workspace** in the dashboard and choose **Member** or **Viewer** access. Invitations are email-bound to the invited Google account, expire after seven days, can be revoked, and are stored as one-way token hashes. Megan currently creates a secure invitation link for the owner to share manually; automated invitation email delivery is not configured.
