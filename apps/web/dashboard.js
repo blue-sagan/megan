@@ -87,7 +87,7 @@
   function setDial(id, value) {
     const dial = $(id);
     if (!dial) return;
-    dial.style.setProperty("--dial-value", value === null ? "0" : String(value));
+    dial.style.setProperty("--dial-value", value === null ? "0%" : String(value) + "%");
   }
   function renderTelemetry(agentList) {
     const activeAgent = agentList.some(agent => agent.status === "active");
