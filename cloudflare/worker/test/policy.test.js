@@ -77,3 +77,16 @@ test("blocks arbitrary shell execution even though the four allowlisted app laun
   assert.equal(classifyAction("run_command"), "blocked");
   assert.equal(classifyAction("install_software"), "blocked");
 });
+
+test("classifies local PC control according to the paired device execution mode", () => {
+  for (const kind of ["launch_app", "open_url", "list_directory", "read_file", "write_file", "keyboard_type", "mouse_click", "take_screenshot", "get_audio_devices", "set_volume"]) {
+    assert.equal(classifyAction(kind, "x"), "auto", "X-Mode: " + kind);
+    assert.equal(classifyAction(kind, "work"), "requires_approval", "Work Mode: " + kind);
+  }
+});
+
+test("keeps destructive PC actions approval-gated and arbitrary shell execution blocked", () => {
+  assert.equal(classifyAction("delete_file", "x"), "requires_approval");
+  assert.equal(classifyAction("install_software", "x"), "requires_approval");
+  assert.equal(classifyAction("run_command", "x"), "blocked");
+});
