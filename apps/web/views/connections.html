@@ -86,7 +86,7 @@
             <div class="connector-top"><span class="connector-logo calendar">O</span><span class="connector-status" id="workspace-microsoft-status">Checking…</span></div>
             <strong>Microsoft Outlook</strong>
             <p>Connect a Microsoft 365 or personal Outlook mailbox and calendar to Megan.</p>
-            <small id="workspace-microsoft-detail">Workspace-owned OAuth. Mail and calendar permissions are read-only.</small>
+            <small id="workspace-microsoft-detail">Workspace-owned OAuth. Mail, calendar, To Do and contacts permissions are read-only.</small>
             <form id="workspace-microsoft-connect-form" class="provider-form">
               <div class="provider-key-field">
                 <label for="workspace-microsoft-client-id">Microsoft Entra Application (client) ID</label>
@@ -106,15 +106,20 @@
               </div>
               <button type="submit" class="secondary-button" id="workspace-microsoft-connect-button">Connect Microsoft</button>
             </form>
+            <button type="button" class="text-button" id="workspace-microsoft-reconnect" hidden>Reconnect and grant updated read-only permissions</button>
             <div class="connector-actions">
               <button type="button" class="secondary-button" id="workspace-microsoft-load-mail" disabled>Load inbox preview</button>
               <button type="button" class="secondary-button" id="workspace-microsoft-load-calendar" disabled>Load calendar</button>
+              <button type="button" class="secondary-button" id="workspace-microsoft-load-tasks" disabled>Load To Do tasks</button>
+              <button type="button" class="secondary-button" id="workspace-microsoft-load-contacts" disabled>Load contacts</button>
               <button type="button" class="text-button" id="workspace-microsoft-disconnect" disabled>Disconnect</button>
             </div>
             <div id="workspace-microsoft-notice" class="provider-notice" role="status" aria-live="polite">Checking connection…</div>
             <div class="google-results" id="workspace-microsoft-mail" aria-live="polite"></div>
             <div class="google-results" id="workspace-microsoft-calendar" aria-live="polite"></div>
-            <small class="chat-disclaimer">Create a Microsoft Entra app registration with a <strong>Web</strong> redirect URI of <code>https://megan.melyqratech.site/api/workspace/microsoft/callback</code>. Grant delegated <strong>Mail.Read</strong> for message previews and <strong>Calendars.ReadBasic</strong> only. No send-mail or calendar-write permission is requested. The client secret is encrypted per workspace and never shown again. <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Open Entra app registrations</a>.</small>
+            <div class="google-results" id="workspace-microsoft-tasks" aria-live="polite"></div>
+            <div class="google-results" id="workspace-microsoft-contacts" aria-live="polite"></div>
+            <small class="chat-disclaimer">Create a Microsoft Entra app registration with a <strong>Web</strong> redirect URI of <code>https://megan.melyqratech.site/api/workspace/microsoft/callback</code>. Grant delegated <strong>Mail.Read</strong>, <strong>Calendars.ReadBasic</strong>, <strong>Tasks.Read</strong> and <strong>Contacts.Read</strong>. All four permissions are read-only. No send-mail, calendar-write or task-write permission is requested. The client secret is encrypted per workspace and never shown again. <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer">Open Entra app registrations</a>.</small>
           </article>
           <article class="connector-card" data-workspace-whatsapp>
             <div class="connector-top"><span class="connector-logo slack">WA</span><span class="connector-status" id="workspace-whatsapp-status">Checking…</span></div>

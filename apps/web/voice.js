@@ -416,12 +416,19 @@
         setStatus("Preparing Megan's open-source " + voiceId + " voice locally…");
         const engine = await loadKokoro();
         if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
-        const generated = await engine.generate(String(text).slice(0, 3500), { voice: voiceId });
-        if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+        const chunks = core.splitSpeechText(text, 900);
         setStatus("Megan is speaking with " + voiceId + "…");
-        await playKokoroAudio(generated);
+        for (const chunk of chunks) {
+          if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+          const generated = await engine.generate(chunk, { voice: voiceId });
+          if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+          await playKokoroAudio(generated);
+        }
       } else {
-        await speakWithSystemVoice(text);
+        for (const chunk of core.splitSpeechText(text, 900)) {
+          if (!core.shouldContinueSpeech(generation, speechGeneration)) return;
+          await speakWithSystemVoice(chunk);
+        }
       }
     } catch (error) {
       if (generation !== speechGeneration) return;

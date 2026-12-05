@@ -15,7 +15,10 @@ const fakeConnectors = {
   supabase: { projects: async () => ({ projects: [{ name: "Megan DB", ref: "project-ref", status: "ACTIVE" }] }) },
   outlook: {
     messages: async () => ({ messages: [{ subject: "Invoice", preview: "Please review this", from: "finance@example.com" }] }),
-    events: async () => ({ events: [{ subject: "Meeting", start: "2026-12-06T09:00:00Z" }] })
+    events: async () => ({ events: [{ subject: "Meeting", start: "2026-12-06T09:00:00Z" }] }),
+    todoLists: async () => ({ lists: [{ id: "list-1", display_name: "Tasks", well_known_name: "defaultList" }] }),
+    todoTasks: async () => ({ tasks: [{ title: "Prepare release", status: "notStarted" }] }),
+    contacts: async () => ({ contacts: [{ display_name: "Ada Lovelace", email: "ada@example.test" }] })
   },
   whatsapp: { messages: async () => ({ messages: [{ direction: "inbound", contact_name: "Customer", text: "Can I book a room?", status: "received" }] }) }
 };
@@ -25,6 +28,8 @@ test("detects explicit workspace integration requests and ignores unrelated or n
   assert.deepEqual(detectWorkspaceChatIntent("List my Cloudflare Workers"), ["cloudflare"]);
   assert.deepEqual(detectWorkspaceChatIntent("Check my Supabase projects"), ["supabase"]);
   assert.deepEqual(detectWorkspaceChatIntent("Show my Outlook inbox"), ["outlook"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Show my Microsoft To Do tasks"), ["outlook"]);
+  assert.deepEqual(detectWorkspaceChatIntent("Find my Outlook contacts"), ["outlook"]);
   assert.deepEqual(detectWorkspaceChatIntent("Show recent WhatsApp messages"), ["whatsapp"]);
   assert.deepEqual(detectWorkspaceChatIntent("Help me write a project plan"), []);
   assert.deepEqual(detectWorkspaceChatIntent("Do not access GitHub"), []);
@@ -100,4 +105,19 @@ test("reads bounded WhatsApp history without exposing phone numbers or sending m
   assert.doesNotMatch(result, /254700000000/);
   assert.equal(received.limit, 8);
   assert.equal(received.tenantId, "tenant-1");
+});
+
+
+test("uses explicit Outlook intent to read Microsoft To Do tasks and contacts", async () => {
+  const tasks = await fetchWorkspaceChatContext({
+    intents: ["outlook"], message: "Show my Microsoft To Do tasks",
+    db: {}, tenantId: "tenant-1", connectors: fakeConnectors
+  });
+  assert.match(tasks, /Prepare release/);
+  const contacts = await fetchWorkspaceChatContext({
+    intents: ["outlook"], message: "Find my Outlook contacts",
+    db: {}, tenantId: "tenant-1", connectors: fakeConnectors
+  });
+  assert.match(contacts, /Ada Lovelace/);
+  assert.match(contacts, /ada@example.test/);
 });

@@ -6,7 +6,8 @@ const AUTOMATIC_ACTIONS = new Set([
   "prepare_form",
   "prepare_booking",
   "prepare_expense_report",
-  "draft_reply"
+  "draft_reply",
+  "workflow_run"
 ]);
 
 const APPROVAL_ACTIONS = new Set([
