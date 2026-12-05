@@ -28,6 +28,24 @@ export async function claimAction(db, ownerId, actionId, now = new Date()) {
   return { token, attemptCount: Number(claimed.attempt_count) || 1, claimedAt: updatedAt };
 }
 
+export async function claimApprovedAction(db, ownerId, actionId, now = new Date()) {
+  requireDb(db);
+  if (typeof ownerId !== "string" || !ownerId.trim()) throw new TypeError("An authenticated owner is required.");
+  if (typeof actionId !== "string" || !actionId.trim()) throw new TypeError("An action ID is required.");
+  const token = crypto.randomUUID();
+  const updatedAt = isoTimestamp(now);
+  const claimed = await db.prepare(
+    `UPDATE actions
+        SET status = 'executing', execution_token = ?,
+            attempt_count = attempt_count + 1, updated_at = ?
+      WHERE id = ? AND owner_id = ? AND status = 'approved'
+        AND decision = 'requires_approval' AND kind = 'send_whatsapp_message'
+      RETURNING id, attempt_count`
+  ).bind(token, updatedAt, actionId, ownerId).first();
+  if (!claimed) return null;
+  return { token, attemptCount: Number(claimed.attempt_count) || 1, claimedAt: updatedAt };
+}
+
 export async function completeAction(db, ownerId, actionId, token, status, result, now = new Date()) {
   requireDb(db);
   if (typeof ownerId !== "string" || !ownerId.trim()) throw new TypeError("An authenticated owner is required.");
@@ -56,7 +74,11 @@ export async function recoverStaleActions(db, {
   const cutoff = new Date(current.getTime() - safeLease).toISOString();
   const result = await db.prepare(
     `UPDATE actions
-        SET status = 'queued', execution_token = NULL, updated_at = ?
+        SET status = CASE WHEN decision = 'requires_approval' THEN 'failed' ELSE 'queued' END,
+            result = CASE WHEN decision = 'requires_approval'
+              THEN '{"error":"Execution timed out; delivery status is unknown. Check the WhatsApp conversation before sending again."}'
+              ELSE result END,
+            execution_token = NULL, updated_at = ?
       WHERE status = 'executing' AND updated_at < ?`
   ).bind(current.toISOString(), cutoff).run();
   return Number(result.meta?.changes) || 0;
