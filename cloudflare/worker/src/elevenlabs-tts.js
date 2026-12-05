@@ -60,3 +60,27 @@ export async function synthesizeArcherSpeech({ text, apiKey, fetchImpl = fetch }
     }
   });
 }
+
+export async function checkElevenLabsConnection({ apiKey, fetchImpl = fetch }) {
+  if (typeof apiKey !== "string" || !apiKey.trim()) {
+    return { configured: false, connected: false, message: "ElevenLabs API key is missing from Cloudflare Worker secrets." };
+  }
+  try {
+    const response = await fetchImpl("https://api.elevenlabs.io/v1/user", {
+      method: "GET",
+      headers: { "xi-api-key": apiKey, "Accept": "application/json" }
+    });
+    if (response.ok) {
+      return { configured: true, connected: true, message: "ElevenLabs connection is ready." };
+    }
+    if (response.status === 401 || response.status === 403) {
+      return { configured: true, connected: false, message: "ElevenLabs rejected the API key. Check that the key is active and has text-to-speech access." };
+    }
+    if (response.status === 429) {
+      return { configured: true, connected: false, message: "ElevenLabs rate limit reached. Try the connection test again shortly." };
+    }
+    return { configured: true, connected: false, message: "ElevenLabs connection check failed (HTTP " + response.status + ")." };
+  } catch {
+    return { configured: true, connected: false, message: "Could not reach ElevenLabs. Check the provider status and try again." };
+  }
+}

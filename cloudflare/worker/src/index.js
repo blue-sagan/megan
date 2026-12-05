@@ -24,7 +24,7 @@ import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
-import { synthesizeArcherSpeech } from "./elevenlabs-tts.js";
+import { synthesizeArcherSpeech, checkElevenLabsConnection } from "./elevenlabs-tts.js";
 import { listWorkspace, createWorkspaceInvitation, acceptWorkspaceInvitation, revokeWorkspaceInvitation, canWriteWorkspace, canManageWorkspaceSettings, isPlatformOwnerWorkspace } from "./workspace.js";
 
 const JSON_HEADERS = {
@@ -1650,6 +1650,12 @@ async function handleApi(request, env, identity, url, options = {}) {
     const db = await requireDatabase(env);
     const limits = resolveAiUsageLimits(env);
     return json(await getAiUsageSnapshot(db, identity.id, limits));
+  }
+  if (pathname === "/api/voice/elevenlabs/status" && method === "GET") {
+    return json(await checkElevenLabsConnection({
+      apiKey: env.ELEVENLABS_API_KEY,
+      fetchImpl: options.fetchImpl || fetch
+    }));
   }
   if (pathname === "/api/voice/synthesize" && method === "POST") {
     const declaredLength = Number(request.headers.get("Content-Length") || 0);

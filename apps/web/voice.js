@@ -6,6 +6,7 @@
   const language = document.getElementById("voice-language");
   const voiceChoice = document.getElementById("voice-choice");
   const voicePreview = document.getElementById("voice-preview");
+  const voiceProviderCheck = document.getElementById("voice-provider-check");
   const form = document.getElementById("chat-form");
   const input = document.getElementById("chat-input");
   if (!core || !button || !form || !input) return;
@@ -557,6 +558,7 @@
     } catch (error) {
       if (generation !== speechGeneration) return;
       console.warn("Megan selected voice failed; using local/device fallback:", error);
+      if (selectedVoiceSetting().startsWith("elevenlabs:")) setStatus("Archer unavailable: " + (error.message || "unknown error") + " Using local Kokoro fallback.");
       try {
         if (selectedVoiceSetting().startsWith("elevenlabs:")) {
           await speakWithKokoro(text, "bm_george", generation);
@@ -596,6 +598,20 @@
     setStatus(voiceChoice.value.startsWith("elevenlabs:")
       ? "Archer selected. Cloud speech is used when configured; Kokoro remains the fallback."
       : "Megan’s voice selection saved on this device.");
+  });
+  voiceProviderCheck?.addEventListener("click", async () => {
+    voiceProviderCheck.disabled = true;
+    setStatus("Checking ElevenLabs connection without generating speech…");
+    try {
+      const response = await fetch("/api/voice/elevenlabs/status", { credentials: "same-origin" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.detail || "Connection check failed.");
+      setStatus(result.message || "ElevenLabs connection check completed.");
+    } catch (error) {
+      setStatus(error.message || "Could not check the ElevenLabs connection.");
+    } finally {
+      voiceProviderCheck.disabled = false;
+    }
   });
   voicePreview?.addEventListener("click", () => { prepareAudioOutput(); speak("Hello. I'm Megan. This is the voice you selected for me."); });
   refreshVoiceChoices();
