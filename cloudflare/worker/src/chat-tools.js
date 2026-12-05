@@ -27,6 +27,7 @@ function safeText(value, max = 300) {
 
 export async function fetchGoogleChatContext({
   intents,
+  message = "",
   grantedScopes,
   getAccessToken,
   fetchImpl = fetch,
