@@ -207,6 +207,35 @@ export async function connectWorkspaceWhatsApp({
   };
 }
 
+async function readBoundedBody(request, limit) {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    throw fail("WhatsApp webhook body could not be read.", 400);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
 async function verifyMetaSignature(rawBody, signature, appSecret) {
   if (typeof signature !== "string" || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return false;
   const key = await crypto.subtle.importKey(
@@ -287,8 +316,8 @@ export async function handleWorkspaceWhatsAppWebhook({
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
   if (declaredLength > 128_000) return new Response("Payload too large", { status: 413 });
-  const rawBody = await request.arrayBuffer();
-  if (rawBody.byteLength > 128_000) return new Response("Payload too large", { status: 413 });
+  const rawBody = await readBoundedBody(request, 128_000);
+  if (!rawBody) return new Response("Payload too large", { status: 413 });
   const signature = request.headers.get("X-Hub-Signature-256") || "";
   if (!await verifyMetaSignature(rawBody, signature, appSecret)) {
     return new Response("Invalid signature", { status: 401 });
@@ -420,13 +449,17 @@ export async function sendApprovedWhatsAppText({
   const providerMessageId = typeof result?.messages?.[0]?.id === "string" ? result.messages[0].id : "";
   if (!providerMessageId) throw fail("Meta accepted no identifiable message. Delivery status is unknown; check the conversation before retrying.", 502);
   const timestamp = now.toISOString();
-  await db.prepare(
-    "INSERT OR IGNORE INTO tenant_whatsapp_messages(id,provider_message_id,tenant_id,direction,wa_id,contact_name,encrypted_text,message_type,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)"
-  ).bind(
-    crypto.randomUUID(), providerMessageId, tenantId, "outbound", recipient, null,
-    await encryptProviderSecret(text, encryptionKey), "text",
-    result?.messages?.[0]?.message_status || "accepted", timestamp, timestamp
-  ).run();
+  try {
+    await db.prepare(
+      "INSERT OR IGNORE INTO tenant_whatsapp_messages(id,provider_message_id,tenant_id,direction,wa_id,contact_name,encrypted_text,message_type,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)"
+    ).bind(
+      crypto.randomUUID(), providerMessageId, tenantId, "outbound", recipient, null,
+      await encryptProviderSecret(text, encryptionKey), "text",
+      result?.messages?.[0]?.message_status || "accepted", timestamp, timestamp
+    ).run();
+  } catch {
+    throw fail("Meta accepted the WhatsApp message, but Megan could not save its delivery record. Check the conversation before attempting another send.", 504);
+  }
   return {
     provider_message_id: providerMessageId,
     status: result?.messages?.[0]?.message_status || "accepted",
