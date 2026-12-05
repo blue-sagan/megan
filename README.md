@@ -66,7 +66,8 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | GitHub | Per-workspace encrypted fine-grained token connector for selected repositories; read-only metadata, issues, pull requests, branches and recent commits |
 | Cloudflare | Per-workspace encrypted API token connector for read-only Worker metadata and deployment history; workspace owner/admin must connect a scoped token |
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
-| Microsoft Outlook, WhatsApp | Not connected; provider authorization and action controls still to implement |
+| Microsoft Outlook | Per-workspace Entra app registration and OAuth connector; read-only inbox previews and calendar events; owner/admin must configure and authorize |
+| WhatsApp | Not connected; official WhatsApp Business provider authorization and approved-action controls still to implement |
 | Slack | Not connected |
 | External sending/submission/purchases | Approval queue only; executors are not enabled |
 | Megan Windows desktop client | Electron installer in the desktop release workflow; native Windows automation and offline mode remain deferred |
@@ -128,6 +129,29 @@ To connect:
 The connector uses the authenticated GET /api/integrations/supabase/status and GET /api/integrations/supabase/projects routes, plus owner/admin-only POST /api/integrations/supabase/connect and DELETE /api/integrations/supabase credential-management routes. Migration 0011_supabase_connections.sql adds the tenant-scoped encrypted credential record. The Worker uses MEGAN_INTEGRATION_ENCRYPTION_KEY when configured, otherwise it reuses MEGAN_PROVIDER_ENCRYPTION_KEY or GOOGLE_TOKEN_ENCRYPTION_KEY. These are 32-byte Base64URL encryption keys. Existing Worker secrets can be reused; a new key is not required when a compatible key is already configured. Never put tokens or encryption keys in Git, browser storage, ordinary variables or chat.
 
 Supabase documentation: [scoped Personal Access Tokens](https://supabase.com/docs/guides/platform/personal-access-tokens), [list projects API](https://supabase.com/docs/reference/api/v1-list-all-projects).
+## Microsoft Outlook workspace connector
+
+Megan supports one Microsoft Entra app registration per workspace. This keeps each workspace's client ID, encrypted client secret and encrypted Microsoft refresh token isolated. The OAuth flow uses authorization code + PKCE, a hashed, short-lived, single-use state bound to the signed-in Google user, and the fixed Web redirect URI:
+
+`https://megan.melyqratech.site/api/workspace/microsoft/callback`
+
+### Configure the Entra application
+
+1. In [Microsoft Entra admin center](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), create an app registration. Choose the supported account types that match the workspace (the `common` authority supports work/school and personal Microsoft accounts; `organizations` or `consumers` restricts it).
+2. Under **Authentication → Add a platform → Web**, register the redirect URI shown above. This is a server-side web OAuth callback, not a browser SPA redirect.
+3. Under **Certificates & secrets**, create a client secret and copy its **Value** (not the secret ID). The secret is entered into Megan's secure Connections form and encrypted in the workspace D1 record. Never put it in chat, source control or a public browser setting.
+4. Under **API permissions → Microsoft Graph → Delegated permissions**, add `User.Read`, `Mail.Read` and `Calendars.ReadBasic`. The OpenID scopes `openid`, `profile`, `email` and `offline_access` are also requested at sign-in. Do not add `Mail.Send`, `Mail.ReadWrite`, `Calendars.Read` or `Calendars.ReadWrite` for this read-only connector. An organization's administrator may need to approve its tenant's consent policy.
+5. In Megan, open **Account → Connections → Microsoft Outlook**, enter the Application (client) ID, client secret Value, and authority (`common`, `organizations`, `consumers`, or a tenant ID), then choose **Connect Microsoft** and complete the Microsoft sign-in/consent screen.
+
+### What the connector can do
+
+- Read a bounded inbox preview (subject, sender, date, read state and short body preview). It does not download full message bodies or attachments, and it cannot send, draft, move or delete messages.
+- Read basic calendar event metadata for the next 30 days (subject, time, time zone, location and an Outlook link). It does not create, edit or delete events.
+- Refresh and rotate tokens server-side. Disconnect deletes the workspace's encrypted client secret, refresh token and pending OAuth states.
+
+The Graph endpoints use HTTPS GET only, fixed Microsoft Graph origin, redirects rejected, explicit timeouts and sanitized output. App credentials, refresh tokens and the PKCE verifier are encrypted using the existing 256-bit integration key. D1 migration `0014_workspace_microsoft_connections.sql` adds the tenant-owned credential, OAuth state and connection tables. Connect/disconnect are restricted to workspace owners/admins and every route requires the signed-in Google session.
+
+Microsoft documentation: [Register an application](https://learn.microsoft.com/en-us/graph/auth-register-app-v2), [authorization code flow](https://learn.microsoft.com/en-us/graph/auth-v2-user), [list messages and permissions](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0), [calendarView and least-privileged permission](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview?view=graph-rest-1.0), [Calendars.ReadBasic permission](https://learn.microsoft.com/en-us/graph/permissions-reference?view=graph-rest-1.0).
 ## Cloudflare and model usage
 
 The Worker source and deployment configuration live in `cloudflare/worker`. Production uses a dedicated Megan D1 database, a restricted Access app and the AI binding. No Melyqra Pay or iHotel resources are reused.

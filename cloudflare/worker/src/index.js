@@ -11,6 +11,7 @@ import { cloudflareConnectionStatus, listCloudflareWorkers, listCloudflareDeploy
 import { supabaseConnectionStatus, connectSupabase, listSupabaseProjects, disconnectSupabase } from "./supabase.js";
 import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepositories, listWorkspaceGitHubIssues, listWorkspaceGitHubPullRequests, listWorkspaceGitHubBranches, listWorkspaceGitHubCommits, disconnectWorkspaceGitHub } from "./workspace-github.js";
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
+import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { claimAction, completeAction, recoverStaleActions } from "./task-runner.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
@@ -691,7 +692,9 @@ async function handleApi(request, env, identity, url, options = {}) {
       (pathname === "/api/workspace/github/connect" && method === "POST") ||
       (pathname === "/api/workspace/github" && method === "DELETE") ||
       (pathname === "/api/workspace/cloudflare/connect" && method === "POST") ||
-      (pathname === "/api/workspace/cloudflare" && method === "DELETE");
+      (pathname === "/api/workspace/cloudflare" && method === "DELETE") ||
+      (pathname === "/api/workspace/microsoft/connect" && method === "POST") ||
+      (pathname === "/api/workspace/microsoft" && method === "DELETE");
     if (sharedSettingsMutation && !canManageWorkspaceSettings(workspaceRole)) {
       return errorResponse("Only workspace owners and admins can change shared integrations or AI provider settings.", 403);
     }
@@ -963,6 +966,87 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/workspace/microsoft/status" && method === "GET") {
+    try {
+      const db = await requireDatabase(env);
+      const [app, connection] = await Promise.all([
+        db.prepare("SELECT client_id,encrypted_client_secret FROM tenant_microsoft_app_credentials WHERE tenant_id=?").bind(identity.id).first(),
+        db.prepare("SELECT encrypted_refresh_token,email,display_name FROM tenant_microsoft_connections WHERE tenant_id=?").bind(identity.id).first()
+      ]);
+      return json(workspaceMicrosoftStatus(app, connection));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft connection status is unavailable.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/connect" && method === "POST") {
+    try {
+      const body = await readJson(request, 8192);
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      const result = await startWorkspaceMicrosoftOAuth({
+        db: await requireDatabase(env),
+        tenantId: identity.id,
+        userId: identity.userId,
+        clientId: body.client_id,
+        clientSecret: body.client_secret,
+        authority: body.authority || "common",
+        encryptionKey
+      });
+      return json(result, 201);
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft OAuth could not be started.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/callback" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return await completeWorkspaceMicrosoftOAuth({
+        request, db: await requireDatabase(env), tenantId: identity.id,
+        userId: identity.userId, encryptionKey, fetchImpl: options.fetchImpl || fetch
+      });
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft sign-in could not be completed.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/messages" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftMessages({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        top: searchParams.get("top") || 10, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Outlook messages could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft/calendar/events" && method === "GET") {
+    try {
+      const encryptionKey = decodeProviderEncryptionKey(
+        env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+      );
+      return json(await listWorkspaceMicrosoftCalendarEvents({
+        db: await requireDatabase(env), tenantId: identity.id, encryptionKey,
+        days: searchParams.get("days") || 30, fetchImpl: options.fetchImpl || fetch
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Outlook calendar events could not be loaded.", error.status || 500);
+    }
+  }
+  if (pathname === "/api/workspace/microsoft" && method === "DELETE") {
+    try {
+      return json(await disconnectWorkspaceMicrosoft({
+        db: await requireDatabase(env), tenantId: identity.id
+      }));
+    } catch (error) {
+      return errorResponse(error.message || "Microsoft connection could not be removed.", error.status || 500);
+    }
+  }
+
   if (pathname === "/api/health" && method === "GET") {
     const db = await requireDatabase(env);
     const settings = await db.prepare("SELECT provider,model FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first();
@@ -1062,6 +1146,18 @@ async function handleApi(request, env, identity, url, options = {}) {
         // Keep the capability manifest usable while an optional connector migration is not yet applied.
       }
     }
+    let workspaceMicrosoftApp = null;
+    let workspaceMicrosoftConnection = null;
+    if (env.DB) {
+      try {
+        [workspaceMicrosoftApp, workspaceMicrosoftConnection] = await Promise.all([
+          env.DB.prepare("SELECT client_id,encrypted_client_secret FROM tenant_microsoft_app_credentials WHERE tenant_id=?").bind(identity.id).first(),
+          env.DB.prepare("SELECT encrypted_refresh_token,email,display_name FROM tenant_microsoft_connections WHERE tenant_id=?").bind(identity.id).first()
+        ]);
+      } catch {
+        // Keep the capability manifest usable before the optional Microsoft migration is applied.
+      }
+    }
     const tenantSettings = env.DB
       ? await env.DB.prepare("SELECT provider FROM tenant_ai_settings WHERE tenant_id=?").bind(identity.id).first()
       : null;
@@ -1091,7 +1187,7 @@ async function handleApi(request, env, identity, url, options = {}) {
           ? "workspace_read_only"
           : (isPlatformOwner && cloudflareConnectionStatus(env).connected ? "platform_owner_read_only" : "not_connected"),
         supabase: supabaseConnectionStatus(supabaseCredential).connected ? "management_api_readonly" : "not_connected",
-        outlook: "not_connected",
+        outlook: workspaceMicrosoftStatus(workspaceMicrosoftApp, workspaceMicrosoftConnection).connected ? "microsoft_graph_readonly" : "not_connected",
         whatsapp: "not_connected",
         slack: "not_connected"
       },

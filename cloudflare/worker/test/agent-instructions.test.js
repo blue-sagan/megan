@@ -16,6 +16,8 @@ test("the platform master guide is a shared default covering the core execution 
     "read-only permissions",
     "when a workspace Cloudflare API token is connected",
     "cannot download script source, view secrets or make changes to Workers",
+    "delegated Mail.Read and Calendars.ReadBasic only",
+    "cannot send mail, create drafts in Outlook",
     "inspect only authorized project metadata",
     "Database rows, schemas, SQL, Auth, Storage, Edge Functions",
     "Approval required",
