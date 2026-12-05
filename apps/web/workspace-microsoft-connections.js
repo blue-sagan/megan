@@ -50,7 +50,7 @@
     try{
       const status=await request("/api/workspace/microsoft/status");
       setConnected(Boolean(status.connected),Boolean(status.configured),status.email,status.display_name);
-      notice(status.connected?"Microsoft Outlook is connected. Megan can read message previews and calendar events only.":status.configured?"Microsoft app credentials are saved. Connect the account to finish setup.":"Add a Microsoft Entra app registration to connect Outlook.");
+      notice(status.connected?"Microsoft is connected. Megan can read Outlook mail, calendar events, To Do tasks and contacts only.":status.configured?"Microsoft app credentials are saved. Connect the account to finish setup.":"Add a Microsoft Entra app registration to connect Outlook.");
     }catch(error){statusNode.textContent="Unavailable";detailNode.textContent=error.message;mailButton.disabled=true;calendarButton.disabled=true;tasksButton.disabled=true;contactsButton.disabled=true;disconnectButton.disabled=true;notice(error.message,true);}
   }
   async function loadMail(){
@@ -144,7 +144,7 @@
   if(params.get("microsoft")==="connected"||params.get("microsoft")==="denied"){
     const connected=params.get("microsoft")==="connected";
     window.history.replaceState({},"",window.location.pathname+window.location.hash);
-    document.dispatchEvent(new CustomEvent("megan:toast",{detail:connected?"Microsoft Outlook connected with read-only permissions.":"Microsoft connection was cancelled or denied."}));
+    document.dispatchEvent(new CustomEvent("megan:toast",{detail:connected?"Microsoft connected with read-only Mail, Calendar, To Do and Contacts permissions.":"Microsoft connection was cancelled or denied."}));
   }
   loadStatus();
 })();
