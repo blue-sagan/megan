@@ -21,7 +21,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Workers Static Assets serves the dashboard behind the Access boundary.
 - Workers AI provides conversation and task-preparation inference through the `AI` binding.
 - Dedicated D1 database `megan-assistant` stores tenant-scoped tasks, memories, chat history, audit events, memberships and encrypted provider credentials.
-- Both D1 migrations are applied.
+- D1 schema changes are versioned in the repository; the Cloudflare deployment workflow verifies the Worker, applies pending production migrations, then deploys the updated Worker and dashboard assets.
 - Custom hostname `megan.melyqratech.site` is attached to the Worker.
 
 ## Megan intelligence core
