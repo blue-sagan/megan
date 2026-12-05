@@ -52,3 +52,9 @@ test("dashboard follows the supplied Megan command-center composition", () => {
   assert.match(theme, /\.reference-command-center/);
   assert.match(theme, /\.reference-core-sphere/);
 });
+
+
+test("listening waveform is driven by the real microphone analyser rather than CSS animation", () => {
+  assert.match(voice, /getByteTimeDomainData\(samples\)/);
+  assert.ok(!theme.includes('.reference-core-sphere-wrap[data-core-state="listening"] .reference-core-wave i{animation:'), "CSS animation must not override the real microphone analyser");
+});
