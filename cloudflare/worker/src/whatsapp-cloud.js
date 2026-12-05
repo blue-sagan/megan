@@ -471,7 +471,6 @@ export async function disconnectWorkspaceWhatsApp({ db, tenantId }) {
   if (!db) throw fail("Workspace storage is unavailable.", 503);
   validateTenant(tenantId);
   await db.prepare("DELETE FROM tenant_whatsapp_messages WHERE tenant_id=?").bind(tenantId).run();
-  await db.prepare("DELETE FROM tenant_whatsapp_optouts WHERE tenant_id=?").bind(tenantId).run();
   await db.prepare("DELETE FROM tenant_whatsapp_credentials WHERE tenant_id=?").bind(tenantId).run();
   return { disconnected: true };
 }
