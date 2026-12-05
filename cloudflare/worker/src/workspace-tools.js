@@ -271,3 +271,20 @@ export async function executeApprovedWorkspaceTool({ tool, args, env, ownerId })
   }
   throw fail("This tool is not available for approval-based execution.", 403);
 }
+
+export async function getWorkspaceImageAsset({ files, ownerId, path } = {}) {
+  const owner = cleanOwner(ownerId);
+  const safePath = cleanPath(path);
+  if (!/^(generated-images|uploads)\/[a-zA-Z0-9._ -]+\.(?:jpe?g|png|webp)$/i.test(safePath)) {
+    throw fail("Only workspace image assets can be served here.", 415);
+  }
+  requireFiles(files, ["get"]);
+  const object = await files.get(owner + "/" + safePath);
+  if (!object) throw fail("Image not found in this workspace.", 404);
+  const contentType = String(object.httpMetadata?.contentType || "").toLowerCase().split(";")[0];
+  if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) throw fail("Unsupported workspace image type.", 415);
+  const size = Number(object.size);
+  if (Number.isFinite(size) && size > MAX_IMAGE_BYTES) throw fail("Workspace image exceeds the five-megabyte serving limit.", 413);
+  if (!object.body) throw fail("Workspace image data is unavailable.", 502);
+  return { body: object.body, contentType, size: Number.isFinite(size) ? size : null };
+}
