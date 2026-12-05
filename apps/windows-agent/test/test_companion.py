@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -12,8 +13,8 @@ class CompanionTests(unittest.TestCase):
     def test_token_storage_uses_protected_bytes_and_never_writes_plaintext(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "Megan" / "token.dpapi"
-            protector = lambda value: b"DPAPI:" + value
-            unprotector = lambda value: value.removeprefix(b"DPAPI:")
+            protector = lambda value: b"DPAPI:" + base64.b64encode(value)
+            unprotector = lambda value: base64.b64decode(value.removeprefix(b"DPAPI:"))
             token = "a" * 43
             companion.save_token_securely(token, path, protector)
             self.assertNotIn(token.encode(), path.read_bytes())
@@ -54,23 +55,38 @@ class CompanionTests(unittest.TestCase):
         self.assertEqual(api.call_args.kwargs["token"], "e" * 43)
 
     def test_rejects_shell_or_unknown_app_payloads_without_spawning(self):
-        for payload in [
-            {"app_id": "powershell", "command": "whoami"},
-            {"app_id": "notepad", "command": "powershell.exe"}
-        ]:
-            spawn = Mock()
-            api = Mock()
-            action = {
-                "id": "00000000-0000-4000-8000-000000000001",
-                "kind": "launch_app", "payload": payload, "lease_token": "f" * 43
-            }
-            result = companion.execute_claimed_action(
-                "https://megan.melyqratech.site", "g" * 43, action,
-                popen=spawn, system_name="Windows", request_fn=api
-            )
-            self.assertFalse(result)
-            spawn.assert_not_called()
-            self.assertFalse(api.call_args.args[2]["success"])
+        spawn = Mock()
+        api = Mock()
+        action = {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "kind": "launch_app",
+            "payload": {"app_id": "powershell", "command": "whoami"},
+            "lease_token": "f" * 43
+        }
+        result = companion.execute_claimed_action(
+            "https://megan.melyqratech.site", "g" * 43, action,
+            popen=spawn, system_name="Windows", request_fn=api
+        )
+        self.assertFalse(result)
+        spawn.assert_not_called()
+        self.assertFalse(api.call_args.args[2]["success"])
+
+    def test_ignores_injected_command_for_allowlisted_application(self):
+        spawn = Mock()
+        api = Mock()
+        action = {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "kind": "launch_app",
+            "payload": {"app_id": "notepad", "command": "powershell.exe -Command whoami"},
+            "lease_token": "f" * 43
+        }
+        result = companion.execute_claimed_action(
+            "https://megan.melyqratech.site", "g" * 43, action,
+            popen=spawn, system_name="Windows", request_fn=api
+        )
+        self.assertTrue(result)
+        spawn.assert_called_once_with(["notepad.exe"], shell=False, close_fds=True)
+        self.assertTrue(api.call_args.args[2]["success"])
 
     def test_rejects_actions_without_lease_or_non_launch_kind(self):
         for action in [
