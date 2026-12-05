@@ -1,7 +1,9 @@
 import {
   listWorkspaceGitHubRepositories,
   listWorkspaceGitHubIssues,
-  listWorkspaceGitHubPullRequests
+  listWorkspaceGitHubPullRequests,
+  listWorkspaceGitHubBranches,
+  listWorkspaceGitHubCommits
 } from "./workspace-github.js";
 import { listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments } from "./workspace-cloudflare.js";
 import { listSupabaseProjects } from "./supabase.js";
@@ -9,7 +11,7 @@ import { listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, l
 import { listWorkspaceWhatsAppMessages } from "./whatsapp-cloud.js";
 
 const CONNECTORS = Object.freeze({
-  github: { repositories: listWorkspaceGitHubRepositories, issues: listWorkspaceGitHubIssues, pullRequests: listWorkspaceGitHubPullRequests },
+  github: { repositories: listWorkspaceGitHubRepositories, issues: listWorkspaceGitHubIssues, pullRequests: listWorkspaceGitHubPullRequests, branches: listWorkspaceGitHubBranches, commits: listWorkspaceGitHubCommits },
   cloudflare: { workers: listWorkspaceCloudflareWorkers, deployments: listWorkspaceCloudflareDeployments },
   supabase: { projects: listSupabaseProjects },
   outlook: { messages: listWorkspaceMicrosoftMessages, events: listWorkspaceMicrosoftCalendarEvents, todoLists: listWorkspaceMicrosoftTodoLists, todoTasks: listWorkspaceMicrosoftTodoTasks, contacts: listWorkspaceMicrosoftContacts },
@@ -71,7 +73,11 @@ export async function fetchWorkspaceChatContext({
     try {
       if (service === "github") {
         const repository = extractRepository(message);
-        if (repository && (resourceKind === "read_github_pull_requests" || (!resourceKind && /\b(pull requests?|prs?)\b/i.test(message)))) {
+        if (repository && resourceKind === "read_github_branches") {
+          output.github = await connectors.github.branches({ ...options, repository });
+        } else if (repository && resourceKind === "read_github_commits") {
+          output.github = await connectors.github.commits({ ...options, repository });
+        } else if (repository && (resourceKind === "read_github_pull_requests" || (!resourceKind && /\b(pull requests?|prs?)\b/i.test(message)))) {
           output.github = await connectors.github.pullRequests({ ...options, repository });
         } else if (repository && (resourceKind === "read_github_issues" || (!resourceKind && /\bissues?\b/i.test(message)))) {
           output.github = await connectors.github.issues({ ...options, repository });
