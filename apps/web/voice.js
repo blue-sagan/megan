@@ -4,6 +4,8 @@
   const stopButton = document.getElementById("voice-stop");
   const status = document.getElementById("voice-status");
   const language = document.getElementById("voice-language");
+  const voiceChoice = document.getElementById("voice-choice");
+  const voicePreview = document.getElementById("voice-preview");
   const form = document.getElementById("chat-form");
   const input = document.getElementById("chat-input");
   if (!core || !button || !form || !input) return;
@@ -24,6 +26,47 @@
 
   function selectedLanguage() {
     return language?.value || navigator.language || "en-US";
+  }
+
+  const VOICE_STORAGE_KEY = "megan-selected-speech-voice";
+
+  function savedVoiceURI() {
+    try { return localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch { return ""; }
+  }
+
+  function availableVoices() {
+    try { return window.speechSynthesis?.getVoices?.() || []; } catch { return []; }
+  }
+
+  function refreshVoiceChoices() {
+    if (!voiceChoice) return;
+    const voices = availableVoices();
+    const saved = savedVoiceURI();
+    const selected = core.selectVoice(voices, selectedLanguage(), saved);
+    voiceChoice.replaceChildren();
+    if (!voices.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No system voices available";
+      voiceChoice.append(option);
+      voiceChoice.disabled = true;
+      if (voicePreview) voicePreview.disabled = true;
+      return;
+    }
+    voiceChoice.disabled = false;
+    if (voicePreview) voicePreview.disabled = false;
+    for (const voice of voices) {
+      const option = document.createElement("option");
+      option.value = voice.voiceURI || "";
+      option.textContent = core.voiceOptionLabel(voice);
+      voiceChoice.append(option);
+    }
+    if (selected?.voiceURI) voiceChoice.value = selected.voiceURI;
+    if (!voiceChoice.value && voices[0]) voiceChoice.value = voices[0].voiceURI || "";
+  }
+
+  function selectedVoice() {
+    return core.selectVoice(availableVoices(), selectedLanguage(), voiceChoice?.value || savedVoiceURI());
   }
 
   function setLaunchLabel(value) {
@@ -190,9 +233,7 @@
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = selectedLanguage();
-    const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find(voice => voice.lang.toLowerCase() === utterance.lang.toLowerCase())
-      || voices.find(voice => voice.lang.toLowerCase().startsWith(utterance.lang.split("-")[0].toLowerCase()));
+    const preferred = selectedVoice();
     if (preferred) utterance.voice = preferred;
     utterance.onstart = () => { speaking = true; setStatus("Megan is speaking…"); };
     utterance.onend = () => {
@@ -207,6 +248,16 @@
   }
 
   button.addEventListener("click", () => listening ? stopListening() : startListening());
+  voiceChoice?.addEventListener("change", () => {
+    try { localStorage.setItem(VOICE_STORAGE_KEY, voiceChoice.value); } catch {}
+    setStatus("Megan’s speaking voice saved on this device.");
+  });
+  voicePreview?.addEventListener("click", () => speak("Hello. I'm Megan. This is the voice you selected for me."));
+  refreshVoiceChoices();
+  window.speechSynthesis?.addEventListener?.("voiceschanged", refreshVoiceChoices);
+  if (window.speechSynthesis && !availableVoices().length) {
+    window.setTimeout?.(refreshVoiceChoices, 500);
+  }
   stopButton?.addEventListener("click", () => {
     window.speechSynthesis?.cancel();
     speaking = false;
