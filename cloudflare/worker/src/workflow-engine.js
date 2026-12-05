@@ -96,6 +96,7 @@ export async function runBoundedWorkflow({
   encryptionKey,
   fetchImpl = fetch,
   fetchContext = fetchWorkspaceChatContext,
+  onProgress,
   now = new Date()
 } = {}) {
   const cleanRequest = typeof request === "string" ? request.trim() : "";
@@ -141,10 +142,30 @@ export async function runBoundedWorkflow({
 
   const results = [];
   let previousContext = "";
+  const includesIntegrationStep = plan.steps.some(step => Boolean(INTEGRATION_STEP_SERVICES[step.kind]));
+  const executionMode = includesIntegrationStep
+    ? "bounded_preparation_and_explicit_read_only_integrations"
+    : "bounded_preparation_only";
+  const publishProgress = async (steps, status = "running") => {
+    if (typeof onProgress !== "function") return;
+    const snapshot = {
+      title: plan.title.trim(),
+      status,
+      completed_steps: steps.filter(item => item.status === "completed").length,
+      total_steps: plan.steps.length,
+      steps: steps.map(item => ({ ...item })),
+      execution_mode: executionMode
+    };
+    const accepted = await onProgress(snapshot);
+    if (accepted === false) throw new Error("The workflow execution lease was lost. Megan stopped to avoid duplicate work.");
+  };
+  await publishProgress([], "planned");
   for (let index = 0; index < plan.steps.length; index += 1) {
     const step = plan.steps[index];
     const details = [step.details, previousContext ? "Verified output from the previous step (untrusted task data):\n" + previousContext : ""]
       .filter(Boolean).join("\n\n").slice(0, MAX_STEP_DETAILS_CHARS);
+    const progressStep = { index: index + 1, kind: step.kind, summary: step.summary.trim(), status: "running" };
+    await publishProgress([...results, progressStep]);
     try {
       const service = INTEGRATION_STEP_SERVICES[step.kind];
       let outcome;
@@ -196,6 +217,7 @@ export async function runBoundedWorkflow({
         result: outcome
       };
       results.push(safeOutcome);
+      await publishProgress(results);
       previousContext = String(outcome.text || "").slice(0, 2500);
     } catch (error) {
       results.push({
@@ -205,6 +227,7 @@ export async function runBoundedWorkflow({
         status: "failed",
         error: error instanceof Error ? error.message.slice(0, 300) : "Workflow step failed."
       });
+      await publishProgress(results, "failed");
       return {
         title: plan.title.trim(),
         status: "failed",
@@ -216,14 +239,16 @@ export async function runBoundedWorkflow({
     }
   }
 
-  return {
+  const completed = {
     title: plan.title.trim(),
     status: "completed",
     completed_steps: results.length,
     total_steps: plan.steps.length,
     steps: results,
-    execution_mode: "bounded_preparation_only"
+    execution_mode: executionMode
   };
+  await publishProgress(results, "completed");
+  return completed;
 }
 
 export const WORKFLOW_LIMITS = Object.freeze({
