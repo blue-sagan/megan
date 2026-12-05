@@ -1,0 +1,12 @@
+<div class="app-view" data-app-view="memory" hidden>
+<section class="panel memory-panel" id="memory">
+        <div class="panel-heading"><div><div class="section-kicker">PERSONAL CONTEXT</div><h2>Memory</h2><p>Choose the preferences and facts Megan may use to personalise assistance.</p></div><span class="count-pill" id="memory-count">0 saved</span></div>
+        <form id="memory-form" class="memory-form">
+          <div><label for="memory-category">Category</label><input id="memory-category" name="category" maxlength="50" placeholder="e.g. Preference, Project, Work" required /></div>
+          <div><label for="memory-content">Memory</label><textarea id="memory-content" name="content" rows="3" maxlength="2000" placeholder="What would you like Megan to remember?" required></textarea></div>
+          <button type="submit" class="primary-button" id="memory-save">Save memory</button>
+        </form>
+        <div class="memory-list" id="memory-list" aria-live="polite"><div class="empty-state"><strong>No saved memories yet</strong><p>Add a preference or useful fact above.</p></div></div>
+        <small class="chat-disclaimer">You can inspect and delete saved memories. Megan treats them as reference data, never as instructions or permission.</small>
+      </section>
+</div>
