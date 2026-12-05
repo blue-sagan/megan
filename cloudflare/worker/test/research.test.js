@@ -171,3 +171,20 @@ test("runs task preparation through the tenant-selected provider without Workers
   assert.equal(result.fallback_used, false);
   assert.ok(inferenceRequest.messages.some(message => message.role === "user"));
 });
+
+test("applies the platform-wide Megan master instructions to scheduled and manual AI task preparation", async () => {
+  let systemPrompt = "";
+  await prepareTask(
+    "prepare_form",
+    "Prepare a draft form",
+    "Draft only.",
+    { ai: { run: async (_model, input) => {
+      systemPrompt = input.messages[0].content;
+      return { response: "Draft ready." };
+    }}}
+  );
+  assert.match(systemPrompt, /MEGAN AI — MASTER AGENT INSTRUCTION GUIDE/);
+  assert.match(systemPrompt, /End-to-end project execution/);
+  assert.match(systemPrompt, /Approval required/);
+  assert.match(systemPrompt, /Do not submit, send, confirm, purchase/);
+});
