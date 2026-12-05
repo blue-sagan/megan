@@ -1,4 +1,5 @@
 import { prepareTask } from "./research.js";
+import { runWithModelFallback } from "./ai-core.js";
 
 const MAX_WORKFLOW_STEPS = 5;
 const MAX_REQUEST_CHARS = 2000;
@@ -84,14 +85,14 @@ export async function runBoundedWorkflow({
     throw new Error("No AI model is connected to this workspace.");
   }
 
-  const planning = await infer({
+  const planRequest = {
     messages: [
       {
         role: "system",
         content: [
           "You are Megan's bounded workflow planner.",
           "Convert the user's request into a small ordered workflow of at most five steps.",
-          "Return only valid JSON with this exact shape: {\"title\":\"...\",\"steps\":[{\"kind\":\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews\",\"summary\":\"...\",\"details\":\"...\"}]}",
+          "Return only valid JSON with this exact shape: {\\"title\\":\\"...\\",\\"steps\\":[{\\"kind\\":\\"research_web|compare_prices|prepare_form|prepare_booking|prepare_expense_report|draft_reply|summarize_reviews\\",\\"summary\\":\\"...\\",\\"details\\":\\"...\\"}]}",
           "Only use the listed step kinds. Every step must be research, read-only analysis, or draft preparation.",
           "Never plan sending messages, accessing private accounts, changing files, running commands, booking, submitting forms, purchasing, publishing, deleting, or changing production systems.",
           "Keep the plan minimal and order dependent steps logically. Do not include markdown fences or commentary."
@@ -101,7 +102,10 @@ export async function runBoundedWorkflow({
     ],
     max_tokens: 900,
     temperature: 0.1
-  });
+  };
+  const planning = typeof infer === "function"
+    ? await infer(planRequest)
+    : await runWithModelFallback(ai, planRequest, { primaryModel: model, fallbackModel });
   const plan = parsePlan(planning);
   const validation = validateWorkflowPlan(plan);
   if (!validation.valid) throw new TypeError(validation.reason + " No workflow steps were executed.");
