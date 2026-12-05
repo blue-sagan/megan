@@ -3,6 +3,7 @@ const scripts = [
   "service-mode.js",
   "provider-connections.js",
   "github-connections.js",
+  "workspace-github-connections.js",
   "cloudflare-connections.js",
   "supabase-connections.js",
   "workspace-connections.js",
