@@ -264,3 +264,26 @@ test("rejects invalid WhatsApp recipients and message bodies before creating an 
   assert.equal(response.status, 422);
   assert.equal(db.action, null);
 });
+
+
+test("stores Windows app launches as tenant-owned pending approvals using a strict allowlist", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "launch_app",
+    payload: { app_id: "notepad", command: "powershell.exe -Command whoami" }
+  });
+  const action = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(action.status, "pending_approval");
+  assert.equal(action.decision, "requires_approval");
+  assert.deepEqual(action.payload, { app_id: "notepad" });
+  assert.equal(db.action.owner_id, "user-subject-123");
+});
+
+test("rejects arbitrary shell commands and unknown Windows apps before creating an action", async () => {
+  const { response, db } = await createAuthenticatedTask({
+    kind: "launch_app",
+    payload: { app_id: "powershell", command: "whoami" }
+  });
+  assert.equal(response.status, 422);
+  assert.equal(db.action, null);
+});
