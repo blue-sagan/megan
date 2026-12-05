@@ -892,9 +892,11 @@ test("workspace file list and read routes are authenticated and tenant-scoped", 
 });
 
 test("workspace file routes reject unauthenticated access", async () => {
+  const fixture = await createAccessFixture();
   const response = await handleRequest(
     new Request("https://agent.example.test/api/workspace/files"),
-    { FILES: { async list() { return { objects: [] }; } } }
+    { ...fixture.env, FILES: { async list() { return { objects: [] }; } } },
+    { fetchImpl: fixture.fetchImpl }
   );
   assert.equal(response.status, 401);
 });
