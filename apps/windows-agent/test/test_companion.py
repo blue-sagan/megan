@@ -191,7 +191,7 @@ class PcControlTests(unittest.TestCase):
     def test_desktop_action_dispatch_rejects_shell_and_unknown_operations(self):
         with self.assertRaises(RuntimeError):
             companion.execute_pc_action("run_command", {"command": "whoami"})
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(PermissionError):
             companion.execute_pc_action("install_software", {"path": "anything"}, decision="auto")
 
 
