@@ -21,7 +21,13 @@ const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
 const now = new Date("2026-12-05T12:00:00.000Z");
 
 class WhatsAppDatabase {
-  constructor() { this.credential = null; this.messages = new Map(); this.statements = []; }
+  constructor() {
+    this.credential = null;
+    this.messages = new Map();
+    this.statements = [];
+    this.action = null;
+    this.optedOut = new Set();
+  }
   prepare(sql) {
     const db = this;
     return {
@@ -30,6 +36,18 @@ class WhatsAppDatabase {
       async first() {
         db.statements.push({ sql, values: this.values });
         const v = this.values;
+        if (sql.includes("SELECT opted_out_at FROM tenant_whatsapp_optouts")) {
+          return db.optedOut.has(v[1]) ? { opted_out_at: now.toISOString() } : null;
+        }
+        if (sql.includes("SELECT COUNT(*) AS count FROM tenant_whatsapp_messages")) {
+          const since = sql.includes("wa_id=?") ? v[2] : v[1];
+          const recipient = sql.includes("wa_id=?") ? v[1] : null;
+          const count = [...db.messages.values()].filter(message =>
+            message.tenant_id === v[0] && message.direction === "outbound" &&
+            (!recipient || message.wa_id === recipient) && message.created_at >= since
+          ).length;
+          return { count };
+        }
         if (sql.includes("FROM actions") && sql.includes("execution_token = ?")) {
           const [actionId, ownerId, leaseToken] = v;
           const action = db.action;
@@ -43,7 +61,7 @@ class WhatsAppDatabase {
         if (sql.includes("tenant_whatsapp_credentials") && sql.includes("tenant_id = ?")) {
           return db.credential?.tenant_id === v[0] ? db.credential : null;
         }
-        if (sql.includes("tenant_whatsapp_messages") && sql.includes("direction = 'inbound'")) {
+        if (sql.includes("tenant_whatsapp_messages") && sql.includes("direction='inbound'")) {
           return [...db.messages.values()].filter(m =>
             m.tenant_id === v[0] && m.wa_id === v[1] && m.direction === "inbound" && m.created_at >= v[2]
           ).sort((a,b) => b.created_at.localeCompare(a.created_at))[0] || null;
@@ -79,6 +97,11 @@ class WhatsAppDatabase {
               status: v[8], created_at: v[9], updated_at: v[10]
             });
           }
+        }
+        if (sql.includes("INSERT INTO tenant_whatsapp_optouts")) db.optedOut.add(v[1]);
+        if (sql.includes("DELETE FROM tenant_whatsapp_optouts")) {
+          if (v.length === 1) db.optedOut.clear();
+          else db.optedOut.delete(v[1]);
         }
         if (sql.includes("DELETE FROM tenant_whatsapp_credentials")) db.credential = null;
         if (sql.includes("UPDATE tenant_whatsapp_messages")) {
@@ -318,4 +341,46 @@ test("disconnect removes workspace WhatsApp credentials and encrypted message hi
   });
   assert.deepEqual(await disconnectWorkspaceWhatsApp({db,tenantId}),{disconnected:true});
   assert.equal(db.credential,null);
+  assert.equal(db.optedOut.size,0);
+});
+
+
+test("blocks sends after a contact opts out", async () => {
+  const db = new WhatsAppDatabase();
+  await connectWorkspaceWhatsApp({
+    db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
+    webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
+  });
+  db.optedOut.add("15551234567");
+  db.action = {
+    id:"action-opted-out", owner_id:tenantId, kind:"send_whatsapp_message",
+    decision:"requires_approval", status:"executing", execution_token:"lease-opted-out"
+  };
+  db.messages.set("wamid.optout-window", {
+    id:"row-in",provider_message_id:"wamid.optout-window",tenant_id:tenantId,direction:"inbound",
+    wa_id:"15551234567",contact_name:"Alex",encrypted_text:"unused",message_type:"text",
+    status:"received",created_at:new Date(now.getTime()-60*60*1000).toISOString()
+  });
+  let calls=0;
+  await assert.rejects(() => sendApprovedWhatsAppText({
+    db, tenantId, actionId:"action-opted-out", leaseToken:"lease-opted-out",
+    payload:{to:"15551234567",text:"Please reply"}, encryptionKey, now,
+    fetchImpl:async()=>{calls++;return metaResponse("send");}
+  }), error => error.status === 403);
+  assert.equal(calls,0);
+});
+
+test("requires a current tenant-owned approved action lease before contacting Meta", async () => {
+  const db = new WhatsAppDatabase();
+  await connectWorkspaceWhatsApp({
+    db, tenantId, appId, appSecret, accessToken, wabaId, phoneNumberId,
+    webhookVerifyToken: verifyToken, encryptionKey, fetchImpl: metaResponse, now
+  });
+  let calls=0;
+  await assert.rejects(() => sendApprovedWhatsAppText({
+    db, tenantId, actionId:"unapproved-action", leaseToken:"invented-lease",
+    payload:{to:"15551234567",text:"Hello"}, encryptionKey, now,
+    fetchImpl:async()=>{calls++;return metaResponse("send");}
+  }), error => error.status === 403);
+  assert.equal(calls,0);
 });
