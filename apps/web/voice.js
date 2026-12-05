@@ -10,6 +10,12 @@
   const input = document.getElementById("chat-input");
   if (!core || !button || !form || !input) return;
 
+  const VOICE_STORAGE_KEY = "megan-selected-speech-voice";
+  const DEFAULT_OPEN_VOICE = "kokoro:af_heart";
+  const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+  const KOKORO_MODULE = "https://esm.sh/kokoro-js@1.2.1?bundle";
+  const discardedRecorders = new WeakSet();
+
   let listening = false;
   let waitingForCommand = false;
   let sessionActive = false;
@@ -17,6 +23,11 @@
   let stream = null;
   let recorder = null;
   let segmentTimer = null;
+  let resumeTimer = null;
+  let kokoroPromise = null;
+  let kokoro = null;
+  let speechAudioContext = null;
+  let speechAudioSource = null;
 
   function setStatus(message) {
     if (status) status.textContent = message;
@@ -28,45 +39,58 @@
     return language?.value || navigator.language || "en-US";
   }
 
-  const VOICE_STORAGE_KEY = "megan-selected-speech-voice";
-
-  function savedVoiceURI() {
-    try { return localStorage.getItem(VOICE_STORAGE_KEY) || ""; } catch { return ""; }
+  function savedVoiceId() {
+    try { return localStorage.getItem(VOICE_STORAGE_KEY) || DEFAULT_OPEN_VOICE; }
+    catch { return DEFAULT_OPEN_VOICE; }
   }
 
   function availableVoices() {
-    try { return window.speechSynthesis?.getVoices?.() || []; } catch { return []; }
+    try { return window.speechSynthesis?.getVoices?.() || []; }
+    catch { return []; }
   }
 
   function refreshVoiceChoices() {
     if (!voiceChoice) return;
-    const voices = availableVoices();
-    const saved = savedVoiceURI();
-    const selected = core.selectVoice(voices, selectedLanguage(), saved);
+    const saved = savedVoiceId();
+    const catalog = core.openVoiceCatalog();
+    const systemVoices = availableVoices();
     voiceChoice.replaceChildren();
-    if (!voices.length) {
+
+    const openGroup = document.createElement("optgroup");
+    openGroup.label = "Open-source neural voices · Kokoro";
+    for (const voice of catalog) {
       const option = document.createElement("option");
-      option.value = "";
-      option.textContent = "No system voices available";
-      voiceChoice.append(option);
-      voiceChoice.disabled = true;
-      if (voicePreview) voicePreview.disabled = true;
-      return;
+      option.value = "kokoro:" + voice.id;
+      option.textContent = voice.name + " · " + voice.accent + " · " + voice.style;
+      openGroup.append(option);
     }
-    voiceChoice.disabled = false;
+    voiceChoice.append(openGroup);
+
+    const systemGroup = document.createElement("optgroup");
+    systemGroup.label = "Device voices";
+    for (const voice of systemVoices) {
+      const option = document.createElement("option");
+      option.value = "system:" + (voice.voiceURI || voice.name);
+      option.textContent = core.voiceOptionLabel(voice) + " · device";
+      systemGroup.append(option);
+    }
+    if (systemVoices.length) voiceChoice.append(systemGroup);
+
+    const legacySystem = systemVoices.find(voice => voice.voiceURI === saved);
+    voiceChoice.value = legacySystem ? "system:" + (legacySystem.voiceURI || legacySystem.name) : saved;
+    if (!voiceChoice.value) voiceChoice.value = DEFAULT_OPEN_VOICE;
     if (voicePreview) voicePreview.disabled = false;
-    for (const voice of voices) {
-      const option = document.createElement("option");
-      option.value = voice.voiceURI || "";
-      option.textContent = core.voiceOptionLabel(voice);
-      voiceChoice.append(option);
-    }
-    if (selected?.voiceURI) voiceChoice.value = selected.voiceURI;
-    if (!voiceChoice.value && voices[0]) voiceChoice.value = voices[0].voiceURI || "";
   }
 
-  function selectedVoice() {
-    return core.selectVoice(availableVoices(), selectedLanguage(), voiceChoice?.value || savedVoiceURI());
+  function selectedVoiceSetting() {
+    return voiceChoice?.value || savedVoiceId();
+  }
+
+  function selectedSystemVoice() {
+    const setting = selectedVoiceSetting();
+    const uri = setting.startsWith("system:") ? setting.slice(7) : "";
+    return availableVoices().find(voice => voice.voiceURI === uri || voice.name === uri)
+      || core.selectVoice(availableVoices(), selectedLanguage(), "");
   }
 
   function setLaunchLabel(value) {
@@ -74,15 +98,28 @@
     if (label) label.textContent = value;
   }
 
+  function canCaptureMicrophone() {
+    return core.canCaptureMicrophone({ listening, speaking });
+  }
+
   function stopListening() {
     listening = false;
     waitingForCommand = false;
     sessionActive = false;
+    speaking = false;
     clearTimeout(segmentTimer);
+    clearTimeout(resumeTimer);
     segmentTimer = null;
+    resumeTimer = null;
+    window.speechSynthesis?.cancel();
+    if (speechAudioSource) {
+      try { speechAudioSource.onended = null; speechAudioSource.stop(); } catch {}
+      speechAudioSource = null;
+    }
     const activeRecorder = recorder;
     recorder = null;
     if (activeRecorder && activeRecorder.state !== "inactive") {
+      discardedRecorders.add(activeRecorder);
       try { activeRecorder.stop(); } catch {}
     }
     if (stream) {
@@ -93,6 +130,34 @@
     button.setAttribute("aria-pressed", "false");
     setLaunchLabel("Start talking");
     setStatus("Voice is off");
+  }
+
+  function pauseMicrophoneForSpeech() {
+    speaking = true;
+    waitingForCommand = false;
+    clearTimeout(segmentTimer);
+    segmentTimer = null;
+    // Disable the actual microphone track before synthesis. Megan's generated speech
+    // cannot enter a new recording while the output is playing.
+    if (stream) stream.getAudioTracks().forEach(track => { track.enabled = false; });
+    const activeRecorder = recorder;
+    recorder = null;
+    if (activeRecorder && activeRecorder.state !== "inactive") {
+      discardedRecorders.add(activeRecorder);
+      try { activeRecorder.stop(); } catch {}
+    }
+  }
+
+  function resumeMicrophoneAfterSpeech(delay = 450) {
+    clearTimeout(resumeTimer);
+    resumeTimer = window.setTimeout(() => {
+      speaking = false;
+      if (!listening || !stream) return;
+      stream.getAudioTracks().forEach(track => { track.enabled = true; });
+      waitingForCommand = true;
+      setStatus("Voice conversation active · speak your next request");
+      startSegment();
+    }, delay);
   }
 
   function submitVoiceCommand(command) {
@@ -106,7 +171,7 @@
   }
 
   async function transcribe(blob) {
-    if (!blob || !blob.size || !listening) return;
+    if (!blob || !blob.size || !listening || speaking) return;
     if (blob.size > 2 * 1024 * 1024) {
       setStatus("That recording was too large. Please speak in shorter phrases.");
       return;
@@ -143,7 +208,7 @@
   }
 
   function startSegment() {
-    if (!listening || !stream) return;
+    if (!canCaptureMicrophone() || !stream) return;
     if (!window.MediaRecorder) {
       stopListening();
       setStatus("Audio recording is not supported in this browser. Try the latest Chrome or Edge.");
@@ -163,28 +228,32 @@
     const chunks = [];
     nextRecorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
     nextRecorder.onerror = () => {
-      if (listening) {
+      if (listening && !speaking) {
         stopListening();
         setStatus("Microphone recording failed. Check microphone access and try again.");
       }
     };
     nextRecorder.onstop = async () => {
+      clearTimeout(segmentTimer);
+      segmentTimer = null;
       if (recorder === nextRecorder) recorder = null;
       try {
-        if (listening && chunks.length) await transcribe(new Blob(chunks, { type: nextRecorder.mimeType || "audio/webm" }));
+        if (!discardedRecorders.has(nextRecorder) && canCaptureMicrophone() && chunks.length) {
+          await transcribe(new Blob(chunks, { type: nextRecorder.mimeType || "audio/webm" }));
+        }
       } catch (error) {
-        if (listening) {
+        if (listening && !speaking) {
           stopListening();
           setStatus(error.message || "Megan's cloud voice service is unavailable. You can still use text chat.");
           window.dispatchEvent(new CustomEvent("megan:chat-error", { detail: { message: error.message } }));
         }
         return;
       }
-      if (listening) startSegment();
+      if (canCaptureMicrophone()) startSegment();
     };
     try {
       nextRecorder.start();
-      segmentTimer = setTimeout(() => {
+      segmentTimer = window.setTimeout(() => {
         if (nextRecorder.state !== "inactive") nextRecorder.stop();
       }, 4500);
     } catch (error) {
@@ -228,29 +297,117 @@
     }
   }
 
-  function speak(text) {
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || !text) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = selectedLanguage();
-    const preferred = selectedVoice();
-    if (preferred) utterance.voice = preferred;
-    utterance.onstart = () => { speaking = true; setStatus("Megan is speaking…"); };
-    utterance.onend = () => {
-      speaking = false;
-      if (listening) {
-        waitingForCommand = true;
-        setStatus('Voice conversation active · speak your next request');
+  async function loadKokoro() {
+    if (kokoro) return kokoro;
+    if (!kokoroPromise) {
+      kokoroPromise = (async () => {
+        setStatus("Loading Kokoro open-source voice engine. First use downloads the model to this device…");
+        const { KokoroTTS } = await import(KOKORO_MODULE);
+        const device = navigator.gpu ? "webgpu" : "wasm";
+        try {
+          kokoro = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: "q8", device });
+        } catch (error) {
+          if (device !== "webgpu") throw error;
+          setStatus("Switching to the compatible local CPU/WASM voice engine…");
+          kokoro = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: "q8", device: "wasm" });
+        }
+        return kokoro;
+      })().catch(error => {
+        kokoroPromise = null;
+        throw error;
+      });
+    }
+    return kokoroPromise;
+  }
+
+  async function playKokoroAudio(generated) {
+    const samples = generated?.audio;
+    const sampleRate = Number(generated?.sampling_rate) || 24000;
+    if (!(samples instanceof Float32Array) || !samples.length) {
+      throw new Error("The open-source voice engine returned an empty audio result.");
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error("This device does not support local audio playback.");
+    if (!speechAudioContext || speechAudioContext.state === "closed") speechAudioContext = new AudioContextClass();
+    if (speechAudioContext.state === "suspended") await speechAudioContext.resume();
+    const buffer = speechAudioContext.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = speechAudioContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(speechAudioContext.destination);
+    speechAudioSource = source;
+    await new Promise((resolve, reject) => {
+      source.onended = () => {
+        if (speechAudioSource === source) speechAudioSource = null;
+        resolve();
+      };
+      try { source.start(); } catch (error) { reject(error); }
+    });
+  }
+
+  function speakWithSystemVoice(text) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      throw new Error("No device speech engine is available.");
+    }
+    return new Promise((resolve, reject) => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = selectedLanguage();
+      const setting = selectedVoiceSetting();
+      const uri = setting.startsWith("system:") ? setting.slice(7) : "";
+      const preferred = availableVoices().find(voice => voice.voiceURI === uri || voice.name === uri)
+        || core.selectVoice(availableVoices(), selectedLanguage(), "");
+      if (preferred) utterance.voice = preferred;
+      utterance.onstart = () => setStatus("Megan is speaking…");
+      utterance.onend = resolve;
+      utterance.onerror = event => reject(new Error(event.error || "Device speech playback failed."));
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+
+  async function speak(text) {
+    if (!text) return;
+    pauseMicrophoneForSpeech();
+    try {
+      const setting = selectedVoiceSetting();
+      if (setting.startsWith("kokoro:")) {
+        const voiceId = setting.slice(7);
+        if (!core.kokoroLanguageForVoice(voiceId)) throw new Error("That open-source voice is not supported.");
+        setStatus("Preparing Megan's open-source " + voiceId + " voice locally…");
+        const engine = await loadKokoro();
+        const generated = await engine.generate(String(text).slice(0, 3500), { voice: voiceId });
+        setStatus("Megan is speaking with " + voiceId + "…");
+        await playKokoroAudio(generated);
+      } else {
+        await speakWithSystemVoice(text);
       }
-    };
-    utterance.onerror = () => { speaking = false; };
-    window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      console.warn("Megan local voice failed; using device voice fallback:", error);
+      try {
+        setStatus("Open voice unavailable. Using your device voice instead…");
+        await speakWithSystemVoice(text);
+      } catch (fallbackError) {
+        setStatus(fallbackError.message || error.message || "Speech playback is unavailable.");
+      }
+    } finally {
+      resumeMicrophoneAfterSpeech(500);
+    }
+  }
+
+  function cancelSpeech() {
+    window.speechSynthesis?.cancel();
+    if (speechAudioSource) {
+      const source = speechAudioSource;
+      speechAudioSource = null;
+      source.onended = null;
+      try { source.stop(); } catch {}
+    }
+    if (speaking) resumeMicrophoneAfterSpeech(250);
   }
 
   button.addEventListener("click", () => listening ? stopListening() : startListening());
   voiceChoice?.addEventListener("change", () => {
     try { localStorage.setItem(VOICE_STORAGE_KEY, voiceChoice.value); } catch {}
-    setStatus("Megan’s speaking voice saved on this device.");
+    setStatus("Megan’s voice selection saved on this device.");
   });
   voicePreview?.addEventListener("click", () => speak("Hello. I'm Megan. This is the voice you selected for me."));
   refreshVoiceChoices();
@@ -259,11 +416,13 @@
     window.setTimeout?.(refreshVoiceChoices, 500);
   }
   stopButton?.addEventListener("click", () => {
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
     speaking = false;
     if (listening) {
+      stream?.getAudioTracks().forEach(track => { track.enabled = true; });
       waitingForCommand = true;
       setStatus("Megan stopped speaking. I'm listening.");
+      startSegment();
     }
   });
   language?.addEventListener("change", () => {
@@ -283,6 +442,7 @@
   });
   window.addEventListener("beforeunload", () => {
     stopListening();
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
+    if (speechAudioContext && speechAudioContext.state !== "closed") speechAudioContext.close();
   });
 })();
