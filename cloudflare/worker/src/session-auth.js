@@ -38,11 +38,18 @@ function safeLoginReturnTo(value) {
   if (typeof value !== "string" || value.length > 512) return "/app";
   try {
     const target = new URL(value, "https://megan.melyqratech.site");
-    if (target.origin !== "https://megan.melyqratech.site" || target.pathname !== "/app") return "/app";
+    const allowedPaths = new Set([
+      "/app",
+      "/app/activity",
+      "/app/schedules",
+      "/app/connections",
+      "/app/memory",
+      "/app/workspace"
+    ]);
+    if (target.origin !== "https://megan.melyqratech.site" || !allowedPaths.has(target.pathname)) return "/app";
     const token = target.searchParams.get("workspace_invite");
-    if (!token) return "/app";
-    if (!/^[A-Za-z0-9_-]{40,128}$/.test(token)) return "/app";
-    return "/app?workspace_invite=" + encodeURIComponent(token);
+    if (target.searchParams.size && (!token || target.pathname !== "/app" || !/^[A-Za-z0-9_-]{40,128}$/.test(token))) return "/app";
+    return token ? "/app?workspace_invite=" + encodeURIComponent(token) : target.pathname;
   } catch { return "/app"; }
 }
 
