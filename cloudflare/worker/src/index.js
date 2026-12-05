@@ -1726,14 +1726,8 @@ async function handleApi(request, env, identity, url, options = {}) {
         whatsapp: workspaceWhatsAppCredential ? "connected_approval_required_support_replies" : "not_connected",
         slack: "not_connected"
       },
-      browser_mode: {
-        provider: "cloudflare_browser_run",
-        status: env.BROWSER && typeof env.BROWSER.quickAction === "function" ? "available" : "not_configured",
-        mode: "read_only",
-        requires_windows_companion: false
-      },
-      local_companion: "optional",
-      windows_companion: "optional"
+      local_companion: "deferred",
+      windows_companion: "deferred"
     });
   }
   if (pathname === "/api/ai/providers" && method === "GET") {
