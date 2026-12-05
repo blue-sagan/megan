@@ -170,3 +170,25 @@ test("does not overwrite progress after a workflow lease has been replaced", asy
   const saved = await saveActionProgress(db, "tenant-1", "action-1", "stale-lease", "{}", new Date("2026-12-05T17:00:00.000Z"));
   assert.equal(saved, false);
 });
+
+test("claims only approved workspace tool actions when the requested kind matches", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; return this; },
+        async first() {
+          calls.push({ sql, values });
+          assert.match(sql, /status = 'approved'/);
+          assert.match(sql, /decision = 'requires_approval'/);
+          assert.match(sql, /kind = \?/);
+          return { attempt_count: 1 };
+        }
+      };
+    }
+  };
+  const lease = await claimApprovedAction(db, "owner-1", "action-1", new Date("2026-12-06T10:00:00.000Z"), "agent_tool_execution");
+  assert.ok(lease.token);
+  assert.equal(calls[0].values[4], "agent_tool_execution");
+});
