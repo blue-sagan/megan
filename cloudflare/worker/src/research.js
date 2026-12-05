@@ -111,7 +111,7 @@ export function parseDuckDuckGoResults(html, limit = 5) {
   return results;
 }
 
-async function searchWeb(query, fetchImpl = fetch) {
+export async function searchWeb(query, fetchImpl = fetch) {
   const normalized = String(query ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!normalized) throw new Error("Add search instructions before asking Megan to research.");
   if (normalized.length > 500) throw new Error("Research instructions must be 500 characters or fewer.");

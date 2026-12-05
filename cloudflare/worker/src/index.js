@@ -18,6 +18,7 @@ import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, 
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
+import { detectPublicResearchIntent, fetchPublicResearchContext } from "./public-chat-tools.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
@@ -435,6 +436,9 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
     : DEFAULT_AI_MODEL;
   const agent = selectAgent(userMessage);
 
+  const publicResearchContext = detectPublicResearchIntent(userMessage)
+    ? await fetchPublicResearchContext({ message: userMessage, fetchImpl })
+    : "";
   const googleIntents = detectGoogleChatIntent(userMessage);
   let googleContext = "";
   if (googleIntents.length) {
