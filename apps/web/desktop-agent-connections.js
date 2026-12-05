@@ -175,8 +175,9 @@
         body:JSON.stringify({
           kind:"launch_app",
           summary:"Launch "+(labels[appId]||"approved app")+" on paired Windows device",
-          details:"Megan sends this allowlisted application launch to your active paired Windows device. Work Mode requires approval; X-Mode runs routine actions directly."
-          ,payload:{app_id:appId}
+          details:"Megan sends this allowlisted application launch to your selected paired Windows device. Work Mode requires approval; X-Mode runs routine actions directly.",
+          device_id:$("#desktop-agent-target-device")?.value||undefined,
+          payload:{app_id:appId}
         })
       });
       notice(action.decision==="auto"?"X-Mode task queued for direct execution.":"Work Mode task created. Review and approve it in the Approvals inbox.");
