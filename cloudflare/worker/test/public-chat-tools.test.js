@@ -7,6 +7,8 @@ test("detects explicit public research requests without searching for ordinary c
   assert.equal(detectPublicResearchIntent("Research the latest Cloudflare Workers pricing"), true);
   assert.equal(detectPublicResearchIntent("What is two plus two?"), false);
   assert.equal(detectPublicResearchIntent("Help me write a birthday message"), false);
+  assert.equal(detectPublicResearchIntent("Show my latest WhatsApp messages"), false);
+  assert.equal(detectPublicResearchIntent("What is the latest on AI agents?"), true);
 });
 
 test("does not search when the user did not request research", async () => {
