@@ -233,3 +233,62 @@ test("accepts read-only GitHub branch and commit inspection steps", () => {
     }).valid, true, kind);
   }
 });
+
+
+test("resumes completed workflow steps after a stale action lease without repeating them", async () => {
+  let publicSearches = 0;
+  let stepInput = "";
+  const progress = [];
+  const resumeFrom = {
+    title: "Research and prepare",
+    status: "running",
+    completed_steps: 1,
+    total_steps: 2,
+    steps: [
+      { index: 1, kind: "research_web", summary: "Research the topic", details: "Find reliable sources.", status: "completed", result: { text: "Previously verified research findings." } },
+      { index: 2, kind: "draft_reply", summary: "Draft a concise reply", status: "running" }
+    ]
+  };
+  const result = await runBoundedWorkflow({
+    request: "Research the topic and draft a reply.",
+    resumeFrom,
+    infer: async () => ({ output: { response: JSON.stringify(validPlan) } }),
+    onProgress: async snapshot => { progress.push(snapshot); },
+    fetchImpl: async () => {
+      publicSearches += 1;
+      return new Response('<html></html>', { status: 200 });
+    },
+    stepInfer: async input => {
+      stepInput = input.messages.at(-1).content;
+      return { output: { response: "Draft using verified research." } };
+    }
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(result.steps.length, 2);
+  assert.equal(result.steps[0].result.text, "Previously verified research findings.");
+  assert.equal(publicSearches, 0);
+  assert.match(stepInput, /Previously verified research findings/);
+  assert.equal(progress[0].steps[0].status, "completed");
+  assert.equal(progress.at(-1).completed_steps, 2);
+});
+
+test("does not resume prior workflow progress when the generated plan has changed", async () => {
+  let publicSearches = 0;
+  const result = await runBoundedWorkflow({
+    request: "Research the topic and draft a reply.",
+    resumeFrom: {
+      title: "An old workflow",
+      status: "running",
+      steps: [{ index: 1, kind: "research_web", summary: "Research the topic", status: "completed", result: { text: "Old result." } }]
+    },
+    infer: async () => ({ output: { response: JSON.stringify(validPlan) } }),
+    fetchImpl: async () => {
+      publicSearches += 1;
+      return new Response('<html></html>', { status: 200 });
+    },
+    stepInfer: async () => ({ output: { response: "Draft." } })
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(publicSearches, 1);
+  assert.notEqual(result.steps[0].result?.text, "Old result.");
+});

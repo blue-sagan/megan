@@ -162,6 +162,7 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
     outcome = action.kind === "workflow_run"
       ? await runBoundedWorkflow({
           request: (action.summary + "\n" + action.details).slice(0, 2000),
+          resumeFrom: parsePayload(action.result),
           db,
           tenantId: ownerId,
           encryptionKey: decodeProviderEncryptionKey(
