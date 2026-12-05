@@ -582,8 +582,8 @@ def run(
     monotonic=time.monotonic
 ) -> None:
     print("Megan Windows companion connected.")
-    print("Allowed actions: approved launches of Notepad, Calculator, File Explorer and VS Code.")
-    print("No shell commands, file operations or unattended actions are enabled.")
+    print("Windows PC control is enabled for the selected X-Mode or Work Mode.")
+    print("File access is confined to user folders; shell commands and arbitrary executables are blocked.")
     last_telemetry = -30.0
     while True:
         try:
@@ -598,7 +598,7 @@ def run(
             if action:
                 execute_claimed_action(base_url, token, action, request_fn=request_fn)
             elif once:
-                print("No approved Windows app-launch task is waiting.")
+                print("No eligible Windows operation is waiting.")
                 return
             else:
                 sleep(max(3, min(MAX_POLL_SECONDS, int(poll_seconds))))
