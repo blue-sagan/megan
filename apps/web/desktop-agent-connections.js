@@ -33,10 +33,20 @@
         <strong>${escapeHtml(agent.device_name)}</strong>
         <p>${escapeHtml(agent.status)} · Paired ${escapeHtml(agent.created_at)}</p>
         <small>Last seen: ${escapeHtml(agent.last_seen_at || "Not yet connected")}</small>
-        ${agent.status==="active" ? '<button type="button" class="text-button" data-revoke-agent="'+escapeHtml(agent.id)+'">Revoke device</button>' : ""}
+        ${agent.status==="active" ? `<label>Execution mode <select data-device-mode="${escapeHtml(agent.id)}"><option value="work" ${agent.execution_mode!=="x"?"selected":""}>Work Mode · approval required</option><option value="x" ${agent.execution_mode==="x"?"selected":""}>X-Mode · direct local control</option></select></label><button type="button" class="text-button" data-revoke-agent="${escapeHtml(agent.id)}">Revoke device</button>` : ""}
       </article>`).join("") : '<p class="workspace-empty">No Windows devices have been paired to this workspace.</p>';
+    const targetSelector=$("#desktop-agent-target-device");
+    if(targetSelector){
+      const selected=targetSelector.value;
+      targetSelector.replaceChildren(new Option("Most recently active paired device",""));
+      for(const device of agents.filter(item=>item.status==="active")){
+        targetSelector.add(new Option(device.device_name+" · "+(device.execution_mode==="x"?"X-Mode":"Work Mode"),device.id));
+      }
+      targetSelector.value=agents.some(item=>item.id===selected&&item.status==="active")?selected:"";
+      targetSelector.disabled=!active.length;
+    }
     notice(active.length
-      ? active.length+" Windows device(s) can receive approved app-launch tasks when online."
+      ? active.length+" Windows device(s) are paired. Execution mode is saved per device."
       : "No active device is paired. Generate a code, then enter it into the Windows companion.");
   }
 
@@ -81,6 +91,19 @@
     finally{button.disabled=false;}
   });
 
+  $("#desktop-agent-list").addEventListener("change",async event=>{
+    const selector=event.target.closest("[data-device-mode]");
+    if(!selector)return;
+    selector.disabled=true;
+    try{
+      const updated=await request("/api/desktop/agents/"+encodeURIComponent(selector.dataset.deviceMode)+"/mode",{
+        method:"POST",body:JSON.stringify({mode:selector.value})
+      });
+      notice("Saved "+(updated.execution_mode==="x"?"X-Mode":"Work Mode")+" for "+updated.device_name+".");
+      await loadAgents();
+    }catch(error){notice(error.message,true);await loadAgents().catch(()=>{});}
+  });
+
   $("#desktop-agent-list").addEventListener("click",async event=>{
     const button=event.target.closest("[data-revoke-agent]");
     if(!button)return;
@@ -94,12 +117,57 @@
     }catch(error){notice(error.message,true);button.disabled=false;}
   });
 
+  $("#desktop-agent-control-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const button=$("#desktop-agent-control-button");
+    const kind=$("#desktop-agent-control-kind").value;
+    const first=$("#desktop-agent-control-path").value.trim();
+    const value=$("#desktop-agent-control-value").value;
+    let payload={};
+    if(["list_directory","read_file","create_directory","delete_file"].includes(kind)) payload={path:first};
+    else if(kind==="search_files") payload={path:first,query:value.trim()};
+    else if(kind==="write_file") payload={path:first,content:value};
+    else if(["copy_file","move_file"].includes(kind)){
+      const pair=first.split(" => ");
+      if(pair.length!==2){notice("Enter source and destination separated by  => .",true);return;}
+      payload={source:pair[0].trim(),destination:pair[1].trim()};
+    }else if(kind==="open_url") payload={url:first};
+    else if(kind==="keyboard_type") payload={text:value};
+    else if(kind==="keyboard_shortcut") payload={keys:value.split(",").map(key=>key.trim()).filter(Boolean)};
+    else if(kind==="focus_window"||kind==="close_window") payload={title:first};
+    else if(kind==="set_volume") payload={level:Number(value)};
+    else if(kind==="mouse_click"){
+      const parts=value.split(",").map(part=>part.trim());
+      payload={x:Number(parts[0]),y:Number(parts[1]),button:parts[2]||"left"};
+    }else if(kind==="scroll_window") payload={delta:Number(value)};
+    button.disabled=true;
+    try{
+      const summaryMap={
+        list_directory:"List Windows folder",search_files:"Search Windows files",read_file:"Read Windows text file",
+        create_directory:"Create Windows folder",write_file:"Create Windows text file",copy_file:"Copy Windows file",
+        move_file:"Move Windows file",delete_file:"Delete Windows file",open_url:"Open website on Windows PC",
+        keyboard_type:"Type into active Windows window",keyboard_shortcut:"Send Windows keyboard shortcut",
+        mouse_click:"Click Windows desktop",scroll_window:"Scroll Windows window",focus_window:"Focus Windows window",
+        close_window:"Close Windows window",set_volume:"Change Windows speaker volume",get_audio_devices:"Inspect Windows audio devices",
+        get_system_info:"Read Windows system information",take_screenshot:"Capture Windows screen",play_audio:"Play local Windows audio file"
+      };
+      const action=await request("/api/actions",{method:"POST",body:JSON.stringify({
+        kind,summary:summaryMap[kind]||"Windows PC operation",details:"Requested from the paired Windows control panel.",
+        device_id:$("#desktop-agent-target-device")?.value||undefined,
+        payload
+      })});
+      notice(action.decision==="auto"?"X-Mode task queued for direct execution.":action.status==="pending_approval"?"Work Mode task is waiting in your approval inbox.":"Windows task created.");
+      if(action.decision!=="auto")document.querySelector('[data-app-link="approvals"]')?.click();
+    }catch(error){notice(error.message,true);}
+    finally{button.disabled=false;}
+  });
+
   $("#desktop-agent-refresh").addEventListener("click",()=>loadAgents().catch(error=>notice(error.message,true)));
   $("#desktop-agent-launch-form").addEventListener("submit",async event=>{
     event.preventDefault();
     const button=$("#desktop-agent-launch-button");
     const appId=$("#desktop-agent-app").value;
-    const labels={notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"};
+    const labels={notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code",edge:"Microsoft Edge",chrome:"Google Chrome",word:"Microsoft Word",excel:"Microsoft Excel",powerpoint:"PowerPoint",outlook:"Outlook"};
     button.disabled=true;
     try{
       const action=await request("/api/actions",{
@@ -107,12 +175,13 @@
         body:JSON.stringify({
           kind:"launch_app",
           summary:"Launch "+(labels[appId]||"approved app")+" on paired Windows device",
-          details:"Megan will send this fixed application launch only to an active paired device after you approve it."
-          ,payload:{app_id:appId}
+          details:"Megan sends this allowlisted application launch to your selected paired Windows device. Work Mode requires approval; X-Mode runs routine actions directly.",
+          device_id:$("#desktop-agent-target-device")?.value||undefined,
+          payload:{app_id:appId}
         })
       });
-      notice("Launch request created. Review and approve it in the Approvals inbox. It will not run before approval.");
-      document.querySelector('[data-app-link="approvals"]')?.click();
+      notice(action.decision==="auto"?"X-Mode task queued for direct execution.":"Work Mode task created. Review and approve it in the Approvals inbox.");
+      if(action.decision!=="auto") document.querySelector('[data-app-link="approvals"]')?.click();
     }catch(error){notice(error.message,true);}
     finally{button.disabled=false;}
   });

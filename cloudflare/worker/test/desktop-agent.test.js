@@ -8,7 +8,8 @@ import {
   completeDesktopAction,
   revokeDesktopAgent,
   recordDesktopAgentTelemetry,
-  listDesktopAgents
+  listDesktopAgents,
+  setDesktopAgentExecutionMode
 } from "../src/desktop-agent.js";
 
 class DesktopDb {
@@ -24,6 +25,13 @@ class DesktopDb {
       values: [],
       bind(...values) { this.values = values; return this; },
       async first() {
+        if (sql.includes("UPDATE desktop_agents SET execution_mode")) {
+          const [mode, id, tenantId] = this.values;
+          const agent = db.agents.get(id);
+          if (!agent || agent.tenant_id !== tenantId || agent.revoked_at) return null;
+          agent.execution_mode = mode;
+          return { id, device_name:agent.device_name, execution_mode:mode, last_seen_at:agent.last_seen_at };
+        }
         if (sql.includes("UPDATE desktop_agent_pairing_codes")) {
           const [usedAt, codeHash, now] = this.values;
           const pairing = db.pairings.get(codeHash);
@@ -39,9 +47,11 @@ class DesktopDb {
         }
         if (sql.includes("UPDATE actions") && sql.includes("RETURNING id, kind")) {
           const [leaseToken, agentId, updatedAt, tenantId] = this.values;
+          const mode = this.values[this.values.length - 1];
+          const targetAgentId = this.values[this.values.length - 2];
           const action = db.action;
-          if (!action || action.owner_id !== tenantId || action.kind !== "launch_app" ||
-              action.decision !== "requires_approval" || action.status !== "approved") return null;
+          const eligible = action && ((action.decision === "requires_approval" && action.status === "approved") || (action.decision === "auto" && action.status === "queued" && mode === "x"));
+          if (!eligible || action.owner_id !== tenantId || (action.target_agent_id && action.target_agent_id !== targetAgentId)) return null;
           Object.assign(action, {
             status: "executing", execution_token: leaseToken,
             execution_agent_id: agentId, updated_at: updatedAt,
@@ -50,10 +60,12 @@ class DesktopDb {
           return { ...action };
         }
         if (sql.includes("UPDATE actions") && sql.includes("execution_agent_id")) {
-          const [status, result, updatedAt, actionId, tenantId, agentId, leaseToken] = this.values;
+          const [status, result, updatedAt, actionId, tenantId] = this.values;
+          const agentId = this.values[this.values.length - 2];
+          const leaseToken = this.values[this.values.length - 1];
           const action = db.action;
           if (!action || action.id !== actionId || action.owner_id !== tenantId ||
-              action.kind !== "launch_app" || action.status !== "executing" ||
+              action.status !== "executing" ||
               action.execution_agent_id !== agentId || action.execution_token !== leaseToken) return null;
           Object.assign(action, {
             status, result, updated_at: updatedAt,
@@ -75,9 +87,16 @@ class DesktopDb {
         if (sql.includes("INSERT INTO desktop_agents")) {
           db.agents.set(v[0], {
             id:v[0],tenant_id:v[1],user_id:v[2],device_name:v[3],
-            token_hash:v[4],created_at:v[5],last_seen_at:v[6],revoked_at:null
+            token_hash:v[4],created_at:v[5],last_seen_at:v[6],revoked_at:null,execution_mode:"work"
           });
           return { meta: { changes: 1 } };
+        }
+        if (sql.includes("UPDATE desktop_agents SET execution_mode")) {
+          const [mode, id, tenantId] = v;
+          const agent = db.agents.get(id);
+          if (!agent || agent.tenant_id !== tenantId || agent.revoked_at) return { meta:{changes:0} };
+          agent.execution_mode = mode;
+          return { meta:{changes:1} };
         }
         if (sql.includes("UPDATE desktop_agents SET last_seen_at")) {
           const [lastSeen,id] = v;
@@ -213,4 +232,50 @@ test("rejects invalid or out-of-range desktop telemetry", async () => {
   await assert.rejects(() => recordDesktopAgentTelemetry({
     db, agent, cpuPercent:50, ramPercent:50, networkStatus:"unknown-or-unsafe", now
   }), error => error.status === 422);
+});
+
+
+test("persists device execution mode and returns it on subsequent authentication", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  const saved = await setDesktopAgentExecutionMode({ db, tenantId:"workspace-1", agentId:paired.id, mode:"X-Mode", now });
+  assert.equal(saved.execution_mode, "x");
+  const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
+  assert.equal(agent.execution_mode, "x");
+});
+
+test("X-Mode claims queued routine PC actions without approval while Work Mode does not", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const pairing = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Office PC", now });
+  const paired = await pairDesktopAgent({ db, pairingCode:pairing.code, deviceName:"Office PC", now });
+  await setDesktopAgentExecutionMode({ db, tenantId:"workspace-1", agentId:paired.id, mode:"x", now });
+  const agent = await authenticateDesktopAgent({ db, token:paired.token, now });
+  db.action = {
+    id:"00000000-0000-4000-8000-000000000002",owner_id:"workspace-1",kind:"write_file",decision:"auto",target_agent_id:paired.id,
+    status:"queued",payload_json:JSON.stringify({path:"C:\\Users\\test\\Documents\\note.txt",content:"hello"}),attempt_count:0
+  };
+  const claimed = await claimApprovedDesktopAction({ db, agent, now });
+  assert.equal(claimed.kind, "write_file");
+  assert.equal(claimed.execution_mode, "x");
+  assert.equal(claimed.decision, "auto");
+});
+
+
+test("a PC action cannot be claimed by a different paired device", async () => {
+  const db = new DesktopDb();
+  const now = new Date("2026-12-05T12:00:00.000Z");
+  const firstCode = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"X PC", now });
+  const first = await pairDesktopAgent({ db, pairingCode:firstCode.code, deviceName:"X PC", now });
+  await setDesktopAgentExecutionMode({ db, tenantId:"workspace-1", agentId:first.id, mode:"x", now });
+  const secondCode = await createDesktopAgentPairing({ db, tenantId:"workspace-1", userId:"user-1", deviceName:"Work PC", now });
+  const second = await pairDesktopAgent({ db, pairingCode:secondCode.code, deviceName:"Work PC", now });
+  const firstAgent = await authenticateDesktopAgent({ db, token:first.token, now });
+  const secondAgent = await authenticateDesktopAgent({ db, token:second.token, now });
+  db.action = { id:"00000000-0000-4000-8000-000000000004",owner_id:"workspace-1",kind:"write_file",decision:"auto",status:"queued",target_agent_id:first.id,payload_json:"{}",attempt_count:0 };
+  assert.equal(await claimApprovedDesktopAction({db,agent:secondAgent,now}),null);
+  const claimed = await claimApprovedDesktopAction({db,agent:firstAgent,now});
+  assert.equal(claimed.id,db.action.id);
 });

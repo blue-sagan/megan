@@ -14,8 +14,11 @@ import { workspaceGitHubStatus, connectWorkspaceGitHub, listWorkspaceGitHubRepos
 import { workspaceCloudflareStatus, connectWorkspaceCloudflare, listWorkspaceCloudflareWorkers, listWorkspaceCloudflareDeployments, disconnectWorkspaceCloudflare } from "./workspace-cloudflare.js";
 import { workspaceMicrosoftStatus, startWorkspaceMicrosoftOAuth, completeWorkspaceMicrosoftOAuth, listWorkspaceMicrosoftMessages, listWorkspaceMicrosoftCalendarEvents, listWorkspaceMicrosoftTodoLists, listWorkspaceMicrosoftTodoTasks, listWorkspaceMicrosoftContacts, disconnectWorkspaceMicrosoft } from "./microsoft-graph.js";
 import { getWorkspaceWhatsAppStatus, connectWorkspaceWhatsApp, handleWorkspaceWhatsAppWebhook, listWorkspaceWhatsAppMessages, sendApprovedWhatsAppText, disconnectWorkspaceWhatsApp } from "./whatsapp-cloud.js";
+import { notionConnectionStatus, connectWorkspaceNotion, searchWorkspaceNotion, disconnectWorkspaceNotion, slackConnectionStatus, connectWorkspaceSlack, listWorkspaceSlackChannels, listWorkspaceSlackMessages, disconnectWorkspaceSlack } from "./workspace-productivity.js";
 import { claimAction, claimApprovedAction, completeAction, saveActionProgress, recoverStaleActions } from "./task-runner.js";
-import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry } from "./desktop-agent.js";
+import { createDesktopAgentPairing, pairDesktopAgent, authenticateDesktopAgent, listDesktopAgents, revokeDesktopAgent, claimApprovedDesktopAction, completeDesktopAction, recordDesktopAgentTelemetry, setDesktopAgentExecutionMode } from "./desktop-agent.js";
+import { PC_CONTROL_ACTIONS, PC_CONTROL_RISK_ACTIONS, normalizeExecutionMode } from "./execution-mode.js";
+import { parsePcControlIntent } from "./pc-control-intents.js";
 import { normalizePersonality, personalityInstruction, availablePersonalities } from "./policy.js";
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
@@ -258,7 +261,23 @@ async function runQueuedPreparationActions(env, fetchImpl = fetch) {
 async function createAction(request, env, identity, researchFetchImpl = fetch) {
   const body = await readJson(request);
   const kind = typeof body.kind === "string" ? body.kind : "";
-  const decision = classifyAction(kind);
+  const db = await requireDatabase(env);
+  const pcAction = PC_CONTROL_ACTIONS.includes(kind) || PC_CONTROL_RISK_ACTIONS.includes(kind);
+  let executionMode = "work";
+  let targetAgentId = null;
+  if (pcAction) {
+    const requestedDeviceId = typeof body.device_id === "string" ? body.device_id : "";
+    if (requestedDeviceId && !/^[a-f0-9-]{36}$/i.test(requestedDeviceId)) {
+      return errorResponse("The selected Windows device is invalid.", 422);
+    }
+    const paired = requestedDeviceId
+      ? await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE id=? AND tenant_id=? AND revoked_at IS NULL").bind(requestedDeviceId, identity.id).first()
+      : await db.prepare("SELECT id, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(identity.id).first();
+    if (requestedDeviceId && !paired) return errorResponse("The selected paired Windows device is unavailable.", 404);
+    executionMode = normalizeExecutionMode(paired?.execution_mode);
+    targetAgentId = paired?.id || null;
+  }
+  const decision = classifyAction(kind, executionMode);
   if (decision === "blocked") {
     return errorResponse("This action is blocked by Megan's safety policy.", 403);
   }
@@ -273,7 +292,22 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   }
 
   let payload = {};
-  if (kind === "send_whatsapp_message") {
+  if (pcAction) {
+    const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload : {};
+    if (new TextEncoder().encode(JSON.stringify(supplied)).byteLength > 8192) return errorResponse("Windows control request is too large.", 413);
+    if (kind === "open_url") {
+      let parsed;
+      try { parsed = new URL(supplied.url); } catch { return errorResponse("Provide a valid HTTP or HTTPS URL.", 422); }
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return errorResponse("Only public HTTP and HTTPS URLs are allowed.", 422);
+      payload = { url: parsed.toString() };
+    } else if (kind === "launch_app") {
+      const appId = typeof supplied.app_id === "string" ? supplied.app_id : "";
+      if (!["notepad", "calculator", "explorer", "vscode", "edge", "chrome", "word", "excel", "powerpoint", "outlook"].includes(appId)) return errorResponse("Choose an application from the Windows companion allowlist.", 422);
+      payload = { app_id: appId };
+    } else {
+      payload = supplied;
+    }
+  } else if (kind === "send_whatsapp_message") {
     const supplied = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
       ? body.payload
       : {};
@@ -298,7 +332,6 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     payload = { app_id: appId };
   }
 
-  const db = await requireDatabase(env);
   const id = crypto.randomUUID();
   const timestamp = new Date().toISOString();
   const status = decision === "auto" ? "queued" : "pending_approval";
@@ -318,11 +351,11 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
   await db.batch([
     db.prepare(
       `INSERT INTO actions
-       (id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, owner_id, kind, summary, details, payload_json, status, decision, created_at, updated_at, target_agent_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id, identity.id, kind, summary, details, JSON.stringify(payload),
-      status, decision, timestamp, timestamp
+      status, decision, timestamp, timestamp, targetAgentId
     ),
     db.prepare(
       `INSERT INTO audit_events (id, owner_id, action_id, event_type, details, created_at)
@@ -462,6 +495,57 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   } else {
     conversationId = crypto.randomUUID();
     isNewConversation = true;
+  }
+
+  const pcIntent = parsePcControlIntent(userMessage);
+  if (pcIntent) {
+    const pairedDevice = await db.prepare(
+      "SELECT id, device_name, execution_mode FROM desktop_agents WHERE tenant_id=? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1"
+    ).bind(identity.id).first();
+    if (!pairedDevice) {
+      return errorResponse("Pair your Windows companion in Connections before asking Megan to control this PC.", 409);
+    }
+    const actionResponse = await createAction(new Request("https://megan.melyqratech.site/api/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...pcIntent, device_id: pairedDevice.id })
+    }), env, identity, fetchImpl);
+    const actionData = await actionResponse.json().catch(() => ({}));
+    if (!actionResponse.ok) return errorResponse(actionData.detail || "Megan could not prepare the Windows operation.", actionResponse.status);
+    const executionMode = normalizeExecutionMode(pairedDevice.execution_mode);
+    const sensitive = actionData.decision === "requires_approval";
+    const reply = executionMode === "work"
+      ? "Work Mode: I prepared “" + actionData.summary + "” for " + pairedDevice.device_name + ". It is waiting in your approval inbox; nothing has run yet."
+      : sensitive
+        ? "X-Mode is active, but this operation is sensitive. I placed “" + actionData.summary + "” in your approval inbox; nothing will run until you approve it."
+        : "X-Mode is active on " + pairedDevice.device_name + ". I queued “" + actionData.summary + "” for direct execution. The result will appear in Megan's activity log when the companion finishes.";
+    try {
+      await recordAiUsageCompletion(db, identity.id, usageReservation.usageDate, 0);
+    } catch { console.error("Megan could not persist Windows action usage metadata."); }
+    const timestamp = new Date().toISOString();
+    const statements = [];
+    if (isNewConversation) {
+      statements.push(db.prepare(
+        "INSERT INTO conversations (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind(conversationId, identity.id, userMessage.slice(0, 80), timestamp, timestamp));
+    }
+    statements.push(db.prepare(
+      "INSERT INTO conversation_messages (id, conversation_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'user', ?, ?)"
+    ).bind(crypto.randomUUID(), conversationId, identity.id, userMessage, timestamp));
+    statements.push(db.prepare(
+      "INSERT INTO conversation_messages (id, conversation_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)"
+    ).bind(crypto.randomUUID(), conversationId, identity.id, reply, timestamp));
+    statements.push(db.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND owner_id=?")
+      .bind(timestamp, conversationId, identity.id));
+    await db.batch(statements);
+    return json({
+      conversation_id: conversationId,
+      reply,
+      model: "windows-companion",
+      agent: { id: "windows-control", name: "Megan Windows Control", description: "Approval-aware local Windows companion", capabilities: ["pc_control", "file_operations", "desktop_automation"] },
+      fallback_used: false,
+      action: actionData
+    });
   }
 
   const [historyResult, memoriesResult] = await Promise.all([
@@ -1187,6 +1271,22 @@ async function handleApi(request, env, identity, url, options = {}) {
       return errorResponse(error.message || "Windows device pairing could not be created.", error.status || 500);
     }
   }
+  const desktopAgentModeMatch = pathname.match(/^\/api\/desktop\/agents\/([a-f0-9-]{36})\/mode$/i);
+  if (desktopAgentModeMatch && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) {
+      return errorResponse("Only workspace owners and admins can change a paired Windows device mode.", 403);
+    }
+    try {
+      const body = await readJson(request, 1024);
+      const updated = await setDesktopAgentExecutionMode({
+        db: await requireDatabase(env), tenantId: identity.id,
+        agentId: desktopAgentModeMatch[1], mode: body.mode
+      });
+      return json(updated);
+    } catch (error) {
+      return errorResponse(error.message || "Windows execution mode could not be changed.", error.status || 500);
+    }
+  }
   const desktopAgentRevokeMatch = pathname.match(/^\/api\/desktop\/agents\/([a-f0-9-]{36})$/i);
   if (desktopAgentRevokeMatch && method === "DELETE") {
     if (!canManageWorkspaceSettings(workspaceRole)) {
@@ -1199,6 +1299,65 @@ async function handleApi(request, env, identity, url, options = {}) {
     } catch (error) {
       return errorResponse(error.message || "Windows device could not be revoked.", error.status || 500);
     }
+  }
+
+  const integrationKey = () => decodeProviderEncryptionKey(
+    env.MEGAN_INTEGRATION_ENCRYPTION_KEY || env.MEGAN_PROVIDER_ENCRYPTION_KEY || env.GOOGLE_TOKEN_ENCRYPTION_KEY
+  );
+
+  if (pathname === "/api/workspace/notion/status" && method === "GET") {
+    try {
+      const row = await (await requireDatabase(env)).prepare(
+        "SELECT encrypted_access_token,workspace_name,last_verified_at FROM tenant_notion_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(notionConnectionStatus(row));
+    } catch (error) { return errorResponse(error.message || "Notion status is unavailable.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion/connect" && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can connect Notion.", 403);
+    try {
+      const body = await readJson(request, 8192);
+      return json(await connectWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id, accessToken: body.access_token, encryptionKey: integrationKey() }), 201);
+    } catch (error) { return errorResponse(error.message || "Notion could not be connected.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion/search" && method === "GET") {
+    try {
+      return json(await searchWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey(), query: searchParams.get("q") || "" }));
+    } catch (error) { return errorResponse(error.message || "Notion search failed.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/notion" && method === "DELETE") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can disconnect Notion.", 403);
+    try { return json(await disconnectWorkspaceNotion({ db: await requireDatabase(env), tenantId: identity.id })); }
+    catch (error) { return errorResponse(error.message || "Notion could not be disconnected.", error.status || 500); }
+  }
+
+  if (pathname === "/api/workspace/slack/status" && method === "GET") {
+    try {
+      const row = await (await requireDatabase(env)).prepare(
+        "SELECT encrypted_bot_token,team_id,team_name,last_verified_at FROM tenant_slack_credentials WHERE tenant_id=?"
+      ).bind(identity.id).first();
+      return json(slackConnectionStatus(row));
+    } catch (error) { return errorResponse(error.message || "Slack status is unavailable.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/connect" && method === "POST") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can connect Slack.", 403);
+    try {
+      const body = await readJson(request, 8192);
+      return json(await connectWorkspaceSlack({ db: await requireDatabase(env), tenantId: identity.id, botToken: body.bot_token, encryptionKey: integrationKey() }), 201);
+    } catch (error) { return errorResponse(error.message || "Slack could not be connected.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/channels" && method === "GET") {
+    try { return json(await listWorkspaceSlackChannels({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey() })); }
+    catch (error) { return errorResponse(error.message || "Slack channels could not be loaded.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack/messages" && method === "GET") {
+    try { return json(await listWorkspaceSlackMessages({ db: await requireDatabase(env), tenantId: identity.id, encryptionKey: integrationKey(), channelId: searchParams.get("channel_id") })); }
+    catch (error) { return errorResponse(error.message || "Slack messages could not be loaded.", error.status || 500); }
+  }
+  if (pathname === "/api/workspace/slack" && method === "DELETE") {
+    if (!canManageWorkspaceSettings(workspaceRole)) return errorResponse("Only workspace owners and admins can disconnect Slack.", 403);
+    try { return json(await disconnectWorkspaceSlack({ db: await requireDatabase(env), tenantId: identity.id })); }
+    catch (error) { return errorResponse(error.message || "Slack could not be disconnected.", error.status || 500); }
   }
 
   if (pathname === "/api/workspace/whatsapp/status" && method === "GET") {

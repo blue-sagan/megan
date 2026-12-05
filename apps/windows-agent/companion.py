@@ -1,4 +1,4 @@
-"""Megan Windows companion: executes only human-approved, allowlisted app launches."""
+"""Megan Windows companion: executes typed, mode-gated local PC operations."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import getpass
 import json
 import os
 import platform
+import re
 import shutil
 import socket
+import struct
+import webbrowser
 import subprocess
 import tempfile
 import time
@@ -24,6 +27,12 @@ APP_COMMANDS = {
     "calculator": ["calc.exe"],
     "explorer": ["explorer.exe"],
     "vscode": ["code"],
+    "edge": ["msedge.exe"],
+    "chrome": ["chrome.exe"],
+    "word": ["winword.exe"],
+    "excel": ["excel.exe"],
+    "powerpoint": ["powerpnt.exe"],
+    "outlook": ["outlook.exe"],
 }
 DEFAULT_API = "https://megan.melyqratech.site"
 MAX_POLL_SECONDS = 60
@@ -245,6 +254,307 @@ def pair_device(
     return {"id": response.get("id"), "device_name": response.get("device_name")}
 
 
+
+
+def default_user_roots() -> list[Path]:
+    home = Path.home()
+    names = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
+    return [(home / name).resolve(strict=False) for name in names]
+
+
+def resolve_user_path(value: str, roots: list[Path] | None = None) -> Path:
+    if not isinstance(value, str) or not value.strip() or len(value) > 2048:
+        raise ValueError("A valid absolute path is required.")
+    candidate = Path(value).expanduser()
+    if not candidate.is_absolute():
+        normalized = value.replace("/", "\\").lstrip("\\")
+        first = normalized.split("\\", 1)[0].casefold()
+        if first not in {"desktop", "documents", "downloads", "pictures", "music", "videos"}:
+            raise ValueError("Use an absolute path or a path relative to Desktop, Documents, Downloads, Pictures, Music or Videos.")
+        candidate = Path.home() / normalized
+    resolved = candidate.resolve(strict=False)
+    allowed = [Path(root).resolve(strict=False) for root in (roots or default_user_roots())]
+    if not any(resolved == root or root in resolved.parents for root in allowed):
+        raise ValueError("Megan can access only your Desktop, Documents, Downloads, Pictures, Music and Videos folders.")
+    return resolved
+
+
+def _send_unicode_text(value: str) -> None:
+    if not isinstance(value, str) or len(value) > 2000:
+        raise ValueError("Keyboard text must contain at most 2,000 characters.")
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_void_p)]
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT)]
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+    send = ctypes.windll.user32.SendInput
+    for character in value:
+        code = ord(character)
+        for flags in (0x0004, 0x0004 | 0x0002):
+            item = INPUT(type=1, union=INPUT_UNION(ki=KEYBDINPUT(0, code, flags, 0, None)))
+            if send(1, ctypes.byref(item), ctypes.sizeof(INPUT)) != 1:
+                raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _key_chord(keys: list[str]) -> None:
+    allowed = {
+        "ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B,
+        "tab": 0x09, "enter": 0x0D, "esc": 0x1B, "space": 0x20,
+        "a": 0x41, "c": 0x43, "v": 0x56, "x": 0x58, "z": 0x5A,
+        "s": 0x53, "f": 0x46, "w": 0x57, "t": 0x54
+    }
+    normalized = [str(key).lower() for key in keys]
+    if not 1 <= len(normalized) <= 3 or any(key not in allowed for key in normalized):
+        raise ValueError("This keyboard shortcut is not on Megan's safe shortcut allowlist.")
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("Duplicate shortcut keys are not allowed.")
+    pressed = []
+    try:
+        for key in normalized:
+            vk = allowed[key]
+            ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
+            pressed.append(vk)
+    finally:
+        for vk in reversed(pressed):
+            ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
+
+
+def _mouse_action(kind: str, payload: dict) -> str:
+    user32 = ctypes.windll.user32
+    x = int(payload.get("x", -1))
+    y = int(payload.get("y", -1))
+    width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    if kind == "scroll_window":
+        delta = int(payload.get("delta", 0))
+        if not -1200 <= delta <= 1200:
+            raise ValueError("Scroll delta must be between -1200 and 1200.")
+        user32.mouse_event(0x0800, 0, 0, delta, 0)
+        return "Scrolled the active window."
+    if not (0 <= x < width and 0 <= y < height):
+        raise ValueError("Mouse coordinates are outside the current screen.")
+    user32.SetCursorPos(x, y)
+    if kind == "mouse_click":
+        button = payload.get("button", "left")
+        flags = {"left": (0x0002, 0x0004), "right": (0x0008, 0x0010), "middle": (0x0020, 0x0040)}
+        if button not in flags:
+            raise ValueError("Choose left, right or middle mouse button.")
+        user32.mouse_event(flags[button][0], 0, 0, 0, 0)
+        user32.mouse_event(flags[button][1], 0, 0, 0, 0)
+        return "Clicked the " + button + " mouse button."
+    raise RuntimeError("Unsupported mouse operation.")
+
+
+def _capture_screenshot(roots: list[Path] | None = None) -> str:
+    if platform.system() != "Windows":
+        raise RuntimeError("Screen capture is available only on Windows.")
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    user32.GetDC.argtypes = [ctypes.c_void_p]
+    user32.GetDC.restype = ctypes.c_void_p
+    user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    user32.ReleaseDC.restype = ctypes.c_int
+    gdi32.CreateCompatibleDC.argtypes = [ctypes.c_void_p]
+    gdi32.CreateCompatibleDC.restype = ctypes.c_void_p
+    gdi32.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+    gdi32.CreateCompatibleBitmap.restype = ctypes.c_void_p
+    gdi32.SelectObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    gdi32.SelectObject.restype = ctypes.c_void_p
+    gdi32.BitBlt.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    gdi32.BitBlt.restype = ctypes.c_int
+    gdi32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+    gdi32.GetDIBits.restype = ctypes.c_int
+    gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+    gdi32.DeleteDC.argtypes = [ctypes.c_void_p]
+    width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    if width <= 0 or height <= 0 or width * height > 33_177_600:
+        raise RuntimeError("The current screen dimensions are not supported.")
+    screen = user32.GetDC(0)
+    memory = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
+    previous = gdi32.SelectObject(memory, bitmap)
+    try:
+        if not gdi32.BitBlt(memory, 0, 0, width, height, screen, 0, 0, 0x00CC0020):
+            raise ctypes.WinError(ctypes.get_last_error())
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [
+                ("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+                ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)
+            ]
+        class BITMAPINFO(ctypes.Structure):
+            _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+        info = BITMAPINFO()
+        info.bmiHeader = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), width, height, 1, 32, 0, 0, 0, 0, 0, 0)
+        pixel_size = width * height * 4
+        pixels = (ctypes.c_ubyte * pixel_size)()
+        lines = gdi32.GetDIBits(memory, bitmap, 0, height, ctypes.cast(pixels, ctypes.c_void_p), ctypes.byref(info), 0)
+        if lines != height:
+            raise RuntimeError("Windows could not capture the complete screen.")
+        folder = resolve_user_path(str(Path.home() / "Pictures" / "Megan"), roots)
+        folder.mkdir(parents=True, exist_ok=True)
+        filename = "Screenshot-" + time.strftime("%Y%m%d-%H%M%S") + ".bmp"
+        target = resolve_user_path(str(folder / filename), roots)
+        header = struct.pack("<2sIHHI", b"BM", 54 + pixel_size, 0, 0, 54)
+        dib = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 32, 0, pixel_size, 0, 0, 0, 0)
+        target.write_bytes(header + dib + bytes(pixels))
+        return "Saved screen capture to " + str(target) + "."
+    finally:
+        gdi32.SelectObject(memory, previous)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory)
+        user32.ReleaseDC(0, screen)
+
+
+def execute_pc_action(
+    kind: str, payload: dict, roots: list[Path] | None = None,
+    decision: str = "auto", popen=subprocess.Popen
+) -> str:
+    if not isinstance(payload, dict):
+        raise ValueError("Windows action payload must be an object.")
+    if kind in {"delete_file", "close_window", "overwrite_file", "install_software", "change_system_settings", "shutdown_pc"} and decision != "requires_approval":
+        raise PermissionError("This sensitive Windows operation requires explicit approval.")
+    if kind == "launch_app":
+        app_id = payload.get("app_id")
+        command = APP_COMMANDS.get(app_id)
+        if not command:
+            raise RuntimeError("The requested application is not on the allowlist.")
+        popen(command, shell=False, close_fds=True)
+        return "Started allowlisted application: " + app_id + "."
+    if kind == "open_url":
+        url = payload.get("url")
+        parsed = urlparse(url) if isinstance(url, str) else None
+        if not parsed or parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Only valid HTTP and HTTPS URLs can be opened.")
+        webbrowser.open(url, new=2)
+        return "Opened " + parsed.hostname + " in the default browser."
+    if kind == "take_screenshot":
+        return _capture_screenshot(roots)
+    if kind == "get_system_info":
+        return json.dumps({"computer": socket.gethostname(), "user": getpass.getuser(), "platform": platform.platform(), "metrics": collect_system_metrics()})
+    if kind in {"list_directory", "search_files", "read_file", "create_directory", "write_file", "copy_file", "move_file", "delete_file"}:
+        if kind in {"copy_file", "move_file"}:
+            source = resolve_user_path(payload.get("source"), roots)
+            destination = resolve_user_path(payload.get("destination"), roots)
+            if not source.is_file():
+                raise FileNotFoundError("The source file does not exist.")
+            if destination.exists():
+                raise FileExistsError("The destination already exists; Megan will not overwrite it.")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if kind == "copy_file":
+                shutil.copy2(source, destination)
+                return "Copied " + source.name + " to " + destination.name + "."
+            shutil.move(str(source), str(destination))
+            return "Moved " + source.name + " to " + destination.name + "."
+        path = resolve_user_path(payload.get("path"), roots)
+        if kind == "list_directory":
+            if not path.is_dir():
+                raise NotADirectoryError("The requested folder does not exist.")
+            items = []
+            for item in sorted(path.iterdir(), key=lambda entry: (not entry.is_dir(), entry.name.lower()))[:100]:
+                try:
+                    items.append({"name": item.name, "is_directory": item.is_dir(), "size": item.stat().st_size if item.is_file() else None})
+                except OSError:
+                    continue
+            return json.dumps(items, ensure_ascii=False)
+        if kind == "search_files":
+            if not path.is_dir():
+                raise NotADirectoryError("The search folder does not exist.")
+            query = payload.get("query")
+            if not isinstance(query, str) or not query.strip() or len(query) > 120:
+                raise ValueError("Provide a search phrase of 1 to 120 characters.")
+            matches = []
+            visited_directories = 0
+            for current, directories, files in os.walk(path):
+                visited_directories += 1
+                if visited_directories > 2000:
+                    break
+                directories[:] = [name for name in directories if not name.startswith(".")][:100]
+                for name in files:
+                    if query.casefold() in name.casefold():
+                        matches.append({"name": name, "path": str(Path(current) / name)})
+                        if len(matches) >= 100:
+                            break
+                if len(matches) >= 100:
+                    break
+            return json.dumps(matches, ensure_ascii=False)
+        if kind == "read_file":
+            if not path.is_file():
+                raise FileNotFoundError("The requested file does not exist.")
+            if path.stat().st_size > 1_048_576:
+                raise ValueError("Files larger than 1 MB are not read into Megan chat.")
+            return path.read_text(encoding="utf-8")
+        if kind == "create_directory":
+            path.mkdir(parents=True, exist_ok=False)
+            return "Created folder " + path.name + "."
+        if kind == "write_file":
+            content = payload.get("content")
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 1_048_576:
+                raise ValueError("New text files are limited to 1 MB.")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8", newline="") as stream:
+                stream.write(content)
+            return "Created " + path.name + ". Existing files are never overwritten by this action."
+        if kind == "delete_file":
+            if not path.is_file():
+                raise ValueError("Only individual files can be deleted; folders are never recursively deleted.")
+            path.unlink()
+            return "Deleted file " + path.name + " after approval."
+    if kind == "keyboard_type":
+        _send_unicode_text(payload.get("text", ""))
+        return "Typed the requested text into the focused window."
+    if kind == "keyboard_shortcut":
+        _key_chord(payload.get("keys", []))
+        return "Sent the allowlisted keyboard shortcut."
+    if kind in {"mouse_click", "scroll_window"}:
+        return _mouse_action(kind, payload)
+    if kind in {"focus_window", "close_window"}:
+        title = payload.get("title")
+        if not isinstance(title, str) or not title.strip() or len(title) > 120:
+            raise ValueError("Provide a window title of 1 to 120 characters.")
+        user32 = ctypes.windll.user32
+        matches = []
+        enum_callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        def collect(hwnd, _):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length:
+                buffer = ctypes.create_unicode_buffer(min(length + 1, 512))
+                user32.GetWindowTextW(hwnd, buffer, len(buffer))
+                if title.casefold() in buffer.value.casefold() and user32.IsWindowVisible(hwnd):
+                    matches.append(hwnd)
+            return True
+        callback = enum_callback_type(collect)
+        user32.EnumWindows(callback, 0)
+        if not matches:
+            raise FileNotFoundError("No visible window matched that title.")
+        if kind == "focus_window":
+            user32.SetForegroundWindow(matches[0])
+            return "Focused the requested window."
+        user32.PostMessageW(matches[0], 0x0010, 0, 0)
+        return "Requested the selected window to close."
+    if kind == "set_volume":
+        level = int(payload.get("level", -1))
+        if not 0 <= level <= 100:
+            raise ValueError("Volume must be between 0 and 100.")
+        scalar = round((level / 100) * 0xFFFF)
+        packed = scalar | (scalar << 16)
+        result = ctypes.windll.winmm.waveOutSetVolume(None, packed)
+        if result:
+            raise RuntimeError("Windows could not change the master output volume.")
+        return "Set Windows output volume to " + str(level) + "%."
+    if kind == "get_audio_devices":
+        return json.dumps({"output_device_count": ctypes.windll.winmm.waveOutGetNumDevs(), "input_device_count": ctypes.windll.winmm.waveInGetNumDevs()})
+    if kind == "play_audio":
+        audio = resolve_user_path(payload.get("path"), roots)
+        if not audio.is_file() or audio.suffix.lower() not in {".wav", ".mid", ".midi"}:
+            raise ValueError("Only WAV or MIDI files in your user folders can be played by this action.")
+        import winsound
+        winsound.PlaySound(str(audio), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return "Started local audio playback."
+    raise RuntimeError("This Windows operation is not supported by the paired companion.")
+
+
+
 def execute_claimed_action(
     base_url: str, token: str, action: dict, popen=subprocess.Popen,
     system_name: str | None = None, which=shutil.which, request_fn=api_request
@@ -256,20 +566,22 @@ def execute_claimed_action(
     try:
         if (system_name or platform.system()) != "Windows":
             raise RuntimeError("The Megan Windows companion must run on Windows.")
-        if action.get("kind") != "launch_app":
-            raise RuntimeError("Refusing an action type outside the Windows app-launch allowlist.")
-        app_id = (action.get("payload") or {}).get("app_id")
-        command = APP_COMMANDS.get(app_id)
-        if not command:
-            raise RuntimeError("The requested application is not on the allowlist.")
-        if app_id == "vscode" and which(command[0]) is None:
-            raise RuntimeError("Visual Studio Code command 'code' was not found on PATH.")
-        if not isinstance(action_id, str) or not isinstance(lease_token, str):
-            raise RuntimeError("The approved action is missing its execution lease.")
-        popen(command, shell=False, close_fds=True)
+        if not isinstance(action_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", action_id, re.IGNORECASE):
+            raise RuntimeError("The Windows action is missing a valid server action ID.")
+        if not isinstance(lease_token, str) or not 40 <= len(lease_token) <= 64:
+            raise RuntimeError("The Windows action is missing its one-time execution lease.")
+        kind = action.get("kind")
+        mode = action.get("execution_mode", "work")
+        decision = action.get("decision", "requires_approval")
+        if mode not in ("x", "work"):
+            raise RuntimeError("The device execution mode is invalid; refusing this action.")
+        if mode == "work" and decision != "requires_approval":
+            raise RuntimeError("Work Mode refuses actions that have not received explicit approval.")
+        if mode == "x" and decision not in ("auto", "requires_approval"):
+            raise RuntimeError("X-Mode received an invalid action decision.")
+        result = execute_pc_action(kind, action.get("payload") or {}, decision=decision, popen=popen)
         success = True
-        result = f"Started allowlisted application: {app_id}."
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError, PermissionError) as error:
         result = str(error)
 
     if isinstance(action_id, str) and isinstance(lease_token, str):
@@ -288,8 +600,8 @@ def run(
     monotonic=time.monotonic
 ) -> None:
     print("Megan Windows companion connected.")
-    print("Allowed actions: approved launches of Notepad, Calculator, File Explorer and VS Code.")
-    print("No shell commands, file operations or unattended actions are enabled.")
+    print("Windows PC control is enabled for the selected X-Mode or Work Mode.")
+    print("File access is confined to user folders; shell commands and arbitrary executables are blocked.")
     last_telemetry = -30.0
     while True:
         try:
@@ -304,7 +616,7 @@ def run(
             if action:
                 execute_claimed_action(base_url, token, action, request_fn=request_fn)
             elif once:
-                print("No approved Windows app-launch task is waiting.")
+                print("No eligible Windows operation is waiting.")
                 return
             else:
                 sleep(max(3, min(MAX_POLL_SECONDS, int(poll_seconds))))
