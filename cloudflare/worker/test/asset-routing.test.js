@@ -76,6 +76,8 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
     const response = await request(path);
     assert.equal(response.status, 200, `${path}: ${response.status} ${response.headers.get("location")} ${await response.clone().text()}`);
     const landingHtml = await response.text();
+    assert.match(landingHtml, /Megan-Setup-1\.0\.0-win-x64\.exe/, "landing page should expose the Windows installer download");
+    assert.match(landingHtml, /Download Windows app/i);
     assert.match(landingHtml, /href="\/auth\/google"/);
     assert.match(landingHtml, /src="\/m3gan-logo\.svg"/);
   }
