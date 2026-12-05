@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+const overview = await readFile(resolve(process.cwd(), "../../apps/web/views/overview.html"), "utf8");
+const dashboard = await readFile(resolve(process.cwd(), "../../apps/web/dashboard.js"), "utf8");
+const theme = await readFile(resolve(process.cwd(), "../../apps/web/jarvis-theme.css"), "utf8");
+
+test("overview contains the requested command dashboard regions", () => {
+  for (const id of ["dashboard-system", "dashboard-model-count", "dashboard-active-models", "dashboard-platforms", "dashboard-events", "dashboard-owner", "dashboard-alerts", "dashboard-core", "dashboard-waveform"]) {
+    assert.match(overview, new RegExp('id="' + id + '"'));
+  }
+  for (const label of ["CPU", "RAM", "Network", "Connected models", "Active working models", "Connected platforms", "Upcoming events", "Account owner", "Alerts"]) {
+    assert.ok(overview.toLowerCase().includes(label.toLowerCase()), "missing dashboard label: " + label);
+  }
+});
+
+test("dashboard uses live API-backed data and never invents desktop telemetry", () => {
+  assert.match(dashboard, /\/api\/health/);
+  assert.match(dashboard, /\/api\/ai\/providers/);
+  assert.match(dashboard, /\/api\/integrations\/google\/calendar\/events/);
+  assert.match(dashboard, /\/api\/desktop\/agents/);
+  assert.match(dashboard, /Unavailable/);
+});
+
+test("voice core supports the four requested states and speaking glow", () => {
+  for (const state of ["standby", "listening", "thinking", "speaking"]) {
+    assert.ok(overview.includes('data-core-state="' + state + '"') || dashboard.includes('"' + state + '"'), "missing state " + state);
+  }
+  assert.match(theme, /\.dashboard-core\.is-speaking/);
+});
