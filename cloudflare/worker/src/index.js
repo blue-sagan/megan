@@ -19,6 +19,7 @@ import { normalizePersonality, personalityInstruction, availablePersonalities } 
 import { buildMeganSystemPrompt } from "./agent-instructions.js";
 import { detectGoogleChatIntent, fetchGoogleChatContext } from "./chat-tools.js";
 import { detectPublicResearchIntent, fetchPublicResearchContext } from "./public-chat-tools.js";
+import { recordChatToolAccess } from "./chat-audit.js";
 import { detectWorkspaceChatIntent, fetchWorkspaceChatContext } from "./workspace-chat-tools.js";
 import { runOpenJarvisEdgeAgent } from "./openjarvis-edge-runtime.js";
 import { transcribeAudio, MAX_AUDIO_BYTES } from "./voice-transcription.js";
@@ -479,6 +480,16 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
       console.error("Megan workspace chat tool lookup failed:", error instanceof Error ? error.message : "unknown error");
       workspaceContext = "The requested workspace integration lookup is temporarily unavailable. Continue without private integration data and tell the user the lookup could not be completed.";
     }
+  }
+  try {
+    await recordChatToolAccess({
+      db,
+      ownerId: identity.id,
+      services: [...googleIntents, ...workspaceIntents],
+      publicResearch: detectPublicResearchIntent(userMessage)
+    });
+  } catch (error) {
+    console.error("Megan chat audit event could not be recorded:", error instanceof Error ? error.message : "unknown error");
   }
   const systemPrompt = buildMeganSystemPrompt(memoryRecords, agent, personalityInstruction(personality));
   const integrationContext = [googleContext, workspaceContext].filter(Boolean).join("\n\n");
