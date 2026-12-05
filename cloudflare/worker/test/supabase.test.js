@@ -78,6 +78,7 @@ test("verifies a scoped token against the fixed Supabase Management API before e
   });
   assert.equal(request.url, "https://api.supabase.com/v1/projects");
   assert.equal(request.init.method, "GET");
+  assert.equal(request.init.redirect, "error");
   assert.equal(request.init.headers.Authorization, "Bearer " + token);
   assert.equal(db.credential.tenant_id, "tenant-one");
   assert.notEqual(db.credential.encrypted_access_token, token);
@@ -102,6 +103,7 @@ test("lists bounded project metadata from only the selected tenant's encrypted c
   });
   assert.equal(request.url, "https://api.supabase.com/v1/projects");
   assert.equal(request.init.method, "GET");
+  assert.equal(request.init.redirect, "error");
   assert.equal(request.init.headers.Authorization, "Bearer " + token);
   assert.deepEqual(result.projects, [{
     ref: "abcdefghijklmnopqrst",
