@@ -195,7 +195,7 @@
               <button type="submit" class="secondary-button" id="agent-image-view-button">Analyze image</button>
             </form>
             <div id="agent-image-view-result" class="google-results" aria-live="polite"></div>
-            <small class="chat-disclaimer">Code execution and patch application require a separately configured isolated sandbox. File access is limited to text files in this workspace. Video generation requires a configured video service. Unconfigured capabilities remain unavailable rather than running unsafely inside the Worker.</small>
+            <small class="chat-disclaimer">Code runs in isolated Cloudflare Dynamic Workers with outbound network access blocked. File access and patching are limited to this workspace’s R2 prefix and text files. Video generation uses a third-party model and may require Cloudflare AI Gateway Unified Billing credits.</small>
           </article>
         </div>
         <p class="connection-note">Your AI model, Google and Supabase connections are scoped to this workspace. Platform-owned GitHub and Cloudflare credentials are not shared with customer accounts.</p>
