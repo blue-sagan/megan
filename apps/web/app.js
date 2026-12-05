@@ -10,6 +10,7 @@ const labels = {
   draft_reply: "Draft reply",
   send_message: "Send message",
   send_whatsapp_message: "WhatsApp reply",
+  launch_app: "Windows app launch",
   submit_form: "Submit form",
   book_travel: "Confirm travel booking",
   submit_expense_report: "Submit expense report",
@@ -18,7 +19,7 @@ const labels = {
   reply_review: "Reply to review"
 };
 const approvalKinds = new Set([
-  "send_message", "send_whatsapp_message", "submit_form", "book_travel", "submit_expense_report",
+  "send_message", "send_whatsapp_message", "launch_app", "submit_form", "book_travel", "submit_expense_report",
   "purchase_item", "publish_post", "reply_review"
 ]);
 const $ = (selector) => document.querySelector(selector);
@@ -126,9 +127,9 @@ function renderApprovals(items) {
       ? '<p class="approval-ready-note">Approved. The message will be sent only after you explicitly confirm the send action.</p><div class="approval-buttons"><button class="approve-btn" data-action="execute" data-id="' + escapeHtml(item.id) + '">Send approved reply</button></div>'
       : '<div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="' + escapeHtml(item.id) + '">Approve</button><button class="deny-btn" data-action="deny" data-id="' + escapeHtml(item.id) + '">Decline</button></div>';
     return `
-    <article class="approval-item">
+    <article class="approval-item" data-kind="${escapeHtml(item.kind)}">
       <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p>
-      ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
+      ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : item.kind === "launch_app" ? '<p><strong>Application:</strong> ' + escapeHtml(({notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"})[item.payload?.app_id] || "Unrecognized app") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
       ${controls}
     </article>`;
   }).join("");
@@ -204,15 +205,20 @@ async function handleApproval(event) {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   const { action, id } = button.dataset;
+  const kind = button.closest(".approval-item")?.dataset.kind || "";
   if (action === "execute" && !window.confirm("Send this approved WhatsApp reply now?")) return;
   button.disabled = true;
   try {
     await request(`/api/actions/${id}/${action === "execute" ? "execute" : action}`, { method: "POST" });
     showToast(action === "execute"
       ? "WhatsApp message accepted by Meta. Delivery status will update when its webhook arrives."
-      : action === "approve"
-        ? "Approval recorded. External execution still requires a separate confirmation."
-        : "Task declined.");
+      : action === "approve" && kind === "launch_app"
+        ? "Approval recorded. A paired Windows device may now launch the selected application."
+        : action === "approve" && kind === "send_whatsapp_message"
+          ? "Approval recorded. Review the recipient and message, then separately confirm sending."
+          : action === "approve"
+            ? "Approval recorded. The action is waiting for its authorized executor."
+            : "Task declined.");
     await refresh();
   } catch (error) {
     showToast(error.message);
