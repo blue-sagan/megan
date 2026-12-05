@@ -136,3 +136,40 @@ test("isolates Outlook credentials by workspace and disconnects securely",async(
  assert.deepEqual(await disconnectWorkspaceMicrosoft({db,tenantId:tenant}),{disconnected:true});
  assert.equal(db.apps.size,0);assert.equal(db.connections.size,0);assert.equal(db.states.size,0);
 });
+
+
+test("loads sanitized Microsoft To Do lists and tasks without private task bodies", async () => {
+ const db=new MicrosoftDatabase();
+ await startWorkspaceMicrosoftOAuth({db,tenantId:tenant,userId:user,clientId,clientSecret,authority:"common",encryptionKey:key});
+ const refresh=await import("../src/provider-vault.js").then(m=>m.encryptProviderSecret("refresh-token",key));
+ db.connections.set(tenant,{tenant_id:tenant,encrypted_refresh_token:refresh,email:"outlook@example.test",display_name:"Outlook User",granted_scopes:scopes});
+ const fetchImpl=async(url)=>String(url).includes("/oauth2/v2.0/token")?Response.json({access_token:"access-token",scope:scopes}):makeResponse(url);
+ const lists=await listWorkspaceMicrosoftTodoLists({db,tenantId:tenant,encryptionKey:key,fetchImpl});
+ assert.equal(lists.lists[0].display_name,"Tasks");
+ const tasks=await listWorkspaceMicrosoftTodoTasks({db,tenantId:tenant,encryptionKey:key,listId:"list-1",fetchImpl});
+ assert.equal(tasks.tasks[0].title,"Prepare release");
+ assert.equal(tasks.tasks[0].status,"notStarted");
+ assert.equal(JSON.stringify(tasks).includes("private task body"),false);
+});
+
+test("loads sanitized Outlook contacts and omits private notes", async () => {
+ const db=new MicrosoftDatabase();
+ await startWorkspaceMicrosoftOAuth({db,tenantId:tenant,userId:user,clientId,clientSecret,authority:"common",encryptionKey:key});
+ const refresh=await import("../src/provider-vault.js").then(m=>m.encryptProviderSecret("refresh-token",key));
+ db.connections.set(tenant,{tenant_id:tenant,encrypted_refresh_token:refresh,email:"outlook@example.test",display_name:"Outlook User",granted_scopes:scopes});
+ const fetchImpl=async(url)=>String(url).includes("/oauth2/v2.0/token")?Response.json({access_token:"access-token",scope:scopes}):makeResponse(url);
+ const result=await listWorkspaceMicrosoftContacts({db,tenantId:tenant,encryptionKey:key,fetchImpl});
+ assert.equal(result.contacts[0].display_name,"Ada Lovelace");
+ assert.equal(result.contacts[0].email,"ada@example.test");
+ assert.equal(JSON.stringify(result).includes("private notes"),false);
+});
+
+test("rejects malformed Microsoft To Do list identifiers before making Graph requests", async () => {
+ const db=new MicrosoftDatabase();
+ await startWorkspaceMicrosoftOAuth({db,tenantId:tenant,userId:user,clientId,clientSecret,authority:"common",encryptionKey:key});
+ const refresh=await import("../src/provider-vault.js").then(m=>m.encryptProviderSecret("refresh-token",key));
+ db.connections.set(tenant,{tenant_id:tenant,encrypted_refresh_token:refresh,email:"outlook@example.test",display_name:"Outlook User",granted_scopes:scopes});
+ let graphCalls=0;
+ await assert.rejects(()=>listWorkspaceMicrosoftTodoTasks({db,tenantId:tenant,encryptionKey:key,listId:"../me/messages",fetchImpl:async(url)=>{if(String(url).startsWith("https://graph.microsoft.com"))graphCalls++;return Response.json({access_token:"x"});}}),e=>e.status===422);
+ assert.equal(graphCalls,0);
+});
