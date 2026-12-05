@@ -91,6 +91,9 @@ export async function runBoundedWorkflow({
   ai,
   model,
   fallbackModel,
+  db,
+  tenantId,
+  encryptionKey,
   fetchImpl = fetch,
   fetchContext = fetchWorkspaceChatContext,
   now = new Date()
