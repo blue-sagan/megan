@@ -62,7 +62,7 @@ export function getAgentToolCapabilities(env = {}) {
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
     if (tool.id === "code_execution" || tool.id === "apply_patch") {
       available = tool.id === "code_execution"
-        ? Boolean(env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function")
+        ? Boolean((env.LOADER && typeof env.LOADER.load === "function") || (env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function"))
         : Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.put === "function");
     }
     if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function");
@@ -162,14 +162,33 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
 
   if (tool === "code_execution") {
     requireApproval(approved, "code execution");
-    if (!env.CODE_SANDBOX || typeof env.CODE_SANDBOX.execute !== "function") {
-      throw fail("The isolated code sandbox is not configured. Megan will not execute code inside the Cloudflare Worker.", 503);
-    }
     const code = typeof args.code === "string" ? args.code : "";
     const language = typeof args.language === "string" ? args.language.toLowerCase() : "python";
     if (!code.trim() || code.length > MAX_CODE_CHARS) throw fail("Code must contain 1 to 20000 characters.", 422);
-    if (!["python", "javascript", "typescript"].includes(language)) throw fail("Unsupported sandbox language.", 422);
-    return env.CODE_SANDBOX.execute({ tenantId: cleanTenant(tenantId), language, code, timeoutMs: 10000, memoryMb: 128, network: false });
+    if (!["python", "javascript"].includes(language)) throw fail("Supported sandbox languages are Python and JavaScript.", 422);
+    const tenant = cleanTenant(tenantId);
+    if (env.LOADER && typeof env.LOADER.load === "function") {
+      const python = language === "python";
+      const indented = code.split("\n").map(line => "            " + line).join("\n");
+      const source = python
+        ? "from workers import WorkerEntrypoint\\nclass Code(WorkerEntrypoint):\\n    async def evaluate(self):\\n" + indented + "\\n"
+        : 'import { WorkerEntrypoint } from "cloudflare:workers";\\nexport class Code extends WorkerEntrypoint {\\n  async evaluate() {\\n    const __run = async () => {\\n' + code + "\\n    };\\n    return await __run();\\n  }\\n}";
+      const sandbox = env.LOADER.load({
+        compatibilityDate: "2026-12-05",
+        ...(python ? { compatibilityFlags: ["python_workers"] } : {}),
+        mainModule: python ? "code.py" : "code.js",
+        modules: { [python ? "code.py" : "code.js"]: source },
+        globalOutbound: null,
+        limits: { cpuMs: 50 }
+      });
+      const entrypoint = sandbox.getEntrypoint("Code");
+      const result = await entrypoint.evaluate();
+      return { result, language, sandbox: "Cloudflare Dynamic Workers", network_access: false, tenant_id: tenant };
+    }
+    if (env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function") {
+      return env.CODE_SANDBOX.execute({ tenantId: tenant, language, code, timeoutMs: 10000, memoryMb: 128, network: false });
+    }
+    throw fail("Cloudflare Dynamic Workers are not configured for isolated code execution.", 503);
   }
 
   if (tool === "apply_patch") {
