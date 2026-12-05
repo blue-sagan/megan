@@ -86,6 +86,8 @@ test("landing, Google sign-in and authenticated dashboard use real asset routing
   const appLogoBytes = new Uint8Array(await appLogo.arrayBuffer());
   assert.equal(new TextDecoder().decode(appLogoBytes.slice(0, 4)), "RIFF");
   assert.equal(new TextDecoder().decode(appLogoBytes.slice(8, 12)), "WEBP");
+  const declaredRiffSize = new DataView(appLogoBytes.buffer, appLogoBytes.byteOffset, appLogoBytes.byteLength).getUint32(4, true);
+  assert.equal(appLogoBytes.byteLength, declaredRiffSize + 8, "the app logo must be a complete WebP image");
   for (const path of ["/", "/landing", "/landing/"]) {
     const response = await request(path, { method: "HEAD" });
     assert.equal(response.status, 200, path);
