@@ -9,9 +9,12 @@ export function detectGoogleChatIntent(message) {
   const readIntent = /\b(show|check|read|search|find|summari[sz]e|list|review|what|which|unread|latest|recent|inbox|messages)\b/i.test(value);
   if (writeOnly && !readIntent) return intents;
   if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(?:gmail|inbox|emails|mailbox|calendar|google drive|drive files)\b/i.test(value)) return intents;
-  if (/\b(gmail|inbox|emails|mailbox|unread messages|email messages)\b/i.test(value)) intents.push("gmail");
-  if (/\b(calendar|calendar events|upcoming meetings|my schedule)\b/i.test(value)) intents.push("calendar");
-  if (/\b(google drive|drive files|my drive|files in drive|documents in drive)\b/i.test(value)) intents.push("drive");
+  const personalGmailResource = /\b(?:my|our)\s+(?:gmail|inbox|emails?|mailbox|messages?)\b|\bgmail\s+inbox\b|\binbox\s+messages\b/i.test(value);
+  const personalCalendarResource = /\b(?:my|our)\s+(?:google\s+)?(?:calendar|schedule|meetings?|events?)\b|\bmeetings?\s+on\s+(?:my|our)\s+calendar\b/i.test(value);
+  const personalDriveResource = /\b(?:my|our)\s+(?:google\s+)?drive\b|\b(?:files|documents)\s+in\s+(?:my|our)\s+(?:google\s+)?drive\b/i.test(value);
+  if (personalGmailResource) intents.push("gmail");
+  if (personalCalendarResource) intents.push("calendar");
+  if (personalDriveResource) intents.push("drive");
   return intents;
 }
 
