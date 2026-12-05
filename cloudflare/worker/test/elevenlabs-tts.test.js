@@ -36,5 +36,5 @@ test("does not expose provider response bodies or credentials when synthesis fai
     text: "Hello",
     apiKey: "test-secret",
     fetchImpl: async () => new Response("private provider diagnostics", { status: 401 })
-  }), error => error.status === 502 && !error.message.includes("private provider diagnostics") && !error.message.includes("test-secret"));
+  }), error => error.status === 503 && !error.message.includes("private provider diagnostics") && !error.message.includes("test-secret"));
 });
