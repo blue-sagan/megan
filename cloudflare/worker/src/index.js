@@ -170,6 +170,26 @@ async function executePreparationAction(db, ownerId, action, env, fetchImpl = fe
           ai: env.AI,
           infer: tenantProvider.infer,
           stepInfer: tenantProvider.infer,
+          fetchGoogleContext: async ({ service, message }) => {
+            const connection = await db.prepare(
+              "SELECT granted_scopes, refresh_token_encrypted FROM google_connections WHERE owner_id = ?"
+            ).bind(ownerId).first();
+            const context = await fetchGoogleChatContext({
+              intents: [service],
+              message,
+              grantedScopes: connection?.granted_scopes || "",
+              getAccessToken: connection?.refresh_token_encrypted
+                ? () => getGoogleAccessToken(db, env, ownerId, fetchImpl)
+                : null,
+              fetchImpl
+            });
+            try {
+              await recordChatToolAccess({ db, ownerId, services: [service], source: "workflow" });
+            } catch (error) {
+              console.error("Megan workflow integration audit event could not be recorded:", error instanceof Error ? error.message : "unknown error");
+            }
+            return context;
+          },
           onProgress: async progress => {
             try {
               return await saveActionProgress(
