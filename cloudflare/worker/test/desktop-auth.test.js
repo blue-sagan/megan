@@ -16,6 +16,7 @@ function database() {
         async first() {
           if (sql.includes("DELETE FROM m3gan_login_states")) { const row=states.get(this.values[0]); states.delete(this.values[0]); return row||null; }
           if (sql.includes("SELECT owner_id,email FROM m3gan_google_accounts")) return accounts.get(this.values[0])||null;
+          if (sql.includes("SELECT challenge_hash FROM m3gan_desktop_auth_codes")) return codes.get(this.values[0]) || null;
           if (sql.includes("DELETE FROM m3gan_desktop_auth_codes")) { const row=codes.get(this.values[0]); codes.delete(this.values[0]); return row||null; }
           return null;
         },
