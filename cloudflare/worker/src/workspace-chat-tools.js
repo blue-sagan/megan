@@ -20,14 +20,15 @@ export function detectWorkspaceChatIntent(message) {
   const value = typeof message === "string" ? message : "";
   const intents = [];
   const writeOnly = /\b(send|draft|compose|reply|forward|write|commit|push|merge|create|close|edit|delete|deploy|publish|update|change)\b/i.test(value);
-  const readIntent = /\b(show|check|read|search|find|summari[sz]e|list|review|what|which|latest|recent|inbox|messages|repositories|issues|pull requests|deployments|workers|projects|calendar|meetings|events)\b/i.test(value);
-  if (writeOnly && !readIntent) return intents;
+  const readVerb = /\b(show|see|view|inspect|check|read|search|find|list|review|what|which|any)\b/i.test(value);
+  const accountContext = /\b(my|our|workspace|connected|account)\b/i.test(value);
+  if (writeOnly && !readVerb) return intents;
   if (/\b(?:don't|do not|never|stop|disconnect|remove|disable|avoid)\b.{0,40}\b(github|cloudflare|supabase|outlook|microsoft 365|office 365|whatsapp|whats app)\b/i.test(value)) return intents;
-  if (/\b(github|my repositories|pull requests|repository issues)\b/i.test(value)) intents.push("github");
-  if (/\bcloudflare\b/i.test(value)) intents.push("cloudflare");
-  if (/\bsupabase\b/i.test(value)) intents.push("supabase");
-  if (/\b(outlook|microsoft 365|office 365)\b/i.test(value)) intents.push("outlook");
-  if (/\b(whatsapp|whats app)\b/i.test(value)) intents.push("whatsapp");
+  if (/\bgithub\b/i.test(value) && (accountContext || (readVerb && /\b(repositories|repos|issues?|pull requests?|prs?|branches|commits)\b/i.test(value)) || Boolean(extractRepository(value)))) intents.push("github");
+  if (/\bcloudflare\b/i.test(value) && (accountContext || (readVerb && /\b(workers?|scripts?|deployments?)\b/i.test(value)) || (extractWorkerName(value) && /\bdeployments?\b/i.test(value)))) intents.push("cloudflare");
+  if (/\bsupabase\b/i.test(value) && (accountContext || (readVerb && /\bprojects?\b/i.test(value)))) intents.push("supabase");
+  if (/\b(outlook|microsoft 365|office 365)\b/i.test(value) && (accountContext || (readVerb && /\b(inbox|emails?|mail|messages?|calendar|meetings?|events?)\b/i.test(value)))) intents.push("outlook");
+  if (/\b(whatsapp|whats app)\b/i.test(value) && (accountContext || (readVerb && /\b(messages?|conversations?|chat history|inbox)\b/i.test(value)))) intents.push("whatsapp");
   return intents;
 }
 
