@@ -12,7 +12,7 @@ This document separates deployed code from capabilities that still require an ow
 
 ## Current production release
 
-<badge>DEPLOYED</badge> Main commit: `215a87b3ae449db8b65eb1360f94f04cbd0c727f`
+[DEPLOYED] Main commit: `215a87b3ae449db8b65eb1360f94f04cbd0c727f`
 
 - Production deployment workflow: [47617246643](https://github.com/blue-sagan/megan/actions/runs/47617246643) — success.
 - Active Worker version: `3b37ac04-933f-4046-a646-0a1bf7eb9b6c` — 100% traffic.
