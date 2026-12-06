@@ -871,3 +871,15 @@ test("Megan public landing page declares canonical metadata and software structu
   const graph = JSON.parse(match[1])["@graph"];
   assert.ok(graph.some((item) => item["@type"] === "SoftwareApplication" && item.name === "Megan AI Assistant"));
 });
+
+test("Megan landing page explains product capabilities in crawlable page content", async () => {
+  const html = await readFile(new URL("../../../apps/web/landing.html", import.meta.url), "utf8");
+  assert.match(html, /<h2[^>]*>What Megan can help you do<\/h2>/);
+  assert.match(html, /research and summarize public information/i);
+  assert.match(html, /approval before consequential actions/i);
+  assert.match(html, /Google Workspace/i);
+  assert.match(html, /Windows desktop/i);
+  const main = html.match(/<main[\\s\\S]*?<\/main>/)?.[0] || "";
+  const visible = main.replace(/<script[\\s\\S]*?<\/script>/gi, " ").replace(/<style[\\s\\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").trim().split(/\\s+/).filter(Boolean);
+  assert.ok(visible.length >= 180, "landing page contains substantial crawlable product copy");
+});
