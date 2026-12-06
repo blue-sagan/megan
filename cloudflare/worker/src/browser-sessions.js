@@ -3,7 +3,7 @@ import { normalizePublicPageUrl } from "./browser-mode.js";
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const LIVE_VIEW_TTL_MS = 5 * 60 * 1000;
 const SAFE_PRESS_KEYS = new Set(["Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space"]);
-const SENSITIVE_SELECTOR = /(?:password|passwd|secret|token|api.?key|otp|totp|one.?time|verification|credit.?card|debit.?card|card.?number|cvv|cvc|security.?code|pin|sort.?code|routing.?number|account.?number|iban|bank.?account|security.?question|security.?answer|passkey|social.?security|\\bssn\\b|tax.?id)/i;
+const SENSITIVE_SELECTOR = /(?:password|passwd|secret|token|api.?key|otp|totp|one.?time|verification|credit.?card|debit.?card|card.?number|cc.?number|cc.?csc|cc.?exp|cc.?name|cvv|cvc|security.?code|pin|sort.?code|routing.?number|account.?number|iban|bank.?account|security.?question|security.?answer|passkey|social.?security|ssn|tax.?id)/i;
 
 export function isSensitiveBrowserField({
   selector = "",
@@ -79,7 +79,7 @@ function buildAutomationScript(steps) {
           ].filter(Boolean).join(" ");
           return { type: node.getAttribute("type") || "", metadata };
         });
-        if (sensitiveField.type.toLowerCase() === "password" || /password|passwd|secret|token|api.?key|otp|totp|one.?time|verification|credit.?card|debit.?card|card.?number|cvv|cvc|security.?code|pin|sort.?code|routing.?number|account.?number|iban|bank.?account|security.?question|security.?answer|passkey|social.?security|\\bssn\\b|tax.?id/i.test((step.selector || "") + " " + sensitiveField.metadata)) {
+        if (sensitiveField.type.toLowerCase() === "password" || new RegExp(${JSON.stringify(SENSITIVE_SELECTOR.source)}, "i").test((step.selector || "") + " " + sensitiveField.metadata)) {
           throw new Error("Step " + (index + 1) + ": credential, verification, banking and payment fields must be completed directly by the user in Live View.");
         }
         if (step.action === "fill") await locator.fill(step.value, { timeout: 10000 });
