@@ -22,6 +22,20 @@ test("sends bounded text to the configured Archer voice and returns MP3 audio", 
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), audio);
 });
 
+test("uses the configured Megan assistant voice when no voice ID is supplied", async () => {
+  let requestedUrl = "";
+  const response = await (await import("../src/elevenlabs-tts.js")).synthesizeSpeech({
+    text: "Good morning. All systems are ready.",
+    apiKey: "test-secret",
+    fetchImpl: async url => {
+      requestedUrl = url;
+      return new Response(new Uint8Array([73, 68, 51]), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+    }
+  });
+  assert.match(requestedUrl, /wiF43F1vngB3iRFsbWhJ/);
+  assert.equal(response.status, 200);
+});
+
 test("rejects empty, oversized, and unconfigured synthesis requests before calling ElevenLabs", async () => {
   let calls = 0;
   const fetchImpl = async () => { calls += 1; return new Response(new Uint8Array([1])); };
