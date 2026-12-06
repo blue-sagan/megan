@@ -95,7 +95,7 @@ function buildAutomationScript(steps) {
           };
         });
         const actionText = [step.selector, ...Object.values(actionDetails)].join(" ");
-        if (actionDetails.type.toLowerCase() === "submit" || new RegExp("(?:\\bpay(?:ment)?\\b|\\bpurchase\\b|\\bbuy(?:\\s+now)?\\b|\\bcheckout\\b|\\bplace[\\s_-]*order\\b|\\border[\\s_-]*now\\b|\\btransfer\\b|\\bsend\\b|\\bpublish\\b|\\bdelete\\b|\\bremove\\b|\\bcancel\\b|\\bbook\\b|\\breserve\\b|\\bsubmit\\b|\\bconfirm\\b|\\bfinali[sz]e\\b|\\bunsubscribe\\b|\\binvite\\b|\\bshare\\b|\\bpost\\b|\\brefund\\b|\\bwithdraw\\b|\\bapprove\\b)", "i").test(actionText)) {
+        if (actionDetails.type.toLowerCase() === "submit" || new RegExp(${JSON.stringify(HIGH_IMPACT_ACTION.source)}, "i").test(actionText)) {
           throw new Error("Step " + (index + 1) + ": final payment, purchase, message, publish, booking, deletion and other consequential actions must be completed manually by the user in Live View.");
         }
         await locator.click({ timeout: 10000 });
