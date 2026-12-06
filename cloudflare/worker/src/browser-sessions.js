@@ -93,8 +93,7 @@ export function validateBrowserAutomationArgs(args = {}) {
 export async function openBrowserRunSession({ browser, db, ownerId, url, now = new Date() } = {}) {
   const user = tenant(ownerId);
   const normalizedUrl = normalizePublicPageUrl(url);
-  if (!browser || typeof browser.acquire !== "function" || typeof browser.script !== "function" ||
-      typeof browser.devtools?.listTargets !== "function" || typeof browser.getLiveView !== "function") {
+  if (!browser || typeof browser.acquire !== "function" || typeof browser.script !== "function") {
     throw fail("Cloudflare Browser Run session control is not configured. The Windows companion is not required.", 503);
   }
   if (!db || typeof db.prepare !== "function") throw fail("Workspace session storage is unavailable.", 503);
@@ -126,6 +125,9 @@ export async function openBrowserRunSession({ browser, db, ownerId, url, now = n
     const initialData = await parseJsonResponse(initial, "Browser Run returned an unreadable page response.");
     if (initialData.success === false || !initialData.result?.url || !sameAllowedHost(initialData.result.url, host)) {
       throw fail("The website redirected outside the allowed hostname. The browser session was closed.", 403);
+    }
+    if (typeof browser.devtools?.listTargets !== "function" || typeof browser.getLiveView !== "function") {
+      throw fail("Cloudflare Browser Run Live View is not available on this binding.", 503);
     }
 
     const targets = await browser.devtools.listTargets(sessionId, { liveViewUrlExpiresInMs: LIVE_VIEW_TTL_MS });
