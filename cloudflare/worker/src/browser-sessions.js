@@ -133,7 +133,7 @@ export async function openBrowserRunSession({ browser, db, ownerId, url, now = n
     const targets = await browser.devtools.listTargets(sessionId, { liveViewUrlExpiresInMs: LIVE_VIEW_TTL_MS });
     const target = (targets || []).find(item => item.type === "page" && sameAllowedHost(item.url, host));
     if (!target) throw fail("Browser Run did not return an allowed page target.", 502);
-    const liveView = await browser.getLiveView(sessionId, { targetId: target.id, mode: "tab", expiresInMs: LIVE_VIEW_TTL_MS });
+    const liveView = await browser.getLiveView(sessionId, { targetId: target.id, mode: "devtools", expiresInMs: LIVE_VIEW_TTL_MS });
     const liveViewUrl = liveView?.devtoolsFrontendUrl;
     let parsedLiveView;
     try { parsedLiveView = new URL(liveViewUrl); } catch { throw fail("Browser Run did not return a valid Live View URL.", 502); }
@@ -154,6 +154,16 @@ export async function openBrowserRunSession({ browser, db, ownerId, url, now = n
   }
 }
 
+export async function ownsActiveBrowserSession({ db, ownerId, sessionId, now = new Date() } = {}) {
+  const user = tenant(ownerId);
+  if (typeof sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(sessionId)) return false;
+  if (!db || typeof db.prepare !== "function") throw fail("Workspace session storage is unavailable.", 503);
+  const row = await db.prepare(
+    "SELECT id FROM browser_run_sessions WHERE id = ? AND owner_id = ? AND expires_at > ?"
+  ).bind(sessionId, user, new Date(now).toISOString()).first();
+  return Boolean(row);
+}
+
 async function loadOwnedSession({ db, ownerId, id, now = new Date() }) {
   const user = tenant(ownerId);
   if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) throw fail("Invalid browser session ID.", 422);
@@ -171,7 +181,7 @@ export async function getBrowserRunSession({ browser, db, ownerId, id, now = new
   const targets = await browser.devtools.listTargets(row.session_id, { liveViewUrlExpiresInMs: LIVE_VIEW_TTL_MS });
   const target = (targets || []).find(item => item.type === "page" && sameAllowedHost(item.url, row.origin_host));
   if (!target) throw fail("The allowed browser tab is no longer available.", 410);
-  const liveView = await browser.getLiveView(row.session_id, { targetId: target.id, mode: "tab", expiresInMs: LIVE_VIEW_TTL_MS });
+  const liveView = await browser.getLiveView(row.session_id, { targetId: target.id, mode: "devtools", expiresInMs: LIVE_VIEW_TTL_MS });
   const liveViewUrl = liveView?.devtoolsFrontendUrl;
   let parsed;
   try { parsed = new URL(liveViewUrl); } catch { throw fail("Browser Run did not return a valid Live View URL.", 502); }

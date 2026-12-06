@@ -34,9 +34,9 @@ const TOOL_CATALOG = Object.freeze([
   {
     id: "code_execution",
     name: "Code execution",
-    description: "Run code inside a network-isolated Cloudflare Dynamic Worker; never in the host Worker runtime.",
+    description: "Run JavaScript inside a disposable Cloudflare Browser Run Web Worker with HTTP and HTTPS access blocked. No Windows installation or paid Dynamic Workers plan is required; the browser execution uses the account browser-time quota.",
     approval: "required",
-    input_schema: { type: "object", required: ["code"], properties: { language: { type: "string", enum: ["python", "javascript"] }, code: { type: "string", minLength: 1, maxLength: 20000 } } }
+    input_schema: { type: "object", required: ["code"], properties: { language: { type: "string", enum: ["javascript"] }, code: { type: "string", minLength: 1, maxLength: 20000 }, timeout_ms: { type: "integer", minimum: 250, maximum: 3000 } } }
   },
   {
     id: "file_access",
@@ -150,14 +150,64 @@ export function getAgentToolCapabilities(env = {}) {
     if (tool.id === "file_access") available = Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.list === "function");
     if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function" && env.FILES && typeof env.FILES.put === "function");
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
-    if (tool.id === "code_execution" || tool.id === "apply_patch") {
-      available = tool.id === "code_execution"
-        ? Boolean((env.LOADER && typeof env.LOADER.load === "function") || (env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function"))
-        : Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.put === "function");
-    }
+    if (tool.id === "code_execution") available = Boolean(
+      env.BROWSER && typeof env.BROWSER.acquire === "function" &&
+      typeof env.BROWSER.script === "function" && typeof env.BROWSER.closeSession === "function"
+    );
+    if (tool.id === "apply_patch") available = Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.put === "function");
     if (tool.id === "video_creation") available = Boolean(env.AI && typeof env.AI.run === "function" && env.FILES && typeof env.FILES.put === "function");
     return { ...tool, available };
   });
+}
+
+export function buildBrowserCodeExecutionScript(source, timeoutMs = 2000) {
+  const args = JSON.stringify({ source, timeoutMs }).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026");
+  return `async ({ page }) => {
+    await page.goto("about:blank");
+    return await page.evaluate(async ({ source, timeoutMs }) => {
+      return await new Promise((resolve) => {
+        const sourceLiteral = JSON.stringify(source).replaceAll("<", "\\\\u003c").replaceAll(">", "\\\\u003e").replaceAll("&", "\\\\u0026");
+        const frameScript = \`(() => {
+          const source = \${sourceLiteral};
+          window.addEventListener("message", async (event) => {
+            if (event.data?.__meganRunCode !== true) return;
+            try {
+              const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+              const run = new AsyncFunction(source);
+              const value = await run();
+              const encoded = JSON.stringify(value === undefined ? null : value);
+              if (encoded.length > 16000) throw new Error("The result exceeds the 16 KB output limit.");
+              parent.postMessage({ __meganCodeResult: true, ok: true, value: JSON.parse(encoded) }, "*");
+            } catch (error) {
+              parent.postMessage({ __meganCodeResult: true, ok: false, error: String(error && error.message || error).slice(0, 400) }, "*");
+            }
+          });
+        })();\`;
+        const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39; &#39;unsafe-eval&#39;; connect-src &#39;none&#39;; img-src data:; media-src data:; font-src data:; form-action &#39;none&#39;; base-uri &#39;none&#39;; navigate-to &#39;none&#39;"><script>' + frameScript + '<\\/script>';
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.style.display = "none";
+        let finished = false;
+        const finish = result => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          window.removeEventListener("message", onMessage);
+          frame.remove();
+          resolve(result);
+        };
+        const onMessage = event => {
+          if (event.source !== frame.contentWindow || event.data?.__meganCodeResult !== true) return;
+          finish(event.data);
+        };
+        window.addEventListener("message", onMessage);
+        const timer = setTimeout(() => finish({ ok: false, error: "Execution timed out." }), timeoutMs);
+        frame.addEventListener("load", () => frame.contentWindow.postMessage({ __meganRunCode: true }, "*"), { once: true });
+        frame.srcdoc = html;
+        document.body.replaceChildren(frame);
+      });
+    }, ${args});
+  }`;
 }
 
 export async function executeAgentTool({ tool, args = {}, env = {}, db, tenantId, approved = false, fetchImpl = fetch }) {
@@ -262,32 +312,47 @@ export async function executeAgentTool({ tool, args = {}, env = {}, db, tenantId
   if (tool === "code_execution") {
     requireApproval(approved, "code execution");
     const code = typeof args.code === "string" ? args.code : "";
-    const language = typeof args.language === "string" ? args.language.toLowerCase() : "python";
+    const language = typeof args.language === "string" ? args.language.toLowerCase() : "javascript";
+    if (language !== "javascript") throw fail("This free-plan sandbox currently supports JavaScript only.", 422);
     if (!code.trim() || code.length > MAX_CODE_CHARS) throw fail("Code must contain 1 to 20000 characters.", 422);
-    if (!["python", "javascript"].includes(language)) throw fail("Supported sandbox languages are Python and JavaScript.", 422);
-    const tenant = cleanTenant(tenantId);
-    if (env.LOADER && typeof env.LOADER.load === "function") {
-      const python = language === "python";
-      const indented = code.split("\n").map(line => "            " + line).join("\n");
-      const source = python
-        ? "from workers import WorkerEntrypoint\nclass Default(WorkerEntrypoint):\n    async def evaluate(self):\n" + indented + "\n"
-        : 'import { WorkerEntrypoint } from "cloudflare:workers";\nexport class Code extends WorkerEntrypoint {\n  async evaluate() {\n    const __run = async () => {\n' + code + "\n    };\n    return await __run();\n  }\n}";
-      const sandbox = env.LOADER.load({
-        compatibilityDate: "2026-12-05",
-        ...(python ? { compatibilityFlags: ["python_workers"] } : {}),
-        mainModule: python ? "code.py" : "code.js",
-        modules: { [python ? "code.py" : "code.js"]: source },
-        globalOutbound: null,
-        limits: { cpuMs: 10 }
+    const browser = env.BROWSER;
+    if (!browser || typeof browser.acquire !== "function" || typeof browser.script !== "function" || typeof browser.closeSession !== "function") {
+      throw fail("The isolated Browser Run code sandbox is not configured.", 503);
+    }
+    const timeoutMs = Math.min(3000, Math.max(250, Number(args.timeout_ms) || 2000));
+    let sessionId = "";
+    try {
+      const session = await browser.acquire({
+        keepAlive: 10000,
+        targets: true,
+        guardrails: { allowedDomains: [] }
       });
-      const entrypoint = python ? sandbox.getEntrypoint() : sandbox.getEntrypoint("Code");
-      const result = await entrypoint.evaluate();
-      return { result, language, sandbox: "Cloudflare Dynamic Workers", network_access: false };
+      sessionId = session?.sessionId || "";
+      if (!sessionId) throw fail("Cloudflare Browser Run did not return a code sandbox session.", 502);
+
+      const script = buildBrowserCodeExecutionScript(code, timeoutMs);
+      const response = await browser.script(script, { sessionId, library: "playwright", timeout: timeoutMs + 5000 });
+      if (!response.ok) throw fail("The isolated browser code sandbox could not execute the request.", response.status === 429 ? 429 : 502);
+      const payload = await response.json().catch(() => null);
+      if (!payload || payload.success === false || !payload.result || payload.result.ok !== true) {
+        const reason = typeof payload?.result?.error === "string" ? payload.result.error.slice(0, 400) : "Code execution failed or exceeded its time limit.";
+        throw fail(reason, 422);
+      }
+      return {
+        result: payload.result.value,
+        language: "javascript",
+        sandbox: "ephemeral Browser Run sandboxed iframe",
+        network_access: false,
+        filesystem_access: false,
+        timeout_ms: timeoutMs,
+        browser_session_closed: true
+      };
+    } finally {
+      if (sessionId) {
+        try { await browser.closeSession(sessionId); }
+        catch { console.error("Megan could not close a temporary code-execution browser session."); }
+      }
     }
-    if (env.CODE_SANDBOX && typeof env.CODE_SANDBOX.execute === "function") {
-      return env.CODE_SANDBOX.execute({ tenantId: tenant, language, code, timeoutMs: 10000, memoryMb: 128, network: false });
-    }
-    throw fail("Cloudflare Dynamic Workers are not configured for isolated code execution.", 503);
   }
 
   if (tool === "apply_patch") {
