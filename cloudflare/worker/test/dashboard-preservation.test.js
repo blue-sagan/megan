@@ -57,7 +57,7 @@ test("existing account, task approval and audit workflows remain mounted", () =>
 
 test("all connected-service and productivity panels remain available on their original routes", () => {
   for (const id of ["ai-provider-form", "cloud-browser-form", "gmail-connection-status", "calendar-connection-status", "workspace-notion-connect-form", "workspace-slack-connect-form", "workspace-whatsapp-status", "workspace-whatsapp-connect-form", "workspace-github-status", "workspace-cloudflare-status", "workspace-microsoft-status", "supabase-connection-status"]) {
-    assert.ok(connections.includes('id="'+id+'"') || connections.includes('data-workspace-whatsapp'), "missing connection control: " + id);
+    assert.ok(connections.includes('id="'+id+'"'), "missing connection control: " + id);
   }
   for (const id of ["workspace-invite-form", "workspace-selector", "workspace-members", "schedule-form", "schedule-list", "memory-form", "memory-list"]) {
     assert.ok(workspace.includes('id="'+id+'"') || schedules.includes('id="'+id+'"') || memory.includes('id="'+id+'"'), "missing productivity control: " + id);
