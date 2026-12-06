@@ -341,7 +341,7 @@ export async function executeAgentTool({ tool, args = {}, env = {}, db, tenantId
       return {
         result: payload.result.value,
         language: "javascript",
-        sandbox: "ephemeral Browser Run Web Worker",
+        sandbox: "ephemeral Browser Run sandboxed iframe",
         network_access: false,
         filesystem_access: false,
         timeout_ms: timeoutMs,
