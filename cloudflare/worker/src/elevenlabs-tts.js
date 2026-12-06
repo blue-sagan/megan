@@ -1,12 +1,17 @@
 export const ARCHER_VOICE_ID = "Fahco4VZzobUeiPqni1S";
+export const MEGAN_DEFAULT_VOICE_ID = "wiF43F1vngB3iRFsbWhJ";
 export const APPROVED_ELEVENLABS_VOICES = Object.freeze({
+  "wiF43F1vngB3iRFsbWhJ": "Nathaniel - Natural, Stylish Assistant",
+  "sIivXWc5MTlPIP3kJXhg": "Hayes M - Calm British AI Customer Care",
+  "KLON7Nwan8mJxpF2R8Yw": "Frederick Surrey Conversational",
+  "P6bTNc9ZMZitpFPNJFbo": "Cedric M - Slow Burn, Expressive Conversational Voice",
   "Fahco4VZzobUeiPqni1S": "Archer",
   "VsQmyFHffusQDewmHB5v": "Edward Sterling",
   "s87qk6FXMZ7DioZFB0a8": "Alden"
 });
 export const MAX_SPEECH_TEXT_LENGTH = 4000;
 
-export async function synthesizeSpeech({ text, voiceId = ARCHER_VOICE_ID, apiKey, fetchImpl = fetch }) {
+export async function synthesizeSpeech({ text, voiceId = MEGAN_DEFAULT_VOICE_ID, apiKey, fetchImpl = fetch }) {
   if (!Object.hasOwn(APPROVED_ELEVENLABS_VOICES, voiceId)) {
     throw Object.assign(new Error("That ElevenLabs voice is not approved for Megan."), { status: 400 });
   }

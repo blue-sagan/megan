@@ -58,8 +58,12 @@
     return chunks;
   }
 
-  const DEFAULT_OPEN_VOICE = "elevenlabs:Fahco4VZzobUeiPqni1S";
+  const DEFAULT_OPEN_VOICE = "elevenlabs:wiF43F1vngB3iRFsbWhJ";
   const ELEVENLABS_VOICE_CATALOG = Object.freeze([
+    { id: "wiF43F1vngB3iRFsbWhJ", name: "Nathaniel · British Assistant", accent: "British RP", style: "Crisp, confident, polished assistant" },
+    { id: "sIivXWc5MTlPIP3kJXhg", name: "Hayes · Calm British", accent: "British English", style: "Calm, warm, composed assistant" },
+    { id: "KLON7Nwan8mJxpF2R8Yw", name: "Frederick Surrey", accent: "British English", style: "Well-spoken, measured, professional" },
+    { id: "P6bTNc9ZMZitpFPNJFbo", name: "Cedric · Slow Burn", accent: "British English", style: "Slow-paced, reflective, expressive" },
     { id: "Fahco4VZzobUeiPqni1S", name: "Archer", accent: "British English", style: "Conversational male" },
     { id: "VsQmyFHffusQDewmHB5v", name: "Edward Sterling", accent: "British English", style: "Mature, precise, authoritative male" },
     { id: "s87qk6FXMZ7DioZFB0a8", name: "Alden", accent: "Received Pronunciation", style: "Warm, thoughtful, measured male" }
