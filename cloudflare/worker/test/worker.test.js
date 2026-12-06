@@ -860,3 +860,14 @@ test("serves public robots.txt and sitemap.xml without requiring Google authenti
   assert.match(await sitemap.text(), /https:\/\/megan\.melyqratech\.site\//);
   assert.deepEqual(servedPaths, ["/robots.txt", "/sitemap.xml"]);
 });
+
+test("Megan public landing page declares canonical metadata and software structured data", async () => {
+  const html = await readFile(new URL("../../../apps/web/landing.html", import.meta.url), "utf8");
+  assert.match(html, /<title>Megan AI Assistant \| Secure Personal AI Command Center<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/megan\.melyqratech\.site\/"\s*>/);
+  assert.match(html, /<meta name="robots" content="index, follow/);
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(match, "public landing includes JSON-LD");
+  const graph = JSON.parse(match[1])["@graph"];
+  assert.ok(graph.some((item) => item["@type"] === "SoftwareApplication" && item.name === "Megan AI Assistant"));
+});
