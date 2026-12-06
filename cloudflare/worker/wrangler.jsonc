@@ -11,9 +11,6 @@
   "browser": {
     "binding": "BROWSER"
   },
-  "worker_loaders": [
-    { "binding": "LOADER" }
-  ],
   "vars": {
     "MEGAN_PLATFORM_OWNER_EMAIL": "arnoldmunyi@gmail.com",
     "MEGAN_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
@@ -55,9 +52,6 @@
   "previews": {
     "r2_buckets": [
       { "binding": "FILES", "bucket_name": "megan-workspace-files-preview" }
-    ],
-    "worker_loaders": [
-      { "binding": "LOADER" }
     ],
     "ai": {
       "binding": "AI"
