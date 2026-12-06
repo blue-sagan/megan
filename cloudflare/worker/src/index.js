@@ -330,6 +330,14 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     const tool = typeof supplied.tool === "string" ? supplied.tool : "";
     const args = supplied.arguments && typeof supplied.arguments === "object" && !Array.isArray(supplied.arguments) ? supplied.arguments : {};
     if (!listAgentTools().some(item => item.id === tool)) return errorResponse("Choose one supported Megan tool for this approved action.", 422);
+    const availableToolIds = new Set(getAgentToolCapabilities(env).filter(item => item.available).map(item => item.id));
+    const selectedTools = tool === "programmatic_tool_calling" && Array.isArray(args.calls)
+      ? args.calls.map(call => call?.tool)
+      : [tool];
+    if (selectedTools.includes("browser_automation")) { const session = await requireDatabase(env).prepare("SELECT id FROM browser_run_sessions WHERE id = ? AND owner_id = ? AND expires_at > ?").bind(args.session_id || args.calls?.find(call => call?.tool === "browser_automation")?.arguments?.session_id || "", identity.id, new Date().toISOString()).first(); if (!session) return errorResponse("Open a remote browser session in Connections before requesting browser automation.", 409); }
+    if (!selectedTools.length || selectedTools.some(id => !availableToolIds.has(id))) {
+      return errorResponse("One or more requested tools are not configured on this deployment.", 503);
+    }
     if (new TextEncoder().encode(JSON.stringify(args)).byteLength > 60000) return errorResponse("Tool arguments exceed the allowed size.", 413);
     payload = { tool, arguments: args };
   } else if (kind === "launch_app") {
@@ -687,9 +695,16 @@ async function handleChat(request, env, identity, fetchImpl = fetch) {
   const availableTools = new Set(getAgentToolCapabilities(env)
     .filter(item => item.available && (item.id !== "browser_automation" || Boolean(activeBrowserSession)))
     .map(item => item.id));
+  const nestedToolIds = [...availableTools].filter(id => id !== "programmatic_tool_calling" && id !== "view_images");
   const toolSchemas = listAgentTools()
     .filter(item => availableTools.has(item.id) && item.id !== "view_images")
-    .map(({ id, description, input_schema }) => ({ id, description, input_schema }));
+    .map(({ id, description, input_schema }) => ({
+      id,
+      description,
+      input_schema: id === "programmatic_tool_calling"
+        ? { ...input_schema, properties: { ...input_schema.properties, calls: { ...input_schema.properties.calls, items: { ...input_schema.properties.calls.items, properties: { ...input_schema.properties.calls.items.properties, tool: { ...input_schema.properties.calls.items.properties.tool, enum: nestedToolIds } } } } } }
+        : input_schema
+    }));
   const systemToolInstructions = [
     "REGISTERED TOOL CALLING:",
     JSON.stringify(toolSchemas),
@@ -1144,7 +1159,13 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/tools" && method === "GET") {
-    return json({ tools: listAgentTools(), capabilities: getAgentToolCapabilities(env) });
+    const activeSession = await browserDb.prepare(
+      "SELECT id FROM browser_run_sessions WHERE owner_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+    ).bind(identity.id, new Date().toISOString()).first();
+    const capabilities = getAgentToolCapabilities(env).map(item =>
+      item.id === "browser_automation" ? { ...item, available: item.available && Boolean(activeSession) } : item
+    );
+    return json({ tools: listAgentTools(), capabilities });
   }
   if (pathname === "/api/tools/view-image" && method === "POST") {
     try {
