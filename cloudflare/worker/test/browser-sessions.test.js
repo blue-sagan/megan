@@ -5,7 +5,8 @@ import {
   openBrowserRunSession,
   getBrowserRunSession,
   closeBrowserRunSession,
-  executeBrowserAutomation
+  executeBrowserAutomation,
+  isHighImpactBrowserAction
 } from "../src/browser-sessions.js";
 
 test("blocks sensitive browser form fields using accessible labels and autocomplete metadata", async () => {
@@ -18,6 +19,30 @@ test("blocks sensitive browser form fields using accessible labels and autocompl
   assert.equal(isSensitiveBrowserField({ selector: "input[name=sort_code]" }), true);
   assert.equal(isSensitiveBrowserField({ name: "email", type: "email", labelText: "Work email" }), false);
   assert.equal(isSensitiveBrowserField({ name: "search", placeholder: "Search this website" }), false);
+});
+
+
+test("requires the user to perform final consequential browser actions in Live View", () => {
+  const blocked = [
+    { labelText: "Pay now" },
+    { ariaLabel: "Send message" },
+    { title: "Publish website" },
+    { text: "Place order" },
+    { selector: "button#delete-account" },
+    { type: "submit" },
+    { name: "confirm_transfer" },
+    { formAction: "/api/payments/checkout" },
+    { href: "https://example.com/account/delete" }
+  ];
+  for (const input of blocked) assert.equal(isHighImpactBrowserAction(input), true, JSON.stringify(input));
+
+  const safe = [
+    { labelText: "Open settings" },
+    { ariaLabel: "Continue reading" },
+    { selector: "a.documentation-link" },
+    { text: "View details" }
+  ];
+  for (const input of safe) assert.equal(isHighImpactBrowserAction(input), false, JSON.stringify(input));
 });
 
 test("limits browser automation to bounded, supported page operations", () => {
