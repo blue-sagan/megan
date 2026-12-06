@@ -9,12 +9,13 @@ const theme = await readFile(resolve(process.cwd(), "../../apps/web/jarvis-theme
 const voice = await readFile(resolve(process.cwd(), "../../apps/web/voice.js"), "utf8");
 
 test("overview contains the requested command dashboard regions", () => {
-  for (const id of ["dashboard-system", "dashboard-model-count", "dashboard-active-models", "dashboard-platforms", "dashboard-events", "dashboard-owner", "dashboard-alerts", "dashboard-core", "dashboard-waveform"]) {
+  for (const id of ["dashboard-system", "dashboard-platforms", "dashboard-events", "dashboard-owner", "dashboard-alerts", "dashboard-core", "dashboard-waveform"]) {
     assert.match(overview, new RegExp('id="' + id + '"'));
   }
-  for (const label of ["CPU", "RAM", "Network", "Connected models", "Active working models", "Connected platforms", "Upcoming events", "Account owner", "Alerts"]) {
+  for (const label of ["CPU", "RAM", "Network", "Connected platforms", "Upcoming events", "Account owner", "Alerts"]) {
     assert.ok(overview.toLowerCase().includes(label.toLowerCase()), "missing dashboard label: " + label);
   }
+  assert.doesNotMatch(overview, /LLM STATUS|CONNECTED MODELS|ACTIVE WORKING MODELS|dashboard-model-count|dashboard-active-models|dashboard-provider-status/i);
 });
 
 test("dashboard uses live API-backed data and never invents desktop telemetry", () => {
@@ -43,7 +44,7 @@ test("voice state returns to listening or standby after speech stops", () => {
 
 
 test("dashboard follows the supplied Megan command-center composition", () => {
-  for (const id of ["dashboard-clock", "dashboard-date", "dashboard-search", "dashboard-live-feed", "dashboard-agents", "dashboard-timeline", "dashboard-provider-status", "dashboard-vitals"]) {
+  for (const id of ["dashboard-clock", "dashboard-date", "dashboard-search", "dashboard-live-feed", "dashboard-agents", "dashboard-timeline", "dashboard-vitals"]) {
     assert.match(overview, new RegExp('id="' + id + '"'), "missing reference panel: " + id);
   }
   assert.ok(overview.includes("MEGAN</span><small>AI CORE"));
