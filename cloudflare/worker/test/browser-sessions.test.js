@@ -8,6 +8,18 @@ import {
   executeBrowserAutomation
 } from "../src/browser-sessions.js";
 
+test("blocks sensitive browser form fields using accessible labels and autocomplete metadata", async () => {
+  const { isSensitiveBrowserField } = await import("../src/browser-sessions.js");
+  assert.equal(isSensitiveBrowserField({ type: "password" }), true);
+  assert.equal(isSensitiveBrowserField({ autocomplete: "cc-number" }), true);
+  assert.equal(isSensitiveBrowserField({ ariaLabel: "One-time verification code" }), true);
+  assert.equal(isSensitiveBrowserField({ placeholder: "Bank account number" }), true);
+  assert.equal(isSensitiveBrowserField({ labelText: "Enter your security answer" }), true);
+  assert.equal(isSensitiveBrowserField({ selector: "input[name=sort_code]" }), true);
+  assert.equal(isSensitiveBrowserField({ name: "email", type: "email", labelText: "Work email" }), false);
+  assert.equal(isSensitiveBrowserField({ name: "search", placeholder: "Search this website" }), false);
+});
+
 test("limits browser automation to bounded, supported page operations", () => {
   const good = validateBrowserAutomationArgs({
     session_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
