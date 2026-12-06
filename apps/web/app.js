@@ -175,8 +175,8 @@ function renderTaskResult(item) {
         url: safeHttpUrl(source.url)
       })).filter(source => source.url)
     : [];
-  const imagePath = typeof result.image_path === "string" && /^generated-images\\/[a-f0-9-]{36}\\.png$/.test(result.image_path) ? result.image_path : "";
-  const videoPath = typeof result.video_path === "string" && /^generated-videos\\/[a-f0-9-]{36}\\.mp4$/.test(result.video_path) ? result.video_path : "";
+  const imagePath = typeof result.image_path === "string" && result.image_path.startsWith("generated-images/") && /^[a-f0-9-]{36}\.png$/.test(result.image_path.slice("generated-images/".length)) ? result.image_path : "";
+  const videoPath = typeof result.video_path === "string" && result.video_path.startsWith("generated-videos/") && /^[a-f0-9-]{36}\.mp4$/.test(result.video_path.slice("generated-videos/".length)) ? result.video_path : "";
   const generatedLinks = [
     imagePath ? '<a href="/api/files?path=' + encodeURIComponent(imagePath) + '" target="_blank" rel="noopener noreferrer">Open generated image</a>' : "",
     videoPath ? '<a href="/api/files?path=' + encodeURIComponent(videoPath) + '" target="_blank" rel="noopener noreferrer">Open generated video</a>' : ""
