@@ -833,3 +833,41 @@ test("processes the Google login callback even if Cloudflare adds an Access asse
   assert.equal(response.status, 400);
   assert.match(await response.text(), /Google login state expired/);
 });
+
+
+test("serves public robots.txt and sitemap.xml without requiring Google authentication", async () => {
+  const servedPaths = [];
+  const env = {
+    ASSETS: {
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname;
+        servedPaths.push(path);
+        if (path === "/robots.txt") return new Response("User-agent: *\\nAllow: /\\nDisallow: /app\\nSitemap: https://megan.melyqratech.site/sitemap.xml\\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+        if (path === "/sitemap.xml") return new Response('<?xml version="1.0"?><urlset><url><loc>https://megan.melyqratech.site/</loc></url></urlset>', { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+        return new Response("missing", { status: 404 });
+      }
+    }
+  };
+
+  const robots = await handleRequest(new Request("https://megan.melyqratech.site/robots.txt"), env);
+  assert.equal(robots.status, 200);
+  assert.match(robots.headers.get("Content-Type"), /text\/plain/);
+  assert.match(await robots.text(), /Sitemap: https:\/\/megan\.melyqratech\.site\/sitemap\.xml/);
+
+  const sitemap = await handleRequest(new Request("https://megan.melyqratech.site/sitemap.xml"), env);
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get("Content-Type"), /application\/xml/);
+  assert.match(await sitemap.text(), /https:\/\/megan\.melyqratech\.site\//);
+  assert.deepEqual(servedPaths, ["/robots.txt", "/sitemap.xml"]);
+});
+
+test("Megan public landing page declares canonical metadata and software structured data", async () => {
+  const html = await readFile(new URL("../../../apps/web/landing.html", import.meta.url), "utf8");
+  assert.match(html, /<title>Megan AI Assistant \| Secure Personal AI Command Center<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/megan\.melyqratech\.site\/"\s*>/);
+  assert.match(html, /<meta name="robots" content="index, follow/);
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(match, "public landing includes JSON-LD");
+  const graph = JSON.parse(match[1])["@graph"];
+  assert.ok(graph.some((item) => item["@type"] === "SoftwareApplication" && item.name === "Megan AI Assistant"));
+});

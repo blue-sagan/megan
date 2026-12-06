@@ -2109,7 +2109,7 @@ export async function handleRequest(request, env, authOptions = {}) {
     }
   }
   if (["GET","HEAD"].includes(method) && (url.pathname === "/login" || url.pathname === "/login/")) return withSecurityHeaders(Response.redirect(new URL("/", url.origin).toString(), 302));
-  const publicStaticPaths = new Set(["/privacy.html", "/terms.html", "/legal-notice.html", "/refund-policy.html", "/legal.css", "/m3gan-app-logo.webp"]);
+  const publicStaticPaths = new Set(["/privacy.html", "/terms.html", "/legal-notice.html", "/refund-policy.html", "/legal.css", "/m3gan-app-logo.webp", "/robots.txt", "/sitemap.xml"]);
   if (["GET","HEAD"].includes(method) && (url.pathname === "/" || url.pathname === "/landing" || url.pathname === "/landing/" || url.pathname === "/m3gan-logo.svg" || url.pathname.startsWith("/assets/") || publicStaticPaths.has(url.pathname))) return withSecurityHeaders(await serveAsset(request, env));
   if (method === "GET" && url.pathname === "/auth/google") return withSecurityHeaders(await beginLogin(env, "/app", url.searchParams.get("desktop_challenge")));
   if (method === "GET" && url.pathname === "/api/integrations/google/callback") {
