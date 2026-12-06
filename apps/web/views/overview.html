@@ -12,10 +12,10 @@
         <span>MEGAN</span>
         <small>HOLOGRAPHIC INTELLIGENCE</small>
       </div>
-      <div class="megan-hologram-figure" id="megan-hologram" data-core-state="standby" role="img" aria-label="Megan hologram standing by">
+      <div class="megan-hologram-figure" id="megan-hologram" data-avatar="female" data-core-state="standby" role="img" aria-label="Megan hologram standing by">
         <div class="megan-hologram-halo"></div>
         <div class="megan-hologram-scanlines"></div>
-        <svg class="megan-hologram-portrait" viewBox="0 0 420 620" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <svg class="megan-hologram-portrait" data-avatar-art="female" viewBox="0 0 420 620" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <defs>
             <linearGradient id="megan-holo-stroke" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stop-color="#d9ffff"/>
@@ -62,13 +62,33 @@
             <circle cx="210" cy="45" r="3"/><circle cx="210" cy="575" r="2"/>
           </g>
         </svg>
+        <svg class="megan-hologram-portrait megan-hologram-portrait-male" data-avatar-art="male" viewBox="0 0 420 620" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g fill="url(#megan-holo-fill)" stroke="url(#megan-holo-stroke)" stroke-width="2.1" filter="url(#megan-holo-glow)" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M210 45 C135 45 91 102 95 190 C97 236 111 273 128 297 C103 318 78 341 55 365 C31 390 22 438 18 493 L18 570 Q210 610 402 570 L402 493 C398 438 389 390 365 365 C342 341 317 318 292 297 C309 273 323 236 325 190 C329 102 285 45 210 45Z" opacity=".22"/>
+            <path d="M125 174 C126 93 164 53 211 53 C268 53 298 96 297 174 C296 222 281 269 254 296 C241 310 226 317 210 317 C194 317 179 310 166 296 C139 269 124 222 125 174Z" opacity=".36"/>
+            <path d="M121 174 C111 119 126 73 167 48 C195 31 236 31 267 49 C298 67 313 111 299 178 C287 139 271 111 247 91 C225 112 181 126 121 127Z"/>
+            <path d="M125 181 C112 237 137 284 166 307 M295 181 C308 237 283 284 254 307"/>
+            <path d="M157 190 Q181 174 202 189 M218 189 Q239 174 263 190" fill="none"/>
+            <path d="M166 204 Q184 214 200 203 M220 203 Q236 214 254 204" fill="none" stroke-width="3"/>
+            <path d="M210 196 L204 235 Q210 241 218 235"/>
+            <path d="M181 265 Q210 277 239 265" fill="none"/>
+            <path d="M164 293 Q210 331 256 293"/>
+            <path d="M165 307 Q165 343 145 361 M255 307 Q255 343 275 361"/>
+            <path d="M145 360 Q210 397 275 360"/>
+            <path d="M145 361 C119 379 100 405 90 441 L66 553 M275 361 C301 379 320 405 330 441 L354 553"/>
+            <path d="M90 441 Q210 484 330 441 M66 553 Q210 591 354 553"/>
+            <path d="M118 388 Q210 428 302 388 M210 320 L210 574" opacity=".55"/>
+          </g>
+          <g fill="none" stroke="#bafcff" stroke-width="1" opacity=".8"><path d="M153 185h49 M218 185h49 M201 235h18 M155 269q55 29 110 0"/></g>
+          <g fill="#cfffff"><circle cx="157" cy="191" r="2.5"/><circle cx="263" cy="191" r="2.5"/><circle cx="210" cy="45" r="3"/></g>
+        </svg>
         <div class="megan-hologram-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="megan-hologram-aura"></div>
       </div>
       <div class="megan-hologram-state" aria-hidden="true"><i></i><span id="dashboard-core-status">STANDBY</span></div>
     </section>
 
-    <section class="megan-hologram-dock" id="voice-console" aria-label="Talk to Megan">
+    <section class="megan-hologram-dock" id="voice-console" aria-label="Talk to Megan">\n      <div class="megan-avatar-settings"><button type="button" class="megan-avatar-settings-button" id="hologram-avatar-toggle" aria-label="Change hologram appearance" aria-expanded="false" aria-controls="hologram-avatar-menu" title="Change hologram">⚙</button><div class="megan-avatar-menu" id="hologram-avatar-menu" hidden role="group" aria-label="Choose Megan hologram"><button type="button" data-avatar-choice="female" aria-pressed="true">Female</button><button type="button" data-avatar-choice="male" aria-pressed="false">Male</button></div></div>
       <span id="voice-status" class="megan-sr-only" role="status" aria-live="polite">Megan is standing by.</span>
       <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false">
         <span class="reference-talk-icon" aria-hidden="true">◉</span>
