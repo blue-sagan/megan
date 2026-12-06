@@ -45,7 +45,7 @@ test("runs JavaScript in a disposable Browser Run page sandbox with outbound req
   assert.match(script, /sandbox/);
   assert.match(script, /Content-Security-Policy/);
   assert.match(script, /connect-src/);
-  assert.match(script, /return 6 \\* 7/);
+  assert.match(script, /return 6 \* 7/);
   assert.equal(closed, true);
 });
 
