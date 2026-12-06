@@ -133,7 +133,7 @@ export async function openBrowserRunSession({ browser, db, ownerId, url, now = n
     const targets = await browser.devtools.listTargets(sessionId, { liveViewUrlExpiresInMs: LIVE_VIEW_TTL_MS });
     const target = (targets || []).find(item => item.type === "page" && sameAllowedHost(item.url, host));
     if (!target) throw fail("Browser Run did not return an allowed page target.", 502);
-    const liveView = await browser.getLiveView(sessionId, { targetId: target.id, mode: "tab", expiresInMs: LIVE_VIEW_TTL_MS });
+    const liveView = await browser.getLiveView(sessionId, { targetId: target.id, mode: "devtools", expiresInMs: LIVE_VIEW_TTL_MS });
     const liveViewUrl = liveView?.devtoolsFrontendUrl;
     let parsedLiveView;
     try { parsedLiveView = new URL(liveViewUrl); } catch { throw fail("Browser Run did not return a valid Live View URL.", 502); }
@@ -171,7 +171,7 @@ export async function getBrowserRunSession({ browser, db, ownerId, id, now = new
   const targets = await browser.devtools.listTargets(row.session_id, { liveViewUrlExpiresInMs: LIVE_VIEW_TTL_MS });
   const target = (targets || []).find(item => item.type === "page" && sameAllowedHost(item.url, row.origin_host));
   if (!target) throw fail("The allowed browser tab is no longer available.", 410);
-  const liveView = await browser.getLiveView(row.session_id, { targetId: target.id, mode: "tab", expiresInMs: LIVE_VIEW_TTL_MS });
+  const liveView = await browser.getLiveView(row.session_id, { targetId: target.id, mode: "devtools", expiresInMs: LIVE_VIEW_TTL_MS });
   const liveViewUrl = liveView?.devtoolsFrontendUrl;
   let parsed;
   try { parsed = new URL(liveViewUrl); } catch { throw fail("Browser Run did not return a valid Live View URL.", 502); }
