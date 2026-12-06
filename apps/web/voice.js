@@ -477,7 +477,7 @@
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
-      throw new Error(payload?.detail || "Archer speech generation is unavailable.");
+      throw new Error(payload?.detail || "The selected ElevenLabs voice is unavailable.");
     }
     const blob = await response.blob();
     if (!blob.size || !core.shouldContinueSpeech(generation, speechGeneration)) return;
