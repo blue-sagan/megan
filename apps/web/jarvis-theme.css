@@ -840,3 +840,43 @@ body:has(.megan-reference-view:not([hidden])) #app-view-container {
   .megan-hologram-portrait,.megan-hologram-scanlines,.megan-hologram-particles i,
   .megan-hologram-halo,.megan-hologram-dock .reference-talk-icon{animation:none!important}
 }
+
+
+/* Minimal avatar selector: secondary control lives inside the single TALK dock. */
+.megan-hologram-portrait-male { display:none; }
+.megan-hologram-figure[data-avatar="male"] .megan-hologram-portrait[data-avatar-art="female"] { display:none; }
+.megan-hologram-figure[data-avatar="male"] .megan-hologram-portrait-male { display:block; }
+.megan-hologram-figure[data-avatar="female"] .megan-hologram-portrait[data-avatar-art="female"] { display:block; }
+.megan-hologram-figure[data-avatar="female"] .megan-hologram-portrait-male { display:none; }
+.megan-hologram-dock { align-items:center; gap:10px; width:min(92vw,390px); }
+.megan-hologram-dock .reference-talk-button { flex:1; }
+.megan-avatar-settings { position:relative; flex:0 0 auto; }
+.megan-avatar-settings-button {
+  width:42px;height:42px;border-radius:50%;border:1px solid rgba(135,249,255,.36);
+  color:rgba(190,250,255,.78);background:rgba(5,35,63,.82);font-size:17px;
+  box-shadow:0 0 14px rgba(54,211,255,.12);cursor:pointer;
+}
+.megan-avatar-settings-button:hover,.megan-avatar-settings-button[aria-expanded="true"] {
+  color:#d8ffff;border-color:rgba(135,249,255,.82);box-shadow:0 0 22px rgba(54,211,255,.3);
+}
+.megan-avatar-menu {
+  position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);
+  display:grid;gap:5px;min-width:132px;padding:7px;border-radius:12px;
+  border:1px solid rgba(135,249,255,.38);background:rgba(3,17,35,.96);
+  box-shadow:0 12px 38px rgba(0,0,0,.5),0 0 22px rgba(54,211,255,.13);
+  backdrop-filter:blur(14px);
+}
+.megan-avatar-menu[hidden] { display:none!important; }
+.megan-avatar-menu button {
+  border:0;border-radius:8px;padding:9px 12px;text-align:left;
+  color:#bdefff;background:transparent;font:600 11px 'Space Grotesk',sans-serif;
+  letter-spacing:.08em;cursor:pointer;
+}
+.megan-avatar-menu button:hover,.megan-avatar-menu button[aria-pressed="true"] {
+  color:#fff;background:rgba(44,173,220,.2);
+}
+.megan-avatar-menu button[aria-pressed="true"]::after { content:"  ✓";color:#8afaff; }
+@media(max-width:640px) {
+  .megan-hologram-dock { width:min(94vw,390px);gap:8px; }
+  .megan-avatar-settings-button { width:40px;height:40px; }
+}
