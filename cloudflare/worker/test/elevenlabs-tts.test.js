@@ -76,3 +76,27 @@ test("allows only the approved Edward Sterling and Alden library voices", async 
   assert.match(requestedUrl, /VsQmyFHffusQDewmHB5v/);
   await assert.rejects(() => synthesizeSpeech({ text: "Hello", voiceId: "unapproved-voice", apiKey: "secret", fetchImpl }), error => error.status === 400);
 });
+
+test("allows the selected British assistant voices returned by the connected ElevenLabs catalogue", async () => {
+  const { synthesizeSpeech, APPROVED_ELEVENLABS_VOICES } = await import("../src/elevenlabs-tts.js");
+  const approved = {
+    "wiF43F1vngB3iRFsbWhJ": "Nathaniel - Natural, Stylish Assistant",
+    "sIivXWc5MTlPIP3kJXhg": "Hayes M - Calm British AI Customer Care",
+    "KLON7Nwan8mJxpF2R8Yw": "Frederick Surrey Conversational"
+  };
+  for (const [voiceId, name] of Object.entries(approved)) {
+    assert.equal(APPROVED_ELEVENLABS_VOICES[voiceId], name);
+    let requestedUrl = "";
+    const audio = await synthesizeSpeech({
+      text: "Good morning. All systems are ready.",
+      voiceId,
+      apiKey: "test-secret",
+      fetchImpl: async url => {
+        requestedUrl = url;
+        return new Response(new Uint8Array([73, 68, 51]), { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+      }
+    });
+    assert.match(requestedUrl, new RegExp(voiceId));
+    assert.equal(audio.status, 200);
+  }
+});
