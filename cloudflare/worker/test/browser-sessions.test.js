@@ -30,7 +30,9 @@ test("requires the user to perform final consequential browser actions in Live V
     { text: "Place order" },
     { selector: "button#delete-account" },
     { type: "submit" },
-    { name: "confirm_transfer" }
+    { name: "confirm_transfer" },
+    { formAction: "/api/payments/checkout" },
+    { href: "https://example.com/account/delete" }
   ];
   for (const input of blocked) assert.equal(isHighImpactBrowserAction(input), true, JSON.stringify(input));
 
