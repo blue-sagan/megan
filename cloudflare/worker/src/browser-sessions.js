@@ -154,6 +154,16 @@ export async function openBrowserRunSession({ browser, db, ownerId, url, now = n
   }
 }
 
+export async function ownsActiveBrowserSession({ db, ownerId, sessionId, now = new Date() } = {}) {
+  const user = tenant(ownerId);
+  if (typeof sessionId !== "string" || !/^[a-f0-9-]{36}$/i.test(sessionId)) return false;
+  if (!db || typeof db.prepare !== "function") throw fail("Workspace session storage is unavailable.", 503);
+  const row = await db.prepare(
+    "SELECT id FROM browser_run_sessions WHERE id = ? AND owner_id = ? AND expires_at > ?"
+  ).bind(sessionId, user, new Date(now).toISOString()).first();
+  return Boolean(row);
+}
+
 async function loadOwnedSession({ db, ownerId, id, now = new Date() }) {
   const user = tenant(ownerId);
   if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) throw fail("Invalid browser session ID.", 422);
