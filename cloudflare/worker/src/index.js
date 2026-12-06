@@ -1118,7 +1118,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     if (!env.FILES || typeof env.FILES.get !== "function") return errorResponse("Workspace file storage is unavailable.", 503);
     const object = await env.FILES.get(identity.id + "/" + path);
     if (!object) return errorResponse("Generated file not found in this workspace.", 404);
-    const contentType = object.httpMetadata?.contentType || (path.endsWith(".mp4") ? "video/mp4" : "image/jpeg");
+    const contentType = object.httpMetadata?.contentType || (path.endsWith(".mp4") ? "video/mp4" : "image/png");
     return new Response(object.body, {
       headers: { "Content-Type": contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }
     });
