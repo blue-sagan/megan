@@ -9,7 +9,8 @@
     file_access: "Workspace file access",
     apply_patch: "Apply patch",
     view_images: "Image understanding",
-    video_creation: "Video creation"
+    video_creation: "Video creation",
+    browser_automation: "Browser automation"
   };
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
   async function request(path, options = {}) {
@@ -97,5 +98,62 @@
       resultHost.textContent = error.message;
     } finally { button.disabled = false; }
   });
+  const browserSessionForm = $("#browser-session-form");
+  const browserSessionStatus = $("#browser-session-status");
+  const browserSessionLink = $("#browser-session-live-view");
+  let activeBrowserSessionId = "";
+  function showBrowserSession(session) {
+    if (!session) {
+      activeBrowserSessionId = "";
+      browserSessionLink.hidden = true;
+      browserSessionLink.removeAttribute("href");
+      browserSessionStatus.textContent = "No active remote browser session. Open a public HTTPS site above to start one.";
+      return;
+    }
+    activeBrowserSessionId = session.id;
+    $("#browser-session-url").value = session.url || $("#browser-session-url").value;
+    browserSessionLink.href = session.live_view_url;
+    browserSessionLink.hidden = false;
+    browserSessionStatus.textContent = "Connected to " + (session.title || session.url) + ". Session expires: " + new Date(session.expires_at).toLocaleTimeString() + ".";
+  }
+  async function refreshBrowserSession() {
+    browserSessionStatus.textContent = "Checking remote browser session…";
+    try {
+      const data = await request("/api/browser/sessions");
+      showBrowserSession(data.session || null);
+    } catch (error) {
+      browserSessionStatus.textContent = error.message;
+      browserSessionLink.hidden = true;
+    }
+  }
+  browserSessionForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = $("#browser-session-open");
+    button.disabled = true;
+    browserSessionStatus.textContent = "Starting a guarded remote browser…";
+    try {
+      const session = await request("/api/browser/sessions", {
+        method: "POST",
+        body: JSON.stringify({ url: $("#browser-session-url").value.trim() })
+      });
+      showBrowserSession(session);
+      document.dispatchEvent(new CustomEvent("megan:toast", { detail: "Cloud Browser Mode is ready. Open Live View to see the remote page." }));
+    } catch (error) {
+      browserSessionStatus.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $("#browser-session-refresh")?.addEventListener("click", refreshBrowserSession);
+  $("#browser-session-close")?.addEventListener("click", async () => {
+    if (!activeBrowserSessionId) return;
+    const button = $("#browser-session-close");
+    button.disabled = true;
+    try {
+      await request("/api/browser/sessions/" + activeBrowserSessionId, { method: "DELETE" });
+      showBrowserSession(null);
+    } catch (error) {
+      browserSessionStatus.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  refreshBrowserSession();
   refresh();
 })();
