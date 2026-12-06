@@ -70,7 +70,7 @@ test("all connected-service and productivity panels remain available on their or
 test("the restored command dashboard no longer applies hologram-only layout overrides", () => {
   assert.match(overview, /data-megan-dashboard/);
   assert.doesNotMatch(overview, /megan-hologram|holographic voice assistant/i);
-  assert.doesNotMatch(theme, /body:has\(\.megan-reference-view/);
+  assert.doesNotMatch(theme, /megan-hologram|megan-avatar/);
   assert.doesNotMatch(theme, /\.megan-avatar-settings|\.megan-hologram-image/);
   assert.match(theme, /\.sidebar/);
   assert.match(theme, /\.topbar/);
