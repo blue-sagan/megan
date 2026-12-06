@@ -1126,7 +1126,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     ).bind(identity.id, new Date().toISOString()).first();
     if (!row) return json({ session: null });
     try {
-      return json({ session: await getBrowserRunSession({ browser: env.BROWSER, browserDb, ownerId: identity.id, id: row.id }) });
+      return json({ session: await getBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, id: row.id }) });
     } catch (error) {
       return errorResponse(error.message || "The remote browser session could not be loaded.", error.status || 502);
     }
@@ -1134,7 +1134,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   if (pathname === "/api/browser/sessions" && method === "POST") {
     try {
       const body = await readJson(request, 4096);
-      const result = await openBrowserRunSession({ browser: env.BROWSER, browserDb, ownerId: identity.id, url: body.url });
+      const result = await openBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, url: body.url });
       return json(result, 201);
     } catch (error) {
       return errorResponse(error.message || "A remote browser session could not be opened.", error.status || 502);
@@ -1143,7 +1143,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   const browserSessionMatch = pathname.match(/^\/api\/browser\/sessions\/([a-f0-9-]{36})$/i);
   if (browserSessionMatch && method === "GET") {
     try {
-      const result = await getBrowserRunSession({ browser: env.BROWSER, browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
+      const result = await getBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
       return json(result);
     } catch (error) {
       return errorResponse(error.message || "The remote browser session could not be refreshed.", error.status || 502);
@@ -1151,7 +1151,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
   if (browserSessionMatch && method === "DELETE") {
     try {
-      const result = await closeBrowserRunSession({ browser: env.BROWSER, browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
+      const result = await closeBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
       return json(result);
     } catch (error) {
       return errorResponse(error.message || "The remote browser session could not be closed.", error.status || 502);
