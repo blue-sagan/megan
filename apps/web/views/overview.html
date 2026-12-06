@@ -1,89 +1,102 @@
 <div class="app-view megan-reference-view" data-app-view="overview">
-  <section class="reference-command-center" data-megan-dashboard aria-label="Megan AI command center">
-    <header class="reference-topline">
-      <div class="reference-clock-block">
-        <span class="reference-date" id="dashboard-date">LOADING DATE</span>
-        <strong class="reference-clock" id="dashboard-clock">--:--:--</strong>
+  <main class="megan-hologram-shell" aria-label="Megan holographic voice assistant">
+    <div class="megan-hologram-background" aria-hidden="true">
+      <div class="megan-hologram-grid"></div>
+      <div class="megan-hologram-stars"></div>
+      <div class="megan-hologram-beam"></div>
+      <div class="megan-hologram-platform"><i></i><i></i><i></i></div>
+    </div>
+
+    <section class="megan-hologram-stage" aria-label="Megan AI hologram">
+      <div class="megan-hologram-caption" aria-hidden="true">
+        <span>MEGAN</span>
+        <small>HOLOGRAPHIC INTELLIGENCE</small>
       </div>
-      <form class="reference-search" id="dashboard-search-form" role="search">
-        <span aria-hidden="true">⌕</span>
-        <input id="dashboard-search" type="search" placeholder="Search or tell Megan what to do…" aria-label="Search or send a command to Megan" />
-        <kbd>ENTER</kbd>
-      </form>
-      <div class="reference-system-state"><i></i><span id="dashboard-system">CONNECTING</span></div>
-    </header>
-
-    <section class="reference-hero" aria-label="Megan AI core and live system status">
-      <aside class="reference-rail reference-vitals" id="dashboard-vitals">
-        <header><span class="reference-kicker">SYSTEM VITALS</span><b id="dashboard-network">NETWORK —</b></header>
-        <div class="reference-vital-row"><span>CPU LOAD</span><strong id="dashboard-cpu">—</strong><div class="reference-meter"><i id="dashboard-cpu-meter"></i></div></div>
-        <div class="reference-vital-row"><span>MEMORY LOAD</span><strong id="dashboard-ram">—</strong><div class="reference-meter"><i id="dashboard-ram-meter"></i></div></div>
-        <div class="reference-vital-foot"><span>WINDOWS COMPANION</span><b id="dashboard-device-state">WAITING</b></div>
-      </aside>
-
-      <div class="reference-core-stage">
-        <div class="reference-core-caption"><span>MEGAN</span><small>AI CORE</small><em>ONLINE-FIRST · PRIVATE WORKSPACE</em></div>
-        <div class="reference-core-orbit orbit-a"></div><div class="reference-core-orbit orbit-b"></div><div class="reference-core-orbit orbit-c"></div>
-        <div class="reference-core-sphere-wrap" id="dashboard-core" data-core-state="standby" aria-label="Megan voice state: standby">
-          <div class="reference-core-grid"></div><div class="reference-core-sphere"></div>
-          <div class="reference-core-glow"></div>
-          <div class="reference-core-wave" id="dashboard-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        </div>
-        <div class="reference-core-version"><span>MEGAN CORE</span><b id="dashboard-core-status">STANDBY</b></div>
+      <div class="megan-hologram-figure" id="megan-hologram" data-core-state="standby" role="img" aria-label="Megan hologram standing by">
+        <div class="megan-hologram-halo"></div>
+        <div class="megan-hologram-scanlines"></div>
+        <svg class="megan-hologram-portrait" viewBox="0 0 420 620" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="megan-holo-stroke" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#d9ffff"/>
+              <stop offset=".42" stop-color="#61e9ff"/>
+              <stop offset="1" stop-color="#348bff"/>
+            </linearGradient>
+            <radialGradient id="megan-holo-fill" cx="50%" cy="35%" r="70%">
+              <stop offset="0" stop-color="#8ffaff" stop-opacity=".32"/>
+              <stop offset=".62" stop-color="#159ed2" stop-opacity=".12"/>
+              <stop offset="1" stop-color="#0a3b82" stop-opacity=".02"/>
+            </radialGradient>
+            <filter id="megan-holo-glow" x="-60%" y="-50%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="5" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <g fill="url(#megan-holo-fill)" stroke="url(#megan-holo-stroke)" stroke-width="2.1" filter="url(#megan-holo-glow)" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M210 45 C137 45 94 102 96 185 C97 228 110 262 123 286 C103 309 80 329 56 349 C29 372 20 420 18 493 L18 570 Q210 610 402 570 L402 493 C400 420 391 372 364 349 C340 329 317 309 297 286 C310 262 323 228 324 185 C326 102 283 45 210 45Z" opacity=".22"/>
+            <path d="M127 168 C128 86 166 54 211 54 C269 54 296 98 295 171 C294 215 281 261 255 286 C242 300 228 307 210 307 C192 307 178 300 165 286 C139 261 126 215 127 168Z" opacity=".34"/>
+            <path d="M126 173 C113 106 151 39 218 38 C277 38 316 93 297 176 C289 140 273 116 251 99 C226 128 179 141 126 142"/>
+            <path d="M128 170 C116 224 137 274 166 297 M294 170 C306 224 285 274 256 297"/>
+            <path d="M163 186 Q185 171 202 186 M218 186 Q237 171 258 186" fill="none"/>
+            <path d="M171 197 Q184 207 197 197 M223 197 Q236 207 249 197" fill="none" stroke-width="3"/>
+            <path d="M210 193 L205 228 Q210 234 218 229"/>
+            <path d="M184 254 Q210 268 236 254" fill="none"/>
+            <path d="M167 287 Q210 326 253 287"/>
+            <path d="M166 298 Q166 334 147 350 M254 298 Q254 334 273 350"/>
+            <path d="M146 349 Q210 386 274 349"/>
+            <path d="M146 350 C121 366 102 389 92 426 L67 553 M274 350 C299 366 318 389 328 426 L353 553"/>
+            <path d="M92 426 Q210 473 328 426"/>
+            <path d="M67 553 Q210 590 353 553"/>
+            <path d="M119 374 Q210 419 301 374" opacity=".8"/>
+            <path d="M139 393 L112 540 M281 393 L308 540" opacity=".55"/>
+            <path d="M210 311 L210 573" opacity=".3"/>
+            <path d="M102 447 Q210 486 318 447 M83 500 Q210 537 337 500" opacity=".45"/>
+          </g>
+          <g fill="none" stroke="#bafcff" stroke-width="1" opacity=".8">
+            <path d="M155 181h42 M223 181h42 M202 229h16"/>
+            <path d="M157 260q53 32 106 0"/>
+            <path d="M100 352h-35m290 0h-35M86 410h-28m304 0h-28"/>
+          </g>
+          <g fill="#cfffff">
+            <circle cx="157" cy="186" r="2.5"/><circle cx="263" cy="186" r="2.5"/>
+            <circle cx="210" cy="45" r="3"/><circle cx="210" cy="575" r="2"/>
+          </g>
+        </svg>
+        <div class="megan-hologram-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="megan-hologram-aura"></div>
       </div>
-
-      <aside class="reference-rail reference-live-feed">
-        <header><span class="reference-kicker">LIVE INTELLIGENCE</span><b class="reference-live-dot">LIVE</b></header>
-        <div id="dashboard-live-feed" class="reference-feed-list"><p>Loading live activity…</p></div>
-        <div class="reference-rail-footer"><span>ALERTS</span><b id="dashboard-alert-count">0</b></div>
-        <div id="dashboard-alerts" class="reference-alerts" aria-live="polite">Checking alerts…</div>
-      </aside>
+      <div class="megan-hologram-state" aria-hidden="true"><i></i><span id="dashboard-core-status">STANDBY</span></div>
     </section>
 
-    <section class="reference-mid-grid">
-      <section class="reference-panel reference-agents-panel">
-        <header><span class="reference-kicker">AGENT NETWORK</span><span class="reference-panel-meta" id="dashboard-agent-count">SYNCING</span></header>
-        <div id="dashboard-agents" class="reference-agent-grid"><p>Loading Megan agents…</p></div>
-      </section>
-      <section class="reference-panel reference-timeline-panel" id="dashboard-events" aria-label="Upcoming events and recent missions">
-        <header><span class="reference-kicker">MISSION TIMELINE</span><span class="reference-panel-meta">UPCOMING · RECENT</span></header>
-        <div id="dashboard-timeline" class="reference-timeline"><p>Loading your schedule…</p></div>
-        <a class="reference-panel-link" href="/app/activity" data-app-link="activity">VIEW FULL ACTIVITY <span>↗</span></a>
-      </section>
+    <section class="megan-hologram-dock" aria-label="Talk to Megan">
+      <span id="voice-status" class="megan-sr-only" role="status" aria-live="polite">Megan is standing by.</span>
+      <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false">
+        <span class="reference-talk-icon" aria-hidden="true">◉</span>
+        <span id="voice-launch-label">TALK TO MEGAN</span>
+      </button>
     </section>
 
-    <section class="reference-bottom-grid">
-      <section class="reference-panel reference-model-panel" aria-label="Connected platforms">
-        <header><span class="reference-kicker">CONNECTED PLATFORMS</span><span class="reference-panel-meta">INTEGRATION STATUS</span></header>
-        <div id="dashboard-platforms" class="reference-platform-list"><p>Checking connections…</p></div>
-      </section>
-    </section>
-
-    <section class="reference-voice-dock" id="voice-console" aria-label="Talk to Megan">
-      <div class="reference-voice-status"><i></i><span id="voice-status" class="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
-      <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="reference-talk-icon">◉</span><span id="voice-launch-label">TALK TO MEGAN</span><span class="reference-talk-hint">START VOICE</span></button>
-      <button type="button" class="reference-stop-button" id="voice-stop">STOP SPEAKING</button>
-      <div class="reference-owner"><span>ACCOUNT OWNER</span><strong id="dashboard-owner">Loading account…</strong></div>
-    </section>
-
-    <details class="reference-voice-settings">
-      <summary>VOICE & CHAT SETTINGS</summary>
-      <div class="voice-settings">
-        <label for="voice-language">Language</label>
-        <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
-        <label for="voice-choice">Voice</label>
-        <select id="voice-choice"><option value="elevenlabs:Fahco4VZzobUeiPqni1S">Archer · British male · ElevenLabs</option><option value="elevenlabs:VsQmyFHffusQDewmHB5v">Edward Sterling · British male · ElevenLabs</option><option value="elevenlabs:s87qk6FXMZ7DioZFB0a8">Alden · Received Pronunciation · ElevenLabs</option></select>
-        <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview voice</button>
-        <button type="button" class="secondary-button" id="voice-provider-check">Test ElevenLabs connection</button>
-        <label for="assistant-personality">Personality</label>
-        <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
-      </div>
-      <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. What can I help you accomplish?</div></div>
-      <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
-      <small class="chat-disclaimer">Choose Archer, Edward Sterling or Alden for cloud neural speech. If cloud speech is unavailable, Megan falls back to the local Kokoro British male voice; 42 open Kokoro voices remain available.</small>
-    </details>
-  </section>
-
+    <div class="megan-voice-accessory" aria-hidden="true">
+      <button type="button" id="voice-stop">Stop speaking</button>
+      <label for="voice-language">Language</label>
+      <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
+      <label for="voice-choice">Voice</label>
+      <select id="voice-choice">
+        <option value="elevenlabs:wiF43F1vngB3iRFsbWhJ">Nathaniel · British Assistant</option>
+        <option value="elevenlabs:sIivXWc5MTlPIP3kJXhg">Hayes · Calm British</option>
+        <option value="elevenlabs:KLON7Nwan8mJxpF2R8Yw" selected>Frederick Surrey · British English</option>
+        <option value="elevenlabs:P6bTNc9ZMZitpFPNJFbo">Cedric · Slow Burn</option>
+        <option value="elevenlabs:Fahco4VZzobUeiPqni1S">Archer · British English</option>
+        <option value="elevenlabs:VsQmyFHffusQDewmHB5v">Edward Sterling · British English</option>
+        <option value="elevenlabs:s87qk6FXMZ7DioZFB0a8">Alden · Received Pronunciation</option>
+      </select>
+      <button type="button" id="voice-preview">Preview voice</button>
+      <button type="button" id="voice-provider-check">Test voice connection</button>
+      <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
+      <div id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. What can I help you accomplish?</div></div>
+      <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Speak to Megan…" required></textarea><button type="submit" id="chat-send">Send</button></form>
+    </div>
+  </main>
   <div class="dashboard-legacy-support" hidden aria-hidden="true">
     <button id="new-task-top" type="button">Create task</button>
     <span id="core-state">CHECKING SYSTEM</span><span id="core-model">Cloud model status loading</span>
