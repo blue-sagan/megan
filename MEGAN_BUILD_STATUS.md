@@ -1,6 +1,6 @@
 # Megan implementation and production status
 
-Last verified: 2026-12-06 06:47 UTC
+Last verified: 2026-12-06 06:50 UTC
 Repository: `blue-sagan/megan`
 Production URL: https://megan.melyqratech.site
 Dashboard: https://megan.melyqratech.site/app
@@ -12,11 +12,11 @@ This document separates deployed code from capabilities that still require an ow
 
 ## Current production release
 
-[DEPLOYED] Main commit: `a6d7bf23504b516d0096444930a5501d49cb4030`
+[DEPLOYED] Main commit: `f3b54ced92c7ed6dcd8238474a76a23010591a76`
 
-- Production deployment workflow: [47619589773](https://github.com/blue-sagan/megan/actions/runs/47619589773) — success.
-- Active Worker version: `6904cd7a-9935-4157-8337-5ec232a11181` — 100% traffic.
-- Production deployment ID: `33e8bba2-338f-4f07-95d3-d673345bbc3c`.
+- Production deployment workflow: [47619820674](https://github.com/blue-sagan/megan/actions/runs/47619820674) — success.
+- Active Worker version: `cf5cf6e1-0cf7-4981-8ebb-0dba825168c8` — 100% traffic.
+- Production deployment ID: `193f0417-b0df-4bf4-ab6b-054e9e1cfdb9`.
 - Production D1 migrations were applied by the deployment workflow. Migration `0021_browser_run_sessions.sql` adds owner-scoped remote browser session records.
 - Production bindings verified: Workers AI (`AI`), Static Assets (`ASSETS`), Browser Run (`BROWSER`), D1 (`DB`), R2 (`FILES`). No Dynamic Workers `LOADER` binding is deployed.
 - R2 workspace file binding is active. Remote browser session storage is owner-scoped in D1.
@@ -28,10 +28,10 @@ All post-merge workflows passed on the production commit:
 
 | Workflow | Result | Evidence |
 |---|---|---|
-| Cloudflare Worker tests | PASS — 375 passed, 0 failed | [47619589739](https://github.com/blue-sagan/megan/actions/runs/47619589739) |
-| Megan Cloud Worker tests / Wrangler verification | PASS — 375 passed, 0 failed | [47619589747](https://github.com/blue-sagan/megan/actions/runs/47619589747) |
-| Python tests | PASS | [47619589784](https://github.com/blue-sagan/megan/actions/runs/47619589784) |
-| Cloudflare production deployment | PASS — migrations, Worker and assets deployed; public smoke test inconclusive due bot challenge | [47619589773](https://github.com/blue-sagan/megan/actions/runs/47619589773) |
+| Cloudflare Worker tests | PASS — 375 passed, 0 failed | [47619820704](https://github.com/blue-sagan/megan/actions/runs/47619820704) |
+| Megan Cloud Worker tests / Wrangler verification | PASS — 375 passed, 0 failed | [47619820701](https://github.com/blue-sagan/megan/actions/runs/47619820701) |
+| Python tests | PASS | [47619820708](https://github.com/blue-sagan/megan/actions/runs/47619820708) |
+| Cloudflare production deployment | PASS — migrations, Worker and assets deployed; public smoke test inconclusive due bot challenge | [47619820674](https://github.com/blue-sagan/megan/actions/runs/47619820674) |
 
 The deployment checks are from CI. A full owner-authenticated browser session against every connected external account is not implied by these test results.
 
@@ -156,4 +156,5 @@ These cannot be completed by changing repository code alone:
 - **2026-12-06 — PR #86 merged:** removed the paid Dynamic Workers Loader, implemented the bounded free-plan JavaScript sandbox, corrected Live View mode, tightened session ownership validation and updated runtime limits.
 - **2026-12-06 — PR #87 merged:** added British assistant voice profiles and updated Megan's default cloud speech profile to Nathaniel; actual ElevenLabs output still requires an owner-run sample test.
 - **2026-12-06 — PR #89 merged:** added runtime protection that leaves final consequential browser clicks and form submissions to the user in Live View.
-- **2026-12-06 — production deployed:** main commit `a6d7bf23504b516d0096444930a5501d49cb4030`; Worker version `6904cd7a-9935-4157-8337-5ec232a11181` (version 115) at 100% traffic; deployment ID `33e8bba2-338f-4f07-95d3-d673345bbc3c`. Automated public smoke verification was inconclusive due Cloudflare bot protection.
+- **2026-12-06 — PR #90 merged:** refreshed production, integrations, voice and safety documentation; redeployed the unchanged runtime as Worker version 116.
+- **2026-12-06 — production deployed:** main commit `f3b54ced92c7ed6dcd8238474a76a23010591a76`; Worker version `cf5cf6e1-0cf7-4981-8ebb-0dba825168c8` (version 116) at 100% traffic; deployment ID `193f0417-b0df-4bf4-ab6b-054e9e1cfdb9`. Automated public smoke verification was inconclusive due Cloudflare bot protection.
