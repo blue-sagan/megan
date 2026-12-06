@@ -160,9 +160,9 @@ test("does not retry voice transcription after the user aborts the request", asy
   assert.equal(calls, 0);
 });
 
-test("uses the JARVIS-style British male voice by default while preserving explicit user choices", () => {
-  assert.equal(voice.DEFAULT_OPEN_VOICE, "elevenlabs:Fahco4VZzobUeiPqni1S");
-  assert.equal(voice.resolveSavedVoiceId(""), "elevenlabs:Fahco4VZzobUeiPqni1S");
+test("uses the British assistant ElevenLabs voice by default while preserving explicit user choices", () => {
+  assert.equal(voice.DEFAULT_OPEN_VOICE, "elevenlabs:wiF43F1vngB3iRFsbWhJ");
+  assert.equal(voice.resolveSavedVoiceId(""), "elevenlabs:wiF43F1vngB3iRFsbWhJ");
   assert.equal(voice.resolveSavedVoiceId("kokoro:af_heart"), "kokoro:af_heart");
   assert.equal(voice.resolveSavedVoiceId("kokoro:bm_fable"), "kokoro:bm_fable");
   assert.equal(voice.resolveSavedVoiceId("system:my-custom-voice"), "system:my-custom-voice");
@@ -170,4 +170,12 @@ test("uses the JARVIS-style British male voice by default while preserving expli
   assert.equal(jarvis.name, "JARVIS");
   assert.match(jarvis.style, /refined/i);
   assert.equal(jarvis.language, "en-GB");
+});
+
+test("offers curated British assistant voices from the connected ElevenLabs voice library", () => {
+  const catalog = voice.elevenLabsVoiceCatalog();
+  assert.ok(catalog.some(item => item.id === "wiF43F1vngB3iRFsbWhJ" && /Nathaniel/.test(item.name) && /RP/i.test(item.accent)));
+  assert.ok(catalog.some(item => item.id === "sIivXWc5MTlPIP3kJXhg" && /Hayes/.test(item.name)));
+  assert.ok(catalog.some(item => item.id === "KLON7Nwan8mJxpF2R8Yw" && /Frederick/.test(item.name)));
+  assert.equal(new Set(catalog.map(item => item.id)).size, catalog.length);
 });
