@@ -35,7 +35,7 @@ export function isHighImpactBrowserAction({
   formAction = "",
   href = ""
 } = {}) {
-  const combined = [selector, type, name, id, ariaLabel, title, labelText, text, value, formAction, href].join(" ");
+  const combined = [selector, type, name, id, ariaLabel, title, labelText, text, value, formAction, href].join(" ").replace(/[_-]+/g, " ");
   return String(type).toLowerCase() === "submit" || HIGH_IMPACT_ACTION.test(combined);
 }
 
@@ -96,7 +96,7 @@ function buildAutomationScript(steps) {
             href: node.href || node.getAttribute("href") || ""
           };
         });
-        const actionText = [step.selector, ...Object.values(actionDetails)].join(" ");
+        const actionText = [step.selector, ...Object.values(actionDetails)].join(" ").replace(/[_-]+/g, " ");
         if (actionDetails.type.toLowerCase() === "submit" || new RegExp(${JSON.stringify(HIGH_IMPACT_ACTION.source)}, "i").test(actionText)) {
           throw new Error("Step " + (index + 1) + ": final payment, purchase, message, publish, booking, deletion and other consequential actions must be completed manually by the user in Live View.");
         }
