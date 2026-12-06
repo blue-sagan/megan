@@ -24,6 +24,13 @@ test("rejects unknown tools, malformed argument objects and excessive call count
   assert.equal(parseAgentToolRequest("I think you should use image generation."), null);
 });
 
+test("accepts remote browser automation as an allowlisted tool", () => {
+  const result = parseAgentToolRequest(JSON.stringify({
+    tool_call: { tool: "browser_automation", arguments: { session_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", steps: [{ action: "read_page" }] } }
+  }));
+  assert.equal(result.tool, "browser_automation");
+});
+
 test("accepts fenced JSON tool-call responses", () => {
   assert.equal(parseAgentToolRequest('```json\n{"tool_call":{"tool":"video_creation","arguments":{"prompt":"A cinematic scene"}}}\n```').tool, "video_creation");
 });
