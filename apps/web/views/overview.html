@@ -1,57 +1,89 @@
-<section class="app-view megan-reference-view" data-app-view="overview">
-  <main class="megan-hologram-shell" aria-label="Megan holographic voice assistant">
-    <div class="megan-hologram-background" aria-hidden="true">
-      <div class="megan-hologram-grid"></div>
-      <div class="megan-hologram-stars"></div>
-      <div class="megan-hologram-beam"></div>
-      <div class="megan-hologram-platform"><i></i><i></i><i></i></div>
-    </div>
+<div class="app-view megan-reference-view" data-app-view="overview">
+  <section class="reference-command-center" data-megan-dashboard aria-label="Megan AI command center">
+    <header class="reference-topline">
+      <div class="reference-clock-block">
+        <span class="reference-date" id="dashboard-date">LOADING DATE</span>
+        <strong class="reference-clock" id="dashboard-clock">--:--:--</strong>
+      </div>
+      <form class="reference-search" id="dashboard-search-form" role="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="dashboard-search" type="search" placeholder="Search or tell Megan what to do…" aria-label="Search or send a command to Megan" />
+        <kbd>ENTER</kbd>
+      </form>
+      <div class="reference-system-state"><i></i><span id="dashboard-system">CONNECTING</span></div>
+    </header>
 
-    <section class="megan-hologram-stage" aria-label="Megan AI hologram">
-      <div class="megan-hologram-caption" aria-hidden="true">
-        <span>MEGAN</span>
-        <small>HOLOGRAPHIC INTELLIGENCE</small>
+    <section class="reference-hero" aria-label="Megan AI core and live system status">
+      <aside class="reference-rail reference-vitals" id="dashboard-vitals">
+        <header><span class="reference-kicker">SYSTEM VITALS</span><b id="dashboard-network">NETWORK —</b></header>
+        <div class="reference-vital-row"><span>CPU LOAD</span><strong id="dashboard-cpu">—</strong><div class="reference-meter"><i id="dashboard-cpu-meter"></i></div></div>
+        <div class="reference-vital-row"><span>MEMORY LOAD</span><strong id="dashboard-ram">—</strong><div class="reference-meter"><i id="dashboard-ram-meter"></i></div></div>
+        <div class="reference-vital-foot"><span>WINDOWS COMPANION</span><b id="dashboard-device-state">WAITING</b></div>
+      </aside>
+
+      <div class="reference-core-stage">
+        <div class="reference-core-caption"><span>MEGAN</span><small>AI CORE</small><em>ONLINE-FIRST · PRIVATE WORKSPACE</em></div>
+        <div class="reference-core-orbit orbit-a"></div><div class="reference-core-orbit orbit-b"></div><div class="reference-core-orbit orbit-c"></div>
+        <div class="reference-core-sphere-wrap" id="dashboard-core" data-core-state="standby" aria-label="Megan voice state: standby">
+          <div class="reference-core-grid"></div><div class="reference-core-sphere"></div>
+          <div class="reference-core-glow"></div>
+          <div class="reference-core-wave" id="dashboard-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="reference-core-version"><span>MEGAN CORE</span><b id="dashboard-core-status">STANDBY</b></div>
       </div>
-      <div class="megan-hologram-figure" id="megan-hologram" data-avatar="female" data-core-state="standby" role="img" aria-label="Megan hologram standing by">
-        <div class="megan-hologram-halo"></div>
-        <div class="megan-hologram-scanlines"></div>
-        <img class="megan-hologram-portrait megan-hologram-image-female" data-avatar-art="female" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3HnetjbzwdtFhePIvtdh8bbKddl/039f2bff-b348-4821-9603-938c8cfe4974.webp" alt="" decoding="async" fetchpriority="high">
-        <img class="megan-hologram-portrait megan-hologram-image-male" data-avatar-art="male" src="https://d2ol7oe51mr4n9.cloudfront.net/user_3HnetjbzwdtFhePIvtdh8bbKddl/211505a5-8a9d-453f-89ff-2e506288b231.png" alt="" decoding="async">
-        <div class="megan-hologram-particles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="megan-hologram-aura"></div>
-      </div>
-      <div class="megan-hologram-state" aria-hidden="true"><i></i><span id="dashboard-core-status">STANDBY</span></div>
+
+      <aside class="reference-rail reference-live-feed">
+        <header><span class="reference-kicker">LIVE INTELLIGENCE</span><b class="reference-live-dot">LIVE</b></header>
+        <div id="dashboard-live-feed" class="reference-feed-list"><p>Loading live activity…</p></div>
+        <div class="reference-rail-footer"><span>ALERTS</span><b id="dashboard-alert-count">0</b></div>
+        <div id="dashboard-alerts" class="reference-alerts" aria-live="polite">Checking alerts…</div>
+      </aside>
     </section>
 
-    <section class="megan-hologram-dock" id="voice-console" aria-label="Talk to Megan">\n      <div class="megan-avatar-settings"><button type="button" class="megan-avatar-settings-button" id="hologram-avatar-toggle" aria-label="Change hologram appearance" aria-expanded="false" aria-controls="hologram-avatar-menu" title="Change hologram">⚙</button><div class="megan-avatar-menu" id="hologram-avatar-menu" hidden role="group" aria-label="Choose Megan hologram"><button type="button" data-avatar-choice="female" aria-pressed="true">Female</button><button type="button" data-avatar-choice="male" aria-pressed="false">Male</button></div></div>
-      <span id="voice-status" class="megan-sr-only" role="status" aria-live="polite">Megan is standing by.</span>
-      <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false">
-        <span class="reference-talk-icon" aria-hidden="true">◉</span>
-        <span id="voice-launch-label">TALK TO MEGAN</span>
-      </button>
+    <section class="reference-mid-grid">
+      <section class="reference-panel reference-agents-panel">
+        <header><span class="reference-kicker">AGENT NETWORK</span><span class="reference-panel-meta" id="dashboard-agent-count">SYNCING</span></header>
+        <div id="dashboard-agents" class="reference-agent-grid"><p>Loading Megan agents…</p></div>
+      </section>
+      <section class="reference-panel reference-timeline-panel" id="dashboard-events" aria-label="Upcoming events and recent missions">
+        <header><span class="reference-kicker">MISSION TIMELINE</span><span class="reference-panel-meta">UPCOMING · RECENT</span></header>
+        <div id="dashboard-timeline" class="reference-timeline"><p>Loading your schedule…</p></div>
+        <a class="reference-panel-link" href="/app/activity" data-app-link="activity">VIEW FULL ACTIVITY <span>↗</span></a>
+      </section>
     </section>
 
-    <div class="megan-voice-accessory" aria-hidden="true" inert>
-      <button type="button" id="voice-stop">Stop speaking</button>
-      <label for="voice-language">Language</label>
-      <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
-      <label for="voice-choice">Voice</label>
-      <select id="voice-choice">
-        <option value="elevenlabs:wiF43F1vngB3iRFsbWhJ">Nathaniel · British Assistant</option>
-        <option value="elevenlabs:sIivXWc5MTlPIP3kJXhg">Hayes · Calm British</option>
-        <option value="elevenlabs:KLON7Nwan8mJxpF2R8Yw" selected>Frederick Surrey · British English</option>
-        <option value="elevenlabs:P6bTNc9ZMZitpFPNJFbo">Cedric · Slow Burn</option>
-        <option value="elevenlabs:Fahco4VZzobUeiPqni1S">Archer · British English</option>
-        <option value="elevenlabs:VsQmyFHffusQDewmHB5v">Edward Sterling · British English</option>
-        <option value="elevenlabs:s87qk6FXMZ7DioZFB0a8">Alden · Received Pronunciation</option>
-      </select>
-      <button type="button" id="voice-preview">Preview voice</button>
-      <button type="button" id="voice-provider-check">Test voice connection</button>
-      <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
-      <div id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. What can I help you accomplish?</div></div>
-      <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Speak to Megan…" required></textarea><button type="submit" id="chat-send">Send</button></form>
-    </div>
-  </main>
+    <section class="reference-bottom-grid">
+      <section class="reference-panel reference-model-panel" aria-label="Connected platforms">
+        <header><span class="reference-kicker">CONNECTED PLATFORMS</span><span class="reference-panel-meta">INTEGRATION STATUS</span></header>
+        <div id="dashboard-platforms" class="reference-platform-list"><p>Checking connections…</p></div>
+      </section>
+    </section>
+
+    <section class="reference-voice-dock" id="voice-console" aria-label="Talk to Megan">
+      <div class="reference-voice-status"><i></i><span id="voice-status" class="voice-status" role="status" aria-live="polite">Megan is standing by.</span></div>
+      <button type="button" class="reference-talk-button voice-launch" id="voice-toggle" aria-pressed="false"><span class="reference-talk-icon">◉</span><span id="voice-launch-label">TALK TO MEGAN</span><span class="reference-talk-hint">START VOICE</span></button>
+      <button type="button" class="reference-stop-button" id="voice-stop">STOP SPEAKING</button>
+      <div class="reference-owner"><span>ACCOUNT OWNER</span><strong id="dashboard-owner">Loading account…</strong></div>
+    </section>
+
+    <details class="reference-voice-settings">
+      <summary>VOICE & CHAT SETTINGS</summary>
+      <div class="voice-settings">
+        <label for="voice-language">Language</label>
+        <select id="voice-language"><option value="en-KE">English (Kenya)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
+        <label for="voice-choice">Voice</label>
+        <select id="voice-choice"><option value="elevenlabs:Fahco4VZzobUeiPqni1S">Archer · British male · ElevenLabs</option><option value="elevenlabs:VsQmyFHffusQDewmHB5v">Edward Sterling · British male · ElevenLabs</option><option value="elevenlabs:s87qk6FXMZ7DioZFB0a8">Alden · Received Pronunciation · ElevenLabs</option></select>
+        <button type="button" class="secondary-button voice-preview" id="voice-preview">Preview voice</button>
+        <button type="button" class="secondary-button" id="voice-provider-check">Test ElevenLabs connection</button>
+        <label for="assistant-personality">Personality</label>
+        <select id="assistant-personality" aria-label="Megan personality"><option value="balanced">Balanced</option><option value="friendly">Friendly</option><option value="concise">Concise</option><option value="professional">Professional</option><option value="coach">Coach</option><option value="creative">Creative</option></select>
+      </div>
+      <div class="voice-response" id="chat-messages" aria-live="polite"><div class="chat-message assistant">Hello. I'm Megan. What can I help you accomplish?</div></div>
+      <form id="chat-form" class="chat-form"><textarea id="chat-input" rows="2" maxlength="4000" placeholder="Type a message to Megan…" required></textarea><button type="submit" class="primary-button" id="chat-send">Send</button></form>
+      <small class="chat-disclaimer">Choose Archer, Edward Sterling or Alden for cloud neural speech. If cloud speech is unavailable, Megan falls back to the local Kokoro British male voice; 42 open Kokoro voices remain available.</small>
+    </details>
+  </section>
+
   <div class="dashboard-legacy-support" hidden aria-hidden="true">
     <button id="new-task-top" type="button">Create task</button>
     <span id="core-state">CHECKING SYSTEM</span><span id="core-model">Cloud model status loading</span>
@@ -60,4 +92,4 @@
     <span id="metric-total">0</span><span id="metric-pending">0</span><span id="metric-queued">0</span><span id="metric-completed">0</span>
     <span id="nav-pending">0</span><span id="approval-count">0 pending</span>
   </div>
-</section>
+</div>
