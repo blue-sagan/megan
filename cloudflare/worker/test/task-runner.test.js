@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   claimAction,
+  claimApprovedAction,
   completeAction,
   saveActionProgress,
   recoverStaleActions
@@ -169,4 +170,25 @@ test("does not overwrite progress after a workflow lease has been replaced", asy
   const db = { prepare: () => ({ bind() { return this; }, async run() { return { meta: { changes: 0 } }; } }) };
   const saved = await saveActionProgress(db, "tenant-1", "action-1", "stale-lease", "{}", new Date("2026-12-05T17:00:00.000Z"));
   assert.equal(saved, false);
+});
+
+
+test("claims only explicitly approved registered agent-tool actions", async () => {
+  let captured;
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) { captured = { sql, values }; return this; },
+        async first() { return { attempt_count: 1 }; }
+      };
+    }
+  };
+  const lease = await claimApprovedAction(db, "tenant-1", "action-1", new Date("2026-12-06T01:00:00.000Z"), "agent_tool_execution");
+  assert.ok(lease.token);
+  assert.match(captured.sql, /decision = 'requires_approval' AND kind = \?/);
+  assert.equal(captured.values.at(-1), "agent_tool_execution");
+  await assert.rejects(
+    claimApprovedAction(db, "tenant-1", "action-2", new Date(), "delete_account"),
+    /unsupported approved action kind/i
+  );
 });
