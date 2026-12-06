@@ -19,8 +19,12 @@ function parseJsonResponse(response, message) {
 }
 
 function sameAllowedHost(url, hostname) {
-  const actual = new URL(url).hostname.toLowerCase();
-  return actual === hostname || actual.endsWith("." + hostname);
+  try {
+    const actual = new URL(url).hostname.toLowerCase();
+    return actual === hostname || actual.endsWith("." + hostname);
+  } catch {
+    return false;
+  }
 }
 
 function buildAutomationScript(steps) {
