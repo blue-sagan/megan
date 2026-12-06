@@ -334,7 +334,7 @@ async function createAction(request, env, identity, researchFetchImpl = fetch) {
     const selectedTools = tool === "programmatic_tool_calling" && Array.isArray(args.calls)
       ? args.calls.map(call => call?.tool)
       : [tool];
-    if (selectedTools.includes("browser_automation")) { const session = await requireDatabase(env).prepare("SELECT id FROM browser_run_sessions WHERE id = ? AND owner_id = ? AND expires_at > ?").bind(args.session_id || args.calls?.find(call => call?.tool === "browser_automation")?.arguments?.session_id || "", identity.id, new Date().toISOString()).first(); if (!session) return errorResponse("Open a remote browser session in Connections before requesting browser automation.", 409); }
+    if (selectedTools.includes("browser_automation")) { const session = (await requireDatabase(env)).prepare("SELECT id FROM browser_run_sessions WHERE id = ? AND owner_id = ? AND expires_at > ?").bind(args.session_id || args.calls?.find(call => call?.tool === "browser_automation")?.arguments?.session_id || "", identity.id, new Date().toISOString()).first(); if (!session) return errorResponse("Open a remote browser session in Connections before requesting browser automation.", 409); }
     if (!selectedTools.length || selectedTools.some(id => !availableToolIds.has(id))) {
       return errorResponse("One or more requested tools are not configured on this deployment.", 503);
     }
