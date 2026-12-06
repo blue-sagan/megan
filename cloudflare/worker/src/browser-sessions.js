@@ -20,7 +20,9 @@ function parseJsonResponse(response, message) {
 
 function sameAllowedHost(url, hostname) {
   try {
-    const actual = new URL(url).hostname.toLowerCase();
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const actual = parsed.hostname.toLowerCase();
     return actual === hostname || actual.endsWith("." + hostname);
   } catch {
     return false;
