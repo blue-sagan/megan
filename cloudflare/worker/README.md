@@ -57,6 +57,16 @@ From the dashboard, open Connections → Connect an AI model provider:
 
 Provider billing is paid directly to the provider by the customer. Megan's request quotas are not a monetary spend limit or exact provider token meter.
 
+## Browser-first agent tools and execution limits
+
+The optional native Windows companion is not required for chat, connected cloud services, voice, workspace files or remote browser automation. The dashboard can start a temporary Cloudflare Browser Run session for one public HTTPS hostname and expose a short-lived Live View link to the signed-in owner. Scripted browser actions are limited to that host, checked for sensitive credential/payment fields, and placed in the Approval Inbox before execution.
+
+Registered agent tools use the authenticated workspace ID for R2 file prefixes and D1 browser-session records. Image generation, file writes, patch application, browser automation and code execution require explicit approval. Exact-match file patching uses R2 ETag compare-and-set to avoid silently overwriting a changed file. The model may propose tool calls, but it cannot grant itself permission or bypass approval.
+
+Code execution is JavaScript-only on the current Free-plan deployment. It runs in a disposable opaque-origin sandboxed iframe in a Browser Run page, with a restrictive CSP, no filesystem bridge and Browser Run guardrails configured with an empty HTTP/HTTPS hostname allowlist. Every temporary browser session is closed in a finally block. Python and arbitrary shell execution are not enabled. Browser Run on Workers Free has a 10-minute daily browser-time quota shared across sessions; requests may be rejected after that limit is reached. The quota renews on the next UTC day. Do not use this sandbox for secrets, credentials, payment information, production data or untrusted high-risk workloads.
+
+Video generation is a distinct optional model call and may incur third-party model charges; it should only be used after the user reviews and approves its prompt and the account's current model pricing.
+
 ## Development and checks
 
 Copy .dev.vars.example to .dev.vars and fill it with test credentials only.
