@@ -137,3 +137,11 @@ test("requires approval before remote browser automation and passes workspace se
     /explicit approval/i
   );
 });
+
+
+test("describes composite tool approval and read/write file access accurately", () => {
+  const tools = new Map(listAgentTools().map(tool => [tool.id, tool]));
+  assert.equal(tools.get("programmatic_tool_calling").approval, "batch_approval");
+  assert.equal(tools.get("file_access").approval, "conditional");
+  assert.equal(tools.get("view_images").approval, "read_only");
+});
