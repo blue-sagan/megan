@@ -20,9 +20,9 @@ test("overview is a minimal holographic Megan voice interface", () => {
 });
 
 test("hologram presentation hides dashboard chrome on the overview only", () => {
-  assert.match(theme, /\.megan-reference-view:not\(\[hidden\]\)[\s\S]*?\.sidebar/);
-  assert.match(theme, /\.megan-reference-view:not\(\[hidden\]\)[\s\S]*?\.topbar/);
-  assert.match(theme, /\.megan-reference-view:not\(\[hidden\]\)[\s\S]*?\.footer/);
+  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.sidebar/);
+  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.topbar/);
+  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.footer/);
   assert.match(theme, /\.megan-hologram-shell/);
   assert.match(theme, /\.megan-hologram-figure/);
   assert.match(theme, /\.megan-hologram-scanlines/);
