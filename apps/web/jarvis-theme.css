@@ -616,6 +616,7 @@ body:has(.megan-reference-view:not([hidden])) #app-view-container {
   padding:28px 12px 54px;
 }
 .megan-hologram-caption {
+  display:none!important;
   position:absolute;
   top:2%;
   display:grid;
@@ -733,6 +734,7 @@ body:has(.megan-reference-view:not([hidden])) #app-view-container {
 .megan-hologram-particles i:nth-child(11){--x:25%;--y:83%;--duration:4.4s;--delay:-1.8s}
 .megan-hologram-particles i:nth-child(12){--x:76%;--y:11%;--duration:5.6s;--delay:-2.2s}
 .megan-hologram-state {
+  display:none!important;
   position:absolute;
   bottom:2%;
   display:flex;
