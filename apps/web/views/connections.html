@@ -193,6 +193,46 @@
             </form>
             <small class="chat-disclaimer">Meta webhook must be configured with the URL and verify token shown after connection. Free-form replies are limited to a recent inbound conversation (24-hour window); message templates outside that window are not enabled. STOP / UNSUBSCRIBE requests are honoured. Use the official <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta developer dashboard</a>.</small>
           </article>
+<article class="connector-card" data-agent-tools>
+            <div class="connector-top"><span class="connector-logo web">AI</span><span class="connector-status" id="agent-tools-status">Checking tools…</span></div>
+            <strong>Agent tools & multimodal workspace</strong>
+            <p>Use controlled tool calling, image generation, code sandboxing, workspace files, patch application, image understanding and video generation.</p>
+            <div id="agent-tools-capabilities" class="google-results" aria-live="polite">Loading tool availability…</div>
+            <form id="agent-tool-form" class="provider-form">
+              <div class="provider-key-field"><label for="agent-tool-name">Tool</label><select id="agent-tool-name" name="tool">
+                <option value="programmatic_tool_calling">Programmatic tool calling</option>
+                <option value="image_generation">Image generation</option>
+                <option value="code_execution">Code execution</option>
+                <option value="file_access">File access</option>
+                <option value="apply_patch">Apply patch</option>
+                <option value="view_images">View images</option>
+                <option value="video_creation">Video creation</option>
+              </select></div>
+              <div class="provider-key-field"><label for="agent-tool-arguments">Tool arguments (JSON)</label><textarea id="agent-tool-arguments" rows="5" maxlength="60000" spellcheck="false" required placeholder='{"prompt":"A cinematic product introduction"}'></textarea></div>
+              <button type="submit" class="secondary-button" id="agent-tool-submit">Prepare tool action for approval</button>
+            </form>
+            <form id="agent-image-view-form" class="provider-form">
+              <div class="provider-key-field"><label for="agent-image-file">Inspect an image</label><input id="agent-image-file" type="file" accept="image/png,image/jpeg,image/webp" required /></div>
+              <div class="provider-key-field"><label for="agent-image-question">Question about the image</label><input id="agent-image-question" maxlength="1000" placeholder="What is shown in this image?" /></div>
+              <button type="submit" class="secondary-button" id="agent-image-view-button">Analyze image</button>
+            </form>
+            <div id="agent-image-view-result" class="google-results" aria-live="polite"></div>
+            <small class="chat-disclaimer">Code runs in isolated Cloudflare Dynamic Workers with outbound network access blocked. File access and patching are limited to this workspace’s R2 prefix and text files. Video generation uses a third-party model and may require Cloudflare AI Gateway Unified Billing credits.</small>
+                      <div class="provider-key-field">
+              <label for="browser-session-url">Cloud Browser Mode — public website</label>
+              <form id="browser-session-form" class="provider-form">
+                <input id="browser-session-url" type="url" maxlength="2048" value="https://example.com/" placeholder="https://example.com" autocomplete="url" required />
+                <button type="submit" class="secondary-button" id="browser-session-open">Open remote browser session</button>
+              </form>
+              <div id="browser-session-status" class="provider-notice" role="status" aria-live="polite">No remote browser session loaded.</div>
+              <p><a id="browser-session-live-view" class="text-button" href="#" target="_blank" rel="noopener noreferrer" hidden>Open secure Live View ↗</a></p>
+              <div class="approval-buttons">
+                <button type="button" class="secondary-button" id="browser-session-refresh">Refresh Live View link</button>
+                <button type="button" class="text-button" id="browser-session-close">Close browser session</button>
+              </div>
+              <small class="chat-disclaimer">This creates a temporary remote browser session for one public HTTPS hostname. Megan can only automate that website. Live View links grant access to the remote session for a short time; do not share them. Enter passwords, one-time codes and payment details yourself in Live View.</small>
+            </div>
+</article>
           <article class="connector-card" data-desktop-agents>
             <div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status" id="desktop-agent-status">Checking…</span></div>
             <strong>Optional Windows companion</strong>

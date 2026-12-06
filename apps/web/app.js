@@ -17,11 +17,12 @@ const labels = {
   submit_expense_report: "Submit expense report",
   purchase_item: "Purchase item",
   publish_post: "Publish post",
-  reply_review: "Reply to review"
+  reply_review: "Reply to review",
+  agent_tool_execution: "Agent tool execution"
 };
 const approvalKinds = new Set([
   "send_message", "send_whatsapp_message", "launch_app", "submit_form", "book_travel", "submit_expense_report",
-  "purchase_item", "publish_post", "reply_review"
+  "purchase_item", "publish_post", "reply_review", "agent_tool_execution"
 ]);
 const $ = (selector) => document.querySelector(selector);
 const modal = $("#task-modal");
@@ -124,12 +125,16 @@ function renderApprovals(items) {
   }
   host.innerHTML = items.map(item => {
     const approvedWhatsApp = item.status === "approved" && item.kind === "send_whatsapp_message";
+    const toolPreview = item.kind === "agent_tool_execution"
+      ? '<p><strong>Tool:</strong> ' + escapeHtml(item.payload?.tool || "Unknown") + '</p><pre class="task-result">' + escapeHtml(JSON.stringify(item.payload?.arguments || {}, null, 2).slice(0, 8000)) + '</pre>'
+      : "";
     const controls = approvedWhatsApp
       ? '<p class="approval-ready-note">Approved. The message will be sent only after you explicitly confirm the send action.</p><div class="approval-buttons"><button class="approve-btn" data-action="execute" data-id="' + escapeHtml(item.id) + '">Send approved reply</button></div>'
       : '<div class="approval-buttons"><button class="approve-btn" data-action="approve" data-id="' + escapeHtml(item.id) + '">Approve</button><button class="deny-btn" data-action="deny" data-id="' + escapeHtml(item.id) + '">Decline</button></div>';
     return `
     <article class="approval-item" data-kind="${escapeHtml(item.kind)}">
       <div class="approval-item-top"><div><strong>${escapeHtml(item.summary)}</strong><p>${escapeHtml(item.details || "No additional context provided.")}</p>
+      ${toolPreview}
       ${item.kind === "send_whatsapp_message" ? '<p><strong>Recipient:</strong> ' + escapeHtml(item.payload?.to || "Not set") + '</p><p><strong>Exact message:</strong> ' + escapeHtml(item.payload?.text || "Not set") + '</p>' : item.kind === "launch_app" ? '<p><strong>Application:</strong> ' + escapeHtml(({notepad:"Notepad",calculator:"Calculator",explorer:"File Explorer",vscode:"Visual Studio Code"})[item.payload?.app_id] || "Unrecognized app") + '</p>' : ""}</div><span class="approval-type">${escapeHtml(labels[item.kind] || item.kind)}</span></div>
       ${controls}
     </article>`;
@@ -153,15 +158,31 @@ function renderTaskResult(item) {
   }
   const text = typeof result.text === "string"
     ? result.text
-    : typeof result.error === "string" ? result.error : "";
+    : typeof result.content === "string"
+      ? result.content
+      : typeof result.description === "string"
+        ? result.description
+        : typeof result.stdout === "string"
+          ? result.stdout
+          : typeof result.error === "string"
+            ? result.error
+            : result.result !== undefined
+              ? (typeof result.result === "string" ? result.result : JSON.stringify(result.result, null, 2))
+              : Array.isArray(result.results) ? JSON.stringify(result.results, null, 2) : "";
   const sources = Array.isArray(result.sources)
     ? result.sources.map(source => ({
         title: typeof source.title === "string" ? source.title : source.url,
         url: safeHttpUrl(source.url)
       })).filter(source => source.url)
     : [];
+  const imagePath = typeof result.image_path === "string" && result.image_path.startsWith("generated-images/") && /^[a-f0-9-]{36}\.png$/.test(result.image_path.slice("generated-images/".length)) ? result.image_path : "";
+  const videoPath = typeof result.video_path === "string" && result.video_path.startsWith("generated-videos/") && /^[a-f0-9-]{36}\.mp4$/.test(result.video_path.slice("generated-videos/".length)) ? result.video_path : "";
+  const generatedLinks = [
+    imagePath ? '<a href="/api/files?path=' + encodeURIComponent(imagePath) + '" target="_blank" rel="noopener noreferrer">Open generated image</a>' : "",
+    videoPath ? '<a href="/api/files?path=' + encodeURIComponent(videoPath) + '" target="_blank" rel="noopener noreferrer">Open generated video</a>' : ""
+  ].filter(Boolean).join(" · ");
   const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
-  if (!text && !sources.length && !workflowSteps.length) return "";
+  if (!text && !sources.length && !workflowSteps.length && !generatedLinks) return "";
   const links = sources.length
     ? `<ul class="task-result-sources">${sources.map(source =>
         `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`
@@ -182,7 +203,7 @@ function renderTaskResult(item) {
       }).join("")}</ol>`
     : "";
   const totalSources = sources.length + workflowSteps.reduce((count, step) => count + (Array.isArray(step.result?.sources) ? step.result.sources.length : 0), 0);
-  return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}</details>`;
+  return `<details class="task-result"><summary>View result${totalSources ? ` · ${totalSources} sources` : ""}${workflowSteps.length ? ` · ${workflowSteps.length} steps` : ""}</summary>${text ? `<p>${escapeHtml(text)}</p>` : ""}${links}${workflow}${generatedLinks ? `<p>${generatedLinks}</p>` : ""}</details>`;
 }
 function renderActivity(items) {
   const host = $("#activity-rows");
@@ -226,13 +247,15 @@ async function handleApproval(event) {
   if (action === "execute" && !window.confirm("Send this approved WhatsApp reply now?")) return;
   button.disabled = true;
   try {
-    await request(`/api/actions/${id}/${action === "execute" ? "execute" : action}`, { method: "POST" });
+    const updatedAction = await request(`/api/actions/${id}/${action === "execute" ? "execute" : action}`, { method: "POST" });
     showToast(action === "execute"
       ? "WhatsApp message accepted by Meta. Delivery status will update when its webhook arrives."
       : action === "approve" && kind === "launch_app"
         ? "Approval recorded. A paired Windows device may now launch the selected application."
         : action === "approve" && kind === "send_whatsapp_message"
           ? "Approval recorded. Review the recipient and message, then separately confirm sending."
+          : action === "approve" && kind === "agent_tool_execution"
+            ? (updatedAction.status === "completed" ? "Approved tool executed. Review its verified result in Recent activity." : updatedAction.status === "failed" ? "The approved tool failed. Review the error in Recent activity." : "Approval recorded; check the action status in Recent activity.")
           : action === "approve"
             ? "Approval recorded. The action is waiting for its authorized executor."
             : "Task declined.");

@@ -28,10 +28,11 @@ export async function claimAction(db, ownerId, actionId, now = new Date()) {
   return { token, attemptCount: Number(claimed.attempt_count) || 1, claimedAt: updatedAt };
 }
 
-export async function claimApprovedAction(db, ownerId, actionId, now = new Date()) {
+export async function claimApprovedAction(db, ownerId, actionId, now = new Date(), kind = "send_whatsapp_message") {
   requireDb(db);
   if (typeof ownerId !== "string" || !ownerId.trim()) throw new TypeError("An authenticated owner is required.");
   if (typeof actionId !== "string" || !actionId.trim()) throw new TypeError("An action ID is required.");
+  if (!["send_whatsapp_message", "agent_tool_execution"].includes(kind)) throw new TypeError("Unsupported approved action kind.");
   const token = crypto.randomUUID();
   const updatedAt = isoTimestamp(now);
   const claimed = await db.prepare(
@@ -39,9 +40,9 @@ export async function claimApprovedAction(db, ownerId, actionId, now = new Date(
         SET status = 'executing', execution_token = ?,
             attempt_count = attempt_count + 1, updated_at = ?
       WHERE id = ? AND owner_id = ? AND status = 'approved'
-        AND decision = 'requires_approval' AND kind = 'send_whatsapp_message'
+        AND decision = 'requires_approval' AND kind = ?
       RETURNING id, attempt_count`
-  ).bind(token, updatedAt, actionId, ownerId).first();
+  ).bind(token, updatedAt, actionId, ownerId, kind).first();
   if (!claimed) return null;
   return { token, attemptCount: Number(claimed.attempt_count) || 1, claimedAt: updatedAt };
 }
