@@ -3,7 +3,22 @@ import { normalizePublicPageUrl } from "./browser-mode.js";
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const LIVE_VIEW_TTL_MS = 5 * 60 * 1000;
 const SAFE_PRESS_KEYS = new Set(["Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space"]);
-const SENSITIVE_SELECTOR = /(?:password|passwd|secret|token|otp|totp|one.?time|verification.?code|credit.?card|card.?number|cvv|cvc|security.?code|pin)/i;
+const SENSITIVE_SELECTOR = /(?:password|passwd|secret|token|api.?key|otp|totp|one.?time|verification|credit.?card|debit.?card|card.?number|cc.?number|cc.?csc|cc.?exp|cc.?name|cvv|cvc|security.?code|pin|sort.?code|routing.?number|account.?number|iban|bank.?account|security.?question|security.?answer|passkey|social.?security|ssn|tax.?id)/i;
+
+export function isSensitiveBrowserField({
+  selector = "",
+  type = "",
+  name = "",
+  id = "",
+  autocomplete = "",
+  ariaLabel = "",
+  placeholder = "",
+  title = "",
+  labelText = ""
+} = {}) {
+  const combined = [selector, type, name, id, autocomplete, ariaLabel, placeholder, title, labelText].join(" ");
+  return String(type).toLowerCase() === "password" || SENSITIVE_SELECTOR.test(combined);
+}
 
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -49,15 +64,26 @@ function buildAutomationScript(steps) {
       if (!count) throw new Error("Step " + (index + 1) + ": the requested element was not found.");
       if (step.action === "click") {
         await locator.click({ timeout: 10000 });
-      } else if (step.action === "fill") {
-        const type = (await locator.getAttribute("type") || "").toLowerCase();
-        const name = (await locator.getAttribute("name") || "") + " " + (await locator.getAttribute("id") || "") + " " + (await locator.getAttribute("autocomplete") || "");
-        if (type === "password" || /password|passwd|secret|token|otp|totp|verification|credit.?card|cvv|cvc|security.?code|pin/i.test(name)) {
-          throw new Error("Step " + (index + 1) + ": credential and payment fields cannot be filled by Megan.");
+      } else if (step.action === "fill" || step.action === "select") {
+        const sensitiveField = await locator.evaluate(node => {
+          const labels = node.labels ? Array.from(node.labels).map(label => label.innerText || "").join(" ") : "";
+          const metadata = [
+            node.getAttribute("type"),
+            node.getAttribute("name"),
+            node.id,
+            node.getAttribute("autocomplete"),
+            node.getAttribute("aria-label"),
+            node.getAttribute("placeholder"),
+            node.getAttribute("title"),
+            labels
+          ].filter(Boolean).join(" ");
+          return { type: node.getAttribute("type") || "", metadata };
+        });
+        if (sensitiveField.type.toLowerCase() === "password" || new RegExp(${JSON.stringify(SENSITIVE_SELECTOR.source)}, "i").test((step.selector || "") + " " + sensitiveField.metadata)) {
+          throw new Error("Step " + (index + 1) + ": credential, verification, banking and payment fields must be completed directly by the user in Live View.");
         }
-        await locator.fill(step.value, { timeout: 10000 });
-      } else if (step.action === "select") {
-        await locator.selectOption(step.value, { timeout: 10000 });
+        if (step.action === "fill") await locator.fill(step.value, { timeout: 10000 });
+        else await locator.selectOption(step.value, { timeout: 10000 });
       } else if (step.action === "press") {
         await locator.press(step.key, { timeout: 10000 });
       } else if (step.action === "extract") {
