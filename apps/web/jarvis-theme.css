@@ -880,3 +880,43 @@ body:has(.megan-reference-view:not([hidden])) #app-view-container {
   .megan-hologram-dock { width:min(94vw,390px);gap:8px; }
   .megan-avatar-settings-button { width:40px;height:40px; }
 }
+
+
+/* Real hologram source images replace the former inline vector portraits. */
+.megan-hologram-shell {
+  background:#020713!important;
+}
+.megan-hologram-background,.megan-hologram-grid,.megan-hologram-stars,.megan-hologram-beam,
+.megan-hologram-halo,.megan-hologram-scanlines,.megan-hologram-particles,.megan-hologram-aura,
+.megan-hologram-caption,.megan-hologram-state { display:none!important; }
+.megan-hologram-stage {
+  position:absolute!important;inset:0!important;z-index:1!important;
+  width:100%!important;height:100%!important;max-width:none!important;
+  padding:0!important;margin:0!important;
+}
+.megan-hologram-figure {
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+  min-height:0!important;transform:none!important;filter:none!important;overflow:hidden!important;
+}
+.megan-hologram-portrait {
+  position:absolute!important;inset:0!important;z-index:1!important;
+  display:none!important;width:100%!important;height:100%!important;
+  object-fit:cover!important;object-position:center 40%!important;
+  opacity:1!important;overflow:hidden!important;filter:none!important;animation:none!important;
+}
+.megan-hologram-figure[data-avatar="female"] .megan-hologram-image-female,
+.megan-hologram-figure[data-avatar="male"] .megan-hologram-image-male { display:block!important; }
+.megan-hologram-image-female { object-position:center 38%!important; }
+.megan-hologram-image-male { object-position:center 43%!important; }
+.megan-hologram-dock {
+  position:fixed!important;left:50%!important;bottom:clamp(12px,3vh,28px)!important;
+  z-index:20!important;width:min(92vw,390px)!important;
+}
+.megan-hologram-dock .reference-talk-button { min-height:58px!important; }
+@media(max-width:640px) {
+  .megan-hologram-image-female { object-position:center 38%!important; }
+  .megan-hologram-image-male { object-position:center 42%!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .megan-hologram-portrait { animation:none!important; }
+}
