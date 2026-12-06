@@ -218,7 +218,21 @@
             </form>
             <div id="agent-image-view-result" class="google-results" aria-live="polite"></div>
             <small class="chat-disclaimer">Code runs in isolated Cloudflare Dynamic Workers with outbound network access blocked. File access and patching are limited to this workspace’s R2 prefix and text files. Video generation uses a third-party model and may require Cloudflare AI Gateway Unified Billing credits.</small>
-          </article>
+                      <div class="provider-key-field">
+              <label for="browser-session-url">Cloud Browser Mode — public website</label>
+              <form id="browser-session-form" class="provider-form">
+                <input id="browser-session-url" type="url" maxlength="2048" value="https://example.com/" placeholder="https://example.com" autocomplete="url" required />
+                <button type="submit" class="secondary-button" id="browser-session-open">Open remote browser session</button>
+              </form>
+              <div id="browser-session-status" class="provider-notice" role="status" aria-live="polite">No remote browser session loaded.</div>
+              <p><a id="browser-session-live-view" class="text-button" href="#" target="_blank" rel="noopener noreferrer" hidden>Open secure Live View ↗</a></p>
+              <div class="approval-buttons">
+                <button type="button" class="secondary-button" id="browser-session-refresh">Refresh Live View link</button>
+                <button type="button" class="text-button" id="browser-session-close">Close browser session</button>
+              </div>
+              <small class="chat-disclaimer">This creates a temporary remote browser session for one public HTTPS hostname. Megan can only automate that website. Live View links grant access to the remote session for a short time; do not share them. Enter passwords, one-time codes and payment details yourself in Live View.</small>
+            </div>
+</article>
           <article class="connector-card" data-desktop-agents>
             <div class="connector-top"><span class="connector-logo web">PC</span><span class="connector-status" id="desktop-agent-status">Checking…</span></div>
             <strong>Optional Windows companion</strong>
