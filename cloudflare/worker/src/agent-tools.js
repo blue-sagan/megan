@@ -1,10 +1,11 @@
 const TOOL_CATALOG = Object.freeze([
-  { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool", input_schema: { type: "object", required: ["calls"], properties: { calls: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", required: ["tool", "arguments"], properties: { tool: { type: "string", enum: ["image_generation", "code_execution", "file_access", "apply_patch", "view_images", "video_creation"] }, arguments: { type: "object" } } } } } } },
+  { id: "programmatic_tool_calling", name: "Programmatic tool calling", description: "Invoke a bounded sequence of registered tools using validated arguments.", approval: "per_tool", input_schema: { type: "object", required: ["calls"], properties: { calls: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", required: ["tool", "arguments"], properties: { tool: { type: "string", enum: ["image_generation", "code_execution", "file_access", "apply_patch", "view_images", "video_creation", "browser_automation"] }, arguments: { type: "object" } } } } } } },
   { id: "image_generation", name: "Image generation", description: "Generate images with the configured Cloudflare Workers AI image model.", approval: "required", input_schema: { type: "object", required: ["prompt"], properties: { prompt: { type: "string", minLength: 5, maxLength: 2000 } } } },
   { id: "code_execution", name: "Code execution", description: "Run code inside a network-isolated Cloudflare Dynamic Worker; never in the host Worker runtime.", approval: "required", input_schema: { type: "object", required: ["code"], properties: { language: { type: "string", enum: ["python", "javascript"] }, code: { type: "string", minLength: 1, maxLength: 20000 } } } },
   { id: "file_access", name: "File access", description: "List, read and write text files stored under the authenticated workspace prefix.", approval: "required", input_schema: { type: "object", required: ["operation"], properties: { operation: { type: "string", enum: ["list", "read", "write"] }, path: { type: "string", maxLength: 300 }, content: { type: "string", maxLength: 50000 }, content_type: { type: "string" }, overwrite: { type: "boolean" } } } },
   { id: "apply_patch", name: "Apply patch", description: "Apply an approved exact-match patch to a workspace text file.", approval: "required", input_schema: { type: "object", required: ["path", "old_text", "new_text"], properties: { path: { type: "string", maxLength: 300 }, old_text: { type: "string", maxLength: 50000 }, new_text: { type: "string", maxLength: 50000 }, dry_run: { type: "boolean" } } } },
   { id: "view_images", name: "View images", description: "Analyze a user-supplied image with the configured vision model.", approval: "read_only", input_schema: { type: "object", required: ["image_base64"], properties: { image_base64: { type: "string" }, mime_type: { type: "string", enum: ["image/png", "image/jpeg", "image/webp"] }, prompt: { type: "string", maxLength: 1000 } } } },
+  { id: "browser_automation", name: "Browser automation", description: "Run a bounded sequence of approved Playwright actions in the authenticated workspace remote browser session.", approval: "required", input_schema: { type: "object", required: ["session_id", "steps"], properties: { session_id: { type: "string" }, steps: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { action: { type: "string", enum: ["click", "fill", "select", "press", "wait", "extract", "read_page"] }, selector: { type: "string", maxLength: 240 }, value: { type: "string", maxLength: 2000 }, key: { type: "string", enum: ["Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space"] }, milliseconds: { type: "integer", minimum: 0, maximum: 3000 } } } } } },
   { id: "video_creation", name: "Video creation", description: "Create video with the Cloudflare AI Gateway Flux 3 Video model; provider billing may apply.", approval: "required", input_schema: { type: "object", required: ["prompt"], properties: { prompt: { type: "string", minLength: 10, maxLength: 4000 }, duration_seconds: { type: "integer", minimum: 5, maximum: 20 }, generate_audio: { type: "boolean" } } } }
 ]);
 
@@ -58,6 +59,7 @@ export function getAgentToolCapabilities(env = {}) {
   return TOOL_CATALOG.map(tool => {
     let available = false;
     if (tool.id === "programmatic_tool_calling") available = true;
+    if (tool.id === "browser_automation") available = Boolean(env.BROWSER && typeof env.BROWSER.script === "function" && typeof env.BROWSER.getSession === "function");
     if (tool.id === "file_access") available = Boolean(env.FILES && typeof env.FILES.get === "function" && typeof env.FILES.list === "function");
     if (tool.id === "image_generation") available = Boolean(env.AI && typeof env.AI.run === "function" && env.FILES && typeof env.FILES.put === "function");
     if (tool.id === "view_images") available = Boolean(env.AI && typeof env.AI.run === "function");
@@ -71,7 +73,7 @@ export function getAgentToolCapabilities(env = {}) {
   });
 }
 
-export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, approved = false, fetchImpl = fetch }) {
+export async function executeAgentTool({ tool, args = {}, env = {}, db, tenantId, approved = false, fetchImpl = fetch }) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw fail("Tool arguments must be an object.", 422);
   if (tool === "programmatic_tool_calling") {
     const calls = Array.isArray(args.calls) ? args.calls : [];
@@ -84,7 +86,7 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
       results.push({
         tool: call.tool,
         result: await executeAgentTool({
-          tool: call.tool, args: call.arguments || {}, env, tenantId,
+          tool: call.tool, args: call.arguments || {}, env, db, tenantId,
           approved, fetchImpl
         })
       });
@@ -229,6 +231,11 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
     const stored = await env.FILES.put(key, updated, { onlyIf: { etagMatches: object.etag }, httpMetadata: object.httpMetadata || { contentType: "text/plain; charset=utf-8" } });
     if (!stored) throw fail("Patch target changed while the patch was being prepared. No update was applied; read it again and retry.", 409);
     return { path, applied: true, bytes: new TextEncoder().encode(updated).byteLength };
+  }
+
+  if (tool === "browser_automation") {
+    requireApproval(approved, "browser automation actions");
+    return executeBrowserAutomation({ browser: env.BROWSER, db, ownerId: tenantId, args });
   }
 
   if (tool === "video_creation") {
