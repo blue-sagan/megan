@@ -9,7 +9,7 @@ const theme = await readFile(resolve(process.cwd(), "../../apps/web/jarvis-theme
 
 test("female hologram is the default and male hologram is selectable", () => {
   assert.match(overview, /data-avatar="female"/);
-  assert.match(overview, /data-avatar="male"/);
+  assert.match(overview, /data-avatar-art="male"/);
   assert.match(overview, /id="hologram-avatar-menu"/);
   assert.match(overview, /data-avatar-choice="female"[^>]*aria-pressed="true"/);
   assert.match(overview, /data-avatar-choice="male"[^>]*aria-pressed="false"/);
