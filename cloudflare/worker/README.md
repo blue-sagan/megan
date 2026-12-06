@@ -16,7 +16,7 @@ This Worker serves Megan's public landing page, Google-authenticated application
 - Existing platform GitHub and Cloudflare API tokens are restricted to MEGAN_PLATFORM_OWNER_EMAIL. Do not expose these owner credentials to customers; add per-customer OAuth or BYOK before enabling those integrations for other tenants.
 - Google Workspace refresh tokens are encrypted and tenant-scoped.
 
-The multi-tenant code requires migration 0008_multi_tenant.sql. This migration must be reviewed and applied before deploying the corresponding Worker code. Do not deploy the public sign-up flow without the migration.
+Migration `0008_multi_tenant.sql` is the historical multi-tenant transition. The production deployment workflow applies every pending D1 migration before uploading Worker code. Keep future schema changes additive and do not bypass the migration step.
 
 ## Required production configuration
 
@@ -48,7 +48,7 @@ Review all migrations in cloudflare/worker/migrations before production use. Mig
 ## AI provider onboarding
 
 From the dashboard, open Connections → Connect an AI model provider:
-1. Select OpenAI, Anthropic, Google Gemini, Groq or OpenRouter.
+1. Select a provider supported by the current model marketplace (the catalog can expand independently of this guide).
 2. Optionally enter a provider model ID.
 3. Enter the API key and select Verify & connect.
 4. Megan verifies the key, encrypts it and stores it for the current tenant.
@@ -59,7 +59,7 @@ Provider billing is paid directly to the provider by the customer. Megan's reque
 
 ## Browser-first agent tools and execution limits
 
-The optional native Windows companion is not required for chat, connected cloud services, voice, workspace files or remote browser automation. The dashboard can start a temporary Cloudflare Browser Run session for one public HTTPS hostname and expose a short-lived Live View link to the signed-in owner. Scripted browser actions are limited to that host, checked for sensitive credential/payment fields, and placed in the Approval Inbox before execution.
+The optional native Windows companion is not required for chat, connected cloud services, browser voice, tenant-scoped workspace files or remote browser automation. The dashboard can start a temporary Cloudflare Browser Run session for one public HTTPS hostname and expose a short-lived Live View link to the signed-in owner. Scripted browser actions are limited to that host, checked for sensitive credential/payment fields, and placed in the Approval Inbox before execution. A runtime guard also blocks high-impact buttons and links, implicit submit controls, and Enter-triggered form submission. Megan may prepare the website workflow, but the user must perform final consequential actions such as sending, purchasing, paying, booking, publishing or deleting directly in Live View.
 
 Registered agent tools use the authenticated workspace ID for R2 file prefixes and D1 browser-session records. Image generation, file writes, patch application, browser automation and code execution require explicit approval. Exact-match file patching uses R2 ETag compare-and-set to avoid silently overwriting a changed file. The model may propose tool calls, but it cannot grant itself permission or bypass approval.
 
@@ -88,4 +88,4 @@ The check command runs JavaScript syntax checks, the full Node test suite and a 
 - Customer data and credentials are scoped by the authenticated tenant ID.
 - Existing platform GitHub and Cloudflare credentials remain owner-only.
 - External messages, purchases, bookings, submissions, destructive actions and shell execution are not enabled by approval state alone.
-- Team invitations, workspace switching, role-specific permissions, customer-owned GitHub/Cloudflare OAuth, billing and platform-wide spend caps remain follow-on work.
+- Workspace invitations and role-gated workspace settings are implemented. Customer-owned GitHub and Cloudflare connectors use tenant-scoped read-only tokens, not OAuth. Workspace switching, billing and platform-wide spend caps remain follow-on work.

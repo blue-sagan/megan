@@ -1,6 +1,6 @@
 # Megan implementation and production status
 
-Last verified: 2026-12-06 06:20 UTC
+Last verified: 2026-12-06 06:47 UTC
 Repository: `blue-sagan/megan`
 Production URL: https://megan.melyqratech.site
 Dashboard: https://megan.melyqratech.site/app
@@ -12,15 +12,15 @@ This document separates deployed code from capabilities that still require an ow
 
 ## Current production release
 
-[DEPLOYED] Main commit: `215a87b3ae449db8b65eb1360f94f04cbd0c727f`
+[DEPLOYED] Main commit: `a6d7bf23504b516d0096444930a5501d49cb4030`
 
-- Production deployment workflow: [47617246643](https://github.com/blue-sagan/megan/actions/runs/47617246643) — success.
-- Active Worker version: `3b37ac04-933f-4046-a646-0a1bf7eb9b6c` — 100% traffic.
-- Production deployment ID: `8fe0a963-40f4-4580-9d10-075a391065cf`.
+- Production deployment workflow: [47619589773](https://github.com/blue-sagan/megan/actions/runs/47619589773) — success.
+- Active Worker version: `6904cd7a-9935-4157-8337-5ec232a11181` — 100% traffic.
+- Production deployment ID: `33e8bba2-338f-4f07-95d3-d673345bbc3c`.
 - Production D1 migrations were applied by the deployment workflow. Migration `0021_browser_run_sessions.sql` adds owner-scoped remote browser session records.
 - Production bindings verified: Workers AI (`AI`), Static Assets (`ASSETS`), Browser Run (`BROWSER`), D1 (`DB`), R2 (`FILES`). No Dynamic Workers `LOADER` binding is deployed.
 - R2 workspace file binding is active. Remote browser session storage is owner-scoped in D1.
-- The deployment workflow's public landing and Google sign-in handoff checks passed.
+- The deployment workflow completed, applied D1 migrations and uploaded the Worker and dashboard assets. Its automated live-site smoke check was inconclusive because Cloudflare bot protection challenged the GitHub Actions runner; a fresh owner-authenticated browser check is still needed.
 
 ## Test checkpoint
 
@@ -28,11 +28,10 @@ All post-merge workflows passed on the production commit:
 
 | Workflow | Result | Evidence |
 |---|---|---|
-| Cloudflare Worker tests | PASS — 370 passed, 0 failed | [47617246616](https://github.com/blue-sagan/megan/actions/runs/47617246616) |
-| Megan Cloud Worker tests / Wrangler verification | PASS — 370 passed, 0 failed | [47617246595](https://github.com/blue-sagan/megan/actions/runs/47617246595) |
-| Python tests | PASS | [47617246587](https://github.com/blue-sagan/megan/actions/runs/47617246587) |
-| Windows installer build | PASS (optional distribution) | [47617246607](https://github.com/blue-sagan/megan/actions/runs/47617246607) |
-| Cloudflare production deployment | PASS | [47617246643](https://github.com/blue-sagan/megan/actions/runs/47617246643) |
+| Cloudflare Worker tests | PASS — 375 passed, 0 failed | [47619589739](https://github.com/blue-sagan/megan/actions/runs/47619589739) |
+| Megan Cloud Worker tests / Wrangler verification | PASS — 375 passed, 0 failed | [47619589747](https://github.com/blue-sagan/megan/actions/runs/47619589747) |
+| Python tests | PASS | [47619589784](https://github.com/blue-sagan/megan/actions/runs/47619589784) |
+| Cloudflare production deployment | PASS — migrations, Worker and assets deployed; public smoke test inconclusive due bot challenge | [47619589773](https://github.com/blue-sagan/megan/actions/runs/47619589773) |
 
 The deployment checks are from CI. A full owner-authenticated browser session against every connected external account is not implied by these test results.
 
@@ -61,7 +60,8 @@ Remote Browser Mode is implemented using the production `BROWSER` binding. In Co
 - The browser is guarded to the selected host and its subdomains.
 - Automation is limited to bounded, schema-validated Playwright steps and runs only after an Approval Inbox decision.
 - Cross-host redirects are rejected and close the session.
-- Agent-filled password, token, OTP, PIN and payment fields are blocked. The user enters sensitive values directly in the Live View.
+- Agent-filled password, token, OTP, PIN, banking and payment fields are blocked. The user enters sensitive values directly in the Live View.
+- A second runtime guard blocks high-impact buttons/links (send, pay, purchase, publish, delete, book, submit, and related actions), implicit submit controls and Enter-triggered form submission. Megan prepares the page; the owner performs the final consequential click in Live View.
 - Live View URLs are bearer credentials and must not be shared.
 - This is remote website automation, not control of the user's local Windows desktop.
 
@@ -101,7 +101,7 @@ Arbitrary Dynamic Workers were removed because the current Cloudflare account pl
 | Apply patch | Exact-match patching with R2 ETag compare-and-set; no silent overwrite; approval required. |
 | View images | Authenticated image analysis through the configured vision-capable Workers AI path. |
 | Video creation | Registered and approval-gated; uses a third-party video model and may incur model charges. Availability depends on the current model/billing entitlement. |
-| Browser automation | Bounded Playwright actions in the owner's active single-host Browser Run session; approval required. |
+| Browser automation | Bounded Playwright actions in the owner's active single-host Browser Run session; Approval Inbox required. Final consequential clicks and form submissions remain manual in Live View. |
 
 ## Integrations
 
@@ -130,7 +130,7 @@ Connector code and a Connect button do not equal an authorized connection. Each 
 - Voice capture is browser-based and requires the user to start the microphone and grant permission. Megan does not run an always-on background microphone.
 - Audio transcription uses the Cloudflare Whisper model in the Worker.
 - Speech-output choices include cloud ElevenLabs voices, open-source Kokoro neural voices and browser system voices.
-- The configured default cloud voice profile is Archer. The earlier test returned a fallback, so production ElevenLabs synthesis must be considered unverified until the in-dashboard provider check reports connected and a real sample completes.
+- The current default cloud voice profile is Nathaniel (British assistant). Additional British voice options include Hayes, Frederick Surrey, Cedric and Archer. The earlier Archer test returned a fallback, so production ElevenLabs synthesis must be considered unverified until the in-dashboard provider check reports connected and a real sample completes.
 - The Cloudflare Worker has an `ELEVENLABS_API_KEY` secret binding. The key value is never read or displayed in this tracker. The workspace owner must set or validate this secret through Cloudflare's secret manager if the provider check reports it missing or invalid.
 - The Kokoro British male profile labelled “JARVIS” is a style alternative, not an exact recreation of an actor's voice. No exact actor voice clone is claimed.
 
@@ -154,4 +154,6 @@ These cannot be completed by changing repository code alone:
 
 - **2026-12-06 — PR #85 merged:** registered agent-tool runtime, tenant-scoped R2 access, approval-gated code/image/file/patch/browser tools, remote Browser Run sessions, Connections UI, owner-only session routes and migration 0021.
 - **2026-12-06 — PR #86 merged:** removed the paid Dynamic Workers Loader, implemented the bounded free-plan JavaScript sandbox, corrected Live View mode, tightened session ownership validation and updated runtime limits.
-- **2026-12-06 — production deployed:** main commit `215a87b3ae449db8b65eb1360f94f04cbd0c727f`; Worker version `3b37ac04-933f-4046-a646-0a1bf7eb9b6c` at 100% traffic.
+- **2026-12-06 — PR #87 merged:** added British assistant voice profiles and updated Megan's default cloud speech profile to Nathaniel; actual ElevenLabs output still requires an owner-run sample test.
+- **2026-12-06 — PR #89 merged:** added runtime protection that leaves final consequential browser clicks and form submissions to the user in Live View.
+- **2026-12-06 — production deployed:** main commit `a6d7bf23504b516d0096444930a5501d49cb4030`; Worker version `6904cd7a-9935-4157-8337-5ec232a11181` (version 115) at 100% traffic; deployment ID `33e8bba2-338f-4f07-95d3-d673345bbc3c`. Automated public smoke verification was inconclusive due Cloudflare bot protection.
