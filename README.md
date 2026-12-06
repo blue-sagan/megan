@@ -30,7 +30,7 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - The authenticated `/api/agents` endpoint exposes the registry and explicitly reports that external tools are not enabled by agent selection.
 - Chat and preparation inference use the configured `MEGAN_AI_MODEL`; an optional `MEGAN_AI_FALLBACK_MODEL` is attempted only if the primary model fails.
 - Chat responses and prepared-task results report the selected specialist, actual model and whether fallback inference was used. Scheduled research uses the same model fallback policy.
-- Agent routing is currently deterministic keyword-assisted prompt routing, not autonomous tool execution. No connector permissions are granted by selecting an agent.
+- Specialist routing is prompt-based; it does not itself grant permissions. The registered tool runtime is separate, validates tool schemas, scopes file/browser operations to the signed-in tenant, and places write-capable or consequential actions in the Approval Inbox before execution.
 - Production and Preview are configured with `@cf/mistralai/mistral-small-3.1-24b-instruct` as `MEGAN_AI_FALLBACK_MODEL`; Gemma 4 remains primary. Megan attempts Mistral only when primary inference fails, and reports the actual model and `fallback_used` status in chat/task responses. Both model IDs were smoke-tested against the connected Workers AI account.
 
 ## Current capabilities
@@ -42,8 +42,10 @@ Megan is an online-first personal AI assistant designed to research, plan and co
 - Automatic read-only web research and price-comparison preparation using bounded search result snippets and source URLs.
 - Automatic preparation drafts for forms, booking details, expense reports, customer replies and review summaries using supplied context.
 - Preparation results and source links are saved with the task in D1 and shown in Recent activity.
-- Only fixed Windows application launches (Notepad, Calculator, File Explorer and VS Code) can be requested, and each requires human approval through a paired Windows companion. PowerShell, arbitrary shell commands, local file operations, keyboard/mouse control, software installation, financial transfers and destructive actions remain blocked.
-- WhatsApp free-form customer-service replies have an official Meta Cloud API executor, but require an approval decision and a separate explicit send confirmation. Other external messages, publishing, form submissions, booking confirmations and purchases remain approval-gated without executors.
+- Cloud Browser Mode can inspect public HTTPS pages and, when an owner opens a guarded remote session, run a bounded Playwright action list on that one hostname after human approval. The temporary Live View works in a normal browser and requires no Windows installation. Passwords, one-time codes, payment fields and arbitrary host navigation are blocked from agent-filled actions.
+- Optional Windows companion remains separate for local Windows apps, local files, keyboard/mouse, screenshots and speakers. Megan cloud chat, voice, connected services and remote browser automation do not require it.
+- Registered agent tools include programmatic tool calls, isolated code execution, tenant-scoped R2 file access, exact-match patching, image understanding and image generation. Code runs in a network-isolated Dynamic Worker; file writes, patching, image generation, browser automation and external messaging require explicit approval. Video generation may require separately billable model credits.
+- WhatsApp customer-service replies retain the approval decision and separate send confirmation. Remote browser interactions that submit forms or change data require the user to review the exact steps in the Approval Inbox before execution.
 
 ## Voice mode and personalities
 
@@ -68,13 +70,14 @@ Personality selection is a fixed server-side allowlist applied to the system pro
 | Supabase | Per-workspace encrypted token connector implemented for read-only project metadata; a workspace owner or admin must connect a scoped token |
 | Microsoft Outlook | Per-workspace Entra app registration and OAuth connector; read-only inbox previews and calendar events; owner/admin must configure and authorize |
 | WhatsApp | Official Meta Cloud API connector implemented; owner/admin supplies workspace credentials, receives signed webhooks, views encrypted inbound messages, and can send only an explicitly approved and separately confirmed text reply within the customer-service window |
-| Slack | Not connected |
-| External actions | WhatsApp support-reply executor available with two-step approval/confirmation; other sending, publishing, submissions, bookings and purchases remain approval-queue only |
+| Slack | Encrypted per-workspace connector implemented for read-only channel and recent-message access; owner/admin must connect a Slack bot token with required scopes |
+| Notion | Encrypted per-workspace connector implemented for read-only search of pages/databases explicitly shared with the integration; owner/admin must connect a Notion integration token |
+| External actions | WhatsApp reply executor uses two-step approval/confirmation; browser automation and tool writes are user-approved per action; bookings, payments, purchases, publishing and other connector sends remain blocked unless an explicit executor and approval flow are implemented |
 | Megan Windows desktop client | Electron installer plus a separately packaged paired Windows companion; the companion can launch only four fixed applications after user approval |
 
 Research uses a bounded web search and a small set of result snippets. Megan does not claim to have read full web pages. Results include source links for the user to open and verify. Price comparisons must be checked at the original source before purchase.
 
-Routine research and preparation can run automatically. WhatsApp replies require an approval decision and a second explicit send confirmation; all other external messaging, publishing, form submissions, booking confirmation and purchases remain non-executable until their own connector and executor are implemented.
+Routine research, read-only connected-service retrieval and bounded preparation can run automatically. Any external write performed through the browser is shown as an exact, approval-gated action. WhatsApp replies still need separate send confirmation; booking, purchase and payment-specific connectors remain unavailable unless separately implemented and verified.
 
 Megan must not infer a user's emotional or sensitive state from passive behavior. Personal context is based on information the user chooses to share or save, and must remain inspectable and deletable.
 
