@@ -1104,6 +1104,17 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
 
+  if (pathname === "/api/browser/sessions" && method === "GET") {
+    const row = await db.prepare(
+      "SELECT id FROM browser_run_sessions WHERE owner_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+    ).bind(identity.id, new Date().toISOString()).first();
+    if (!row) return json({ session: null });
+    try {
+      return json({ session: await getBrowserRunSession({ browser: env.BROWSER, db, ownerId: identity.id, id: row.id }) });
+    } catch (error) {
+      return errorResponse(error.message || "The remote browser session could not be loaded.", error.status || 502);
+    }
+  }
   if (pathname === "/api/browser/sessions" && method === "POST") {
     try {
       const body = await readJson(request, 4096);
