@@ -4,7 +4,8 @@ const TOOL_IDS = new Set([
   "file_access",
   "apply_patch",
   "view_images",
-  "video_creation"
+  "video_creation",
+  "browser_automation"
 ]);
 
 function parseJsonEnvelope(value) {
