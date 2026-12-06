@@ -102,9 +102,9 @@ export async function executeAgentTool({ tool, args = {}, env = {}, tenantId, ap
     if (!image) throw fail("The configured image model did not return an image.", 502);
     const bytes = typeof image === "string" ? decodeBase64(image, MAX_IMAGE_BYTES) : new Uint8Array(image);
     if (bytes.byteLength > MAX_IMAGE_BYTES) throw fail("Generated image exceeds the response size limit.", 413);
-    const path = `generated-images/${crypto.randomUUID()}.jpg`;
-    await env.FILES.put(`${cleanTenant(tenantId)}/${path}`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
-    return { image_path: path, mime_type: "image/jpeg", model: "@cf/black-forest-labs/flux-1-schnell" };
+    const path = `generated-images/${crypto.randomUUID()}.png`;
+    await env.FILES.put(`${cleanTenant(tenantId)}/${path}`, bytes, { httpMetadata: { contentType: "image/png" } });
+    return { image_path: path, mime_type: "image/png", model: "@cf/black-forest-labs/flux-1-schnell" };
   }
 
   if (tool === "view_images") {
