@@ -1063,7 +1063,6 @@ async function listGoogleCalendarEvents(db, env, identity, url, fetchImpl = fetc
 async function handleApi(request, env, identity, url, options = {}) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
-  const browserDb = await requireDatabase(env);
 
   let workspaceRole = null;
   if (identity.userId && identity.sessionHash) {
@@ -1121,6 +1120,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/browser/sessions" && method === "GET") {
+    const browserDb = await requireDatabase(env);
     const row = await browserDb.prepare(
       "SELECT id FROM browser_run_sessions WHERE owner_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
     ).bind(identity.id, new Date().toISOString()).first();
@@ -1132,6 +1132,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
   if (pathname === "/api/browser/sessions" && method === "POST") {
+    const browserDb = await requireDatabase(env);
     try {
       const body = await readJson(request, 4096);
       const result = await openBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, url: body.url });
@@ -1142,6 +1143,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
   const browserSessionMatch = pathname.match(/^\/api\/browser\/sessions\/([a-f0-9-]{36})$/i);
   if (browserSessionMatch && method === "GET") {
+    const browserDb = await requireDatabase(env);
     try {
       const result = await getBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
       return json(result);
@@ -1150,6 +1152,7 @@ async function handleApi(request, env, identity, url, options = {}) {
     }
   }
   if (browserSessionMatch && method === "DELETE") {
+    const browserDb = await requireDatabase(env);
     try {
       const result = await closeBrowserRunSession({ browser: env.BROWSER, db: browserDb, ownerId: identity.id, id: browserSessionMatch[1] });
       return json(result);
@@ -1159,6 +1162,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
 
   if (pathname === "/api/tools" && method === "GET") {
+    const browserDb = await requireDatabase(env);
     const activeSession = await browserDb.prepare(
       "SELECT id FROM browser_run_sessions WHERE owner_id = ? AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
     ).bind(identity.id, new Date().toISOString()).first();
