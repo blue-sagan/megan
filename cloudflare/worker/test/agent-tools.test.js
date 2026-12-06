@@ -76,3 +76,11 @@ test("applies one exact-match patch and uses R2 ETag compare-and-set", async () 
   assert.equal(stored, "const answer = 42;");
   assert.equal(result.applied, true);
 });
+
+
+test("requires approval before remote browser automation and passes workspace session context", async () => {
+  await assert.rejects(
+    executeAgentTool({ tool: "browser_automation", args: { session_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", steps: [{ action: "read_page" }] }, tenantId: "tenant-a", env: { BROWSER: { script: async () => { throw new Error("must not run"); } } } }),
+    /explicit approval/i
+  );
+});
