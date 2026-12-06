@@ -20,6 +20,24 @@ export function isSensitiveBrowserField({
   return String(type).toLowerCase() === "password" || SENSITIVE_SELECTOR.test(combined);
 }
 
+const HIGH_IMPACT_ACTION = /(?:\bpay(?:ment)?\b|\bpurchase\b|\bbuy(?:\s+now)?\b|\bcheckout\b|\bplace[\s_-]*order\b|\border[\s_-]*now\b|\btransfer\b|\bsend\b|\bpublish\b|\bdelete\b|\bremove\b|\bcancel\b|\bbook\b|\breserve\b|\bsubmit\b|\bconfirm\b|\bfinali[sz]e\b|\bunsubscribe\b|\binvite\b|\bshare\b|\bpost\b|\brefund\b|\bwithdraw\b|\bapprove\b)/i;
+
+export function isHighImpactBrowserAction({
+  selector = "",
+  type = "",
+  name = "",
+  id = "",
+  ariaLabel = "",
+  title = "",
+  labelText = "",
+  text = "",
+  value = "",
+  formAction = ""
+} = {}) {
+  const combined = [selector, type, name, id, ariaLabel, title, labelText, text, value, formAction].join(" ");
+  return String(type).toLowerCase() === "submit" || HIGH_IMPACT_ACTION.test(combined);
+}
+
 function fail(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
@@ -63,6 +81,23 @@ function buildAutomationScript(steps) {
       const count = await page.locator(step.selector).count();
       if (!count) throw new Error("Step " + (index + 1) + ": the requested element was not found.");
       if (step.action === "click") {
+        const actionDetails = await locator.evaluate(node => {
+          const form = node.form || node.closest("form");
+          return {
+            type: node.getAttribute("type") || "",
+            name: node.getAttribute("name") || "",
+            id: node.id || "",
+            ariaLabel: node.getAttribute("aria-label") || "",
+            title: node.getAttribute("title") || "",
+            labelText: node.innerText || node.textContent || "",
+            value: node.getAttribute("value") || "",
+            formAction: form?.getAttribute("action") || ""
+          };
+        });
+        const actionText = [step.selector, ...Object.values(actionDetails)].join(" ");
+        if (actionDetails.type.toLowerCase() === "submit" || new RegExp("(?:\\bpay(?:ment)?\\b|\\bpurchase\\b|\\bbuy(?:\\s+now)?\\b|\\bcheckout\\b|\\bplace[\\s_-]*order\\b|\\border[\\s_-]*now\\b|\\btransfer\\b|\\bsend\\b|\\bpublish\\b|\\bdelete\\b|\\bremove\\b|\\bcancel\\b|\\bbook\\b|\\breserve\\b|\\bsubmit\\b|\\bconfirm\\b|\\bfinali[sz]e\\b|\\bunsubscribe\\b|\\binvite\\b|\\bshare\\b|\\bpost\\b|\\brefund\\b|\\bwithdraw\\b|\\bapprove\\b)", "i").test(actionText)) {
+          throw new Error("Step " + (index + 1) + ": final payment, purchase, message, publish, booking, deletion and other consequential actions must be completed manually by the user in Live View.");
+        }
         await locator.click({ timeout: 10000 });
       } else if (step.action === "fill" || step.action === "select") {
         const sensitiveField = await locator.evaluate(node => {
@@ -85,6 +120,12 @@ function buildAutomationScript(steps) {
         if (step.action === "fill") await locator.fill(step.value, { timeout: 10000 });
         else await locator.selectOption(step.value, { timeout: 10000 });
       } else if (step.action === "press") {
+        if (step.key === "Enter") {
+          const formState = await locator.evaluate(node => Boolean(node.form || node.closest("form")));
+          if (formState) {
+            throw new Error("Step " + (index + 1) + ": submitting forms must be completed manually by the user in Live View.");
+          }
+        }
         await locator.press(step.key, { timeout: 10000 });
       } else if (step.action === "extract") {
         results.push({ index, action: step.action, text: (await locator.innerText({ timeout: 5000 })).slice(0, 4000) });
