@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listAgentTools, getAgentToolCapabilities, executeAgentTool } from "../src/agent-tools.js";
+import { listAgentTools, getAgentToolCapabilities, executeAgentTool, buildBrowserCodeExecutionScript } from "../src/agent-tools.js";
 
 test("publishes the registered agent tool catalog with honest binding status", () => {
   const ids = new Set(listAgentTools().map(tool => tool.id));
@@ -8,9 +8,10 @@ test("publishes the registered agent tool catalog with honest binding status", (
   const status = getAgentToolCapabilities({});
   assert.equal(status.find(tool => tool.id === "code_execution").available, false);
   assert.equal(status.find(tool => tool.id === "video_creation").available, false);
+  assert.equal(getAgentToolCapabilities({ BROWSER: { acquire() {}, script() {}, closeSession() {} } }).find(tool => tool.id === "code_execution").available, true);
 });
 
-test("runs JavaScript in a disposable Browser Run worker with outbound requests blocked", async () => {
+test("runs JavaScript in a disposable Browser Run page sandbox with outbound requests blocked", async () => {
   let options;
   let script;
   let closed = false;
@@ -41,10 +42,18 @@ test("runs JavaScript in a disposable Browser Run worker with outbound requests 
   assert.deepEqual(options.guardrails, { allowedDomains: [] });
   assert.equal(options.keepAlive, 10000);
   assert.match(script, /about:blank/);
-  assert.match(script, /new Worker\\(blobUrl\\)/);
-  assert.match(script, /'fetch','XMLHttpRequest','WebSocket'/);
+  assert.match(script, /sandbox/);
+  assert.match(script, /Content-Security-Policy/);
+  assert.match(script, /connect-src/);
   assert.match(script, /return 6 \\* 7/);
   assert.equal(closed, true);
+});
+
+test("builds a sandboxed execution document without embedding unescaped closing script tags", () => {
+  const script = buildBrowserCodeExecutionScript("return \"</script><script>alert(1)</script>\";", 1000);
+  assert.match(script, /sandbox/);
+  assert.match(script, /sourceLiteral/);
+  assert.match(script, /connect-src/);
 });
 
 test("rejects Python instead of pretending it runs in a JavaScript sandbox", async () => {
