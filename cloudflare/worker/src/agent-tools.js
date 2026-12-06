@@ -161,42 +161,50 @@ export function getAgentToolCapabilities(env = {}) {
 }
 
 export function buildBrowserCodeExecutionScript(source, timeoutMs = 2000) {
-  const args = JSON.stringify({ source, timeoutMs });
+  const args = JSON.stringify({ source, timeoutMs }).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e").replaceAll("&", "\\u0026");
   return `async ({ page }) => {
     await page.goto("about:blank");
     return await page.evaluate(async ({ source, timeoutMs }) => {
       return await new Promise((resolve) => {
-        const workerSource = [
-          "const blocked = () => { throw new Error('Network access is disabled in this sandbox.'); };",
-          "for (const name of ['fetch','XMLHttpRequest','WebSocket','EventSource','WebTransport','RTCPeerConnection','Worker','SharedWorker','importScripts']) {",
-          "  try { Object.defineProperty(self, name, { value: blocked, configurable: false, writable: false }); } catch {}",
-          "}",
-          "self.onmessage = async () => {",
-          "  try {",
-          "    const __run = async () => {\\n" + source + "\\n    };",
-          "    const value = await __run();",
-          "    const encoded = JSON.stringify(value === undefined ? null : value);",
-          "    if (encoded.length > 16000) throw new Error('The result exceeds the 16 KB output limit.');",
-          "    self.postMessage({ ok: true, value: JSON.parse(encoded) });",
-          "  } catch (error) { self.postMessage({ ok: false, error: String(error && error.message || error).slice(0, 400) }); }",
-          "};"
-        ].join("\\n");
-        const blob = new Blob([workerSource], { type: "text/javascript" });
-        const blobUrl = URL.createObjectURL(blob);
-        const worker = new Worker(blobUrl);
+        const sourceLiteral = JSON.stringify(source).replaceAll("<", "\\\\u003c").replaceAll(">", "\\\\u003e").replaceAll("&", "\\\\u0026");
+        const frameScript = \`(() => {
+          const source = \${sourceLiteral};
+          window.addEventListener("message", async (event) => {
+            if (event.data?.__meganRunCode !== true) return;
+            try {
+              const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+              const run = new AsyncFunction(source);
+              const value = await run();
+              const encoded = JSON.stringify(value === undefined ? null : value);
+              if (encoded.length > 16000) throw new Error("The result exceeds the 16 KB output limit.");
+              parent.postMessage({ __meganCodeResult: true, ok: true, value: JSON.parse(encoded) }, "*");
+            } catch (error) {
+              parent.postMessage({ __meganCodeResult: true, ok: false, error: String(error && error.message || error).slice(0, 400) }, "*");
+            }
+          });
+        })();\`;
+        const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39; &#39;unsafe-eval&#39;; connect-src &#39;none&#39;; img-src data:; media-src data:; font-src data:; form-action &#39;none&#39;; base-uri &#39;none&#39;; navigate-to &#39;none&#39;"><script>' + frameScript + '<\\/script>';
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.style.display = "none";
         let finished = false;
-        const finish = (result) => {
+        const finish = result => {
           if (finished) return;
           finished = true;
           clearTimeout(timer);
-          worker.terminate();
-          URL.revokeObjectURL(blobUrl);
+          window.removeEventListener("message", onMessage);
+          frame.remove();
           resolve(result);
         };
+        const onMessage = event => {
+          if (event.source !== frame.contentWindow || event.data?.__meganCodeResult !== true) return;
+          finish(event.data);
+        };
+        window.addEventListener("message", onMessage);
         const timer = setTimeout(() => finish({ ok: false, error: "Execution timed out." }), timeoutMs);
-        worker.onmessage = event => finish(event.data);
-        worker.onerror = event => finish({ ok: false, error: String(event.message || "Sandbox worker failed.").slice(0, 400) });
-        worker.postMessage({ run: true });
+        frame.addEventListener("load", () => frame.contentWindow.postMessage({ __meganRunCode: true }, "*"), { once: true });
+        frame.srcdoc = html;
+        document.body.replaceChildren(frame);
       });
     }, ${args});
   }`;
