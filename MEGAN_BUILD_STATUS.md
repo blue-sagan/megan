@@ -1,148 +1,157 @@
-# MEGAN Build Status
+# Megan implementation and production status
 
-Last audited: 2026-12-04 (UTC)
-Latest main commit: `011e1faf937e3365973fe673b64e612407f4e2a8` (browser voice assets added to CI syntax checks).
+Last verified: 2026-12-06 06:20 UTC
 Repository: `blue-sagan/megan`
-Production workspace: `https://megan.melyqratech.site`
+Production URL: https://megan.melyqratech.site
+Dashboard: https://megan.melyqratech.site/app
 Cloudflare Worker: `megan-assistant`
-Cloudflare Pages project: `megan-ai`
+Cloudflare account: MELYQRA
 Production D1: `megan-assistant`
 
-This tracker records only repository and infrastructure facts verified during the audit. A feature is not marked DEPLOYED merely because a UI card or API placeholder exists.
+This document separates deployed code from capabilities that still require an owner to authorize an external account, add a provider secret, or pair a native device. A feature is not considered complete merely because its UI is present.
 
-## Multi-tenant platform build — pending release
+## Current production release
 
-A separate implementation is under review in [PR #23](https://github.com/blue-sagan/megan/pull/23). It is not merged or deployed. The branch adds public Google sign-up, per-account personal workspaces, tenant membership records, encrypted per-tenant AI provider credentials and UI, and owner-only protection for the existing platform GitHub/Cloudflare tokens. Migration 0008 must be reviewed and applied before the new Worker code is deployed. Team invites/workspace switching, role-specific authorization, customer-owned GitHub/Cloudflare OAuth, billing and platform-wide spend caps remain follow-on work.
+<badge>DEPLOYED</badge> Main commit: `215a87b3ae449db8b65eb1360f94f04cbd0c727f`
 
-The older status rows below describe the previously deployed owner-only baseline and should not be read as evidence that PR #23 is already live.
+- Production deployment workflow: [47617246643](https://github.com/blue-sagan/megan/actions/runs/47617246643) — success.
+- Active Worker version: `3b37ac04-933f-4046-a646-0a1bf7eb9b6c` — 100% traffic.
+- Production deployment ID: `8fe0a963-40f4-4580-9d10-075a391065cf`.
+- Production D1 migrations were applied by the deployment workflow. Migration `0021_browser_run_sessions.sql` adds owner-scoped remote browser session records.
+- Production bindings verified: Workers AI (`AI`), Static Assets (`ASSETS`), Browser Run (`BROWSER`), D1 (`DB`), R2 (`FILES`). No Dynamic Workers `LOADER` binding is deployed.
+- R2 workspace file binding is active. Remote browser session storage is owner-scoped in D1.
+- The deployment workflow's public landing and Google sign-in handoff checks passed.
 
-## Verified production foundation
+## Test checkpoint
 
-| Area | Status | Evidence / notes |
+All post-merge workflows passed on the production commit:
+
+| Workflow | Result | Evidence |
 |---|---|---|
-| Cloudflare Worker API and static assets | DEPLOYED | Worker `megan-assistant`, Access-protected custom hostname |
-| Cloudflare Access authentication | DEPLOYED | Owner-only allow policy; email one-time PIN is the only configured user identity provider |
-| Cloudflare Access JWT validation | TESTED | RS256 signature, issuer, audience, expiry and subject checks covered by tests |
-| Browser security headers | DEPLOYED | Worker applies CSP, frame denial, MIME sniffing protection, strict referrer policy, microphone/camera/geolocation/payment permissions policy and HSTS to authenticated API/assets and the public login page; regression tests cover both response paths |
-| D1 production database | DEPLOYED | Dedicated `megan-assistant` database; 12 tables after additive usage migration |
-| D1 migrations 0001–0006 | DEPLOYED | Actions/audit/memories, conversations, Google OAuth state/connections, scheduled tasks, AI usage, task execution leases |
-| Workers AI primary/backup | DEPLOYED | Gemma 4 primary; Mistral Small 3.1 fallback |
-| Chat and owner-scoped conversation history | TESTED | Worker tests cover chat, fallback, conversation ownership |
-| User-managed memory | TESTED | CRUD endpoints and UI; owner-scoped D1 queries |
-| Read-only web research and preparation | TESTED | Bounded search snippets, URL filtering, preparation-only actions |
-| Scheduled research | DEPLOYED | Five-minute cron configured; bounded read-only research runner |
-| Preparation task lease/recovery | DEPLOYED | Additive D1 lease tokens and attempt counter; stale execution recovery after 15 minutes; up to five queued preparation tasks per tick; transient failures retry up to three attempts. 96 Worker tests pass; production migration and Worker deployment verified |
-| Approval boundary | TESTED | External actions are not executed automatically; arbitrary shell/destructive operations remain blocked |
-| Dashboard | DEPLOYED | Chat, actions, approvals, schedules, memory, connections and activity surfaces; visible Cloudflare Access sign-out control |
-| Landing/login page | DEPLOYED | Canonical `https://megan.melyqratech.site/login` served by Worker static assets. A path-specific Cloudflare Access bypass app applies only to `/login`; Worker serves only GET/HEAD there and continues to require Access JWT for dashboard/API/assets. Legacy `megan-ai.pages.dev` redirects to the canonical login URL. Browser sign-in acceptance test still pending |
-| Gmail / Calendar OAuth implementation | IMPLEMENTED | Read-only scopes, PKCE, owner-bound state and encrypted refresh-token storage |
-| Gmail / Calendar live connection | BLOCKED | Required Google OAuth Worker secrets are not present; user authorization not completed |
-| Google Drive read-only file metadata connector | DEPLOYED (awaiting owner consent) | Adds `drive.metadata.readonly`, owner-scoped file listing with bounded metadata fields and HTTPS-only Drive links; no file contents are downloaded or modified. Requires Drive API enabled and fresh Google consent |
-| Google sign-in through Cloudflare Access | BLOCKED | Email one-time PIN works. Google button remains setup-required because no Google identity provider is configured; owner must create a Google OAuth Web client and add it to Cloudflare Access |
-| Secure logout | DEPLOYED | Dashboard sign-out uses the Cloudflare Access application logout endpoint |
-| GitHub / Cloudflare / Supabase / Outlook / WhatsApp connectors | NOT_STARTED | UI descriptions only; provider authorization and connector modules not implemented |
-| Specialist agent registry | IMPLEMENTED | Five prompt-routing specialists; no external tool grants or autonomous tool execution |
-| Autonomous multi-agent orchestration | NOT_STARTED | No delegated execution/tool runtime; current routing is keyword-assisted |
-| Windows companion | IMPLEMENTED (limited) | Python companion supports approved allowlisted app launches only; not a general computer-control agent |
-| Browser automation | NOT_STARTED | No authorized browser execution service |
-| Browser voice / wake phrase / speech output | DEPLOYED | User must start session and grant microphone permission; browser Web Speech APIs handle recognition/synthesis; no always-on background microphone or continuous audio upload to Megan Worker. Six server-allowlisted personalities |
-| Usage metering, quotas and basic abuse controls | DEPLOYED | Additive D1 metering, owner-scoped daily/per-minute request limits, authenticated usage endpoint and dashboard indicator; migration 0005 applied and active Worker deployment verified. Global platform budget and customer billing remain unimplemented |
-| Durable queues / workflows | NOT_STARTED | Cron-backed research scheduling exists; no Queues/Workflows implementation verified |
-| R2 document storage / knowledge base | NOT_STARTED | No R2 binding or document indexing implementation verified |
-| Local FastAPI / Ollama service | IMPLEMENTED (separate local prototype) | FastAPI, SQLite and Ollama code/tests exist; not deployed as production AI brain |
-| Local Ollama model | BLOCKED / NOT DEPLOYED | `.env.example` names Qwen 2.5 1.5B; no live Ollama service/model health verified |
-| Tenant / multi-user isolation | IMPLEMENTED (cloud identity scope) | Cloudflare Access subject is used as owner_id in D1; public multi-tenant account administration is not implemented |
+| Cloudflare Worker tests | PASS — 370 passed, 0 failed | [47617246616](https://github.com/blue-sagan/megan/actions/runs/47617246616) |
+| Megan Cloud Worker tests / Wrangler verification | PASS — 370 passed, 0 failed | [47617246595](https://github.com/blue-sagan/megan/actions/runs/47617246595) |
+| Python tests | PASS | [47617246587](https://github.com/blue-sagan/megan/actions/runs/47617246587) |
+| Windows installer build | PASS (optional distribution) | [47617246607](https://github.com/blue-sagan/megan/actions/runs/47617246607) |
+| Cloudflare production deployment | PASS | [47617246643](https://github.com/blue-sagan/megan/actions/runs/47617246643) |
 
-## Repository architecture findings
+The deployment checks are from CI. A full owner-authenticated browser session against every connected external account is not implied by these test results.
 
-- The production entry point is Cloudflare Workers, not FastAPI.
-- The Worker authenticates every request through Cloudflare Access before serving dashboard assets or API routes.
-- Production Worker bindings include Workers AI, Static Assets, D1, Access issuer/audience and model configuration.
-- The Python FastAPI service is a separate local-only implementation using SQLite and Ollama. Its endpoints do not provide production account authentication or multi-user tenancy; it must not be exposed publicly without a separate security redesign.
-- The current specialist agents are prompt profiles with empty tool lists. Their selection does not execute tools.
-- The current task system supports read-only research and draft/preparation workflows. Approval records do not themselves execute external actions.
-- The production Access app has an owner-only email allow policy and a 24-hour session. Only the one-time PIN identity provider is enabled for that app.
-- The Pages project `megan-ai` serves `apps/landing` at `megan-ai.pages.dev`. The canonical custom hostname `megan.melyqratech.site` belongs to the Access-protected Worker. The new Pages sign-in UI has not yet been proven on that canonical hostname.
-- Google Workspace connector code exists, but production bindings do not include `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `GOOGLE_TOKEN_ENCRYPTION_KEY`.
+## Cloud-first operation — no Windows installation required
 
-## Test and deployment checkpoint
+These cloud capabilities do not depend on the optional Windows companion:
 
-Latest main commit at audit: `011e1faf937e3365973fe673b64e612407f4e2a8`.
+- Public landing page and authenticated dashboard.
+- Google sign-in handoff and tenant-scoped workspace/chat.
+- Cloud AI chat using the configured Workers AI primary model and fallback model.
+- Scheduled research and bounded preparation workflows.
+- Connections and provider management.
+- Browser voice input using the browser microphone after a user gesture and permission, with Cloudflare Whisper transcription.
+- Browser speech output using configured ElevenLabs TTS, open-source Kokoro neural speech, or system voice fallback.
+- Tenant-scoped workspace files in R2.
+- Image understanding and image generation through the configured Workers AI binding.
+- Approval-gated JavaScript code execution inside a disposable Browser Run sandbox.
+- Remote browser sessions and bounded, approval-gated Playwright automation.
+- Activity, action approvals, task history, schedules, memory and audit records.
 
-Verified GitHub Actions on that commit:
-- Python tests: success.
-- Megan Cloud Worker Tests: success (91 tests passed; Wrangler dry-run succeeded).
-- Cloudflare Worker tests: success (91 tests passed).
+### Remote Browser Mode
 
-Latest production Worker deployment verified:
-- Deployment ID: `41170312-8128-4a09-935e-34a249866961`
-- Active version: `32c18105-6a58-4890-a8ea-8b7c471947d3` (100%).
-- Deployment workflow run: `47273210781`, success; production D1 migration step succeeded (no new migration required).
-- D1 migrations 0005 and 0006 verified in production: `ai_usage_daily` and `ai_usage_minute` exist; `actions.execution_token` and `actions.attempt_count` columns are present.
-- Worker and dashboard assets were deployed through the existing production workflow.
-- Public login Access application: `0d2a3ba0-cc0d-4b54-acf5-eed680f8a6c3`, scoped to `megan.melyqratech.site/login` with a bypass policy for the static sign-in page only.
-- Latest Pages redirect deployment: `f80fd1e8-197e-4cb8-8f8b-63239c7f14a0`, success, `https://f80fd1e8.megan-ai.pages.dev`.
+Remote Browser Mode is implemented using the production `BROWSER` binding. In Connections, the signed-in owner can open one public HTTPS hostname, view the remote browser through a short-lived Live View URL, refresh that URL, or close the session.
 
-Verified Cloudflare Pages deployment for the sign-in UI:
-- Deployment ID: `53996c67-eedf-429b-9c17-c93bfee0dbb0`
-- URL: `https://53996c67.megan-ai.pages.dev`
-- Build and deploy stages: success.
-- This is a Pages deployment URL, not confirmation that the canonical Worker hostname serves the same page.
+- Sessions are tied to the authenticated owner in D1 and expire.
+- The browser is guarded to the selected host and its subdomains.
+- Automation is limited to bounded, schema-validated Playwright steps and runs only after an Approval Inbox decision.
+- Cross-host redirects are rejected and close the session.
+- Agent-filled password, token, OTP, PIN and payment fields are blocked. The user enters sensitive values directly in the Live View.
+- Live View URLs are bearer credentials and must not be shared.
+- This is remote website automation, not control of the user's local Windows desktop.
 
-## Prioritized execution roadmap
+### Free-plan code execution
 
-### Phase A — production identity and access
-- [x] Preserve existing Access JWT validation and owner-only policy.
-- [x] Preserve email one-time PIN sign-in.
-- [ ] Configure Google as a Cloudflare Access identity provider and enable it on the Megan Access application (requires owner-created Google OAuth client ID/secret).
-- [ ] Ensure both Google and email identity providers are available to the same Access application without weakening the owner allow policy.
-- [ ] Resolve the landing-page / canonical-hostname routing so the actual public entry point is the branded login experience, while the dashboard and API remain Access protected.
-- [ ] Verify sign-in, sign-out, session expiry and rejected identities in a real browser.
+Arbitrary Dynamic Workers were removed because the current Cloudflare account plan rejects that paid feature. The deployed alternative is JavaScript-only execution inside a disposable opaque-origin sandboxed iframe in a Browser Run page.
 
-### Phase B — production security and reliability
-- [x] Add per-owner AI request/usage metering and configurable daily/per-minute quotas (feature branch; 79 Worker tests pass).
-- [ ] Add per-owner and global rate limits, abuse protection and safe request ceilings.
-- [x] Add lease-safe retries and stale recovery for bounded preparation tasks (DEPLOYED; 91 Worker tests pass).
-- [ ] Add full task idempotency, user cancellation, dependency graphs and durable Cloudflare Queues/Workflows.
-- [ ] Add prompt-injection regression coverage for web research, saved memory and connected content.
-- [x] Add baseline security headers to all Worker responses (CSP, HSTS, frame denial, referrer and permissions policy); regression tests cover authenticated APIs and the public login page.
-- [ ] Review CORS/Origin handling, request-size limits and API error disclosure.
-- [ ] Ensure the local FastAPI service remains loopback-only or add a strong device authentication boundary before any remote use.
-- [ ] Add backup/restore and documented rollback procedures for D1 and Worker releases.
+- A restrictive Content Security Policy and Browser Run's empty allowed-domain list block outbound HTTP/HTTPS requests.
+- The sandbox has no workspace filesystem bridge; code does not get access to the user's local files.
+- Each call requires approval, has a short execution ceiling and output limit, and closes its temporary browser session.
+- Python, shell, arbitrary executables and unrestricted network access are not enabled.
+- Cloudflare Workers Free currently provides 10 minutes of Browser Run time per day shared across the account, so this is a limited free-tier feature rather than unlimited compute. Browser tasks and code execution share that quota.
 
-### Phase C — genuine integrations
-- [ ] Complete Google OAuth owner setup and verify read-only Gmail and Calendar access.
-- [x] Implement Google Drive metadata-only listing with `drive.metadata.readonly` and the existing encrypted owner-bound Google OAuth token storage (owner API enablement and consent still required).
-- [ ] Implement GitHub connector with scoped OAuth and approval-gated writes/deployments.
-- [ ] Implement Cloudflare connector with scoped credentials, read-only first and approval-gated mutations.
-- [ ] Implement Supabase connector without exposing service-role keys to the browser.
-- [ ] Implement Microsoft Graph Outlook connector with delegated permissions.
-- [ ] Implement WhatsApp Business Cloud API connector with webhook signature verification and consent controls.
-- [ ] Add generic API connector with strict destination allowlists and SSRF protections.
-- [ ] Add connector health, scopes, revocation and audit surfaces.
+## Agent execution and autonomy
 
-### Phase D — orchestration and durable work
-- [ ] Add actual tool registry with capability-scoped grants per specialist.
-- [ ] Add orchestrator planning, dependency tracking, task queue, retries, checkpoints and verification.
-- [ ] Add durable execution using Cloudflare Queues/Workflows only where justified.
-- [ ] Keep consequential writes, purchases, sends, publishing and destructive operations approval-gated.
-- [ ] Add execution receipts and per-step audit records.
+| Capability | Current status | Boundary |
+|---|---|---|
+| Specialist agent routing | IMPLEMENTED | Routing selects prompt profiles; it does not grant permissions on its own. |
+| Bounded multi-step workflow planner | IMPLEMENTED | Up to five validated steps; read-only research, explicitly requested connector reads and draft/preparation actions only. |
+| Scheduled tasks | DEPLOYED | Cron runner checks on a five-minute trigger; schedules have a minimum 15-minute interval and maximum 30-day interval. |
+| Research and preparation auto-execution | DEPLOYED | Runs bounded, non-consequential tasks and records results. |
+| Programmatic registered-tool calls | DEPLOYED | Tool IDs and JSON arguments validated; multi-call sequences are bounded. |
+| Approval Inbox execution | DEPLOYED | Tool writes, image generation, patching, remote browser actions and consequential operations require approval. |
+| Execution leases and audit trail | DEPLOYED | Approved tool execution uses a one-time lease and records a completion/failure result. |
+| WhatsApp outbound reply | IMPLEMENTED | Requires approval and a separate explicit send confirmation. |
+| Purchases, payments, bookings and arbitrary third-party writes | NOT GENERALLY ENABLED | These need service-specific executors, owner authorization and safe confirmation flows. |
+| Unrestricted autonomous shell/desktop operations | BLOCKED BY DESIGN | No arbitrary shell, PowerShell, destructive or unapproved OS commands. |
 
-### Phase E — user experience and modalities
-- [ ] Complete canonical branded login and account recovery/session UX.
-- [ ] Evolve the current dashboard into the requested dark JARVIS command center using real operational data.
-- [ ] Add truthful AI activity visualization without exposing hidden chain-of-thought.
-- [ ] Add voice input/output and interruption controls.
-- [ ] Build a secure Windows companion with device registration, revocation, allowlists, approval gates and emergency stop.
-- [ ] Add authorized browser automation with prompt-injection and download protections.
-- [ ] Add R2-backed files and a searchable knowledge base if required by actual usage.
+## Registered agent tools
 
-## Operating rules
+| Tool | Implementation and runtime boundary |
+|---|---|
+| Programmatic tool calling | Bounded allowlisted calls, with the whole exact request shown for owner approval where required. |
+| Image generation | Workers AI image generation; output stored under the tenant's R2 prefix. Approval required. |
+| Code execution | JavaScript-only Browser Run sandbox, network blocked, no filesystem access, approval required. |
+| File access | Tenant-scoped R2 list/read/write for workspace objects; writes require approval. |
+| Apply patch | Exact-match patching with R2 ETag compare-and-set; no silent overwrite; approval required. |
+| View images | Authenticated image analysis through the configured vision-capable Workers AI path. |
+| Video creation | Registered and approval-gated; uses a third-party video model and may incur model charges. Availability depends on the current model/billing entitlement. |
+| Browser automation | Bounded Playwright actions in the owner's active single-host Browser Run session; approval required. |
 
-1. Preserve production data, existing APIs, Access policy and current working flows.
-2. Use test-first changes for behavior and security logic.
-3. Deploy to preview before production when available.
-4. Do not mark a feature DEPLOYED until its live behavior is verified.
-5. Never store credentials in source, frontend code, logs or chat.
-6. Request owner action only for credentials, provider authorization, account-level permissions and consequential production decisions.
-7. Update this tracker after every verified milestone.
+## Integrations
+
+Connector implementations are present, but a connector is not considered live until the owner authorizes it and the status endpoint confirms it is connected. Provider tokens are kept server-side and are not exposed to browser code.
+
+| Service | Code status | Owner-side requirement / action scope |
+|---|---|---|
+| Google sign-in | DEPLOYED | Public landing and sign-in handoff checks pass. |
+| Gmail | IMPLEMENTED | Separate Google Workspace OAuth consent and read scopes required; read-only. |
+| Google Calendar | IMPLEMENTED | Separate Google Workspace OAuth consent and read scopes required; read-only. |
+| Google Drive | IMPLEMENTED | Drive metadata read scope and consent required; metadata/listing only, no file modification. |
+| GitHub | IMPLEMENTED | Owner connects a scoped token; repository/issue/PR/branch/commit reads and supported prepared actions are permission-bound. |
+| Cloudflare | IMPLEMENTED | Owner connects a scoped API token; account/resource reads and explicitly guarded operations. |
+| Supabase | IMPLEMENTED | Owner connects project credentials; server-side connector, do not put service-role credentials in browser code. |
+| Microsoft Outlook / Graph | IMPLEMENTED | Microsoft OAuth app and delegated consent required; messages, calendar, tasks and contacts reads. |
+| WhatsApp Cloud API | IMPLEMENTED | Meta Business/phone-number setup, webhook and token required; inbound reads plus approval-and-confirmation-gated outbound replies. |
+| Notion | IMPLEMENTED | Owner supplies a Notion integration token and shares the target pages/databases; read-only search. |
+| Slack | IMPLEMENTED | Owner supplies a Slack bot token with required read scopes and grants channel access; read-only channels/messages. |
+| Generic websites | IMPLEMENTED THROUGH BROWSER MODE | Owner opens a guarded remote session for the specific public HTTPS hostname; automation requires approval. |
+| Generic API endpoints | PARTIAL | No unrestricted arbitrary-URL proxy. Each API needs an explicit connector and outbound destination policy. |
+
+Connector code and a Connect button do not equal an authorized connection. Each service must be completed in Connections under the intended workspace.
+
+## Voice status
+
+- Voice capture is browser-based and requires the user to start the microphone and grant permission. Megan does not run an always-on background microphone.
+- Audio transcription uses the Cloudflare Whisper model in the Worker.
+- Speech-output choices include cloud ElevenLabs voices, open-source Kokoro neural voices and browser system voices.
+- The configured default cloud voice profile is Archer. The earlier test returned a fallback, so production ElevenLabs synthesis must be considered unverified until the in-dashboard provider check reports connected and a real sample completes.
+- The Cloudflare Worker has an `ELEVENLABS_API_KEY` secret binding. The key value is never read or displayed in this tracker. The workspace owner must set or validate this secret through Cloudflare's secret manager if the provider check reports it missing or invalid.
+- The Kokoro British male profile labelled “JARVIS” is a style alternative, not an exact recreation of an actor's voice. No exact actor voice clone is claimed.
+
+## Optional Windows companion
+
+The Windows companion remains available as an optional, separately built release. The latest installer build passed CI, but the user cannot currently install/run it due to a Windows restriction. This does not block cloud chat, integrations, browser automation or voice output.
+
+Local Windows applications, local files outside Megan's R2 workspace, keyboard/mouse, screenshots and physical audio-device controls still require a functioning locally paired companion. They cannot be controlled from a website alone. Do not bypass SmartScreen, signing checks or Windows security policy.
+
+## Remaining owner-side completion gates
+
+These cannot be completed by changing repository code alone:
+
+1. Authorize each required Google, Microsoft, GitHub, Cloudflare, Supabase, Notion, Slack and Meta/WhatsApp account in Connections with least-privilege scopes.
+2. Verify the ElevenLabs Worker secret through the in-app status check and produce a test sample; the previous Archer fallback means this is not yet confirmed.
+3. Verify the desired real-world booking, purchase, payment and publishing services individually before enabling any write executor.
+4. Use Browser Run within the Free plan's shared daily quota; upgrade only if higher usage is actually needed and the owner approves the cost.
+5. Pair an optional Windows companion only if native local-PC control is needed and Windows allows a trusted installation. Cloud-first features remain independent of this.
+
+## Change log
+
+- **2026-12-06 — PR #85 merged:** registered agent-tool runtime, tenant-scoped R2 access, approval-gated code/image/file/patch/browser tools, remote Browser Run sessions, Connections UI, owner-only session routes and migration 0021.
+- **2026-12-06 — PR #86 merged:** removed the paid Dynamic Workers Loader, implemented the bounded free-plan JavaScript sandbox, corrected Live View mode, tightened session ownership validation and updated runtime limits.
+- **2026-12-06 — production deployed:** main commit `215a87b3ae449db8b65eb1360f94f04cbd0c727f`; Worker version `3b37ac04-933f-4046-a646-0a1bf7eb9b6c` at 100% traffic.
