@@ -1116,7 +1116,7 @@ async function handleApi(request, env, identity, url, options = {}) {
   }
   if (pathname === "/api/files" && method === "GET") {
     const path = searchParams.get("path") || "";
-    if (!/^(?:generated-images\/[a-f0-9-]{36}\.jpg|generated-videos\/[a-f0-9-]{36}\.mp4)$/.test(path)) return errorResponse("Invalid generated file path.", 422);
+    if (!/^(?:generated-images\/[a-f0-9-]{36}\.png|generated-videos\/[a-f0-9-]{36}\.mp4)$/.test(path)) return errorResponse("Invalid generated file path.", 422);
     if (!env.FILES || typeof env.FILES.get !== "function") return errorResponse("Workspace file storage is unavailable.", 503);
     const object = await env.FILES.get(identity.id + "/" + path);
     if (!object) return errorResponse("Generated file not found in this workspace.", 404);
