@@ -77,7 +77,15 @@ function response(result, ok = true) {
 
 test("checks browser session ownership with an awaited tenant and expiry-scoped D1 query", async () => {
   let captured;
-  const db = { prepare(sql) { return { bind(...values) { captured = { sql, values }; return this; }, async first() { return { id: values[0] }; } }; } };
+  const db = {
+    prepare(sql) {
+      let values = [];
+      return {
+        bind(...args) { values = args; captured = { sql, values }; return this; },
+        async first() { return values[1] === "tenant-a" ? { id: values[0] } : null; }
+      };
+    }
+  };
   const sessionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const result = await (await import("../src/browser-sessions.js")).ownsActiveBrowserSession({
     db, ownerId: "tenant-a", sessionId, now: new Date("2026-12-06T08:00:00.000Z")
@@ -88,8 +96,9 @@ test("checks browser session ownership with an awaited tenant and expiry-scoped 
   const rejected = await (await import("../src/browser-sessions.js")).ownsActiveBrowserSession({
     db, ownerId: "tenant-b", sessionId, now: new Date("2026-12-06T08:00:00.000Z")
   });
-  assert.equal(rejected, true);
+  assert.equal(rejected, false);
 });
+
 
 test("opens a tenant-owned guarded browser session and returns a short-lived Live View URL", async () => {
   const db = createDb();
