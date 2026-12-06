@@ -32,9 +32,10 @@ export function isHighImpactBrowserAction({
   labelText = "",
   text = "",
   value = "",
-  formAction = ""
+  formAction = "",
+  href = ""
 } = {}) {
-  const combined = [selector, type, name, id, ariaLabel, title, labelText, text, value, formAction].join(" ");
+  const combined = [selector, type, name, id, ariaLabel, title, labelText, text, value, formAction, href].join(" ");
   return String(type).toLowerCase() === "submit" || HIGH_IMPACT_ACTION.test(combined);
 }
 
@@ -84,14 +85,15 @@ function buildAutomationScript(steps) {
         const actionDetails = await locator.evaluate(node => {
           const form = node.form || node.closest("form");
           return {
-            type: node.getAttribute("type") || "",
+            type: node.type || node.getAttribute("type") || "",
             name: node.getAttribute("name") || "",
             id: node.id || "",
             ariaLabel: node.getAttribute("aria-label") || "",
             title: node.getAttribute("title") || "",
             labelText: node.innerText || node.textContent || "",
             value: node.getAttribute("value") || "",
-            formAction: form?.getAttribute("action") || ""
+            formAction: form?.getAttribute("action") || "",
+            href: node.href || node.getAttribute("href") || ""
           };
         });
         const actionText = [step.selector, ...Object.values(actionDetails)].join(" ");
