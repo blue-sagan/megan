@@ -30,3 +30,11 @@ test("avatar switcher stays discreet and holographic", () => {
   assert.match(theme, /\.megan-hologram-figure\[data-avatar="male"\]/);
   assert.match(theme, /prefers-reduced-motion/);
 });
+
+test("the two avatar choices render real image assets rather than inline SVG stand-ins", () => {
+  assert.match(overview, /<img[^>]+data-avatar-art="female"[^>]+src="https:\/\/d2ol7oe51mr4n9\.cloudfront\.net/);
+  assert.match(overview, /<img[^>]+data-avatar-art="male"[^>]+src="https:\/\/d2ol7oe51mr4n9\.cloudfront\.net/);
+  assert.doesNotMatch(overview, /<svg class="megan-hologram-portrait/);
+  assert.match(theme, /\.megan-hologram-image-female/);
+  assert.match(theme, /\.megan-hologram-image-male/);
+});
