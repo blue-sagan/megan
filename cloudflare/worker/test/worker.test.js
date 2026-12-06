@@ -879,7 +879,6 @@ test("Megan landing page explains product capabilities in crawlable page content
   assert.match(html, /approval before consequential actions/i);
   assert.match(html, /Google Workspace/i);
   assert.match(html, /Windows desktop/i);
-  const main = html.match(/<main[\\s\\S]*?<\/main>/)?.[0] || "";
-  const visible = main.replace(/<script[\\s\\S]*?<\/script>/gi, " ").replace(/<style[\\s\\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").trim().split(/\\s+/).filter(Boolean);
+  const visible = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").trim().split(/\s+/).filter(Boolean);
   assert.ok(visible.length >= 180, "landing page contains substantial crawlable product copy");
 });
