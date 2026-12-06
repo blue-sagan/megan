@@ -2,8 +2,8 @@ const TOOL_CATALOG = Object.freeze([
   {
     id: "programmatic_tool_calling",
     name: "Programmatic tool calling",
-    description: "Invoke a bounded sequence of registered tools using validated arguments.",
-    approval: "per_tool",
+    description: "Invoke a bounded sequence of up to five registered tools. One explicit approval authorizes the complete reviewed batch; each nested tool still enforces its own safety checks.",
+    approval: "batch_approval",
     input_schema: {
       type: "object",
       required: ["calls"],
@@ -41,8 +41,8 @@ const TOOL_CATALOG = Object.freeze([
   {
     id: "file_access",
     name: "File access",
-    description: "List, read and write text files stored under the authenticated workspace prefix.",
-    approval: "required",
+    description: "List and read text files under the authenticated workspace prefix without approval; writing or overwriting files requires explicit approval.",
+    approval: "conditional",
     input_schema: { type: "object", required: ["operation"], properties: { operation: { type: "string", enum: ["list", "read", "write"] }, path: { type: "string", maxLength: 300 }, content: { type: "string", maxLength: 50000 }, content_type: { type: "string" }, overwrite: { type: "boolean" } } }
   },
   {
