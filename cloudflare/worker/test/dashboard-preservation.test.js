@@ -12,7 +12,7 @@ const [bootstrap, index, overview, approvals, workspace, connections, activity, 
   read("dashboard.js"), read("jarvis-theme.css")
 ]);
 
-test("the hologram is a presentation layer over the original Megan application", () => {
+test("the restored command dashboard keeps the original Megan application routes mounted", () => {
   for (const view of ["overview", "approvals", "schedules", "connections", "workspace", "memory", "activity"]) {
     assert.ok(bootstrap.includes('"'+view+'"'), "bootstrap must continue loading the " + view + " view");
   }
@@ -25,7 +25,7 @@ test("the hologram is a presentation layer over the original Megan application",
   assert.match(index, /id="app-view-container"/);
 });
 
-test("the hologram preserves the complete voice-to-chat conversation path", () => {
+test("the restored command dashboard preserves the complete voice-to-chat conversation path", () => {
   assert.match(overview, /id="voice-toggle"/);
   assert.match(overview, /id="voice-status"/);
   assert.match(overview, /id="chat-form"/);
@@ -67,14 +67,16 @@ test("all connected-service and productivity panels remain available on their or
   }
 });
 
-test("overview-only styling does not globally disable navigation or the other app views", () => {
-  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.sidebar/);
-  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.topbar/);
-  assert.match(theme, /body:has\(\.megan-reference-view:not\(\[hidden\]\)\) \.footer/);
-  assert.match(theme, /\.megan-reference-view:not\(\[hidden\]\)/);
+test("the restored command dashboard no longer applies hologram-only layout overrides", () => {
+  assert.match(overview, /data-megan-dashboard/);
+  assert.doesNotMatch(overview, /megan-hologram|holographic voice assistant/i);
+  assert.doesNotMatch(theme, /megan-hologram|megan-avatar/);
+  assert.doesNotMatch(theme, /\.megan-avatar-settings|\.megan-hologram-image/);
+  assert.match(theme, /\.sidebar/);
+  assert.match(theme, /\.topbar/);
   for (const view of [approvals, workspace, connections, activity, schedules, memory]) {
     assert.match(view, /class="app-view"[^>]*hidden/);
   }
-  assert.match(dashboard, /megan:voice-state/);
-  assert.match(dashboard, /megan:avatar-change/);
+  assert.match(dashboard, /\/api\/health/);
+  assert.doesNotMatch(dashboard, /megan:avatar-change|megan-hologram-avatar/);
 });
