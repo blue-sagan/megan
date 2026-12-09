@@ -20,9 +20,27 @@ Write-Host "Fetching pinned OpenJarvis desktop source…" -ForegroundColor Cyan
 git -C $repoRoot submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize the OpenJarvis source submodule." }
 
-Write-Host "Installing OpenJarvis local AI runtime…" -ForegroundColor Cyan
-uv tool install --force --from (Join-Path $repoRoot "upstream/OpenJarvis") "OpenJarvis[server]"
-if ($LASTEXITCODE -ne 0) { throw "OpenJarvis runtime installation failed." }
+$msvcFound = $false
+foreach ($command in @(Get-Command link.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+    $item = Get-Item -LiteralPath $command.Source -ErrorAction SilentlyContinue
+    if ($item -and $item.VersionInfo.CompanyName -match '^Microsoft' -and $item.VersionInfo.OriginalFilename -ieq 'link.exe') {
+        $msvcFound = $true
+    }
+}
+if (-not $msvcFound -and \${env:ProgramFiles(x86)}) {
+    $vswhere = Join-Path \${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path $vswhere) {
+        $found = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Host*\*\link.exe' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $found) { $msvcFound = $true }
+    }
+}
+if (-not $msvcFound) {
+    throw 'OpenJarvis native runtime requires Visual Studio C++ Build Tools. Install with winget and the Microsoft.VisualStudio.Workload.VCTools workload.'
+}
+
+Write-Host "Installing OpenJarvis desktop/server runtime from the pinned source…" -ForegroundColor Cyan
+uv sync --project (Join-Path $repoRoot "upstream/OpenJarvis") --extra desktop --group desktop-native
+if ($LASTEXITCODE -ne 0) { throw "OpenJarvis runtime installation failed. Review the output and confirm the MSVC C++ workload is installed." }
 
 Write-Host "Installing Cassie companion…" -ForegroundColor Cyan
 uv sync --project "$repoRoot/companion" --extra dev
@@ -30,4 +48,4 @@ if ($LASTEXITCODE -ne 0) { throw "Cassie companion dependency installation faile
 
 Write-Host ""
 Write-Host "Setup complete." -ForegroundColor Green
-Write-Host "Next: start your local model engine, then run scripts/run-companion.ps1."
+Write-Host "Next: configure a local model engine, then run scripts/run-openjarvis.ps1 and scripts/run-companion.ps1."
