@@ -23,7 +23,7 @@ SUPABASE_URL = os.getenv("MEGAN_SUPABASE_URL", "https://izikbvbjndjviljentqs.sup
 SUPABASE_ANON_KEY = os.getenv("MEGAN_SUPABASE_ANON_KEY", "sb_publishable_WhFgP785jivq6l3Rhcxi9Q_iUXC-rWF")
 COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1"
 
-SYSTEM_PROMPT = """You are Melyqra Jarvis, the personal AI assistant created by Melyqra Tech.
+SYSTEM_PROMPT = """You are Megan, the personal AI assistant created by Melyqra Tech.
 Be clear, useful, calm, and proactive. You run locally through OpenJarvis.
 You may use the supplied desktop tools for tasks the user explicitly requests.
 Every desktop tool call is sent to the user for approval before execution. Never say an action
