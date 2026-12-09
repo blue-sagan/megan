@@ -1,6 +1,7 @@
 const COMPANION = "http://127.0.0.1:8766";
 let token = "";
 let connected = false;
+let voiceOutputEnabled = "speechSynthesis" in window;
 const $ = (id) => document.getElementById(id);
 
 function setStatus(online, label) {
@@ -27,6 +28,15 @@ function addMessage(role, content) {
   p.textContent = content;
   body.append(name, p); row.append(icon, body);
   $("messages").append(row); $("messages").scrollTop = $("messages").scrollHeight;
+  if (role === "assistant") speakReply(content);
+}
+function speakReply(content) {
+  if (!voiceOutputEnabled || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(content);
+  utterance.rate = 1;
+  utterance.pitch = 0.96;
+  window.speechSynthesis.speak(utterance);
 }
 async function connect() {
   const value = $("token").value.trim();
@@ -74,6 +84,13 @@ async function sendMessage(content) {
   } catch (error) { addMessage("assistant", "I couldn't complete that request: " + error.message); }
   finally { $("send").disabled = !connected; }
 }
+$("voiceOutput").disabled = !("speechSynthesis" in window);
+$("voiceOutput").addEventListener("click", () => {
+  voiceOutputEnabled = !voiceOutputEnabled;
+  $("voiceOutput").textContent = voiceOutputEnabled ? "VOICE ON" : "VOICE OFF";
+  $("voiceOutput").setAttribute("aria-pressed", String(voiceOutputEnabled));
+  if (!voiceOutputEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+});
 $("connect").addEventListener("click", connect);
 $("chat").addEventListener("submit", (event) => { event.preventDefault(); sendMessage($("prompt").value); });
 $("prompt").addEventListener("keydown", (event) => {
