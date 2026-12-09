@@ -211,3 +211,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .voice-toggle{flex-direction:row!important;align-items:center;gap:10px!important;padding:8px 0}.voice-toggle input{width:auto!important;accent-color:#6dd6ff}
 
 #customProviderUrlField[hidden]{display:none}
+
+.model-catalog-title{display:flex;justify-content:space-between;gap:12px;margin:22px 0 9px;padding-top:17px;border-top:1px solid var(--line);font-size:9px;letter-spacing:.14em;color:#a8cde0;font-weight:800}.model-catalog-title span{font-size:8px;color:#6e899e;font-weight:500;letter-spacing:.08em}.model-catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;max-height:420px;overflow:auto}.model-catalog-row{min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:#091a28;overflow-wrap:anywhere}.model-catalog-row strong{display:block;font-size:10px;color:#d9edf8;font-weight:650}.model-catalog-row small{display:block;font-size:8px;color:#7894a8;margin-top:5px}
