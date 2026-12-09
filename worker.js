@@ -27,7 +27,7 @@ function secureHeaders(headers) {
   headers.set("referrer-policy", "strict-origin-when-cross-origin");
   headers.set("x-frame-options", "DENY");
   headers.set("permissions-policy", "camera=(), geolocation=(), microphone=(self)");
-  headers.set("content-security-policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://*.supabase.co; form-action 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  headers.set("content-security-policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co; form-action 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   return headers;
 }
 function base64url(bytes) {
@@ -802,7 +802,11 @@ async function serveAsset(request, env) {
     // root route is routed through this Worker again.
     const response = await env.ASSETS.fetch(request);
     const headers = secureHeaders(new Headers(response.headers));
-    if (isSpaRoute || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
+    if (pathname.startsWith("/command-center/")) {
+      headers.set("x-frame-options", "SAMEORIGIN");
+      headers.set("content-security-policy", headers.get("content-security-policy").replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+    }
+    if (isSpaRoute || pathname === "/command-center/" || pathname === "/command-center/index.html" || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 

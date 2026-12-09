@@ -60,11 +60,33 @@ function showAuth(message = "") {
   $("appShell").hidden = true;
   setStatus("authStatus", message);
 }
+function sendDashboardSession() {
+  const frame = $("commandCenterFrame");
+  if (!frame?.contentWindow || !currentSession?.access_token) return;
+  frame.contentWindow.postMessage({
+    type: "MEGAN_SESSION",
+    accessToken: currentSession.access_token,
+    user: { id: currentSession.user?.id, email: currentSession.user?.email || "" }
+  }, window.location.origin);
+}
 function showWorkspace() {
   $("landingPage").hidden = true;
   $("authScreen").hidden = true;
   $("appShell").hidden = false;
+  $("appShell").classList.add("dashboard-mode");
+  const frame = $("commandCenterFrame");
+  if (frame && !frame.dataset.sessionBridge) {
+    frame.dataset.sessionBridge = "ready";
+    frame.addEventListener("load", sendDashboardSession);
+    frame.src = frame.dataset.src || "/command-center/";
+  }
+  sendDashboardSession();
 }
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || event.source !== $("commandCenterFrame")?.contentWindow) return;
+  if (event.data?.type === "MEGAN_DASHBOARD_READY") sendDashboardSession();
+  if (event.data?.type === "MEGAN_SIGNOUT") supabaseClient?.auth.signOut();
+});
 function showView(view) {
   const names = { chat: "Companion", skills: "Skills", models: "Model settings", memory: "Memory", integrations: "App connections" };
   for (const name of Object.keys(names)) {

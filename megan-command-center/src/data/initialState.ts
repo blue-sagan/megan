@@ -198,29 +198,9 @@ export const INITIAL_MEMORY: MemoryNode[] = [
 ];
 
 export const SLASH_COMMANDS = [
-  {
-    cmd: '/briefing',
-    label: 'Executive System Briefing',
-    desc: 'Synthesize fleet status, pending gates & operational readiness',
-  },
-  {
-    cmd: '/browse-audit',
-    label: 'Run Browserbase DOM Audit',
-    desc: 'Capture fresh accessibility snapshot & inspect interactive refs',
-  },
-  {
-    cmd: '/spawn-swarm',
-    label: 'Deploy Multi-Agent Swarm',
-    desc: 'Spin up parallel research + build sub-agents on a target task',
-  },
-  {
-    cmd: '/diagnostics',
-    label: 'Deep Neural Diagnostics',
-    desc: 'Sweep latency, memory vectors, and guardrail policies',
-  },
-  {
-    cmd: '/lockdown',
-    label: 'Toggle Tactical Lockdown',
-    desc: 'Freeze all external tool executions immediately',
-  },
+  { cmd: '/plan', label: 'Plan my day', desc: 'Choose priorities and create a practical plan' },
+  { cmd: '/continue', label: 'Continue my work', desc: 'Resume an ongoing project using saved context' },
+  { cmd: '/reflect', label: 'Reflect with me', desc: 'Review progress, decisions and next steps' },
+  { cmd: '/summarize', label: 'Summarize this', desc: 'Create a concise summary of the current context' },
+  { cmd: '/research', label: 'Research a topic', desc: 'Explore a question and compare reliable sources' },
 ];

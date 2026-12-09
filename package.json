@@ -1,1 +1,13 @@
-{"name":"megan","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test"},"devDependencies":{"wrangler":"^4.0.0"}}
+{
+  "name": "megan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "npm --prefix megan-command-center ci && npm --prefix megan-command-center run build"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
