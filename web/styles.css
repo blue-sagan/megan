@@ -8,3 +8,37 @@
 
 /* Official Megan identity */
 .brand{padding:0 8px 34px;justify-content:flex-start}.brand-logo{display:block;width:150px;height:150px;object-fit:contain;border-radius:14px;background:#fff}.hero-brand{width:210px;display:flex;flex-direction:column;align-items:center;gap:12px;flex:none}.hero-brand img{display:block;width:180px;height:180px;object-fit:contain;background:#fff;border-radius:18px;box-shadow:0 12px 42px #0005}.hero-brand small{font-size:8px;letter-spacing:2px;color:#9bb3c8}@media(max-width:800px){.brand{padding:0}.brand-logo{width:92px;height:92px}.hero-brand{width:150px}.hero-brand img{width:130px;height:130px}}@media(max-width:480px){.hero-brand{display:none}}
+
+
+/* Megan living core — replaces the broken raster logo tile in the workspace */
+.brand{display:flex;align-items:center;gap:13px;padding:2px 8px 42px;min-height:82px}
+.brand-mark{width:43px;height:43px;position:relative;display:grid;place-items:center;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d7fbff 0 3%,#6fe5ff 8%,#328edb 30%,#172c68 60%,#071321 74%);box-shadow:0 0 12px #52dfffaa,0 0 28px #387bff88,inset 0 0 12px #b5f7ff99}
+.brand-mark:before,.brand-mark:after{content:"";position:absolute;inset:-5px;border:1px solid #5bd9ff80;border-radius:50%;transform:rotate(-28deg) scaleY(.45)}
+.brand-mark:after{transform:rotate(58deg) scaleY(.45);border-color:#a58aff80}
+.brand-mark i{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 12px 5px #9df4ff}
+.brand-copy b{display:block;font-size:13px;letter-spacing:3px;color:#eaf8ff}
+.brand-copy small{display:block;font-size:8px;letter-spacing:1.6px;color:#6f9bb9;margin-top:5px}
+.hero{min-height:390px;padding:34px clamp(22px,4vw,58px);gap:18px}
+.hero-copy{max-width:560px;z-index:1}
+.hero-copy>small{color:#83a9c7}
+.hero h2{font-size:clamp(38px,5vw,58px)}
+.orb{width:clamp(230px,30vw,350px);height:330px;position:relative;display:grid;place-items:center;flex:none;isolation:isolate}
+.orb-aura{position:absolute;width:76%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#54cfff45 0%,#5478ff24 35%,#8c55ff12 58%,transparent 72%);filter:blur(16px);animation:orb-breathe 4.8s ease-in-out infinite}
+.orb .ring{position:absolute;left:50%;top:47%;border:1px solid #65d9ff6b;border-radius:50%;pointer-events:none;box-shadow:0 0 16px #42bfff22}
+.orb .r1{width:94%;height:40%;transform:translate(-50%,-50%) rotate(-28deg)}
+.orb .r2{width:68%;height:92%;transform:translate(-50%,-50%) rotate(48deg);border-color:#a18aff70}
+.orb .r3{width:112%;height:52%;transform:translate(-50%,-50%) rotate(12deg);border-color:#49c9ed35}
+.orb-core{position:relative;width:clamp(132px,15vw,184px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;overflow:hidden;border:1px solid #b8f4ff;background:radial-gradient(circle at 34% 26%,#e5ffff 0%,#8ceaff 5%,#3eabed 16%,#2657ad 38%,#1a2769 63%,#080f2b 78%);box-shadow:0 0 18px #71eaff,0 0 48px #369fffbb,0 0 100px #5867ff66,inset -16px -20px 35px #050a27,inset 8px 8px 24px #d5ffff99;animation:orb-glow 3.2s ease-in-out infinite}
+.orb-core:before{content:"";position:absolute;inset:9%;border:1px solid #b9f5ff70;border-radius:50%;box-shadow:inset 0 0 28px #71dcff66}
+.orb-core:after{content:"";position:absolute;width:130%;height:45%;top:27%;left:-15%;background:linear-gradient(110deg,transparent,#b7f8ff25 38%,#b0a2ff75 52%,transparent 68%);filter:blur(8px);transform:rotate(-32deg);animation:orb-flow 5s linear infinite}
+.orb-glyph{font-size:clamp(42px,5vw,64px);font-weight:300;letter-spacing:-5px;color:#eaffff;text-shadow:0 0 12px #b8faff,0 0 32px #66dfff;z-index:2}
+.orb-highlight{position:absolute;width:28%;height:16%;top:15%;left:20%;border-radius:50%;background:#fff9;filter:blur(8px);transform:rotate(-35deg)}
+.orb-node{position:absolute;width:8px;height:8px;border-radius:50%;background:#d9ffff;box-shadow:0 0 10px 4px #60dcff}
+.node-a{top:19%;right:22%}.node-b{bottom:25%;left:15%;width:5px;height:5px;background:#c9b8ff;box-shadow:0 0 12px 4px #9c80ff}
+.orb>small{position:absolute;bottom:4px;font-size:8px;letter-spacing:2px;color:#a9c8df;text-shadow:0 0 12px #58cfff}
+@keyframes orb-glow{0%,100%{filter:brightness(.92);box-shadow:0 0 18px #71eaff,0 0 48px #369fff99,0 0 82px #5867ff55,inset -16px -20px 35px #050a27,inset 8px 8px 24px #d5ffff88}50%{filter:brightness(1.22);box-shadow:0 0 28px #a1f5ff,0 0 70px #369fffdd,0 0 128px #7967ff88,inset -16px -20px 35px #050a27,inset 8px 8px 28px #fff}}
+@keyframes orb-breathe{0%,100%{opacity:.68;transform:scale(.88)}50%{opacity:1;transform:scale(1.12)}}
+@keyframes orb-flow{0%{transform:translateX(-30%) rotate(-32deg)}100%{transform:translateX(30%) rotate(-32deg)}}
+@media(max-width:800px){.brand{padding:0;min-height:54px}.brand-mark{width:35px;height:35px}.hero{min-height:330px}.orb{width:210px;height:260px}.orb-core{width:132px}}
+@media(max-width:560px){.hero{align-items:flex-start;min-height:0;padding:28px 20px;flex-direction:column}.orb{align-self:center;width:220px;height:235px;margin:0}.orb-core{width:130px}.orb>small{bottom:0}.hero h2{font-size:40px}}
+@media(prefers-reduced-motion:reduce){.orb-core,.orb-aura,.orb-core:after{animation:none!important}}

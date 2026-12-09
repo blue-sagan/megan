@@ -25,3 +25,15 @@ test("redirects the short assistant path to its canonical route", async () => {
   assert.equal(response.status, 308);
   assert.equal(response.headers.get("location"), "https://megan.melyqratech.site/app/");
 });
+
+test("workspace uses a glowing Megan orb instead of a broken logo tile", async () => {
+  const response = await worker.fetch(request("/app/"), {});
+  const html = await response.text();
+  assert.match(html, /class="orb"/);
+  assert.match(html, /class="orb-core"/);
+  assert.doesNotMatch(html, /class="hero-brand"/);
+  const styles = await worker.fetch(request("/styles.css"), {});
+  const css = await styles.text();
+  assert.match(css, /\.orb-core[^{]*\{[^}]*animation:[^}]*orb-glow/s);
+  assert.match(css, /@keyframes orb-glow/);
+});

@@ -1,4 +1,4 @@
-const CACHE_NAME = "megan-shell-v3";
+const CACHE_NAME = "megan-shell-v4";
 const SHELL = ["/", "/landing.css", "/app/", "/styles.css", "/app.js", "/manifest.webmanifest", "/icon.svg", "/assets/megan-logo.webp"];
 self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && /^(melyqra-jarvis-|megan-shell-)/.test(key)).map((key) => caches.delete(key))))); self.clients.claim(); });
