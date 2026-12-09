@@ -25,6 +25,7 @@ test("every signed-in account receives the same platform-wide instructions in it
   const encrypted = await encryptSecret("provider-secret-value", env);
   const prompts = [];
   const scopedProviderQueries = [];
+  const platformSkillQueries = [];
   const originalFetch = globalThis.fetch;
 
   globalThis.fetch = async (input, init = {}) => {
@@ -57,6 +58,22 @@ test("every signed-in account receives the same platform-wide instructions in it
     }
     if (url.pathname === "/rest/v1/megan_messages" && method === "GET") return new Response("[]", { status: 200 });
     if (url.pathname === "/rest/v1/megan_skills" && method === "GET") return new Response("[]", { status: 200 });
+    if (url.pathname === "/rest/v1/megan_platform_skills" && method === "GET") {
+      platformSkillQueries.push(url.searchParams.get("select"));
+      if (url.searchParams.get("select") === "id,name,description,source_uri,enabled") {
+        return new Response(JSON.stringify([{
+          id: "builtin-project-execution",
+          name: "Project execution playbook",
+          description: "Project delivery, planning, implementation, and troubleshooting",
+          source_uri: "skills://builtin/project-execution",
+          enabled: true
+        }]), { status: 200 });
+      }
+      return new Response(JSON.stringify([{
+        id: "builtin-project-execution",
+        skill_markdown: "GLOBAL_SKILL_SENTINEL: verify project implementation and integrated workflows."
+      }]), { status: 200 });
+    }
     if (url.pathname === "/v1/chat/completions") {
       const payload = JSON.parse(init.body);
       prompts.push(payload.messages.find((item) => item.role === "system").content);
@@ -89,6 +106,8 @@ test("every signed-in account receives the same platform-wide instructions in it
       assert.equal(response.status, 200);
     }
     assert.deepEqual(scopedProviderQueries, ["eq.user-A", "eq.user-B"]);
+    assert.equal(platformSkillQueries.filter((query) => query === "id,name,description,source_uri,enabled").length, 2);
+    assert.equal(platformSkillQueries.filter((query) => query === "id,skill_markdown").length, 2);
     assert.equal(prompts.length, 2);
     assert.notEqual(prompts[0], prompts[1], "each account should receive its own private memory context");
     assert.ok(prompts[0].includes("PRIVATE_MEMORY_FOR_user-A"));
@@ -99,6 +118,8 @@ test("every signed-in account receives the same platform-wide instructions in it
       assert.ok(prompt.endsWith(MEGAN_DEFAULT_AGENT_INSTRUCTIONS), "shared policy must be the final authoritative prompt section");
       assert.match(prompt, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
       assert.match(prompt, /Do not stop to announce each completed phase/);
+      assert.match(prompt, /GLOBAL_SKILL_SENTINEL/);
+    }
     }
   } finally {
     globalThis.fetch = originalFetch;
