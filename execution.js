@@ -31,7 +31,7 @@ export function canTransitionExecution(from, to) {
     awaiting_approval: ["queued", "cancelled"],
     scheduled: ["queued", "cancelled"],
     queued: ["running", "cancelled"],
-    running: ["completed", "failed", "queued", "awaiting_approval"],
+    running: ["completed", "failed", "queued", "awaiting_approval", "cancelled"],
     completed: [], failed: ["queued", "cancelled"], cancelled: []
   };
   return Boolean(transitions[from]?.includes(to));
@@ -184,7 +184,7 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
     const rows = await dbRequest(env, auth, "megan_execution_jobs?select=id,status,approval_required&id=eq." + id + "&user_id=eq." + userId + "&limit=1");
     const current = Array.isArray(rows) ? rows[0] : null;
     if (!current) apiError(ApiError, 404, "Task not found.");
-    const next = action === "approve" ? "queued" : action === "cancel" ? "cancelled" : "queued";
+    const next = action === "approve" ? "queued" : action === "cancel" ? "cancelled" : current.approval_required ? "awaiting_approval" : "queued";
     if (action === "approve" && current.status !== "awaiting_approval") apiError(ApiError, 409, "This task is not waiting for approval.");
     if (action === "cancel" && !canTransitionExecution(current.status, "cancelled")) apiError(ApiError, 409, "This task cannot be cancelled in its current state.");
     if (action === "retry" && !["failed", "cancelled"].includes(current.status)) apiError(ApiError, 409, "Only failed or cancelled tasks can be retried.");
