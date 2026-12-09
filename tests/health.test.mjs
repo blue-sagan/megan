@@ -99,7 +99,7 @@ test("chat routes coding work to the coding model and never returns the provider
       return new Response(JSON.stringify([{ id: "conversation-123" }]), { status: 201 });
     }
     if (url.pathname === "/rest/v1/megan_messages" && init.method === "POST") {
-      return new Response("", { status: 204 });
+      return new Response(null, { status: 204 });
     }
     if (url.pathname === "/rest/v1/megan_conversations" && init.method === "PATCH") {
       return new Response("", { status: 204 });
