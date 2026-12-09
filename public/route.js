@@ -11,11 +11,6 @@
   script.src = "/app.js?v=20261209-sw-retirement";
   script.async = true;
   script.onerror = () => {
-    if (path === "/app") {
-      window.location.replace("/login");
-      return;
-    }
-
     const landing = document.getElementById("landingPage");
     const auth = document.getElementById("authScreen");
     const status = document.getElementById("authStatus");
