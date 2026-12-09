@@ -1,6 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "melyqra-jarvis",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "jarvis.melyqratech.site", "custom_domain": true }
+  ],
   "main": "worker/index.js",
   "compatibility_date": "2026-12-09",
   "assets": {
