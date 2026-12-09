@@ -59,8 +59,8 @@ begin
     where j.target = 'device' and j.status = 'queued'
       and (j.device_id is null or j.device_id = p_device_id)
     order by j.created_at asc
-    for update of j skip locked
     limit greatest(1, least(coalesce(p_limit, 3), 5))
+    for update of j skip locked
   )
   update public.megan_execution_jobs j
     set status = 'running', device_id = p_device_id, started_at = now(),
@@ -73,7 +73,7 @@ $$;
 
 create or replace function public.megan_promote_scheduled_executions()
 returns jsonb language plpgsql security definer set search_path = public
-as $$
+as $
 declare changed integer;
 begin
   update public.megan_execution_jobs
@@ -82,9 +82,33 @@ begin
   get diagnostics changed = row_count;
   return jsonb_build_object('promoted', changed);
 end;
-$$;
+$;
+
+create or replace function public.megan_claim_cloud_executions(p_limit integer default 5)
+returns setof public.megan_execution_jobs
+language plpgsql security definer set search_path = public
+as $
+begin
+  return query
+  with picked as (
+    select j.id
+    from public.megan_execution_jobs j
+    where j.target = 'cloud' and j.status = 'queued'
+    order by j.created_at asc
+    limit greatest(1, least(coalesce(p_limit, 5), 10))
+    for update skip locked
+  )
+  update public.megan_execution_jobs j
+    set status = 'running', started_at = now(), attempts = attempts + 1, updated_at = now()
+  from picked
+  where j.id = picked.id
+  returning j.*;
+end;
+$;
 
 revoke all on function public.megan_claim_device_executions(uuid, integer) from public, anon, authenticated;
 revoke all on function public.megan_promote_scheduled_executions() from public, anon, authenticated;
+revoke all on function public.megan_claim_cloud_executions(integer) from public, anon, authenticated;
 grant execute on function public.megan_claim_device_executions(uuid, integer) to service_role;
 grant execute on function public.megan_promote_scheduled_executions() to service_role;
+grant execute on function public.megan_claim_cloud_executions(integer) to service_role;
