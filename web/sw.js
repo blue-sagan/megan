@@ -1,4 +1,4 @@
-const CACHE_NAME = "melyqra-jarvis-shell-v1";
+const CACHE_NAME = "megan-shell-v2";
 const SHELL = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -9,7 +9,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("melyqra-jarvis-") && key !== CACHE_NAME)
+      keys.filter((key) => key !== CACHE_NAME && /^(melyqra-jarvis-|megan-shell-)/.test(key))
         .map((key) => caches.delete(key))
     ))
   );
