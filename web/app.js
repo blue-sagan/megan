@@ -25,7 +25,7 @@ function renderAuthShell() {
       <p class="auth-description">Sign in to unlock your assistant and private, persistent memory.</p>
       <form id="authForm">
         <label for="authEmail">Email address</label>
-        <input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+        <input id="authEmail" type="email" autocomplete="email" required value="munyi@melyqratech.site" placeholder="you@example.com">
         <button id="authSubmit" type="submit">Send secure sign-in link</button>
       </form>
       <p id="authStatus" class="auth-status" aria-live="polite">A secure sign-in link will be sent to your inbox.</p>
@@ -338,7 +338,7 @@ async function resolveApproval(approvalId, decision, card, approveButton, denyBu
 function setupMemoryUI() {
   const nav = [...document.querySelectorAll(".nav")].find((item) => item.textContent.trim().startsWith("⌁") || item.textContent.trim().startsWith("Memory"));
   if (nav) {
-    nav.classList.remove("muted"); nav.id = "memoryNav"; nav.setAttribute("role","button"); nav.tabIndex = 0;
+    nav.classList.remove("muted"); nav.querySelector("small")?.remove(); nav.id = "memoryNav"; nav.setAttribute("role","button"); nav.setAttribute("aria-label","Open long-term memory"); nav.tabIndex = 0;
     nav.addEventListener("click", openMemoryView);
     nav.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") openMemoryView(); });
   }
@@ -361,6 +361,8 @@ function setupMemoryUI() {
 async function openMemoryView() {
   const panel = $("memoryPanel");
   panel.hidden = !panel.hidden;
+  $("memoryNav")?.classList.toggle("active", !panel.hidden);
+  document.querySelector(".nav.active:not(#memoryNav)")?.classList.toggle("active", panel.hidden);
   if (!panel.hidden) { panel.scrollIntoView({ behavior: "smooth", block: "start" }); await loadMemories(""); }
 }
 async function saveMemory(event) {
