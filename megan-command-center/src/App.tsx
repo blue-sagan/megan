@@ -309,6 +309,12 @@ function App() {
     catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
     finally{setExecutionBusy(false);}
   },[]);
+  const revokeDevice = useCallback(async (id:string) => {
+    setExecutionBusy(true);setExecutionError('');
+    try {await api('/api/devices/'+encodeURIComponent(id),{method:'DELETE'});const result=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Device revocation failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
   const addMcpServer = useCallback(async (input:any) => {
     setExecutionBusy(true);setExecutionError('');
     try {await api('/api/mcp/servers',{method:'POST',body:JSON.stringify(input)});const result=await api<{data:McpServer[]}>('/api/mcp/servers');setMcpServers(result.data||[]);}
@@ -345,7 +351,7 @@ function App() {
         <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
-      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onClearToken={()=>setDeviceToken('')}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );
 }
