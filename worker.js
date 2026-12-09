@@ -1,7 +1,7 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
 
 const STATIC_FILES = {};
-const VERSION = "1.3.1";
+const VERSION = "1.4.0";
 const COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -625,19 +625,26 @@ async function threadsApi(request, env, url) {
   }
   throw new ApiError(404, "Conversation route not found.");
 }
-async function composioRequest(env, apiKey, method, path, payload, query) {
-  if (!apiKey) throw new ApiError(400, "Add your Composio API key first.");
+async function composioRequest(env, method, path, payload, query) {
+  const apiKey = String(env.COMPOSIO_API_KEY || "").trim();
+  if (!apiKey) throw new ApiError(503, "Megan's Composio integration is not configured on the server.");
   const url = new URL(COMPOSIO_BASE_URL + path);
   if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
   let response;
   try {
     response = await fetch(url.toString(), {
-      method, headers: { "x-api-key": apiKey, "content-type": "application/json" },
-      body: payload === undefined ? undefined : JSON.stringify(payload), redirect: "error"
+      method,
+      headers: { "x-api-key": apiKey, "content-type": "application/json" },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      redirect: "error"
     });
   } catch { throw new ApiError(502, "Megan could not reach Composio."); }
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new ApiError(401, "That Composio API key was rejected. Check that you copied the project API key.");
+    if (response.status === 401 || response.status === 403) {
+      throw new ApiError(503, "Megan's Composio project key is invalid or lacks the required session permissions.");
+    }
+    if (response.status === 404) throw new ApiError(404, "The Composio session was not found.");
+    if (response.status === 429) throw new ApiError(503, "Composio is temporarily rate limiting Megan. Please retry shortly.");
     throw new ApiError(502, "Composio rejected the request (HTTP " + response.status + ").");
   }
   return response.status === 204 ? {} : response.json();
@@ -661,88 +668,119 @@ export async function verifyState(secret, value, env) {
     return payload.uid && payload.access_token && payload.exp > Date.now() ? payload : null;
   } catch { return null; }
 }
-async function getComposioCredential(env, auth) {
-  const rows = await dbRequest(env, auth, "megan_composio_credentials?select=encrypted_secret,key_hint&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
-  const row = Array.isArray(rows) ? rows[0] : null;
-  return row ? { apiKey: await decryptSecret(row.encrypted_secret, env), key_hint: row.key_hint || "" } : null;
+async function getOrCreateComposioSession(env, auth) {
+  if (!String(env.COMPOSIO_API_KEY || "").trim()) {
+    throw new ApiError(503, "Megan's Composio integration is not configured on the server.");
+  }
+  const userId = auth.user.id;
+  const rows = await dbRequest(env, auth,
+    "megan_composio_sessions?select=session_id&user_id=eq." + encodeURIComponent(userId) + "&limit=1");
+  const storedId = Array.isArray(rows) && rows[0] ? String(rows[0].session_id || "") : "";
+
+  // A stored session is reusable only after Composio confirms its owner.
+  if (/^trs_[A-Za-z0-9_-]{4,128}$/.test(storedId)) {
+    try {
+      const existing = await composioRequest(env, "GET",
+        "/tool_router/session/" + encodeURIComponent(storedId));
+      if (existing.session_id === storedId && existing.config && existing.config.user_id === userId) {
+        return existing;
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    }
+  }
+
+  const created = await composioRequest(env, "POST", "/tool_router/session", { user_id: userId });
+  const sessionId = String(created && created.session_id || "");
+  if (!/^trs_[A-Za-z0-9_-]{4,128}$/.test(sessionId) ||
+      !created.config || created.config.user_id !== userId) {
+    throw new ApiError(502, "Composio did not return a session owned by the signed-in Megan user.");
+  }
+
+  await dbRequest(env, auth, "megan_composio_sessions?on_conflict=user_id", {
+    method: "POST",
+    body: { user_id: userId, session_id: sessionId, updated_at: new Date().toISOString() },
+    prefer: "resolution=merge-duplicates,return=minimal"
+  });
+  return created;
 }
+
 async function composioApi(request, env, url) {
-  if (url.pathname === "/api/composio/status" && request.method === "GET") {
-    const auth = await requireUser(request, env);
-    const credential = await getComposioCredential(env, auth);
-    return json({ configured: Boolean(credential), key_hint: credential ? credential.key_hint : "", callback_url: "https://megan.melyqratech.site/app?composio=connected" });
-  }
-  if (url.pathname === "/api/composio/key" && request.method === "POST") {
-    const auth = await requireUser(request, env);
-    if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure key storage is not configured on Megan.");
-    const body = await request.json();
-    const apiKey = String(body.api_key || "").trim();
-    if (apiKey.length < 12 || apiKey.length > 4000) throw new ApiError(400, "Paste a valid Composio project API key.");
-    // Verify the key with Composio before saving it.
-    await composioRequest(env, apiKey, "GET", "/toolkits", undefined, { limit: 1 });
-    const encrypted = await encryptSecret(apiKey, env);
-    await dbRequest(env, auth, "megan_composio_credentials?on_conflict=user_id", {
-      method: "POST",
-      body: { user_id: auth.user.id, encrypted_secret: encrypted, key_hint: apiKey.slice(-4), updated_at: new Date().toISOString() },
-      prefer: "resolution=merge-duplicates,return=minimal"
+  const supported = (
+    (url.pathname === "/api/composio/status" && request.method === "GET") ||
+    (url.pathname === "/api/composio/toolkits" && request.method === "GET") ||
+    (url.pathname === "/api/composio/connect" && request.method === "POST") ||
+    (url.pathname === "/api/composio/accounts" && request.method === "GET")
+  );
+  if (!supported) throw new ApiError(404, "Composio route not found.");
+
+  const auth = await requireUser(request, env);
+  const session = await getOrCreateComposioSession(env, auth);
+  const sessionId = encodeURIComponent(session.session_id);
+
+  if (url.pathname === "/api/composio/status") {
+    return json({
+      configured: true,
+      session_ready: true,
+      callback_url: "https://megan.melyqratech.site/app?composio=connected"
     });
-    return json({ ok: true, configured: true, key_hint: apiKey.slice(-4) });
   }
-  if (url.pathname === "/api/composio/key" && request.method === "DELETE") {
-    const auth = await requireUser(request, env);
-    await dbRequest(env, auth, "megan_composio_credentials?user_id=eq." + encodeURIComponent(auth.user.id), { method: "DELETE" });
-    return json({ ok: true, configured: false });
-  }
-  if (url.pathname === "/api/composio/toolkits" && request.method === "GET") {
-    const auth = await requireUser(request, env);
-    const credential = await getComposioCredential(env, auth);
-    if (!credential) throw new ApiError(400, "Add your Composio API key before searching apps.");
+
+  if (url.pathname === "/api/composio/toolkits") {
     const search = String(url.searchParams.get("search") || "").trim().slice(0, 80);
     if (search.length < 2) return json({ data: [] });
-    const result = await composioRequest(env, credential.apiKey, "GET", "/toolkits", undefined, { search, limit: 20, sort_by: "usage" });
-    const items = (result.items || result.data || []).map((item) => ({
-      slug: item.slug || (item.toolkit && item.toolkit.slug),
-      name: item.name || (item.meta && item.meta.name) || item.slug || (item.toolkit && item.toolkit.slug),
-      description: (item.meta && item.meta.description) || item.description || ""
+    const result = await composioRequest(env, "GET",
+      "/tool_router/session/" + sessionId + "/toolkits",
+      undefined, { search, limit: 20 });
+    const items = (result.items || []).map((item) => ({
+      slug: item.slug,
+      name: item.name || item.slug,
+      description: (item.meta && item.meta.description) || item.description || "",
+      connected: Boolean(item.connected_account && item.connected_account.id)
     })).filter((item) => item.slug && item.name);
     return json({ data: items });
   }
-  if (url.pathname === "/api/composio/connect" && request.method === "POST") {
-    const auth = await requireUser(request, env);
-    const credential = await getComposioCredential(env, auth);
-    if (!credential) throw new ApiError(400, "Add your Composio API key before connecting apps.");
+
+  if (url.pathname === "/api/composio/connect") {
     const body = await request.json();
     const slug = String(body.toolkit_slug || "").trim().toLowerCase();
-    if (!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(slug)) throw new ApiError(400, "Enter a valid Composio toolkit slug.");
-    const configs = await composioRequest(env, credential.apiKey, "GET", "/auth_configs", undefined, { toolkit_slug: slug, limit: 50 });
-    const items = configs.items || [];
-    let config = items.find((item) => item && item.status === "ENABLED" && item.id);
-    if (!config) {
-      const created = await composioRequest(env, credential.apiKey, "POST", "/auth_configs", { toolkit: { slug } });
-      config = created.auth_config || created;
+    if (!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(slug)) {
+      throw new ApiError(400, "Enter a valid Composio toolkit slug.");
     }
-    if (!config || !config.id) throw new ApiError(502, "Composio did not return an app authentication configuration.");
-    const alias = String(body.alias || slug).trim().slice(0, 120);
-    const linked = await composioRequest(env, credential.apiKey, "POST", "/connected_accounts/link", {
-      auth_config_id: config.id, user_id: auth.user.id, alias,
-      callback_url: "https://megan.melyqratech.site/app?composio=connected"
-    });
+    const alias = String(body.alias || "").trim().slice(0, 120);
+    const payload = {
+      toolkit: slug,
+      callback_url: "https://megan.melyqratech.site/app?composio=connected",
+      ...(alias ? { alias } : {})
+    };
+    const linked = await composioRequest(env, "POST",
+      "/tool_router/session/" + sessionId + "/link", payload);
     if (!linked.redirect_url) throw new ApiError(502, "Composio did not return an authorization link.");
     return json({ redirect_url: linked.redirect_url });
   }
-  if (url.pathname === "/api/composio/accounts" && request.method === "GET") {
-    const auth = await requireUser(request, env);
-    const credential = await getComposioCredential(env, auth);
-    if (!credential) throw new ApiError(400, "Add your Composio API key before loading connected apps.");
-    const data = await composioRequest(env, credential.apiKey, "GET", "/connected_accounts", undefined, {
-      user_ids: auth.user.id, limit: 100, order_by: "created_at", order_direction: "desc"
-    });
-    const items = (data.items || []).map((item) => ({
-      id: item.id, alias: item.alias || "", toolkit: item.toolkit && item.toolkit.slug ? item.toolkit.slug : "app",
-      status: item.status || "UNKNOWN", created_at: item.created_at || null
-    }));
-    return json({ data: items });
+
+  if (url.pathname === "/api/composio/accounts") {
+    const result = await composioRequest(env, "GET",
+      "/tool_router/session/" + sessionId + "/toolkits",
+      undefined, { is_connected: true, limit: 50 });
+    const accounts = [];
+    for (const item of (result.items || [])) {
+      const connected = item && item.connected_account;
+      const entries = Array.isArray(connected) ? connected : connected ? [connected] : [];
+      for (const account of entries) {
+        if (!account || !account.id) continue;
+        accounts.push({
+          id: account.id,
+          alias: account.alias || item.name || item.slug || "Connected account",
+          toolkit: item.slug || "app",
+          status: account.status || "UNKNOWN",
+          created_at: account.created_at || null
+        });
+      }
+    }
+    return json({ data: accounts });
   }
+
   throw new ApiError(404, "Composio route not found.");
 }
 
@@ -798,7 +836,7 @@ async function api(request, env, url) {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
-      composio: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.MEGAN_ENCRYPTION_KEY),
+      composio: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.COMPOSIO_API_KEY),
       composio_verifier: false
     } });
   }
