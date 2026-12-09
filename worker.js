@@ -618,6 +618,25 @@ async function composioRequest(env, apiKey, method, path, payload, query) {
   }
   return response.status === 204 ? {} : response.json();
 }
+export async function signState(secret, value, env) {
+  const encrypted = await encryptSecret(JSON.stringify(value), env);
+  const encoded = base64url(new TextEncoder().encode(encrypted));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
+  return encoded + "." + base64url(new Uint8Array(signature));
+}
+export async function verifyState(secret, value, env) {
+  const parts = String(value || "").split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify("HMAC", key, fromBase64url(parts[1]), new TextEncoder().encode(parts[0]));
+    if (!valid) return null;
+    const encrypted = new TextDecoder().decode(fromBase64url(parts[0]));
+    const payload = JSON.parse(await decryptSecret(encrypted, env));
+    return payload.uid && payload.access_token && payload.exp > Date.now() ? payload : null;
+  } catch { return null; }
+}
 async function getComposioCredential(env, auth) {
   const rows = await dbRequest(env, auth, "megan_composio_credentials?select=encrypted_secret,key_hint&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
   const row = Array.isArray(rows) ? rows[0] : null;
