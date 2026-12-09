@@ -59,7 +59,7 @@ export function AgenticStream({
         <div className="flex items-center gap-2">
           <Terminal className="h-4 w-4 text-cyan-300" />
           <h2 className="font-display text-xs font-semibold tracking-[0.12em] text-sky-100">
-            AGENTIC REASONING &amp; COMMAND STREAM
+            MEGAN // COMPANION STREAM
           </h2>
         </div>
         <span className="font-mono text-[10px] text-slate-400">
@@ -98,12 +98,12 @@ export function AgenticStream({
                 <div className="flex items-center gap-2">
                   {isUser ? (
                     <span className="font-mono text-[10px] font-semibold tracking-wider text-sky-300">
-                      OPERATOR // DIRECTIVE
+                      YOU
                     </span>
                   ) : (
                     <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-wider text-cyan-300">
                       <Cpu className="h-3 w-3" />
-                      M.E.G.A.N.
+                      MEGAN
                     </span>
                   )}
                   {msg.confidence && (
@@ -206,7 +206,7 @@ export function AgenticStream({
           <div className="mr-4 flex items-center gap-2.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2.5 font-mono text-xs text-cyan-200">
             <span className="h-2 w-2 rounded-full bg-cyan-300 animate-ping" />
             <span>
-              M.E.G.A.N. is {coreState === 'REASONING' ? 'synthesizing plan' : 'executing tool calls'}...
+              Megan is {coreState === 'REASONING' ? 'thinking through your request' : 'preparing your response'}...
             </span>
           </div>
         )}
@@ -243,7 +243,7 @@ export function AgenticStream({
               type="text"
               value={inputValue}
               onChange={(e) => onInputChange(e.target.value)}
-              placeholder="Issue directive to MEGAN, or type / for agentic commands..."
+              placeholder="Message Megan…"
               className="w-full bg-transparent py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
             />
           </div>
