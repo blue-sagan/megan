@@ -77,7 +77,7 @@ as $$
 declare changed integer;
 begin
   update public.megan_execution_jobs
-    set status = 'queued', updated_at = now()
+    set status = case when approval_required then 'awaiting_approval' else 'queued' end, updated_at = now()
   where status = 'scheduled' and schedule_at <= now();
   get diagnostics changed = row_count;
   return jsonb_build_object('promoted', changed);
