@@ -626,7 +626,9 @@ async function chatApi(request, env) {
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";
-  if ((selected.protocol || "openai") !== "anthropic" && String(env.COMPOSIO_API_KEY || "").trim()) {
+  if ((selected.protocol || "openai") === "anthropic" && String(env.COMPOSIO_API_KEY || "").trim()) {
+    composioWarning = "Connected-app actions currently require an OpenAI-compatible model. Switch to an OpenAI-compatible provider to use your connected apps.";
+  } else if (String(env.COMPOSIO_API_KEY || "").trim()) {
     try { composioToolContext = await composioToolsForTask(env, auth, taskText); }
     catch (error) { composioWarning = error instanceof Error ? error.message : "Connected-app tools are temporarily unavailable."; }
   }
