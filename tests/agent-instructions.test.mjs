@@ -9,7 +9,7 @@ import {
 const KEY = "c".repeat(64);
 
 test("the platform default includes continuous end-to-end project execution", () => {
-  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-10.1");
+  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-10.2");
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Do not stop to announce each completed phase/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /one consolidated report/);
