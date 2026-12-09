@@ -626,9 +626,7 @@ async function chatApi(request, env) {
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";
-  if ((selected.protocol || "openai") === "anthropic" && String(env.COMPOSIO_API_KEY || "").trim()) {
-    composioWarning = "Connected-app actions currently require an OpenAI-compatible model. Switch to an OpenAI-compatible provider to use your connected apps.";
-  } else if (String(env.COMPOSIO_API_KEY || "").trim()) {
+  if (String(env.COMPOSIO_API_KEY || "").trim()) {
     try { composioToolContext = await composioToolsForTask(env, auth, taskText); }
     catch (error) { composioWarning = error instanceof Error ? error.message : "Connected-app tools are temporarily unavailable."; }
   }
@@ -648,7 +646,17 @@ async function chatApi(request, env) {
       upstream = await fetch(endpoint + "/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: 4096, system: systemPrompt, messages: anthropicMessages }),
+        body: JSON.stringify({
+          model, max_tokens: 4096, system: systemPrompt, messages: anthropicMessages,
+          ...(composioToolContext.tools.length ? {
+            tools: composioToolContext.tools.map((tool) => ({
+              name: tool.function.name,
+              description: tool.function.description,
+              input_schema: tool.function.parameters
+            })),
+            tool_choice: { type: "auto" }
+          } : {})
+        }),
         redirect: "error"
       });
     } catch { throw new ApiError(502, "Megan could not reach the selected AI provider."); }
@@ -667,49 +675,79 @@ async function chatApi(request, env) {
   }
   if (!upstream.ok) throw new ApiError(502, providerFailureMessage(upstream.status, await upstream.text()));
   const responseData = await upstream.json();
+  let proposedCalls = [];
   if ((selected.protocol || "openai") === "anthropic") {
-    assistantContent = (responseData.content || []).filter((part) => part && part.type === "text").map((part) => part.text || "").join("\n");
+    const blocks = Array.isArray(responseData.content) ? responseData.content : [];
+    assistantContent = blocks.filter((part) => part && part.type === "text")
+      .map((part) => part.text || "").join("\n").trim();
+    proposedCalls = blocks.filter((part) => part && part.type === "tool_use").slice(0, 4)
+      .map((part) => ({
+        function: { name: String(part.name || ""), arguments: JSON.stringify(part.input || {}) }
+      }));
     output = { id: responseData.id, object: "chat.completion", model: responseData.model || model,
       choices: [{ index: 0, message: { role: "assistant", content: assistantContent }, finish_reason: responseData.stop_reason || "stop" }] };
   } else {
     const modelMessage = responseData.choices && responseData.choices[0] && responseData.choices[0].message;
-    const proposedCalls = Array.isArray(modelMessage && modelMessage.tool_calls) ? modelMessage.tool_calls.slice(0, 4) : [];
-    if (proposedCalls.length && composioToolContext.session) {
-      const pendingActions = [];
-      for (const call of proposedCalls) {
-        const toolSlug = call && call.function && String(call.function.name || "");
-        const allowed = composioToolContext.toolMap.get(toolSlug);
-        if (!allowed) continue;
-        let argumentsObject;
-        try { argumentsObject = parseComposioToolArguments(call.function.arguments); }
-        catch { continue; }
-        const created = await dbRequest(env, auth, "megan_composio_pending_actions?select=id,tool_slug,description,expires_at", {
-          method: "POST",
-          body: {
-            user_id: auth.user.id,
-            tool_slug: toolSlug,
-            tool_arguments: argumentsObject,
-            description: allowed.description || "Review this connected-app action.",
-            status: "pending",
-            expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
-          },
-          prefer: "return=representation"
+    proposedCalls = Array.isArray(modelMessage && modelMessage.tool_calls) ? modelMessage.tool_calls.slice(0, 4) : [];
+    assistantContent = contentText(modelMessage && modelMessage.content);
+    output = responseData;
+  }
+
+  if (proposedCalls.length && composioToolContext.session) {
+    const pendingActions = [];
+    for (const call of proposedCalls) {
+      const toolSlug = call && call.function && String(call.function.name || "");
+      const allowed = composioToolContext.toolMap.get(toolSlug);
+      if (!allowed) continue;
+      let argumentsObject;
+      try { argumentsObject = parseComposioToolArguments(call.function.arguments); }
+      catch { continue; }
+      const created = await dbRequest(env, auth, "megan_composio_pending_actions?select=id,tool_slug,description,expires_at", {
+        method: "POST",
+        body: {
+          user_id: auth.user.id,
+          tool_slug: toolSlug,
+          tool_arguments: argumentsObject,
+          description: allowed.description || "Review this connected-app action.",
+          status: "pending",
+          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+        },
+        prefer: "return=representation"
+      });
+      if (Array.isArray(created) && created[0] && created[0].id) {
+        pendingActions.push({
+          id: created[0].id,
+          tool_slug: toolSlug,
+          description: allowed.description || "Review this connected-app action.",
+          arguments: argumentsObject,
+          expires_at: created[0].expires_at
         });
-        if (Array.isArray(created) && created[0] && created[0].id) {
-          pendingActions.push({
-            id: created[0].id,
-            tool_slug: toolSlug,
-            description: allowed.description || "Review this connected-app action.",
-            arguments: argumentsObject,
-            expires_at: created[0].expires_at
-          });
-        }
       }
-      assistantContent = contentText(modelMessage && modelMessage.content).trim() ||
-        (pendingActions.length
-          ? "I prepared the connected-app action or actions below. Review the details and approve each one before Megan runs it."
-          : "I couldn't prepare a safe connected-app action from that response. Please try a more specific request.");
-      let conversationId = null;
+    }
+    assistantContent = String(assistantContent || "").trim() ||
+      (pendingActions.length
+        ? "I prepared the connected-app action or actions below. Review the details and approve each one before Megan runs it."
+        : "I couldn't prepare a safe connected-app action from that response. Please try a more specific request.");
+    let conversationId = null;
+    let historySaved = false;
+    try {
+      conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model);
+      historySaved = true;
+    } catch { conversationId = body.conversation_id || null; }
+    return json({
+      choices: [{ index: 0, message: { role: "assistant", content: assistantContent } }],
+      thread_id: conversationId,
+      history_saved: historySaved,
+      applied_skills: selectedSkills.map((skill) => ({ id: skill.id, name: skill.name, builtin: Boolean(skill.builtin) })),
+      routed: { provider: selected.provider, profile, model },
+      pending_actions: pendingActions,
+      composio_warning: composioWarning || null
+    });
+  }
+  if ((selected.protocol || "openai") === "anthropic") {
+    output.choices[0].message.content = assistantContent;
+  }
+  let conversationId = null;
       let historySaved = false;
       try {
         conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model);
