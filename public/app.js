@@ -485,7 +485,7 @@ function refreshBuiltInVoices() {
     option.textContent = voice.name + " · " + voice.lang + (voice.default ? " · default" : "");
     select.append(option);
   });
-  if ([...select.options].some((option) => option.value === previous)) {
+  if (previous && [...select.options].some((option) => option.value === previous)) {
     select.value = previous;
   } else {
     const preferred = voices.find((voice) => /^en-GB/i.test(voice.lang) && /male|daniel|george|david|arthur|james|ryan|oliver/i.test(voice.name)) || voices.find((voice) => /^en-GB/i.test(voice.lang)) || voices.find((voice) => /^en/i.test(voice.lang));
