@@ -14,12 +14,16 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     throw new Error("Scheduled time must be a valid future date.");
   }
   const action = String(input.action || "").trim();
-  if (target === "device" && action && !SAFE_ACTIONS.has(action)) throw new Error("That device action is not in Megan's approved action catalogue.");
+  const taskArguments = input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : {};
+  if (JSON.stringify(taskArguments).length > 16000) throw new Error("Tool arguments must be 16000 characters or less.");
+  if (target === "device" && !SAFE_ACTIONS.has(action)) throw new Error("Select an action from Megan's approved device catalogue.");
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
+  if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
+  if (target === "cloud" && action === "composio_tool" && (!/^[A-Z0-9_]{2,128}$/.test(String(taskArguments.tool_slug || "")) || !/^ca_[A-Za-z0-9_-]{5,160}$/.test(String(taskArguments.connected_account_id || "")))) throw new Error("Composio tasks need a valid tool slug and connected account.");
   const approvalRequired = input.approval_required !== false || mode === "supervised" || mode === "x";
   return {
-    title, instructions, target, mode, action: action || null,
-    arguments: input.arguments && typeof input.arguments === "object" && !Array.isArray(input.arguments) ? input.arguments : {},
+    title, instructions, target, mode, action,
+    arguments: taskArguments,
     schedule_at: scheduleAt ? scheduleAt.toISOString() : null,
     approval_required: approvalRequired,
     status: scheduleAt ? "scheduled" : approvalRequired ? "awaiting_approval" : "queued"
@@ -263,18 +267,28 @@ async function executeComposioTool(env, job) {
   const row = Array.isArray(credentials) ? credentials[0] : null;
   if (!row) throw new Error("Composio is not configured for this Megan account.");
   const apiKey = await decryptStoredSecret(row.encrypted_secret, env);
-  const linked = await fetch("https://backend.composio.dev/api/v3.1/connected_accounts?user_ids=" + encodeURIComponent(job.user_id) + "&limit=100", { headers: { "x-api-key": apiKey, accept: "application/json" }, redirect: "error" });
+  const headers = { "x-api-key": apiKey, accept: "application/json" };
+  const linked = await fetch("https://backend.composio.dev/api/v3.1/connected_accounts?user_ids=" + encodeURIComponent(job.user_id) + "&limit=100", { headers, redirect: "error" });
   if (!linked.ok) throw new Error("Could not verify the connected Composio account.");
   const accountPayload = await linked.json();
   const account = (accountPayload.items || []).find((item) => item.id === accountId && item.status === "ACTIVE");
   if (!account) throw new Error("The Composio account is not active or does not belong to this Megan user.");
+  const toolResponse = await fetch("https://backend.composio.dev/api/v3.1/tools/" + encodeURIComponent(slug) + "?toolkit_versions=latest", { headers, redirect: "error" });
+  if (!toolResponse.ok) throw new Error("Could not resolve the current Composio tool version.");
+  const toolPayload = await toolResponse.json();
+  const tool = toolPayload.data || toolPayload;
+  const version = String(args.version || tool.version || "");
+  if (!version) throw new Error("Composio did not return a version for this tool.");
   const response = await fetch("https://backend.composio.dev/api/v3.1/tools/execute/" + encodeURIComponent(slug), {
-    method: "POST", headers: { "x-api-key": apiKey, "content-type": "application/json", accept: "application/json" }, redirect: "error",
-    body: JSON.stringify({ user_id: job.user_id, connected_account_id: accountId, version: String(args.version || "latest"), arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} })
+    method: "POST", headers: { ...headers, "content-type": "application/json" }, redirect: "error",
+    body: JSON.stringify({ user_id: job.user_id, connected_account_id: accountId, version, arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} })
   });
   const raw = await response.text();
   if (!response.ok) throw new Error("Composio tool execution failed (HTTP " + response.status + "): " + raw.slice(0, 1000));
-  return raw.slice(0, 30000);
+  let payload;
+  try { payload = JSON.parse(raw); } catch { throw new Error("Composio returned an invalid execution response."); }
+  if (payload.successful === false || payload.data?.status === "failed") throw new Error(String(payload.error || payload.data?.error || "Composio reported a failed tool execution.").slice(0, 2000));
+  return JSON.stringify(payload.data ?? payload).slice(0, 30000);
 }
 async function executeCloudJob(env, job) {
   if (job.action === "mcp_tool") return executeMcpTool(env, job);
