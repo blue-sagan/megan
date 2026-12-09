@@ -32,7 +32,7 @@ OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The
 ## Desktop and web builds
 
 - Native Tauri desktop build: `scripts/build-desktop.ps1`.
-- Installable Cloudflare PWA: `npm run dev` / `npm run deploy`.
+- Installable Cloudflare PWA: `https://jarvis.melyqratech.site` (`npm run dev` / `npm run deploy`).
 - Windows installation guide: `docs/windows-install.md`.
 
 ## Environment
