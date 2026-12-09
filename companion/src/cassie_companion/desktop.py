@@ -17,8 +17,9 @@ TEXT_EXTENSIONS = {
     ".css", ".log", ".yaml", ".yml", ".xml", ".toml", ".ini",
 }
 BLOCKED_PARTS = {
-    ".ssh", ".aws", ".azure", ".gnupg", ".config", "credentials",
-    "secrets", "passwords", "password",
+    ".ssh", ".aws", ".azure", ".gnupg", ".config", ".git", ".docker", ".kube",
+    ".terraform", "appdata", "credentials", "secrets", "passwords", "password",
+    "token", "tokens", "api_key", "apikey", "private_key", "privatekey",
 }
 BLOCKED_SUFFIXES = {".env", ".pem", ".key", ".p12", ".pfx", ".kdbx"}
 MAX_READ_BYTES = 256 * 1024
@@ -58,7 +59,8 @@ def resolve_user_path(raw_path: str) -> Path:
 
 def _reject_sensitive_path(path: Path) -> None:
     parts = {part.lower() for part in path.parts}
-    if parts.intersection(BLOCKED_PARTS) or path.name.lower().startswith(".env"):
+    sensitive_markers = ("credential", "secret", "password", "token", "api_key", "apikey", "private_key", "privatekey", "access_key", "client_secret")
+    if parts.intersection(BLOCKED_PARTS) or path.name.lower().startswith(".env") or any(marker in part for part in parts for marker in sensitive_markers):
         raise PermissionError("Access to credential and hidden configuration files is blocked.")
     if path.suffix.lower() in BLOCKED_SUFFIXES:
         raise PermissionError("This file type is blocked by the local file safety policy.")
