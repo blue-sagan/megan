@@ -9,11 +9,11 @@ OpenJarvis provides model catalogs, inference engines, agents, tools, searchable
 2. The browser calls the companion at loopback only.
 3. The companion requires a per-device bearer token for status and chat.
 4. The companion forwards chat only to the local OpenJarvis API.
-5. No shell, filesystem write, arbitrary URL fetch, or desktop automation route exists in this foundation.
+5. Desktop tools are allowlisted and approval-gated: open a small set of Windows apps, open HTTP(S) URLs, list configured folders, read approved text formats, and create new text files without overwriting. No shell or arbitrary code execution is exposed.
 
 ## Next layers
 - Pairing: short-lived challenge, device identity, token rotation and revocation.
 - Desktop bridge: signed Windows-native process and authenticated IPC.
-- Capabilities: narrow allowlists, explicit approval, audit log, timeout and cancellation.
+- Capabilities: expand the current allowlist; add persistent audit history, timeout, cancellation and a kill switch.
 - Memory: user-controlled local memory with inspect, export and delete.
 - Cloud sync: opt-in encrypted metadata; inference and raw files stay local by default.
