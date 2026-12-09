@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
@@ -146,4 +147,11 @@ test("voice endpoint accepts only public HTTPS and supported OpenAI speech setti
   assert.deepEqual(validateVoiceSettings({base_url:"https://tts.example.com/v1",model:"kokoro",voice:"af_heart"}), {base_url:"https://tts.example.com/v1",model:"kokoro",voice:"af_heart"});
   assert.throws(() => validateVoiceSettings({base_url:"http://localhost:8880/v1",model:"kokoro",voice:"af_heart"}));
   assert.throws(() => validateVoiceSettings({base_url:"https://tts.example.com/v1",model:"",voice:"af_heart"}));
+});
+
+
+test("the Worker enables redirect:error for authenticated upstream requests on its pinned compatibility date", () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /compatibility_flags\s*=\s*\[[^\]]*["']fetch_redirect_error["']/,
+    "Cloudflare compatibility dates before 2026-12-22 must explicitly enable fetch_redirect_error");
 });
