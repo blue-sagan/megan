@@ -31,10 +31,11 @@
 
 ## Setup
 1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
-2. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-3. Deploy the Worker with the cron trigger enabled (every minute).
-4. In Megan, enroll a Windows device and copy the one-time token into `device-agent/MeganDeviceAgent.ps1`.
-5. Run the script in the signed-in Windows user's PowerShell session. Keep the agent running while device tasks should be available.
+2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
+3. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
+4. Deploy the Worker with the cron trigger enabled (every minute).
+5. In Megan, enroll a Windows device and copy the one-time token into `device-agent/MeganDeviceAgent.ps1`.
+6. Run the script in the signed-in Windows user's PowerShell session. Keep the agent running while device tasks should be available.
 
 ## Initial device action catalogue
 - `get_system_info`
