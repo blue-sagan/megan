@@ -507,7 +507,7 @@ async function api(request, env, url) {
 }
 async function serveAsset(request, env) {
   const pathname = new URL(request.url).pathname;
-  const isSpaRoute = pathname === "/" || pathname === "/login" || pathname === "/app" || pathname === "/app/";
+  const isSpaRoute = pathname === "/" || pathname === "/login" || pathname === "/login/" || pathname === "/app" || pathname === "/app/";
 
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
     const assetRequest = isSpaRoute
