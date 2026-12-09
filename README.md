@@ -40,7 +40,7 @@ Open **Model settings** after signing in. Enter a provider ID, display name, API
 - `fast` — everyday questions and quick tasks.
 - `reasoning` — research, analysis, planning, comparisons, and complex work.
 - `coding` — software engineering, debugging, tests, scripts, and SQL.
-- `vision` — image understanding, when an OpenAI-compatible vision model is connected.
+- `vision` — image understanding for chat image attachments (up to 5 MB), when an OpenAI-compatible vision model is connected.
 
 Megan classifies each request and chooses the first connected provider with a matching profile, falling back to that provider's fast model. The assistant's model selector also supports manual overrides.
 
@@ -58,7 +58,7 @@ Composio is the only app-connection provider. Add `COMPOSIO_API_KEY` as a Cloudf
 https://megan.melyqratech.site/api/composio/callback
 ```
 
-After setting that URL in Composio, set the Worker variable `COMPOSIO_VERIFIER_CONFIGURED=true`. The verifier uses a short-lived, signed, HttpOnly state cookie and calls Composio's `complete_auth` endpoint with the verified Supabase user ID. Connections remain disabled until both the project key and verifier configuration are present.
+After setting that URL in Composio, set the Worker variable `COMPOSIO_VERIFIER_CONFIGURED=true`. The verifier uses a short-lived, encrypted and signed HttpOnly state cookie, calls Composio's `complete_auth` endpoint with the verified Supabase user ID, and stores only the connected-account metadata under that user's RLS policy. Connections remain disabled until both the project key and verifier configuration are present.
 
 ## Worker configuration
 
