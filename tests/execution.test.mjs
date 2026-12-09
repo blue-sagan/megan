@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { validateExecutionInput, canTransitionExecution, SAFE_ACTIONS } from "../execution.js";
 
 test("execution input defaults to supervised approval and cloud target", () => {
-  const task = validateExecutionInput({ title: "Research", instructions: "Compare options." });
+  const task = validateExecutionInput({ title: "Research", instructions: "Compare options.", target: "device" });
   assert.equal(task.target, "cloud");
   assert.equal(task.mode, "supervised");
   assert.equal(task.status, "awaiting_approval");
@@ -38,4 +38,10 @@ test("execution state machine rejects terminal-state resurrection except explici
   assert.equal(canTransitionExecution("completed", "queued"), false);
   assert.equal(canTransitionExecution("running", "completed"), true);
   assert.equal(canTransitionExecution("awaiting_approval", "queued"), true);
+});
+
+test("scheduled approval remains required when task reaches its scheduled time", () => {
+  const task = validateExecutionInput({ title: "Later", instructions: "Run report", target: "device", mode: "supervised", schedule_at: new Date(Date.now() + 60000).toISOString() });
+  assert.equal(task.status, "scheduled");
+  assert.equal(task.approval_required, true);
 });
