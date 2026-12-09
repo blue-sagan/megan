@@ -60,21 +60,23 @@ Open **Skills** to import a public GitHub `SKILL.md` file by repository URL, bra
 
 ## Composio app connections
 
-Composio is the only app-connection provider. Each Megan client opens **App connections**, copies their own Composio project API key from the Composio dashboard, and pastes it into Megan. Megan validates the key against Composio, encrypts it with the Worker AES-256-GCM key, and stores it in that user's RLS-protected `megan_composio_credentials` row. The clear key is never returned to the browser or logged.
+Composio is Megan's app-connection provider. Megan uses one private, scoped Platform project key stored only as the Cloudflare Worker secret `COMPOSIO_API_KEY`. The key is never stored in Supabase, included in browser code, or requested from Megan users.
 
-Each user's key is used for toolkit search, auth-config creation, Connect Link generation, and listing that user's connected accounts. Composio's hosted Connect Link completes OAuth and redirects back to Megan; callback identity verification is intentionally not enabled because Composio's default Connect Link flow completes the connection without a project-level verifier URL. The signed-in Supabase user ID is passed as Composio's `user_id`, so connected accounts remain scoped to that user within the client's Composio project.
+Each authenticated Megan user receives a dedicated Composio session whose `user_id` is the verified Supabase Auth user UUID. Session IDs are stored in `megan_composio_sessions`, protected by row-level security, and reused only after Composio confirms that the session owner matches the signed-in Megan user. Toolkit discovery, account listing, and hosted OAuth links are scoped to that user's session. Each person authorizes their own Google, GitHub, Slack, Notion, and other supported accounts.
+
+The legacy `megan_composio_credentials` table is retained for backward compatibility but is no longer read or written by the shared-project integration. Megan does not ask users for Composio project API keys.
 
 ## Worker configuration
 
 Public variables in `wrangler.toml`:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY` (the Supabase publishable key)
-- `COMPOSIO_VERIFIER_CONFIGURED` (false until the Composio verifier is configured)
 
 Cloudflare Worker secrets:
-- `MEGAN_ENCRYPTION_KEY` — 32-byte hexadecimal AES-GCM key.
+- `MEGAN_ENCRYPTION_KEY` — 32-byte hexadecimal AES-GCM key for user-owned provider credentials.
+- `COMPOSIO_API_KEY` — scoped Composio Platform project key for session management and session tool execution.
 
-The encryption secret is already provisioned on the Megan Worker. Do not copy it into GitHub, Supabase, or browser code. Composio API keys are supplied separately by each client and encrypted before storage.
+Keep both secrets exclusively in Cloudflare Worker secrets. Never commit them to GitHub, store them in Supabase, or expose them to browser code. Megan derives each Composio session owner from the verified Supabase Auth identity.
 
 ## Application routes
 
