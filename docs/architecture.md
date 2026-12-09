@@ -9,7 +9,7 @@ OpenJarvis provides model catalogs, inference engines, agents, tools, searchable
 2. The browser calls the companion at loopback only.
 3. The companion requires a per-device bearer token for status and chat.
 4. The companion forwards chat only to the local OpenJarvis API.
-5. Desktop tools are allowlisted and approval-gated: open a small set of Windows apps, open HTTP(S) URLs, list configured folders, read approved text formats, and create new text files without overwriting. No shell or arbitrary code execution is exposed.
+5. The Cassie companion's desktop tools are allowlisted and approval-gated: open a small set of Windows apps, open HTTP(S) URLs, list configured folders, read approved text formats, and create new text files without overwriting. The companion exposes no shell or arbitrary code execution. The upstream native app has its own configurable tool and approval policy.
 
 ## Next layers
 - Pairing: short-lived challenge, device identity, token rotation and revocation.
