@@ -332,7 +332,7 @@ $("chatForm").addEventListener("submit", async (event) => {
     ? [{ type: "text", text: message }, { type: "image_url", image_url: { url: attachment.dataUrl } }]
     : message;
   chatHistory.push({ role: "user", content: userContent });
-  appendMessage("user", message + (attachment ? "\\n[Image attached: " + attachment.name + "]" : ""));
+  appendMessage("user", message + (attachment ? "\n[Image attached: " + attachment.name + "]" : ""));
   input.value = "";
   pendingImage = null;
   $("imageInput").value = "";
