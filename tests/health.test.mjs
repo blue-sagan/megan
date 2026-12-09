@@ -158,7 +158,7 @@ test("the Worker enables redirect:error for authenticated upstream requests on i
 
 
 test("MCP server management requires a signed-in user", async () => {
-  const response = await worker.fetch(new Request("https://megan.test/api/mcp/servers"), {});
+  const response = await worker.fetch(new Request("https://megan.test/api/mcp/servers"), { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example" });
   assert.equal(response.status, 401);
 });
 
