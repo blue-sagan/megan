@@ -1,5 +1,5 @@
 const STATIC_FILES = {};
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
