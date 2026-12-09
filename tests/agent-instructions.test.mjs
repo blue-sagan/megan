@@ -107,7 +107,7 @@ test("every signed-in account receives the same platform-wide instructions in it
     }
     assert.deepEqual(scopedProviderQueries, ["eq.user-A", "eq.user-B"]);
     assert.equal(platformSkillQueries.filter((query) => query === "id,name,description,source_uri,enabled").length, 2);
-    assert.equal(platformSkillQueries.filter((query) => query === "id,skill_markdown").length, 2);
+    assert.equal(platformSkillQueries.filter((query) => query === "id,source_uri,skill_markdown").length, 2);
     assert.equal(prompts.length, 2);
     assert.notEqual(prompts[0], prompts[1], "each account should receive its own private memory context");
     assert.ok(prompts[0].includes("PRIVATE_MEMORY_FOR_user-A"));
