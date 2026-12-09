@@ -250,6 +250,24 @@ async function saveConversation(env, auth, conversationId, userContent, assistan
   });
   return id;
 }
+export function providerFailureMessage(status, responseText) {
+  let detail = "";
+  try {
+    const payload = JSON.parse(String(responseText || ""));
+    const error = payload && payload.error;
+    detail = typeof error === "string" ? error
+      : error && typeof error.message === "string" ? error.message
+        : typeof payload.message === "string" ? payload.message
+          : typeof payload.detail === "string" ? payload.detail : "";
+  } catch { /* Do not surface HTML or unstructured provider responses. */ }
+  detail = detail.replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [redacted]")
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[redacted key]")
+    .replace(/[\\r\\n\\t]+/g, " ").trim().slice(0, 240);
+  return detail
+    ? "The AI provider returned HTTP " + status + ": " + detail
+    : "The AI provider returned HTTP " + status + ". Check its status and try again.";
+}
+
 async function chatApi(request, env) {
   const auth = await requireUser(request, env);
   const body = await request.json();
@@ -331,7 +349,7 @@ async function chatApi(request, env) {
       });
     } catch { throw new ApiError(502, "Megan could not reach the selected AI provider."); }
   }
-  if (!upstream.ok) throw new ApiError(502, "The selected AI provider returned an error. Check its key, model ID and API endpoint.");
+  if (!upstream.ok) throw new ApiError(502, providerFailureMessage(upstream.status, await upstream.text()));
   const responseData = await upstream.json();
   if ((selected.protocol || "openai") === "anthropic") {
     assistantContent = (responseData.content || []).filter((part) => part && part.type === "text").map((part) => part.text || "").join("\n");
