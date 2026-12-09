@@ -519,7 +519,7 @@ async function serveAsset(request, env) {
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
-  const isFilePath = /\\.[a-z0-9]+$/i.test(pathname);
+  const isFilePath = pathname.includes(".") && pathname.lastIndexOf(".") > pathname.lastIndexOf("/");
   const path = isSpaRoute || !isFilePath ? "/index.html" : pathname;
   const asset = STATIC_FILES[path];
   if (!asset) return json({ error: "Megan page not found." }, 404);
