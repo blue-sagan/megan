@@ -93,9 +93,9 @@ def select_model(task: str, has_image: bool = False) -> tuple[str, str, str]:
     text = task.lower()
     if has_image:
         profile = "vision"
-    elif re.search(r"\\b(code|coding|program|debug|bug|function|script|sql|test suite|unit test|compile|refactor)\\b", text):
+    elif re.search(r"\b(code|coding|program|debug|bug|function|script|sql|test suite|unit test|compile|refactor)\\b", text):
         profile = "coding"
-    elif re.search(r"\\b(analy[sz]e|analysis|compare|tradeoff|architecture|strategy|reason|complex|research|plan|evaluate|design)\\b", text):
+    elif re.search(r"\b(analy[sz]e|analysis|compare|tradeoff|architecture|strategy|reason|complex|research|plan|evaluate|design)\\b", text):
         profile = "reasoning"
     else:
         profile = "fast"
