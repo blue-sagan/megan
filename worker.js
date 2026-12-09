@@ -605,17 +605,21 @@ async function api(request, env, url) {
   throw new ApiError(404, "API route not found.");
 }
 async function serveAsset(request, env) {
+  const pathname = new URL(request.url).pathname;
+  const isSpaRoute = pathname === "/" || pathname === "/login" || pathname === "/login/" || pathname === "/app" || pathname === "/app/";
+
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-    const response = await env.ASSETS.fetch(request);
+    const assetRequest = isSpaRoute
+      ? new Request(new URL("/index.html", request.url), request)
+      : request;
+    const response = await env.ASSETS.fetch(assetRequest);
     const headers = secureHeaders(new Headers(response.headers));
-    if (new URL(request.url).pathname === "/") headers.set("cache-control", "no-store");
+    if (isSpaRoute) headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
-  const pathname = new URL(request.url).pathname;
-  const isFilePath = /\.[a-z0-9]+$/i.test(pathname);
-  const path = pathname === "/" || pathname === "/app" || pathname === "/app/" || !isFilePath
-    ? "/index.html"
-    : pathname;
+
+  const isFilePath = pathname.includes(".") && pathname.lastIndexOf(".") > pathname.lastIndexOf("/");
+  const path = isSpaRoute || !isFilePath ? "/index.html" : pathname;
   const asset = STATIC_FILES[path];
   if (!asset) return json({ error: "Megan page not found." }, 404);
   const headers = secureHeaders(new Headers({
