@@ -458,8 +458,7 @@ function appendComposioAction(action) {
       output.style.fontSize = "12px";
       output.style.marginTop = "10px";
       card.append(output);
-      appendMessage("assistant", "The approved " + action.tool_slug + " action completed.", "CONNECTED APP");
-      appendMessage("assistant", serialized, "UNTRUSTED APP RESULT");
+      appendMessage("assistant", "The approved " + action.tool_slug + " action completed. Its result is shown in the approval card.", "CONNECTED APP");
     } catch (error) {
       status.textContent = error.message;
       status.classList.add("error");
