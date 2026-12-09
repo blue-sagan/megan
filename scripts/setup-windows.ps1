@@ -20,7 +20,7 @@ git -C (Join-Path $PSScriptRoot "..") submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize the OpenJarvis source submodule." }
 
 Write-Host "Installing OpenJarvis local AI runtime…" -ForegroundColor Cyan
-uv tool install "openjarvis[server]"
+uv tool install --force --from (Join-Path $repoRoot "upstream/OpenJarvis") "OpenJarvis[server]"
 
 Write-Host "Installing Cassie companion…" -ForegroundColor Cyan
 uv sync --project "$PSScriptRoot/../companion" --extra dev
