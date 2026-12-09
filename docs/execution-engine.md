@@ -23,6 +23,12 @@
 - MCP management: `GET/POST /api/mcp/servers`, `DELETE /api/mcp/servers/:id`.
 - Cloud actions: `mcp_tool` accepts `server_id`, `tool_name`, `tool_arguments`; `composio_tool` accepts `tool_slug`, `connected_account_id`, `tool_arguments`.
 
+## Security boundaries
+- Postgres functions use SECURITY INVOKER and are executable only by the Worker service role.
+- RLS scopes all user-visible job/device rows to auth.uid(). Device tokens are SHA-256 hashed, shown once, and can be revoked from the dashboard.
+- Cloud tool execution verifies the MCP server belongs to the user or the Composio connected account is active for that same user.
+- Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
+
 ## Setup
 1. Apply `supabase/migrations/20261210100000_megan_execution_engine.sql` to the Megan Supabase project.
 2. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
