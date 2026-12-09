@@ -488,7 +488,7 @@ function refreshBuiltInVoices() {
   if ([...select.options].some((option) => option.value === previous)) {
     select.value = previous;
   } else {
-    const preferred = voices.find((voice) => /^en-GB/i.test(voice.lang)) || voices.find((voice) => /^en/i.test(voice.lang));
+    const preferred = voices.find((voice) => /^en-GB/i.test(voice.lang) && /male|daniel|george|david|arthur|james|ryan|oliver/i.test(voice.name)) || voices.find((voice) => /^en-GB/i.test(voice.lang)) || voices.find((voice) => /^en/i.test(voice.lang));
     select.value = preferred?.voiceURI || "";
   }
 }
