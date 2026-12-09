@@ -93,8 +93,9 @@ function App() {
     if (results[5].status === 'fulfilled') setComposioConfigured(Boolean(results[5].value.configured));
     else setComposioConfigured(false);
     if (results[5].status === 'fulfilled' && results[5].value.configured) {
-      try { const linked = await api<{data:ConnectedApp[]}>('/api/composio/accounts'); setApps(linked.data || []); } catch { setApps([]); }
+      try { const linked = await api<{data:ConnectedApp[]}>('/api/composio/accounts'); if (requestRevision !== sessionRevisionRef.current) return; setApps(linked.data || []); } catch { if (requestRevision === sessionRevisionRef.current) setApps([]); }
     } else setApps([]);
+    if (requestRevision !== sessionRevisionRef.current) return;
     if (results[6].status === 'fulfilled') setHealth(results[6].value);
     setLoading(false);
   }, []);
@@ -175,7 +176,7 @@ function App() {
       if (result.thread_id) setCurrentThreadId(result.thread_id);
       if (voiceEnabled && !muted) jarvisAudio.speak(String(reply));
       const threadList = await api<{data:Thread[]}>('/api/threads');
-      setThreads(threadList.data || []);
+      if (requestRevision === sessionRevisionRef.current) setThreads(threadList.data || []);
     } catch (error) {
       if (requestRevision === sessionRevisionRef.current) setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
     } finally { if (requestRevision === sessionRevisionRef.current) setCoreState('IDLE'); }
@@ -203,49 +204,62 @@ function App() {
     reader.readAsDataURL(file);
   },[]);
   const addMemory = useCallback(async (content:string, category:string) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/memory',{method:'POST',body:JSON.stringify({content,category,importance:3})});
-    const result=await api<{data:Memory[]}>('/api/memory');setMemories(result.data||[]);
+    if(revision!==sessionRevisionRef.current)return;
+    const result=await api<{data:Memory[]}>('/api/memory');
+    if(revision===sessionRevisionRef.current)setMemories(result.data||[]);
   },[]);
   const removeMemory = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/memory/'+encodeURIComponent(id),{method:'DELETE'});
-    setMemories(prev=>prev.filter(item=>item.id!==id));
+    if(revision===sessionRevisionRef.current)setMemories(prev=>prev.filter(item=>item.id!==id));
   },[]);
   const addProvider = useCallback(async (input:ProviderInput) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/providers',{method:'POST',body:JSON.stringify(input)});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const removeProvider = useCallback(async (provider:string) => {
     if (!window.confirm('Remove this AI provider and its encrypted key from your account?')) return;
+    const revision=sessionRevisionRef.current;
     await api('/api/providers/'+encodeURIComponent(provider),{method:'DELETE'});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const saveComposioKey = useCallback(async (key:string) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/composio/key',{method:'POST',body:JSON.stringify({api_key:key})});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const removeComposioKey = useCallback(async () => {
+    const revision=sessionRevisionRef.current;
     await api('/api/composio/key',{method:'DELETE'});
-    setComposioConfigured(false);setApps([]);
+    if(revision===sessionRevisionRef.current){setComposioConfigured(false);setApps([]);}
   },[]);
   const searchApps = useCallback(async (query:string) => {
+    const revision=sessionRevisionRef.current;
     const result=await api<{data:Toolkit[]}>('/api/composio/toolkits?search='+encodeURIComponent(query));
-    return result.data||[];
+    return revision===sessionRevisionRef.current?(result.data||[]):[];
   },[]);
   const connectApp = useCallback(async (slug:string,alias:string) => {
+    const revision=sessionRevisionRef.current;
     const result=await api<{redirect_url:string}>('/api/composio/connect',{method:'POST',body:JSON.stringify({toolkit_slug:slug,alias})});
-    window.parent.location.assign(result.redirect_url);
+    if(revision===sessionRevisionRef.current)window.parent.location.assign(result.redirect_url);
   },[]);
   const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const toggleSkill = useCallback(async (id:string,enabled:boolean) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/skills/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({enabled})});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const removeSkill = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
-    await loadDashboard();
+    if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
 
