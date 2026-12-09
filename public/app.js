@@ -123,7 +123,7 @@ $("googleSignIn").addEventListener("click", async () => {
   setStatus("authStatus", "Redirecting to Google…");
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: window.location.origin + "/" }
+    options: { redirectTo: window.location.origin + "/app" }
   });
   if (error) setStatus("authStatus", error.message, true);
 });
@@ -134,7 +134,7 @@ $("emailForm").addEventListener("submit", async (event) => {
   setStatus("authStatus", "Sending your secure sign-in link…");
   const { error } = await supabaseClient.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.origin + "/" }
+    options: { emailRedirectTo: window.location.origin + "/app" }
   });
   setStatus("authStatus", error ? error.message : "Check your inbox for the sign-in link.", Boolean(error));
 });
