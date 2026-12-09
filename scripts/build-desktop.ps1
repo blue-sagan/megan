@@ -66,11 +66,11 @@ if (Test-Path $capabilityPath) {
 }
 
 $brandTargets = @(
-    @{ Path = "src/components/SetupScreen.tsx"; Old = "`n            OpenJarvis`n"; New = "`n            Melyqra Jarvis`n" },
+    @{ Path = "src/components/SetupScreen.tsx"; Old = "            OpenJarvis"; New = "            Melyqra Jarvis" },
     @{ Path = "src/components/Layout.tsx"; Old = "Cannot reach OpenJarvis backend"; New = "Cannot reach local AI backend" },
     @{ Path = "src/pages/SettingsPage.tsx"; Old = "Choose how OpenJarvis looks"; New = "Choose how Melyqra Jarvis looks" },
-    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "`n        OpenJarvis`n"; New = "`n        Melyqra Jarvis`n" },
-    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "`n          OpenJarvis Desktop`n"; New = "`n          Melyqra Jarvis Desktop`n" }
+    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "        OpenJarvis"; New = "        Melyqra Jarvis" },
+    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "          OpenJarvis Desktop"; New = "          Melyqra Jarvis Desktop" }
 )
 foreach ($target in $brandTargets) {
     $path = Join-Path (Join-Path $frontend "src") $target.Path
