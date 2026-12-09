@@ -1,3 +1,4 @@
+const STATIC_FILES = {};
 const VERSION = "1.0.0";
 const COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1";
 const JSON_HEADERS = {
@@ -483,11 +484,24 @@ async function api(request, env, url) {
   throw new ApiError(404, "API route not found.");
 }
 async function serveAsset(request, env) {
-  if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return json({ error: "Megan static assets are not configured." }, 503);
-  const response = await env.ASSETS.fetch(request);
-  const headers = secureHeaders(new Headers(response.headers));
-  if (new URL(request.url).pathname === "/") headers.set("cache-control", "no-store");
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const response = await env.ASSETS.fetch(request);
+    const headers = secureHeaders(new Headers(response.headers));
+    if (new URL(request.url).pathname === "/") headers.set("cache-control", "no-store");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
+  const pathname = new URL(request.url).pathname;
+  const path = pathname === "/" ? "/index.html" : pathname;
+  const asset = STATIC_FILES[path];
+  if (!asset) return json({ error: "Megan page not found." }, 404);
+  const headers = secureHeaders(new Headers({
+    "content-type": asset.contentType,
+    "cache-control": path === "/index.html" ? "no-store" : "public, max-age=300"
+  }));
+  const body = asset.encoding === "base64"
+    ? Uint8Array.from(atob(asset.body), (character) => character.charCodeAt(0))
+    : asset.body;
+  return new Response(body, { status: 200, headers });
 }
 export default {
   async fetch(request, env) {
