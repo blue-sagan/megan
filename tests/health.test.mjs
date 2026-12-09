@@ -155,3 +155,32 @@ test("the Worker enables redirect:error for authenticated upstream requests on i
   assert.match(config, /compatibility_flags\s*=\s*\[[^\]]*["']fetch_redirect_error["']/,
     "Cloudflare compatibility dates before 2026-12-22 must explicitly enable fetch_redirect_error");
 });
+
+
+test("custom MCP endpoints are retired and return not found", async () => {
+  const response = await worker.fetch(new Request("https://megan.test/api/mcp/servers", {
+    headers: { authorization: "Bearer supabase-user-token" }
+  }), {});
+  assert.equal(response.status, 404);
+});
+
+test("Composio app search returns a compact catalog for the signed-in user", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/api/v3.1/toolkits") {
+      assert.equal(url.searchParams.get("search"), "google");
+      return new Response(JSON.stringify({ items: [{ slug: "gmail", name: "Gmail", meta: { description: "Email" } }] }), { status: 200 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/composio/toolkits?search=google", {
+      headers: { authorization: "Bearer supabase-user-token" }
+    }), { COMPOSIO_API_KEY: "composio-test-key" });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
+  } finally { globalThis.fetch = originalFetch; }
+});
