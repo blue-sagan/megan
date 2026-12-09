@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffffff"><meta name="description" content="Megan — your personal, local-first AI assistant workspace.">
+<meta name="theme-color" content="#ffffff"><meta name="description" content="Megan — your personal AI workspace with private, persistent memory.">
 <title>Megan — Workspace</title><link rel="icon" href="/assets/megan-logo-512.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -19,5 +19,5 @@
 <section class="panel"><div class="panel-title"><div><small>DEVICE CONNECTION</small><h3>Connect your Windows companion</h3></div><span class="tag" id="deviceTag">NOT CONNECTED</span></div><p>Start the Megan companion on your PC, then paste its local access token. The token stays in this browser tab only.</p><div class="connect"><input id="token" type="password" autocomplete="off" placeholder="Paste local companion token" aria-label="Local companion token"><button id="connect">Connect device</button></div><small class="hint" id="hint">Companion address: http://127.0.0.1:8766</small></section>
 <section class="panel chat"><div class="panel-title"><div><small>CONVERSATION</small><h3>Talk to Megan</h3></div><div class="chat-tools"><select id="model" aria-label="Select local model"><option>Discovering models…</option></select><button id="voiceOutput" class="voice-output" type="button" aria-pressed="true" title="Toggle spoken replies">VOICE ON</button><span class="local">● LOCAL RUNTIME</span></div></div><div id="messages" class="messages" aria-live="polite"><div class="message"><span class="msg-icon">M</span><div><b>Megan</b><p>Your workspace is ready. Connect the Windows companion to start chatting with your local OpenJarvis runtime.</p></div></div></div><form id="chat"><textarea id="prompt" rows="1" placeholder="Message Megan…" disabled></textarea><button id="voice" type="button" title="Voice input" disabled>◉</button><button id="send" type="submit" disabled>↑</button></form><div class="chat-foot"><span>ENTER TO SEND · SHIFT + ENTER FOR NEW LINE</span><span>LOCAL MODEL REQUIRED</span></div></section>
 <footer>© 2026 MELYQRA TECH <span>BUILT FOR YOUR DEVICE</span></footer>
-</main></div><script src="/app.js" defer></script>
+</main></div><script type="module" src="/app.js"></script>
 </body></html>
