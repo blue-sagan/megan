@@ -3,8 +3,10 @@ name: Companion tests
 on:
   push:
     branches: [main, "feat/**"]
+    paths: ["companion/**", ".github/workflows/companion-tests.yml"]
   pull_request:
     branches: [main]
+    paths: ["companion/**", ".github/workflows/companion-tests.yml"]
 
 jobs:
   test:
