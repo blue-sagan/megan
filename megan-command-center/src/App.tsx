@@ -78,7 +78,11 @@ function App() {
       fetch('/api/health',{cache:'no-store'}).then(r=>r.json())
     ]);
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
-    if (results[1].status === 'fulfilled') setModels(results[1].value.data || [{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
+    if (results[1].status === 'fulfilled') {
+      const available = results[1].value.data || [{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}];
+      setModels(available);
+      setSelectedModel(current => available.some(model => model.id === current) ? current : 'auto');
+    }
     if (results[2].status === 'fulfilled') setSkills(results[2].value.data || []);
     if (results[3].status === 'fulfilled') setThreads(results[3].value.data || []);
     if (results[4].status === 'fulfilled') setMemories(results[4].value.data || []);
