@@ -25,7 +25,7 @@ Browser -> Cloudflare Worker + static dashboard
 3. Configure a local inference engine, then run `scripts/run-openjarvis.ps1`.
 4. Run `scripts/run-companion.ps1` if you want the Cloudflare dashboard's additional local tools. Copy its one-session token into the dashboard.
 5. Build the native Windows installer with `scripts/build-desktop.ps1` (Node 22.22+, npm 11.19+, Rust/MSVC and WebView2 are also required).
-6. Run the dashboard locally with `npm run dev`, or deploy it with `npm run deploy` after configuring Cloudflare.
+6. From the repository root run `npm install`, then `npm run dev` for local development or `npm run deploy` after configuring Cloudflare.
 
 OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis` rather than copied into Cassie. The Windows setup script installs the OpenJarvis runtime directly from that pinned source. Run `git submodule update --init --recursive` to inspect it.
 
