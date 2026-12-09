@@ -43,3 +43,26 @@ test("static assets keep their own paths instead of being rewritten to the SPA s
   assert.equal(requestedPath, "/styles.css");
   assert.equal(response.headers.get("cache-control"), "public, max-age=300");
 });
+
+test("legacy service worker bootstrap is served without cache so old dashboard shells can be retired", async () => {
+  let requestedPath = "";
+  const response = await worker.fetch(new Request("https://megan.test/sw.js"), {
+    ASSETS: {
+      async fetch(request) {
+        requestedPath = new URL(request.url).pathname;
+        return new Response("/* MEGAN_LEGACY_SW_RETIREMENT */", {
+          headers: {
+            "content-type": "application/javascript; charset=utf-8",
+            "cache-control": "public, max-age=31536000"
+          }
+        });
+      }
+    }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(requestedPath, "/sw.js");
+  assert.match(response.headers.get("content-type") || "", /javascript/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(await response.text(), /MEGAN_LEGACY_SW_RETIREMENT/);
+});

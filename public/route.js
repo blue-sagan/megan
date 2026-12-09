@@ -8,7 +8,7 @@
   if (path !== "/login" && path !== "/app") return;
 
   const script = document.createElement("script");
-  script.src = "/app.js";
+  script.src = "/app.js?v=20261209-sw-retirement";
   script.async = true;
   script.onerror = () => {
     if (path === "/app") {

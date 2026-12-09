@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const routeLoader = readFileSync(new URL("../public/route.js", import.meta.url), "utf8");
+const serviceWorkerRetirement = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 
 test("the root document contains a public landing page and keeps auth outside it", () => {
   const landingStart = html.indexOf('<div id="landingPage"');
@@ -16,14 +18,24 @@ test("the root document contains a public landing page and keeps auth outside it
   assert.doesNotMatch(landing, /googleSignIn|emailForm|emailInput/, "login controls must not appear on the landing page");
   assert.match(html, /<section id="authScreen"[^>]*hidden/, "the authentication screen should be hidden by default");
   assert.match(html, /<div id="appShell"[^>]*hidden/, "the private workspace should be hidden by default");
-  assert.match(html, /<script src="\/route\.js" defer>/, "the small route loader should be the only application bootstrap");
+  assert.match(html, /<script src="\/route\.js\?v=20261209-sw-retirement" defer>/, "the landing page should bypass stale route-loader caches");
   assert.doesNotMatch(html, /<script src="\/app\.js"/, "the public page should not download the workspace bundle");
   assert.doesNotMatch(html, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase/, "the public landing page should not load the auth client");
   assert.match(routeLoader, /path !== "\/login" && path !== "\/app"/, "the workspace bundle should only load on authentication and app routes");
-  assert.match(routeLoader, /script\.src = "\/app\.js"/, "the route loader should load the existing workspace application");
+  assert.match(routeLoader, /script\.src = "\/app\.js\?v=20261209-sw-retirement"/, "the route loader should bypass the cached workspace bundle");
 });
 
 test("Google authentication explicitly offers account selection and returns to Megan", () => {
   assert.match(app, /prompt:\s*["']select_account["']/, "Google should show the account chooser");
   assert.match(app, /redirectTo:\s*window\.location\.origin\s*\+\s*["']\/app["']/, "Google should return to Megan's own workspace origin");
+});
+
+test("the legacy service worker unregisters and clears only Megan's previous shell caches", () => {
+  assert.match(serviceWorkerRetirement, /self\.skipWaiting\(\)/, "the retirement worker should activate immediately");
+  assert.match(serviceWorkerRetirement, /self\.registration\.unregister\(\)/, "the old root-scope worker should unregister itself");
+  assert.match(serviceWorkerRetirement, /melyqra-jarvis-/);
+  assert.match(serviceWorkerRetirement, /megan-shell-/);
+  assert.match(serviceWorkerRetirement, /client\.navigate\(/, "open tabs should reload onto the new application");
+  assert.doesNotMatch(serviceWorkerRetirement, /addEventListener\(["']fetch/, "the retirement worker must not keep intercepting site requests");
+  assert.match(wrangler, /"\/sw\.js"/, "the worker must handle the retirement URL to force no-store headers");
 });
