@@ -101,6 +101,10 @@ def execute_tool(name: str, arguments: dict) -> dict:
         for item in sorted(path.iterdir(), key=lambda entry: (not entry.is_dir(), entry.name.lower())):
             if item.name.startswith("."):
                 continue
+            try:
+                _reject_sensitive_path(item)
+            except PermissionError:
+                continue
             entries.append({
                 "name": item.name,
                 "kind": "directory" if item.is_dir() else "file",
