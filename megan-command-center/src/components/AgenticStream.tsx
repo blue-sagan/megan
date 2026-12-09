@@ -127,6 +127,7 @@ export function AgenticStream({
               <p className="text-sm leading-relaxed text-slate-100 whitespace-pre-line">
                 {msg.content}
               </p>
+              {msg.routing && <div className="mt-2 font-mono text-[9px] tracking-wide text-cyan-400/80">MODEL ROUTE // {msg.routing}</div>}
 
               {/* Collapsible Reasoning Trace */}
               {msg.reasoningSteps && msg.reasoningSteps.length > 0 && (
