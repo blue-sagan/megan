@@ -604,33 +604,95 @@ $("previewVoice").addEventListener("click", async () => {
 async function importGithubSkill(repoUrl, path, branch = "main") {
   return api("/api/skills/import", { method: "POST", body: JSON.stringify({ repo_url: repoUrl, path, branch }) });
 }
+let cachedSkills = [];
+function renderSkills() {
+  const list = $("skillsList");
+  if (!list) return;
+  const query = String($("skillsSearch")?.value || "").trim().toLowerCase();
+  const filtered = cachedSkills.filter((skill) => !query ||
+    [skill.name, skill.description, skill.category].some((value) => String(value || "").toLowerCase().includes(query)));
+  list.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-small";
+    empty.textContent = query ? "No skills match that search." : "No skills are available yet.";
+    list.append(empty);
+    return;
+  }
+  filtered.forEach((skill) => {
+    const row = document.createElement("article");
+    row.className = "skill-item" + (skill.builtin ? " skill-item-builtin" : "");
+    const info = document.createElement("div");
+    info.className = "skill-info";
+    const name = document.createElement("strong");
+    name.textContent = skill.name;
+    const description = document.createElement("p");
+    description.textContent = skill.description || (skill.builtin ? "Shared Megan specialist playbook" : "Imported account skill");
+    const meta = document.createElement("small");
+    meta.className = "skill-meta";
+    meta.textContent = skill.builtin
+      ? (skill.category || "Specialist") + " · Shared default · Available to every account"
+      : (skill.category || "Private skill") + " · Private to this account";
+    info.append(name, description, meta);
+    if (!skill.builtin && /^https:\/\//i.test(skill.source_url || "")) {
+      const source = document.createElement("a");
+      source.href = skill.source_url; source.target = "_blank"; source.rel = "noopener noreferrer";
+      source.textContent = "View source on GitHub ↗";
+      info.append(source);
+    }
+    const controls = document.createElement("div");
+    controls.className = "skill-controls";
+    if (skill.builtin) {
+      const tag = document.createElement("span");
+      tag.className = "skill-shared-chip";
+      tag.textContent = "SHARED · ALWAYS ON";
+      controls.append(tag);
+    } else {
+      const toggleLabel = document.createElement("label");
+      toggleLabel.className = "skill-enabled";
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.checked = Boolean(skill.enabled);
+      toggle.setAttribute("aria-label", "Enable " + skill.name);
+      toggle.addEventListener("change", async () => {
+        toggle.disabled = true;
+        try {
+          await api("/api/skills/" + encodeURIComponent(skill.id), { method: "PATCH", body: JSON.stringify({ enabled: toggle.checked }) });
+          toast(toggle.checked ? "Skill enabled." : "Skill paused.");
+          await loadSkills();
+        } catch (error) { toggle.checked = !toggle.checked; toast(error.message, true); }
+        finally { toggle.disabled = false; }
+      });
+      toggleLabel.append(toggle, document.createTextNode(" Use"));
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "button button-quiet button-small"; remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("Remove " + skill.name + " from your private skill library?")) return;
+        remove.disabled = true;
+        try { await api("/api/skills/" + encodeURIComponent(skill.id), { method: "DELETE" }); await loadSkills(); toast("Skill removed."); }
+        catch (error) { remove.disabled = false; toast(error.message, true); }
+      });
+      controls.append(toggleLabel, remove);
+    }
+    row.append(info, controls);
+    list.append(row);
+  });
+}
 async function loadSkills() {
   const list = $("skillsList");
   if (!list) return;
   try {
     const result = await api("/api/skills");
-    list.replaceChildren();
-    const skills = result.data || [];
-    if (!skills.length) { const empty = document.createElement("p"); empty.className = "empty-small"; empty.textContent = "No skills imported yet. Add a GitHub SKILL.md file to give Megan specialist playbooks."; list.append(empty); }
-    skills.forEach((skill) => {
-      const row = document.createElement("article"); row.className = "skill-item";
-      const info = document.createElement("div"); info.className = "skill-info";
-      const name = document.createElement("strong"); name.textContent = skill.name;
-      const description = document.createElement("p"); description.textContent = skill.description || "Imported GitHub skill";
-      const source = document.createElement("a"); source.href = skill.source_url; source.target = "_blank"; source.rel = "noopener noreferrer"; source.textContent = "View source on GitHub ↗";
-      info.append(name, description, source);
-      const controls = document.createElement("div"); controls.className = "skill-controls";
-      const toggleLabel = document.createElement("label"); toggleLabel.className = "skill-enabled";
-      const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = Boolean(skill.enabled); toggle.setAttribute("aria-label", "Enable " + skill.name);
-      toggle.addEventListener("change", async () => { toggle.disabled = true; try { await api("/api/skills/" + encodeURIComponent(skill.id), { method: "PATCH", body: JSON.stringify({ enabled: toggle.checked }) }); toast(toggle.checked ? "Skill enabled." : "Skill paused."); } catch (error) { toggle.checked = !toggle.checked; toast(error.message, true); } finally { toggle.disabled = false; } });
-      toggleLabel.append(toggle, document.createTextNode(" Use"));
-      const remove = document.createElement("button"); remove.type = "button"; remove.className = "button button-quiet button-small"; remove.textContent = "Remove";
-      remove.addEventListener("click", async () => { if (!window.confirm("Remove " + skill.name + " from your skill library?")) return; remove.disabled = true; try { await api("/api/skills/" + encodeURIComponent(skill.id), { method: "DELETE" }); await loadSkills(); toast("Skill removed."); } catch (error) { remove.disabled = false; toast(error.message, true); } });
-      controls.append(toggleLabel, remove); row.append(info, controls); list.append(row);
-    });
-    setStatus("skillsStatus", skills.length + " GitHub skills in your private library. Enabled skills are matched to relevant tasks.");
+    cachedSkills = result.data || [];
+    renderSkills();
+    const counts = result.counts || {};
+    setStatus("skillsStatus", (counts.platform ?? cachedSkills.filter((s) => s.builtin).length) +
+      " shared specialist skills available to every account; " +
+      (counts.personal ?? cachedSkills.filter((s) => !s.builtin).length) +
+      " private imported skills for this account. Megan selects relevant playbooks automatically.");
   } catch (error) { list.textContent = error.message; setStatus("skillsStatus", error.message, true); }
 }
+$("skillsSearch")?.addEventListener("input", renderSkills);
 const skillsForm = $("skillsForm");
 if (skillsForm) skillsForm.addEventListener("submit", async (event) => {
   event.preventDefault(); const button = $("importSkillButton"); button.disabled = true; setStatus("skillsStatus", "Fetching the public GitHub SKILL.md file…");
