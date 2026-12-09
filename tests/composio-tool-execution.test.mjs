@@ -28,7 +28,7 @@ function buildEnv() {
   };
 }
 
-async function withMocks(t, handler) {
+async function withMocks(t, handler, { protocol = "openai" } = {}) {
   const env = buildEnv();
   const encryptedProviderKey = await encryptSecret("provider-secret", env);
   const state = {
@@ -54,9 +54,9 @@ async function withMocks(t, handler) {
       return new Response(JSON.stringify([{
         provider: "openai",
         display_name: "OpenAI",
-        base_url: "https://api.openai.com/v1",
-        protocol: "openai",
-        model_profiles: { fast: "gpt-4o-mini" },
+        base_url: protocol === "anthropic" ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1",
+        protocol,
+        model_profiles: { fast: protocol === "anthropic" ? "claude-3-5-haiku-latest" : "gpt-4o-mini" },
         encrypted_secret: encryptedProviderKey,
         key_hint: "cret",
         enabled: true
@@ -199,6 +199,23 @@ async function withMocks(t, handler) {
       }), { status: 200 });
     }
 
+    if (url.hostname === "api.anthropic.com" && url.pathname === "/v1/messages") {
+      assert.equal(headers.get("x-api-key"), "provider-secret");
+      assert.equal(headers.get("anthropic-version"), "2023-06-01");
+      state.providerPayload = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        id: "msg_123",
+        model: "claude-3-5-haiku-latest",
+        stop_reason: "tool_use",
+        content: [
+          { type: "text", text: "I have prepared the email. Please review it below." },
+          { type: "tool_use", id: "toolu_123", name: "GMAIL_SEND_EMAIL", input: {
+            to: "customer@example.com", subject: "Your booking", body: "Confirmed"
+          } }
+        ]
+      }), { status: 200 });
+    }
+
     if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && init.method === "POST") {
       return new Response(JSON.stringify([{ id: "conversation-123" }]), { status: 201 });
     }
@@ -243,6 +260,29 @@ test("chat offers only tools for apps with active user connections and requests 
     assert.equal(state.executed, 0, "Megan must not run app actions before the user approves");
     assert.equal(JSON.stringify(data).includes(PROJECT_KEY), false);
   });
+});
+
+test("Anthropic models receive their native Composio tool schema and still require user approval", async (t) => {
+  await withMocks(t, async ({ env, state }) => {
+    const response = await worker.fetch(baseRequest("/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Send a confirmation email to customer@example.com." }],
+        model: "auto"
+      })
+    }), env);
+
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.pending_actions.length, 1);
+    assert.equal(data.pending_actions[0].tool_slug, "GMAIL_SEND_EMAIL");
+    assert.equal(state.providerPayload.tools.length, 1);
+    assert.equal(state.providerPayload.tools[0].name, "GMAIL_SEND_EMAIL");
+    assert.equal(state.providerPayload.tools[0].input_schema.type, "object");
+    assert.deepEqual(state.providerPayload.tool_choice, { type: "auto" });
+    assert.equal(state.executed, 0, "Anthropic tool-use requests also require explicit user approval");
+  }, { protocol: "anthropic" });
 });
 
 test("approval executes only the pending action owned by the signed-in user and redacts returned credentials", async (t) => {
