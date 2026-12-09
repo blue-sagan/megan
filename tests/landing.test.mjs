@@ -106,7 +106,7 @@ test("AI provider setup is a single provider-and-key form with no manual model c
 
 test("authenticated workspace mounts the React command center and forwards only the active Supabase session", () => {
   assert.match(html, /id="commandCenterFrame"/, "the authenticated app should mount the selected command-center dashboard");
-  assert.match(html, /src="\/command-center\//, "the dashboard should load from the integrated React build");
+  assert.match(html, /data-src="\/command-center\//, "the dashboard should lazy-load only after authentication");
   assert.match(app, /dashboard-mode/, "the legacy workspace shell should not remain visible beside the new dashboard");
   assert.match(app, /MEGAN_SESSION/, "the parent auth session should be bridged into the dashboard iframe");
   assert.match(app, /MEGAN_DASHBOARD_READY/, "the dashboard should request its current session when it loads");
