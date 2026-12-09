@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
+import worker, { chooseModelProfile, inferModelProfiles, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
 
@@ -183,4 +183,25 @@ test("Composio app search returns a compact catalog for the signed-in user", asy
     assert.equal(response.status, 200);
     assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("provider models are automatically assigned to task profiles", () => {
+  const profiles = inferModelProfiles([
+    { id: "gpt-4.1" },
+    { id: "gpt-4.1-mini" },
+    { id: "o3" },
+    { id: "gpt-4.1-codex" },
+    { id: "gpt-4o" }
+  ]);
+  assert.equal(profiles.fast, "gpt-4.1-mini");
+  assert.equal(profiles.reasoning, "o3");
+  assert.equal(profiles.coding, "gpt-4.1-codex");
+  assert.equal(profiles.vision, "gpt-4o");
+});
+
+test("provider model assignment uses the available model as a safe fallback", () => {
+  assert.deepEqual(inferModelProfiles([{ id: "provider-default" }]), {
+    fast: "provider-default", reasoning: "provider-default", coding: "provider-default"
+  });
 });
