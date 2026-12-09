@@ -601,7 +601,7 @@ function setupComposioUI() {
     <div class="panel-title"><div><small>APP CONNECTIONS</small><h3>Connect your apps with Composio</h3></div><span class="tag online">COMPOSIO</span></div>
     <p>Composio handles app authorization and stores app tokens. Megan verifies your signed-in account before creating a private connection; app credentials never enter Megan's AI model or database.</p>
     <form id="composioKeyForm" class="provider-form">
-      <label style="grid-column:1/-1">Composio project API key<input id="composioKey" type="password" autocomplete="off" placeholder="Paste Composio project API key"></label>
+      <label id="composioKeyLabel">Composio project API key<input id="composioKey" type="password" autocomplete="off" placeholder="Paste Composio project API key"></label>
       <button id="composioKeySave" type="submit">Save Composio key securely</button>
       <small id="composioKeyStatus" class="hint">Stored in the local operating-system credential vault.</small>
     </form>
