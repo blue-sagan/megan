@@ -160,7 +160,7 @@ async function discoverModels(body) {
   let cursor = "";
   for (let page = 0; page < 20 && models.length < 2000; page++) {
     const endpoint = new URL(baseUrl + "/models");
-    if (cursor) endpoint.searchParams.set("after", cursor);
+    if (cursor) endpoint.searchParams.set(protocol === "anthropic" ? "after_id" : "after", cursor);
     let response;
     try { response = await fetch(endpoint.toString(), { headers, redirect: "error" }); }
     catch { throw new ApiError(502, "Megan could not reach that model provider's model catalogue."); }
