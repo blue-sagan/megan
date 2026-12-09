@@ -7,6 +7,7 @@ import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio } from './utils/jarvisAudio';
+import { ExecutionCenter, type ExecutionJob, type ExecutionDevice } from './components/ExecutionCenter';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -66,6 +67,12 @@ function App() {
   const [composioConfigured, setComposioConfigured] = useState(false);
   const [health, setHealth] = useState<Health>({});
   const [loading, setLoading] = useState(true);
+  const [executionOpen, setExecutionOpen] = useState(false);
+  const [executionJobs, setExecutionJobs] = useState<ExecutionJob[]>([]);
+  const [executionDevices, setExecutionDevices] = useState<ExecutionDevice[]>([]);
+  const [deviceToken, setDeviceToken] = useState('');
+  const [executionBusy, setExecutionBusy] = useState(false);
+  const [executionError, setExecutionError] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -78,7 +85,9 @@ function App() {
       api<{data:Thread[]}>('/api/threads'),
       api<{data:Memory[]}>('/api/memory'),
       api<{configured:boolean}>('/api/composio/status'),
-      fetch('/api/health',{cache:'no-store'}).then(r=>r.json())
+      fetch('/api/health',{cache:'no-store'}).then(r=>r.json()),
+      api<{data:ExecutionJob[]}>('/api/executions'),
+      api<{data:ExecutionDevice[]}>('/api/devices')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -97,6 +106,8 @@ function App() {
     } else setApps([]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[6].status === 'fulfilled') setHealth(results[6].value);
+    if (results[7].status === 'fulfilled') setExecutionJobs(results[7].value.data || []);
+    if (results[8].status === 'fulfilled') setExecutionDevices(results[8].value.data || []);
     setLoading(false);
   }, []);
 
@@ -113,7 +124,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-          setComposioConfigured(false); setHealth({});
+          setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setDeviceToken(''); setExecutionError('');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -261,13 +272,31 @@ function App() {
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const createExecution = useCallback(async (input:any) => {
+    setExecutionBusy(true); setExecutionError('');
+    try { await api('/api/executions',{method:'POST',body:JSON.stringify(input)}); const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]); setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]); }
+    catch(error){setExecutionError(error instanceof Error?error.message:'Could not save task.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const executionAction = useCallback(async (id:string,action:'approve'|'cancel'|'retry') => {
+    setExecutionBusy(true);setExecutionError('');
+    try { await api('/api/executions/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:'{}'});const result=await api<{data:ExecutionJob[]}>('/api/executions');setExecutionJobs(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const enrollDevice = useCallback(async () => {
+    setExecutionBusy(true);setExecutionError('');
+    try {const result=await api<{device:ExecutionDevice;token:string}>('/api/devices/enroll',{method:'POST',body:JSON.stringify({name:'Windows PC',platform:'windows'})});setDeviceToken(result.token);const list=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(list.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Device enrollment failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={()=>setVoiceEnabled(v=>!v)} onOpenPalette={()=>setPaletteOpen(true)} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={()=>setVoiceEnabled(v=>!v)} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
@@ -285,6 +314,7 @@ function App() {
         <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );
 }
