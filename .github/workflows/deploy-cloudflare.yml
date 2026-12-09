@@ -1,14 +1,6 @@
 name: Deploy Jarvis Worker
 
 on:
-  push:
-    branches: [feat/melyqra-jarvis-foundation]
-    paths:
-      - "worker/**"
-      - "web/**"
-      - "wrangler.jsonc"
-      - "package.json"
-      - ".github/workflows/deploy-cloudflare.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +16,7 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
-      - name: Deploy staging Worker
+      - name: Deploy production Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
