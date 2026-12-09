@@ -8,7 +8,7 @@ type Health={version?:string;services?:Record<string,boolean>};
 type Toolkit={slug:string;name:string;description?:string};
 type ProviderInput={provider:string;display_name:string;protocol:string;base_url:string;api_key:string};
 interface Props{
- memories:Memory[];apps:AppItem[];providers:Provider[];skills:Skill[];health:Health;composioConfigured:boolean;composioConfigured:boolean;
+ memories:Memory[];apps:AppItem[];providers:Provider[];skills:Skill[];health:Health;composioConfigured:boolean;
  onAddMemory:(content:string,category:string)=>Promise<void>;onRemoveMemory:(id:string)=>void;onRefresh:()=>void;
  onAddProvider:(input:ProviderInput)=>Promise<void>;onSaveComposioKey:(key:string)=>Promise<void>;onRemoveComposioKey:()=>Promise<void>;
  onSearchApps:(query:string)=>Promise<Toolkit[]>;onConnectApp:(slug:string,alias:string)=>Promise<void>;
