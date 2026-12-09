@@ -14,6 +14,8 @@ type Skill = { id: string; name: string; description?: string; source_url?: stri
 type Thread = { id: string; title: string; updated_at: string };
 type Memory = { id: string; content: string; category: string; importance: number; created_at: string };
 type ConnectedApp = { id: string; alias: string; toolkit: string; status: string };
+type Toolkit = { slug: string; name: string; description?: string };
+type ProviderInput = { provider: string; display_name: string; protocol: string; base_url: string; api_key: string };
 type Health = { ok?: boolean; version?: string; services?: Record<string,boolean> };
 type MessagePayload = { type: string; accessToken?: string; user?: { id?: string; email?: string } };
 
@@ -58,6 +60,7 @@ function App() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [apps, setApps] = useState<ConnectedApp[]>([]);
+  const [composioConfigured, setComposioConfigured] = useState(false);
   const [health, setHealth] = useState<Health>({});
   const [loading, setLoading] = useState(true);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -78,6 +81,8 @@ function App() {
     if (results[2].status === 'fulfilled') setSkills(results[2].value.data || []);
     if (results[3].status === 'fulfilled') setThreads(results[3].value.data || []);
     if (results[4].status === 'fulfilled') setMemories(results[4].value.data || []);
+    if (results[5].status === 'fulfilled') setComposioConfigured(Boolean(results[5].value.configured));
+    else setComposioConfigured(false);
     if (results[5].status === 'fulfilled' && results[5].value.configured) {
       try { const linked = await api<{data:ConnectedApp[]}>('/api/composio/accounts'); setApps(linked.data || []); } catch { setApps([]); }
     } else setApps([]);
@@ -177,6 +182,38 @@ function App() {
     await api('/api/memory/'+encodeURIComponent(id),{method:'DELETE'});
     setMemories(prev=>prev.filter(item=>item.id!==id));
   },[]);
+  const addProvider = useCallback(async (input:ProviderInput) => {
+    await api('/api/providers',{method:'POST',body:JSON.stringify(input)});
+    await loadDashboard();
+  },[loadDashboard]);
+  const saveComposioKey = useCallback(async (key:string) => {
+    await api('/api/composio/key',{method:'POST',body:JSON.stringify({api_key:key})});
+    await loadDashboard();
+  },[loadDashboard]);
+  const removeComposioKey = useCallback(async () => {
+    await api('/api/composio/key',{method:'DELETE'});
+    setComposioConfigured(false);setApps([]);
+  },[]);
+  const searchApps = useCallback(async (query:string) => {
+    const result=await api<{data:Toolkit[]}>('/api/composio/toolkits?search='+encodeURIComponent(query));
+    return result.data||[];
+  },[]);
+  const connectApp = useCallback(async (slug:string,alias:string) => {
+    const result=await api<{redirect_url:string}>('/api/composio/connect',{method:'POST',body:JSON.stringify({toolkit_slug:slug,alias})});
+    window.parent.location.assign(result.redirect_url);
+  },[]);
+  const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
+    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
+    await loadDashboard();
+  },[loadDashboard]);
+  const toggleSkill = useCallback(async (id:string,enabled:boolean) => {
+    await api('/api/skills/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({enabled})});
+    await loadDashboard();
+  },[loadDashboard]);
+  const removeSkill = useCallback(async (id:string) => {
+    await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
+    await loadDashboard();
+  },[loadDashboard]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
@@ -198,7 +235,7 @@ function App() {
             </label>
           </div>
         </div>
-        <RightRail memories={memories} apps={apps} providers={providers} health={health} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard}/>
+        <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
     </div>
