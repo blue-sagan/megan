@@ -16,6 +16,6 @@ Write-Host "CASSIE LOCAL ACCESS TOKEN (copy this into the Jarvis dashboard):" -F
 Write-Host $token -ForegroundColor White
 Write-Host ""
 Write-Host "Starting local companion on 127.0.0.1:8766. Keep this window open." -ForegroundColor Cyan
-Write-Host "Start OpenJarvis separately with: jarvis serve"
+Write-Host "Start OpenJarvis separately with: scripts/run-openjarvis.ps1"
 Write-Host "Do not change the host to 0.0.0.0 or expose port 8766."
 uv run --project "$PSScriptRoot/../companion" uvicorn cassie_companion.app:app --host 127.0.0.1 --port 8766
