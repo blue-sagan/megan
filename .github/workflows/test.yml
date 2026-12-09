@@ -29,7 +29,9 @@ jobs:
           git add public/command-center
           if ! git diff --cached --quiet; then
             git commit -m 'Build Megan command center assets'
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
       - name: Run Worker tests
         run: npm test
