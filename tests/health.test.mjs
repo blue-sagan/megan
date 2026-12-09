@@ -136,7 +136,9 @@ test("Composio callback state is encrypted, signed, short-lived and tamper resis
   const cookie = await signState(secret, payload, env);
   assert.equal(cookie.includes("supabase-access-token"), false);
   assert.deepEqual(await verifyState(secret, cookie, env), payload);
-  const tampered = cookie.slice(0, -1) + (cookie.endsWith("A") ? "B" : "A");
+  const [encodedPayload, signature] = cookie.split(".");
+  const tamperedSignature = (signature.startsWith("A") ? "B" : "A") + signature.slice(1);
+  const tampered = encodedPayload + "." + tamperedSignature;
   assert.equal(await verifyState(secret, tampered, env), null);
 });
 
