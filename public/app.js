@@ -146,13 +146,11 @@ async function handleSession(session) {
   if (activeWorkspaceUserId === session.user?.id) return;
   activeWorkspaceUserId = session.user?.id || null;
 
-  await checkHealth();
-  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadSkills(), loadComposio(), loadVoiceSettings()]);
+  // The authenticated command-center iframe owns workspace data loading.
   const params = new URLSearchParams(location.search);
   if (params.get("composio") === "connected") {
     toast("App connection verified and completed.");
     history.replaceState({}, "", location.pathname);
-    loadComposio();
   } else if (params.get("composio") === "failed") {
     toast("Composio could not verify this connection. Start again from Integrations.", true);
     history.replaceState({}, "", location.pathname);
