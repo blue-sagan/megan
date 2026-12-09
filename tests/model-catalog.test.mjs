@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker.js";
+import worker, { encryptSecret } from "../worker.js";
 
 const KEY = "a".repeat(64);
 const env = {
@@ -61,7 +61,6 @@ test("model catalogue returns every discovered model, including models outside a
     throw new Error("Unexpected fetch: " + url.toString());
   };
   try {
-    const { encryptSecret } = await import("../worker.js");
     storedRow = {
       provider: "custom", display_name: "Custom", base_url: "https://api.example.com/v1",
       protocol: "openai", model_profiles: { fast: "model-alpha", coding: "model-beta" },
@@ -78,6 +77,48 @@ test("model catalogue returns every discovered model, including models outside a
     ]);
     assert.ok(calls.some((call) => call.includes("after=model-beta")));
     assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("clients can explicitly use a selected model even when automatic profiles are empty", async () => {
+  const originalFetch = globalThis.fetch;
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
+      provider: "custom", display_name: "Custom", base_url: "https://api.example.com/v1",
+      protocol: "openai", model_profiles: {}, encrypted_secret: encrypted, enabled: true
+    }]), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_memories") return new Response("[]", { status: 200 });
+    if (url.pathname === "/v1/chat/completions") {
+      const payload = JSON.parse(init.body);
+      assert.equal(payload.model, "my-selected-model");
+      return new Response(JSON.stringify({
+        id: "completion-1",
+        choices: [{ message: { role: "assistant", content: "Selected model works." } }]
+      }), { status: 200 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/chat", {
+      method: "POST",
+      headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Hello" }],
+        model: "custom:my-selected-model"
+      })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.routed.model, "my-selected-model");
+    assert.equal(data.choices[0].message.content, "Selected model works.");
+    assert.equal(calls.some((call) => call.url.pathname === "/v1/chat/completions"), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
