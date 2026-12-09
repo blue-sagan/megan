@@ -7,7 +7,8 @@
 - The Windows companion polls over outbound HTTPS. It does not open an inbound port or expose the PC to the public internet.
 - Device jobs are claimed atomically by a Postgres RPC, scoped to the enrolled device's user.
 - Scheduled jobs are promoted by the Cloudflare Worker cron handler.
-- MCP and Composio remain integration adapters; credentials must stay server-side and tool scopes must be enforced per account.
+- Cloudflare cron promotes due schedules and claims cloud jobs with Postgres row locks.
+- Cloud jobs invoke registered MCP tools or Composio tools using credentials decrypted only inside the Worker. Composio connected accounts are re-checked against the current user before execution.
 
 ## API
 - `POST /api/executions` create a task.
@@ -19,6 +20,8 @@
 - `GET /api/devices` list enrolled devices.
 - `POST /api/devices/enroll` enroll a Windows device; the returned token is displayed only once.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`, `POST /api/agent/jobs/:id/result`.
+- MCP management: `GET/POST /api/mcp/servers`, `DELETE /api/mcp/servers/:id`.
+- Cloud actions: `mcp_tool` accepts `server_id`, `tool_name`, `tool_arguments`; `composio_tool` accepts `tool_slug`, `connected_account_id`, `tool_arguments`.
 
 ## Setup
 1. Apply `supabase/migrations/20261210100000_megan_execution_engine.sql` to the Megan Supabase project.
