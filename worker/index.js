@@ -41,6 +41,8 @@ async function proxySupabase(request, env, url) {
    const responseHeaders=new Headers(upstream.headers);
    responseHeaders.set("cache-control","no-store");
    responseHeaders.delete("access-control-allow-origin");
+   responseHeaders.delete("content-encoding");
+   responseHeaders.delete("content-length");
    return secure(new Response(upstream.body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders}));
  } catch {
    return secure(json({error:"Memory service temporarily unavailable"},502));
