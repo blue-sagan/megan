@@ -48,11 +48,32 @@ async def health(_: None = Depends(require_token)) -> dict[str, Any]:
     }
 
 
+@app.get("/v1/models")
+async def list_models(_: None = Depends(require_token)):
+    """Return models discovered by the local OpenJarvis server."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+            upstream = await client.get(f"{OPENJARVIS_BASE_URL}/v1/models")
+    except httpx.ConnectError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="OpenJarvis is not running on this device.",
+        ) from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="OpenJarvis did not respond in time.") from exc
+
+    if upstream.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Could not list local OpenJarvis models.")
+    return upstream.json()
+
+
 @app.post("/v1/chat/completions")
 async def chat_completions(payload: dict[str, Any], _: None = Depends(require_token)):
     """Forward an OpenAI-compatible chat request to the local OpenJarvis server."""
     if not isinstance(payload.get("messages"), list) or not payload["messages"]:
         raise HTTPException(status_code=400, detail="messages must be a non-empty array")
+    if not isinstance(payload.get("model"), str) or not payload["model"].strip():
+        raise HTTPException(status_code=400, detail="model must be a non-empty string")
     if payload.get("stream") is True:
         raise HTTPException(
             status_code=400,
