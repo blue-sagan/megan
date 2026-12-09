@@ -48,7 +48,13 @@ test("every signed-in account receives the same platform-wide instructions in it
         enabled: true
       }]), { status: 200 });
     }
-    if (url.pathname === "/rest/v1/megan_memories" && method === "GET") return new Response("[]", { status: 200 });
+    if (url.pathname === "/rest/v1/megan_memories" && method === "GET") {
+      const scopedUser = (url.searchParams.get("user_id") || "").replace(/^eq\./, "");
+      return new Response(JSON.stringify([{
+        category: "project",
+        content: "PRIVATE_MEMORY_FOR_" + scopedUser
+      }]), { status: 200 });
+    }
     if (url.pathname === "/rest/v1/megan_messages" && method === "GET") return new Response("[]", { status: 200 });
     if (url.pathname === "/rest/v1/megan_skills" && method === "GET") return new Response("[]", { status: 200 });
     if (url.pathname === "/v1/chat/completions") {
@@ -84,10 +90,16 @@ test("every signed-in account receives the same platform-wide instructions in it
     }
     assert.deepEqual(scopedProviderQueries, ["eq.user-A", "eq.user-B"]);
     assert.equal(prompts.length, 2);
-    assert.equal(prompts[0], prompts[1], "the shared defaults must be identical for all accounts");
-    assert.match(prompts[0], /MANDATORY CONTINUOUS PROJECT EXECUTION/);
-    assert.match(prompts[0], /Do not stop to announce each completed phase/);
-    assert.doesNotMatch(prompts[0], /user-A|user-B/);
+    assert.notEqual(prompts[0], prompts[1], "each account should receive its own private memory context");
+    assert.ok(prompts[0].includes("PRIVATE_MEMORY_FOR_user-A"));
+    assert.doesNotMatch(prompts[0], /PRIVATE_MEMORY_FOR_user-B/);
+    assert.ok(prompts[1].includes("PRIVATE_MEMORY_FOR_user-B"));
+    assert.doesNotMatch(prompts[1], /PRIVATE_MEMORY_FOR_user-A/);
+    for (const prompt of prompts) {
+      assert.ok(prompt.endsWith(MEGAN_DEFAULT_AGENT_INSTRUCTIONS), "shared policy must be the final authoritative prompt section");
+      assert.match(prompt, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
+      assert.match(prompt, /Do not stop to announce each completed phase/);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
