@@ -9,6 +9,6 @@
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/assets/megan-logo.webp", "sizes": "640x640", "type": "image/webp", "purpose": "any" }
   ]
 }
