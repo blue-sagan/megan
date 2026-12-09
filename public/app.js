@@ -99,20 +99,18 @@ async function handleSession(session) {
 
   if (!session) {
     activeWorkspaceUserId = null;
-    if (route === "app") {
-      window.location.replace("/login");
-      return;
+    if (route === "app" || route === "login") {
+      showAuth(route === "app" ? "Sign in to open your private workspace." : "");
+    } else {
+      showLanding();
     }
-    if (route === "login") showAuth();
-    else showLanding();
     return;
   }
 
-  if (route === "login") {
-    window.location.replace("/app");
-    return;
-  }
-  if (route !== "app") {
+  // Do not bounce between /login and /app while Supabase restores or refreshes
+  // a session. Update the visible route in place once authentication is known.
+  if (route === "login") history.replaceState({}, "", "/app");
+  if (route !== "app" && route !== "login") {
     showLanding();
     return;
   }
@@ -175,11 +173,12 @@ async function init() {
       handleSession(nextSession);
     });
   } catch (error) {
-    if (currentRoute() === "app") {
-      window.location.replace("/login");
-      return;
+    const route = currentRoute();
+    if (route === "app" || route === "login") {
+      showAuth(error.message);
+    } else {
+      showLanding(error.message);
     }
-    showAuth(error.message);
   }
 }
 $("googleSignIn").addEventListener("click", async () => {
@@ -207,7 +206,8 @@ $("signOut").addEventListener("click", async () => {
   currentThreadId = null;
   chatHistory = [];
   activeWorkspaceUserId = null;
-  window.location.replace("/login");
+  history.replaceState({}, "", "/login");
+  showAuth();
 });
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => showView(button.dataset.view));
