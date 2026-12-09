@@ -99,6 +99,7 @@ test("AI provider setup is a single provider-and-key form with no manual model c
   assert.doesNotMatch(form, /profileFast|profileReasoning|profileCoding|profileVision|discoverModels|providerId|providerProtocol|providerUrl/,
     "users must not manually enter provider metadata or model profiles");
   assert.match(form, /Connect provider/, "the form should have one clear connect action");
-  assert.match(app, /discoverModels\(/, "Megan should discover models automatically during connection");
-  assert.match(app, /model_profiles/, "Megan should assign task profiles automatically");
+  assert.match(app, /\/api\/providers/, "the form should connect through the provider API");
+  assert.match(worker, /discoverModels\(\{ base_url: baseUrl, api_key: apiKey, protocol \}\)/, "Megan should discover models automatically during connection");
+  assert.match(worker, /inferModelProfiles\(discoveredModels\)/, "Megan should assign task profiles automatically");
 });
