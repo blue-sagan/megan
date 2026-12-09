@@ -157,6 +157,12 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
     const rows = await dbRequest(env, auth, "megan_execution_devices?select=id,name,platform,status,last_seen_at,created_at&user_id=eq." + userId + "&order=created_at.desc");
     return json({ data: rows || [] });
   }
+  const revokeDevice = path.match(/^\\/api\\/devices\\/([0-9a-f-]+)$/i);
+  if (revokeDevice && request.method === "DELETE") {
+    if (!uuid(revokeDevice[1])) apiError(ApiError, 400, "Invalid device ID.");
+    await dbRequest(env, auth, "megan_execution_devices?id=eq." + revokeDevice[1] + "&user_id=eq." + userId, { method: "PATCH", body: { status: "revoked" } });
+    return json({ ok: true });
+  }
   if (path === "/api/devices/enroll" && request.method === "POST") {
     const body = await request.json();
     const name = String(body.name || "Windows PC").trim().slice(0, 80);
