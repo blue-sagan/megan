@@ -65,15 +65,19 @@ if (Test-Path $capabilityPath) {
     [System.IO.File]::WriteAllText($capabilityPath, $capability, $utf8NoBom)
 }
 
-$sourceFiles = Get-ChildItem (Join-Path $frontend "src") -Recurse -File -Include *.tsx,*.ts
-foreach ($file in $sourceFiles) {
-    $source = Get-Content $file.FullName -Raw
-    $branded = $source -creplace "OpenJarvis", "Melyqra Jarvis"
-    if ($branded -cne $source) {
-        [System.IO.File]::WriteAllText($file.FullName, $branded, $utf8NoBom)
-    }
+$brandTargets = @(
+    @{ Path = "src/components/SetupScreen.tsx"; Old = "`n            OpenJarvis`n"; New = "`n            Melyqra Jarvis`n" },
+    @{ Path = "src/components/Layout.tsx"; Old = "Cannot reach OpenJarvis backend"; New = "Cannot reach local AI backend" },
+    @{ Path = "src/pages/SettingsPage.tsx"; Old = "Choose how OpenJarvis looks"; New = "Choose how Melyqra Jarvis looks" },
+    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "`n        OpenJarvis`n"; New = "`n        Melyqra Jarvis`n" },
+    @{ Path = "src/pages/GetStartedPage.tsx"; Old = "`n          OpenJarvis Desktop`n"; New = "`n          Melyqra Jarvis Desktop`n" }
+)
+foreach ($target in $brandTargets) {
+    $path = Join-Path (Join-Path $frontend "src") $target.Path
+    $source = Get-Content $path -Raw
+    $branded = $source.Replace($target.Old, $target.New)
+    if ($branded -cne $source) { [System.IO.File]::WriteAllText($path, $branded, $utf8NoBom) }
 }
-
 Write-Host "Installing upstream desktop dependencies…" -ForegroundColor Cyan
 Push-Location $frontend
 try {
