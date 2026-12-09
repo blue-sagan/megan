@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import worker, { chooseModelProfile, inferModelProfiles, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
+import worker, { chooseModelProfile, inferModelProfiles, providerFailureMessage, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
 
@@ -245,4 +245,18 @@ test("connecting a provider discovers its models and saves automatic task profil
     assert.equal(data.provider.model_profiles.fast, "gpt-4.1-mini");
     assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("provider failures surface safe upstream status and message without leaking credentials", async () => {
+  const message = providerFailureMessage(401, JSON.stringify({
+    error: { message: "Invalid API key sk-apx-abcdefghijklmnop" }
+  }));
+  assert.match(message, /HTTP 401/);
+  assert.match(message, /Invalid API key/);
+  assert.doesNotMatch(message, /sk-apx/);
+});
+
+test("provider failures fall back to status when upstream body is not JSON", () => {
+  assert.equal(providerFailureMessage(503, "<html>upstream unavailable</html>"), "The AI provider returned HTTP 503. Check its status and try again.");
 });
