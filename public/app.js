@@ -339,7 +339,7 @@ function appendMessage(role, content, meta = "") {
     item.append(note);
   }
   container.append(item);
-  if (role === "assistant") { const speak = document.createElement("button"); speak.type = "button"; speak.className = "button button-quiet button-small"; speak.textContent = "▶ Speak"; speak.addEventListener("click", async () => { speak.disabled = true; try { await speakText(content); } catch (error) { toast(error.message, true); } finally { speak.disabled = false; } }); item.append(speak); }
+  if (role === "assistant") { const speak = document.createElement("button"); speak.type = "button"; speak.className = "button button-quiet button-small"; speak.textContent = "▶ Speak"; speak.addEventListener("click", async () => { speak.disabled = true; try { await speakText(content); } catch (error) { toast(error.message, true); } finally { speak.disabled = false; } }); item.append(speak); if ($("autoSpeak")?.checked) speakText(content).catch((error) => toast(error.message, true)); }
   container.scrollTop = container.scrollHeight;
 }
 function renderWelcome() {
@@ -453,54 +453,96 @@ $("chatInput").addEventListener("keydown", (event) => {
   }
 });
 
-async function loadVoiceSettings() {
-  try {
-    const result = await api("/api/voice/settings");
-    const settings = result.settings;
-    if (settings) {
-      $("voiceProvider").value = settings.provider || "custom";
-      $("voiceUrl").value = settings.base_url || "";
-      $("voiceModel").value = settings.model || "";
-      $("voiceId").value = settings.voice || "";
-      $("voiceKey").placeholder = "Saved securely · key ending " + (settings.key_hint || "••••");
-      $("voiceKey").required = false;
-      setStatus("voiceStatus", "Voice provider connected. Save a new key only when rotating credentials.");
-    }
-  } catch (error) { setStatus("voiceStatus", error.message, true); }
+function readVoicePreferences() {
+  try { return JSON.parse(localStorage.getItem("megan.voice.preferences") || "{}"); }
+  catch { return {}; }
 }
-$("voiceForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("saveVoice");
-  button.disabled = true;
-  try {
-    const result = await api("/api/voice/settings", {method:"POST",body:JSON.stringify({
-      provider:$("voiceProvider").value,base_url:$("voiceUrl").value.trim(),model:$("voiceModel").value.trim(),
-      voice:$("voiceId").value.trim(),api_key:$("voiceKey").value.trim()
-    })});
-    $("voiceKey").value = "";
-    $("voiceKey").required = false;
-    $("voiceKey").placeholder = "Saved securely · key ending " + (result.settings.key_hint || "••••");
-    setStatus("voiceStatus", "Voice engine saved securely. Use Preview voice to test it.");
-  } catch (error) { setStatus("voiceStatus", error.message, true); }
-  finally { button.disabled = false; }
-});
-async function speakText(text) {
-  const response = await fetch("/api/voice/speech", {
-    method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+(await supabaseClient.auth.getSession()).data.session.access_token},
-    body:JSON.stringify({input:text.slice(0,6000)})
+function saveVoicePreferences() {
+  const preferences = {
+    voiceURI: $("voiceSelect").value,
+    rate: Number($("voiceRate").value || 1),
+    pitch: Number($("voicePitch").value || 1),
+    autoSpeak: $("autoSpeak").checked
+  };
+  try { localStorage.setItem("megan.voice.preferences", JSON.stringify(preferences)); }
+  catch { /* Voice still works for this session when storage is unavailable. */ }
+  return preferences;
+}
+function refreshBuiltInVoices() {
+  const select = $("voiceSelect");
+  if (!select || !("speechSynthesis" in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  const saved = readVoicePreferences();
+  const previous = saved.voiceURI || select.value;
+  select.replaceChildren();
+  const systemOption = document.createElement("option");
+  systemOption.value = "";
+  systemOption.textContent = "System default";
+  select.append(systemOption);
+  voices.slice().sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name)).forEach((voice) => {
+    const option = document.createElement("option");
+    option.value = voice.voiceURI;
+    option.textContent = voice.name + " · " + voice.lang + (voice.default ? " · default" : "");
+    select.append(option);
   });
-  if (!response.ok) { const error = await response.json().catch(()=>({})); throw new Error(error.error || "Speech generation failed."); }
-  const blob = await response.blob();
-  const audioUrl = URL.createObjectURL(blob);
-  const audio = new Audio(audioUrl);
-  audio.onended = () => URL.revokeObjectURL(audioUrl);
-  await audio.play();
+  if ([...select.options].some((option) => option.value === previous)) {
+    select.value = previous;
+  } else {
+    const preferred = voices.find((voice) => /^en-GB/i.test(voice.lang) && /male|daniel|george|david|arthur|james|ryan|oliver/i.test(voice.name)) || voices.find((voice) => /^en-GB/i.test(voice.lang)) || voices.find((voice) => /^en/i.test(voice.lang));
+    select.value = preferred?.voiceURI || "";
+  }
+}
+function loadVoiceSettings() {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    setStatus("voiceStatus", "Built-in speech is not supported by this browser. Try an up-to-date Chrome or Edge browser.", true);
+    $("previewVoice").disabled = true;
+    return;
+  }
+  const saved = readVoicePreferences();
+  $("voiceRate").value = String(saved.rate || 1);
+  $("voicePitch").value = String(saved.pitch || 1);
+  $("autoSpeak").checked = Boolean(saved.autoSpeak);
+  refreshBuiltInVoices();
+  window.speechSynthesis.onvoiceschanged = refreshBuiltInVoices;
+  setStatus("voiceStatus", "Ready · voices are supplied by your device. No API key or external voice server is needed.");
+}
+$("voiceForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveVoicePreferences();
+  setStatus("voiceStatus", "Voice preferences saved on this device.");
+});
+$("voiceSelect").addEventListener("change", saveVoicePreferences);
+$("voiceRate").addEventListener("change", saveVoicePreferences);
+$("voicePitch").addEventListener("change", saveVoicePreferences);
+$("autoSpeak").addEventListener("change", saveVoicePreferences);
+async function speakText(text) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    throw new Error("Built-in speech is not supported by this browser.");
+  }
+  const preferences = saveVoicePreferences();
+  const utterance = new SpeechSynthesisUtterance(String(text || "").slice(0, 6000));
+  const voices = window.speechSynthesis.getVoices();
+  const voice = voices.find((item) => item.voiceURI === preferences.voiceURI);
+  if (voice) utterance.voice = voice;
+  utterance.rate = Math.min(1.5, Math.max(0.7, preferences.rate));
+  utterance.pitch = Math.min(1.5, Math.max(0.7, preferences.pitch));
+  utterance.lang = voice?.lang || "en-GB";
+  window.speechSynthesis.cancel();
+  await new Promise((resolve, reject) => {
+    utterance.onend = resolve;
+    utterance.onerror = (event) => reject(new Error(event.error === "not-allowed"
+      ? "Your browser blocked speech. Press Preview voice once to enable it."
+      : "The selected device voice could not speak this message."));
+    window.speechSynthesis.speak(utterance);
+  });
 }
 $("previewVoice").addEventListener("click", async () => {
   const button = $("previewVoice");
   button.disabled = true;
-  try { await speakText("Good evening. All systems are online. I am ready when you are."); setStatus("voiceStatus","Voice preview playing."); }
-  catch (error) { setStatus("voiceStatus",error.message,true); }
+  try {
+    await speakText("Good evening. All systems are online. I am ready when you are.");
+    setStatus("voiceStatus", "Voice preview completed.");
+  } catch (error) { setStatus("voiceStatus", error.message, true); }
   finally { button.disabled = false; }
 });
 

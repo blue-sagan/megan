@@ -207,3 +207,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.voice-toggle{flex-direction:row!important;align-items:center;gap:10px!important;padding:8px 0}.voice-toggle input{width:auto!important;accent-color:#6dd6ff}

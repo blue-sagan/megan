@@ -7,9 +7,9 @@
   <meta name="description" content="Megan — your adaptive AI workspace.">
   <title>Megan AI — Melyqra Tech</title>
   <link rel="icon" href="/megan-logo.webp" type="image/webp">
-  <link rel="stylesheet" href="/styles.css?v=20261209-sw-retirement">
+  <link rel="stylesheet" href="/styles.css?v=20261210-built-in-voices">
   <script src="/retire-sw.js?v=20261209-sw-retirement" defer></script>
-  <script src="/route.js?v=20261209-sw-retirement" defer></script>
+  <script src="/route.js?v=20261210-built-in-voices" defer></script>
 </head>
 <body>
   <div class="ambient ambient-a"></div>
@@ -220,18 +220,17 @@
         <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h1>Connect your AI providers.</h1><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
 
         <div class="panel">
-          <div class="panel-heading"><div><span class="panel-kicker">MEGAN VOICE</span><h3>Open-source Jarvis voice</h3></div><span class="status-badge">TTS ENGINE</span></div>
-          <p class="muted">Connect a self-hosted Kokoro, Piper, or OpenVoice service that exposes the OpenAI-compatible speech endpoint.</p>
+          <div class="panel-heading"><div><span class="panel-kicker">MEGAN VOICE</span><h3>Built-in voices</h3></div><span class="status-badge">ON-DEVICE</span></div>
+          <p class="muted">Choose a voice already installed in your browser or operating system. Megan speaks directly on your device — no TTS server, model ID, account or API key to configure.</p>
           <form id="voiceForm" class="form-grid">
-            <label>Engine<select id="voiceProvider"><option value="kokoro">Kokoro (recommended)</option><option value="piper">Piper</option><option value="openvoice">OpenVoice</option><option value="custom">Other compatible TTS</option></select></label>
-            <label>Model ID<input id="voiceModel" required value="kokoro" placeholder="kokoro"></label>
-            <label class="full-field">HTTPS API base URL<input id="voiceUrl" type="url" required placeholder="https://your-tts-host/v1"></label>
-            <label>Voice ID<input id="voiceId" required value="am_onyx" placeholder="am_onyx"></label>
-            <label>API key / bearer token<input id="voiceKey" type="password" required autocomplete="off" placeholder="Provider access key"></label>
-            <div class="form-actions full-field"><button id="saveVoice" class="button button-primary" type="submit">Save voice securely</button><button id="previewVoice" class="button button-quiet" type="button">Preview voice</button></div>
+            <label class="full-field">Voice<select id="voiceSelect"><option value="">Loading device voices…</option></select></label>
+            <label>Speech speed<select id="voiceRate"><option value="0.85">Slow</option><option value="0.95">Relaxed</option><option value="1" selected>Natural</option><option value="1.1">Fast</option><option value="1.2">Faster</option></select></label>
+            <label>Voice pitch<select id="voicePitch"><option value="0.85">Low</option><option value="0.95">Warm</option><option value="1" selected>Natural</option><option value="1.1">Bright</option><option value="1.2">High</option></select></label>
+            <label class="full-field voice-toggle"><input id="autoSpeak" type="checkbox"> Automatically speak Megan's replies</label>
+            <div class="form-actions full-field"><button id="saveVoice" class="button button-primary" type="submit">Save voice preferences</button><button id="previewVoice" class="button button-quiet" type="button">Preview voice</button></div>
           </form>
           <p id="voiceStatus" class="status-line" aria-live="polite"></p>
-          <p class="fine-print">Kokoro model weights are Apache-2.0. Piper voice-model licences vary by voice; check the selected voice's licence. The API key is encrypted by Megan and never stored in browser storage.</p>
+          <p class="fine-print">Available voices depend on your device and browser. Some systems download additional voices in their language settings. Your voice choice and speech controls stay on this device.</p>
         </div>
 
         <div class="settings-grid">
