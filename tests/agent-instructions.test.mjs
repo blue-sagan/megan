@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker, { encryptSecret } from "../worker.js";
+import {
+  MEGAN_DEFAULT_AGENT_INSTRUCTIONS,
+  MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION
+} from "../agent-instructions.js";
+
+const KEY = "c".repeat(64);
+
+test("the platform default includes continuous end-to-end project execution", () => {
+  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-10.1");
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Do not stop to announce each completed phase/);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /one consolidated report/);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Keep every user's memories.*isolated/);
+});
+
+test("every signed-in account receives the same platform-wide instructions in its chat system prompt", async () => {
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: KEY
+  };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const prompts = [];
+  const scopedProviderQueries = [];
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method || "GET";
+    if (url.pathname === "/auth/v1/user") {
+      const token = new Headers(init.headers).get("authorization") || "";
+      const userId = token.endsWith("account-A") ? "user-A" : "user-B";
+      return new Response(JSON.stringify({ id: userId }), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_model_credentials" && method === "GET") {
+      scopedProviderQueries.push(url.searchParams.get("user_id"));
+      return new Response(JSON.stringify([{
+        provider: "openai",
+        display_name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        protocol: "openai",
+        model_profiles: { fast: "fast-model" },
+        encrypted_secret: encrypted,
+        key_hint: "alue",
+        enabled: true
+      }]), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_memories" && method === "GET") return new Response("[]", { status: 200 });
+    if (url.pathname === "/rest/v1/megan_messages" && method === "GET") return new Response("[]", { status: 200 });
+    if (url.pathname === "/rest/v1/megan_skills" && method === "GET") return new Response("[]", { status: 200 });
+    if (url.pathname === "/v1/chat/completions") {
+      const payload = JSON.parse(init.body);
+      prompts.push(payload.messages.find((item) => item.role === "system").content);
+      return new Response(JSON.stringify({
+        id: "completion-" + prompts.length,
+        choices: [{ message: { role: "assistant", content: "I have reviewed your request." } }]
+      }), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_conversations" && method === "POST") {
+      return new Response(JSON.stringify([{ id: "conversation-" + prompts.length }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/megan_messages" && method === "POST") return new Response(null, { status: 204 });
+    if (url.pathname === "/rest/v1/megan_conversations" && method === "PATCH") return new Response(null, { status: 204 });
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+
+  try {
+    for (const account of ["account-A", "account-B"]) {
+      const response = await worker.fetch(new Request("https://megan.test/api/chat", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + account,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: "Help me with my project." }],
+          model: "auto"
+        })
+      }), env);
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(scopedProviderQueries, ["eq.user-A", "eq.user-B"]);
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[0], prompts[1], "the shared defaults must be identical for all accounts");
+    assert.match(prompts[0], /MANDATORY CONTINUOUS PROJECT EXECUTION/);
+    assert.match(prompts[0], /Do not stop to announce each completed phase/);
+    assert.doesNotMatch(prompts[0], /user-A|user-B/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
