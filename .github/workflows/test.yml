@@ -2,7 +2,7 @@ name: Megan checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, '**']
   pull_request:
     branches: [main]
 
@@ -35,5 +35,7 @@ jobs:
           fi
       - name: Run Worker tests
         run: npm test
+      - name: Check Megan browser app syntax
+        run: node --check public/app.js
       - name: Validate Worker deployment bundle
         run: npx wrangler deploy --dry-run
