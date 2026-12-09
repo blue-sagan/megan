@@ -49,6 +49,7 @@ test("worker fallback bundle includes API provider settings and memory module", 
   assert.match(await app.text(), /Talk to Megan/);
   const script = await worker.fetch(request("/app.js"), {});
   assert.match(await script.text(), /MODEL SETTINGS/);
+  assert.match(await script.text(), /Connect your apps with Composio/);
   const memory = await worker.fetch(request("/memory-utils.js"), {});
   assert.equal(memory.status, 200);
   assert.match(memory.headers.get("content-type"), /javascript/);
