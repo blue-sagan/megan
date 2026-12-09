@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import uuid
 from typing import Any
 
@@ -13,11 +14,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from .approvals import consume_pending, create_pending
 from .desktop import execute_tool
 from .security import allowed_origins, is_loopback_host, token_is_valid
-from . import providers
+from . import providers, composio
 
 logger = logging.getLogger("cassie.companion")
 TOKEN = os.getenv("CASSIE_API_TOKEN", "")
 OPENJARVIS_BASE_URL = os.getenv("OPENJARVIS_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+SUPABASE_URL = os.getenv("MEGAN_SUPABASE_URL", "https://izikbvbjndjviljentqs.supabase.co").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("MEGAN_SUPABASE_ANON_KEY", "sb_publishable_WhFgP785jivq6l3Rhcxi9Q_iUXC-rWF")
+COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1"
 
 SYSTEM_PROMPT = """You are Melyqra Jarvis, the personal AI assistant created by Melyqra Tech.
 Be clear, useful, calm, and proactive. You run locally through OpenJarvis.
@@ -165,6 +169,64 @@ async def _request_openjarvis(method: str, path: str, payload: dict | None = Non
     return upstream.json()
 
 
+async def _composio_request(method: str, path: str, params=None, payload=None):
+    api_key = composio.get_project_key()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Add your Composio project API key in Integrations first.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            response = await client.request(
+                method,
+                COMPOSIO_BASE_URL + path,
+                params=params,
+                json=payload,
+                headers={"x-api-key": api_key, "Content-Type": "application/json"},
+            )
+        if response.status_code >= 400:
+            logger.warning("Composio request failed: %s %s", method, path)
+            raise HTTPException(status_code=502, detail="Composio rejected the request. Check the project key and app configuration.")
+        return response.json()
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Composio did not respond in time.") from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Could not reach Composio.") from exc
+
+
+async def _verified_supabase_user(access_token: str) -> dict:
+    if not access_token:
+        raise HTTPException(status_code=401, detail="Sign in to Megan before connecting an app.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+            response = await client.get(
+                SUPABASE_URL + "/auth/v1/user",
+                headers={"apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + access_token},
+            )
+        if response.status_code != 200:
+            raise HTTPException(status_code=401, detail="Your Megan sign-in has expired. Sign in again.")
+        user = response.json()
+        if not user.get("id"):
+            raise HTTPException(status_code=401, detail="Megan could not verify your account.")
+        return user
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Could not verify your Megan account.") from exc
+
+
+async def _composio_auth_config(toolkit_slug: str) -> str:
+    slug = toolkit_slug.strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,63}", slug):
+        raise HTTPException(status_code=400, detail="Enter a valid Composio toolkit slug, such as gmail or github.")
+    data = await _composio_request("GET", "/auth_configs", params={"toolkit_slug": slug, "limit": 200})
+    items = data.get("items") or []
+    config = next((item for item in items if item.get("status") == "ENABLED"), None)
+    if config and config.get("id"):
+        return config["id"]
+    created = await _composio_request("POST", "/auth_configs", payload={"toolkit": {"slug": slug}})
+    config = created.get("auth_config") or created
+    if not config.get("id"):
+        raise HTTPException(status_code=502, detail="Composio did not return an app authentication configuration.")
+    return config["id"]
+
+
 def _public_arguments(arguments: dict) -> dict:
     visible = dict(arguments)
     if isinstance(visible.get("content"), str) and len(visible["content"]) > 300:
@@ -292,6 +354,61 @@ async def health(_: None = Depends(require_token)) -> dict[str, Any]:
         "runtime": "OpenJarvis",
         "version": "0.2.0",
     }
+
+
+@app.get("/composio/status")
+async def composio_status(_: None = Depends(require_token)):
+    return {"configured": composio.is_configured()}
+
+
+@app.post("/composio/key")
+async def save_composio_key(payload: dict[str, Any], _: None = Depends(require_token)):
+    try:
+        composio.save_project_key(str(payload.get("api_key", "")))
+        return {"ok": True, "configured": True}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Composio credential storage failed")
+        raise HTTPException(status_code=503, detail="Secure Composio credential storage is unavailable.") from exc
+
+
+@app.post("/composio/connect")
+async def connect_composio_app(payload: dict[str, Any], _: None = Depends(require_token)):
+    user = await _verified_supabase_user(str(payload.get("supabase_access_token", "")))
+    toolkit_slug = str(payload.get("toolkit_slug", "")).strip().lower()
+    auth_config_id = await _composio_auth_config(toolkit_slug)
+    body = {
+        "auth_config_id": auth_config_id,
+        "user_id": user["id"],
+        "alias": str(payload.get("alias") or toolkit_slug)[:120],
+        "callback_url": "https://megan.melyqratech.site/app/?composio=connected",
+    }
+    data = await _composio_request("POST", "/connected_accounts/link", payload=body)
+    if not data.get("redirect_url"):
+        raise HTTPException(status_code=502, detail="Composio did not return an app authorization link.")
+    return {"redirect_url": data["redirect_url"], "expires_at": data.get("expires_at"), "connected_account_id": data.get("connected_account_id")}
+
+
+@app.post("/composio/accounts")
+async def list_composio_accounts(payload: dict[str, Any], _: None = Depends(require_token)):
+    user = await _verified_supabase_user(str(payload.get("supabase_access_token", "")))
+    data = await _composio_request(
+        "GET", "/connected_accounts",
+        params=[("user_ids", user["id"]), ("limit", 100), ("order_by", "created_at"), ("order_direction", "desc")],
+    )
+    safe_items = []
+    for item in data.get("items") or []:
+        toolkit = item.get("toolkit") or {}
+        safe_items.append({
+            "id": item.get("id"),
+            "toolkit": toolkit.get("slug", "app"),
+            "alias": item.get("alias"),
+            "status": item.get("status"),
+            "created_at": item.get("created_at"),
+            "status_reason": item.get("status_reason"),
+        })
+    return {"data": safe_items}
 
 
 @app.get("/providers")
