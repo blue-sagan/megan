@@ -36,7 +36,7 @@ test("workspace uses a glowing Megan orb instead of a broken logo tile", async (
   assert.doesNotMatch(html, /orb-glyph/);
   const styles = await worker.fetch(request("/styles.css"), {});
   const css = await styles.text();
-  assert.match(css, /\.orb-core[^{]*\{[^}]*animation:[^}]*orb-glow/s);
+  assert.match(css, /\.orb-logo[^{]*\{[^}]*animation:orb-glow/s);
   assert.match(css, /@keyframes orb-glow/);
   assert.match(css, /\.orb-logo/);
 });
