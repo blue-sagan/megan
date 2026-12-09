@@ -23,7 +23,7 @@ Tables used:
 - `megan_conversations` and `megan_messages` — persisted chat history.
 - `megan_composio_connections` — connection metadata.
 
-The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment.
+The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment. Legacy MCP storage is retained but is no longer exposed or used; Composio is the only app-connection layer.
 
 Google is enabled under Supabase **Authentication → Providers → Google**. Keep its client ID/secret aligned with the Google OAuth client and use this authorized redirect URI in Google Cloud:
 
@@ -58,7 +58,7 @@ Composio is the only app-connection provider. Add `COMPOSIO_API_KEY` as a Cloudf
 https://megan.melyqratech.site/api/composio/callback
 ```
 
-After setting that URL in Composio, set the Worker variable `COMPOSIO_VERIFIER_CONFIGURED=true`. The verifier uses a short-lived, encrypted and signed HttpOnly state cookie, calls Composio's `complete_auth` endpoint with the verified Supabase user ID, and stores only the connected-account metadata under that user's RLS policy. Connections remain disabled until both the project key and verifier configuration are present.
+Enable the callback verifier in your Composio project settings. Keep `COMPOSIO_VERIFIER_CONFIGURED=true` on the Worker after that setup. The verifier uses a short-lived, encrypted and signed HttpOnly state cookie, calls Composio's `complete_auth` endpoint with the verified Supabase user ID, and stores only connected-account metadata under that user's RLS policy. In Megan, open **App connections**, search for an app, select its toolkit, and authorize it. Megan lists the connected apps under your account.
 
 ## Worker configuration
 
