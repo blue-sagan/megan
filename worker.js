@@ -748,25 +748,7 @@ async function chatApi(request, env) {
     output.choices[0].message.content = assistantContent;
   }
   let conversationId = null;
-      let historySaved = false;
-      try {
-        conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model);
-        historySaved = true;
-      } catch { conversationId = body.conversation_id || null; }
-      return json({
-        choices: [{ index: 0, message: { role: "assistant", content: assistantContent } }],
-        thread_id: conversationId,
-        history_saved: historySaved,
-        applied_skills: selectedSkills.map((skill) => ({ id: skill.id, name: skill.name, builtin: Boolean(skill.builtin) })),
-        routed: { provider: selected.provider, profile, model },
-        pending_actions: pendingActions,
-        composio_warning: composioWarning || null
-      });
-    }
-    output = responseData;
-    assistantContent = contentText(modelMessage && modelMessage.content);
-  }
-  let conversationId = null;
+
   let historySaved = false;
   try {
     conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model);
