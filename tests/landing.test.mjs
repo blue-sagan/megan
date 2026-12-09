@@ -7,6 +7,7 @@ const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const routeLoader = readFileSync(new URL("../public/route.js", import.meta.url), "utf8");
 const serviceWorkerRetirement = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const serviceWorkerUpdater = readFileSync(new URL("../public/retire-sw.js", import.meta.url), "utf8");
 
 test("the root document contains a public landing page and keeps auth outside it", () => {
   const landingStart = html.indexOf('<div id="landingPage"');
@@ -18,6 +19,7 @@ test("the root document contains a public landing page and keeps auth outside it
   assert.doesNotMatch(landing, /googleSignIn|emailForm|emailInput/, "login controls must not appear on the landing page");
   assert.match(html, /<section id="authScreen"[^>]*hidden/, "the authentication screen should be hidden by default");
   assert.match(html, /<div id="appShell"[^>]*hidden/, "the private workspace should be hidden by default");
+  assert.match(html, /<script src="\/retire-sw\.js\?v=20261209-sw-retirement" defer>/, "the landing page should check for legacy service workers");
   assert.match(html, /<script src="\/route\.js\?v=20261209-sw-retirement" defer>/, "the landing page should bypass stale route-loader caches");
   assert.doesNotMatch(html, /<script src="\/app\.js"/, "the public page should not download the workspace bundle");
   assert.doesNotMatch(html, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase/, "the public landing page should not load the auth client");
@@ -38,4 +40,9 @@ test("the legacy service worker unregisters and clears only Megan's previous she
   assert.match(serviceWorkerRetirement, /client\.navigate\(/, "open tabs should reload onto the new application");
   assert.doesNotMatch(serviceWorkerRetirement, /addEventListener\(["']fetch/, "the retirement worker must not keep intercepting site requests");
   assert.match(wrangler, /"\/sw\.js"/, "the worker must handle the retirement URL to force no-store headers");
+});
+
+test("new pages immediately request an update for an existing root-scope service worker", () => {
+  assert.match(serviceWorkerUpdater, /getRegistration\(["']\/["']\)/);
+  assert.match(serviceWorkerUpdater, /registration\.update\(\)/);
 });
