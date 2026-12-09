@@ -3,9 +3,9 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cassie-companion"
-version = "0.1.0"
-description = "Secure loopback companion bridge for Melyqra Jarvis"
+name = "megan-companion"
+version = "0.2.0"
+description = "Secure loopback Windows companion bridge for Megan AI"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1",
