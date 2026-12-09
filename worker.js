@@ -27,7 +27,7 @@ function secureHeaders(headers) {
   headers.set("referrer-policy", "strict-origin-when-cross-origin");
   headers.set("x-frame-options", "DENY");
   headers.set("permissions-policy", "camera=(), geolocation=(), microphone=(self)");
-  headers.set("content-security-policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://*.supabase.co; form-action 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+  headers.set("content-security-policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co; form-action 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   return headers;
 }
 function base64url(bytes) {
