@@ -15,7 +15,7 @@ const STATE_META: Record<
 > = {
   IDLE: {
     label: 'NEURAL CORE // READY',
-    sub: 'Standing by for voice or slash directive',
+    sub: 'Ready for a conversation or a task',
     accent: 'text-cyan-300',
     ringColor: '#22d3ee',
   },
@@ -27,13 +27,13 @@ const STATE_META: Record<
   },
   REASONING: {
     label: 'SYNTHESIS // REASONING',
-    sub: 'Evaluating sub-agent graph & safety bounds',
+    sub: 'Understanding your request and preparing a response',
     accent: 'text-sky-300',
     ringColor: '#38bdf8',
   },
   EXECUTING: {
-    label: 'DISPATCH // EXECUTING TOOLS',
-    sub: 'Streaming tool invocations across active swarm',
+    label: 'GENERATING // RESPONSE',
+    sub: 'Preparing a response with your connected models and skills',
     accent: 'text-amber-300',
     ringColor: '#fbbf24',
   },
@@ -46,9 +46,9 @@ const STATE_META: Record<
 };
 
 const QUICK_DIRECTIVES = [
-  { label: 'Executive Briefing', prompt: '/briefing' },
-  { label: 'Browserbase Audit', prompt: '/browse-audit' },
-  { label: 'Deploy Swarm', prompt: '/spawn-swarm' },
+  { label: 'Plan my day', prompt: 'Help me plan my day and choose the most important priorities.' },
+  { label: 'Continue my work', prompt: 'Help me continue the most important project I have been working on.' },
+  { label: 'Reflect with me', prompt: 'Help me reflect on my progress and identify a useful next step.' },
 ];
 
 export function JarvisOrb({
