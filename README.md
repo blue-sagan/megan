@@ -25,7 +25,13 @@ Tables used:
 
 The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment.
 
-Enable Google under Supabase **Authentication → Providers → Google** and add the Supabase callback URL shown in the Google provider setup. Email magic-link sign-in remains available as a fallback.
+In Supabase **Authentication → URL Configuration**, set the Site URL to `https://megan.melyqratech.site` and add `https://megan.melyqratech.site/**` to Redirect URLs. To enable Google sign-in, add a Google OAuth client under **Authentication → Providers → Google** and use this authorized redirect URI in Google Cloud:
+
+```
+https://izikbvbjndjviljentqs.supabase.co/auth/v1/callback
+```
+
+Google OAuth client credentials are not included in this clean rebuild. Until you add them, use the email magic-link sign-in fallback.
 
 ## Model providers
 
