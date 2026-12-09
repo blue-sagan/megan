@@ -1,57 +1,52 @@
-# Melyqra Jarvis (Cassie)
+# Megan
 
-A Windows-first personal AI assistant built around the OpenJarvis local-first AI runtime, with a Cloudflare-hosted dashboard and a loopback-only Windows companion.
+Megan is Melyqra Tech's local-first personal AI assistant, with a Cloudflare-hosted dashboard and a loopback-only Windows companion connected to the OpenJarvis runtime.
 
-> **Status:** The Melyqra Jarvis dashboard is deployed at https://megan.melyqratech.site. Its Cloudflare Worker is separate from the original Megan Worker and forwards legacy API requests to that Worker through a service binding. The original Megan Worker and its D1/R2 resources are retained. Native Windows build, local device pairing, code signing, and end-to-end desktop verification remain in progress.
+> **Security status:** The previous Megan backend, its D1 databases, R2 buckets and legacy Worker services were intentionally deleted after a security incident. The current Cloudflare Worker is a clean dashboard shell. Health and identity endpoints are available; other API routes fail closed with HTTP 503 until a newly secured backend is implemented. No old database or service binding is reused.
 
 ## Product direction
 - **Local-first intelligence:** OpenJarvis supplies model engines, agents, memory, tools, traces, and learning primitives. Inference stays on the user's device by default.
 - **Cloudflare dashboard:** static UI and non-sensitive health/identity endpoints; no model secrets in browser code.
 - **Windows companion:** binds to 127.0.0.1, protects chat with a bearer token, and bridges the dashboard to OpenJarvis.
 - **Voice-first:** browser speech recognition and spoken replies are available where the browser supports them; text chat remains available.
-- **Safety:** Cassie's companion exposes no shell or arbitrary code execution. Its app launches, URL opening, folder listing, safe text reads, and new text-file creation are allowlisted and require explicit per-action approval. The native OpenJarvis app retains its own configurable agent/tool approval policy.
+- **Safety:** the companion exposes no shell or arbitrary code execution. Its app launches, URL opening, folder listing, safe text reads, and new text-file creation are allowlisted and require explicit per-action approval.
 
 ## Architecture
 ```text
 Browser -> https://megan.melyqratech.site
-        -> megan-jarvis Cloudflare Worker + static dashboard
-        -> MEGAN_LEGACY service binding -> existing megan-assistant Worker APIs
-        -> http://127.0.0.1:8766 (Cassie companion + bearer token)
+        -> megan Cloudflare Worker + static dashboard
+        -> http://127.0.0.1:8766 (Windows companion + bearer token)
         -> http://127.0.0.1:8000 (local OpenJarvis API)
         -> Ollama / another supported local or configured model engine
 ```
 
-The original `megan-assistant` Worker remains deployed with its existing D1, R2, AI, OAuth and secret bindings. Jarvis owns the dashboard hostname; API paths other than Jarvis's own health and identity endpoints are forwarded to the original Worker.
+There is deliberately no Cloudflare service binding to the deleted legacy backend.
 
 ## Setup (Windows)
 1. Install Git, Python 3.11–3.13, uv, and Visual Studio C++ Build Tools.
-2. Run `scripts/setup-windows.ps1` to initialize the pinned source and install OpenJarvis desktop/server dependencies plus the Cassie companion.
+2. Run `scripts/setup-windows.ps1` to initialize the pinned source and install OpenJarvis desktop/server dependencies plus the Windows companion.
 3. Configure a local inference engine, then run `scripts/run-openjarvis.ps1`.
-4. Run `scripts/run-companion.ps1` if you want the dashboard's additional local tools. Copy its one-session token into the dashboard.
-5. Build the native Windows installer with `scripts/build-desktop.ps1` (Node 22.22+, npm 11.19+, Rust/MSVC and WebView2 are also required).
-6. From the repository root run `npm install`, then `npm run dev` for local development or `npm run deploy` to deploy the Worker and dashboard.
+4. Run `scripts/run-companion.ps1` if you want the dashboard's local tools. Copy its one-session token into the dashboard.
+5. Build the native Windows installer with `scripts/build-desktop.ps1` (Node 22+, Rust/MSVC and WebView2 are also required).
+6. From the repository root run `npm install`, then `npm test` and `npm run check`; use `npm run dev` for local development or `npm run deploy` to deploy.
 
-OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis` rather than copied into Cassie. The Windows setup script installs the OpenJarvis runtime directly from that pinned source. Run `git submodule update --init --recursive` to inspect it.
+OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis`. Run `git submodule update --init --recursive` to inspect it.
 
-## Desktop and web builds
+## Deployment
 - Production dashboard: https://megan.melyqratech.site
-- Native Tauri desktop build: `scripts/build-desktop.ps1`.
-- Cloudflare deployment configuration: `wrangler.jsonc`.
-- Windows installation guide: `docs/windows-install.md`.
+- Cloudflare configuration: `wrangler.jsonc` (Worker name: `megan`).
+- GitHub Actions workflow: **Deploy Megan Worker**.
+- Required repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-For GitHub Actions deployment, configure repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then run the **Deploy Jarvis Worker** workflow. The production hostname is already attached to the `megan-jarvis` Worker.
+## Security
+- Never commit real tokens or model API keys.
+- Do not expose the companion port 8766 to a LAN or the public internet.
+- Rotate any external credentials that may have been exposed in the incident; deleting Cloudflare Workers does not revoke credentials issued by Google, GitHub, or other providers.
+- Rebuild the backend with new isolated credentials and fresh storage before restoring login, OAuth, or data-backed API features.
 
-## Environment
-- `CASSIE_API_TOKEN` — required companion bearer token (generated by the Windows runner).
-- `OPENJARVIS_BASE_URL` — defaults to `http://127.0.0.1:8000`.
-- `CASSIE_ALLOWED_ORIGINS` — comma-separated exact browser origins.
-- `CASSIE_ALLOWED_PATHS` — optional OS-path-separated list of folders Jarvis may list/read/write; defaults to Documents, Downloads, and Desktop.
-
-Never commit real tokens or model API keys. Do not expose port 8766 to a LAN or the public internet.
-
-## Next milestones
-1. Verify and publish signed native Windows installers.
-2. Add background startup, secure device pairing, token rotation and persistent audit history.
-3. Improve hands-free voice with wake-word support and configurable voices.
-4. Add more approved capabilities such as screenshots and browser automation, with cancellation and a kill switch.
-5. Expand scheduled tasks, research integrations and optional encrypted sync.
+## Current milestones
+1. Verify the dashboard in a real browser and complete the native Windows installer.
+2. Rebuild a secure backend with new isolated storage, auth and integration secrets.
+3. Add secure device pairing, token rotation and persistent audit history.
+4. Improve hands-free voice with wake-word support and configurable voices.
+5. Expand approved capabilities with cancellation and a kill switch.
