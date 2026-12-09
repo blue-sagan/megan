@@ -663,7 +663,7 @@ async function serveAsset(request, env) {
       : request;
     const response = await env.ASSETS.fetch(assetRequest);
     const headers = secureHeaders(new Headers(response.headers));
-    if (isSpaRoute) headers.set("cache-control", "no-store");
+    if (isSpaRoute || pathname === "/sw.js") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
@@ -673,7 +673,7 @@ async function serveAsset(request, env) {
   if (!asset) return json({ error: "Megan page not found." }, 404);
   const headers = secureHeaders(new Headers({
     "content-type": asset.contentType,
-    "cache-control": path === "/index.html" ? "no-store" : "public, max-age=300"
+    "cache-control": path === "/index.html" || path === "/sw.js" ? "no-store" : "public, max-age=300"
   }));
   const body = asset.encoding === "base64"
     ? Uint8Array.from(atob(asset.body), (character) => character.charCodeAt(0))
