@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
+import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail } from './components/RightRail';
@@ -68,6 +69,13 @@ function App() {
   const [composioConfigured, setComposioConfigured] = useState(false);
   const [health, setHealth] = useState<Health>({});
   const [loading, setLoading] = useState(true);
+  const [executionOpen, setExecutionOpen] = useState(false);
+  const [executionJobs, setExecutionJobs] = useState<ExecutionJob[]>([]);
+  const [executionDevices, setExecutionDevices] = useState<ExecutionDevice[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
+  const [deviceToken, setDeviceToken] = useState('');
+  const [executionBusy, setExecutionBusy] = useState(false);
+  const [executionError, setExecutionError] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -80,7 +88,10 @@ function App() {
       api<{data:Thread[]}>('/api/threads'),
       api<{data:Memory[]}>('/api/memory'),
       api<{configured:boolean}>('/api/composio/status'),
-      fetch('/api/health',{cache:'no-store'}).then(r=>r.json())
+      fetch('/api/health',{cache:'no-store'}).then(r=>r.json()),
+      api<{data:ExecutionJob[]}>('/api/executions'),
+      api<{data:ExecutionDevice[]}>('/api/devices'),
+      api<{data:McpServer[]}>('/api/mcp/servers')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -99,6 +110,9 @@ function App() {
     } else setApps([]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[6].status === 'fulfilled') setHealth(results[6].value);
+    if (results[7].status === 'fulfilled') setExecutionJobs(results[7].value.data || []);
+    if (results[8].status === 'fulfilled') setExecutionDevices(results[8].value.data || []);
+    if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
     setLoading(false);
   }, []);
 
@@ -120,7 +134,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-          setComposioConfigured(false); setHealth({});
+          setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -132,6 +146,28 @@ function App() {
   }, []);
 
   useEffect(() => { if (tokenReady) void loadDashboard(); }, [tokenReady, sessionRevision, loadDashboard]);
+  useEffect(() => {
+    if (!tokenReady || !executionOpen) return;
+    let active = true;
+    const revision = sessionRevisionRef.current;
+    const refresh = async () => {
+      try {
+        const [jobs, devices, servers] = await Promise.all([
+          api<{data:ExecutionJob[]}>('/api/executions'),
+          api<{data:ExecutionDevice[]}>('/api/devices'),
+          api<{data:McpServer[]}>('/api/mcp/servers')
+        ]);
+        if (!active || revision !== sessionRevisionRef.current) return;
+        setExecutionJobs(jobs.data || []);
+        setExecutionDevices(devices.data || []);
+        setMcpServers(servers.data || []);
+      } catch { /* Keep last known task state during a temporary network loss. */ }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    void refresh();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [tokenReady, executionOpen]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(v=>!v); }
@@ -268,6 +304,36 @@ function App() {
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const createExecution = useCallback(async (input:any) => {
+    setExecutionBusy(true); setExecutionError('');
+    try { await api('/api/executions',{method:'POST',body:JSON.stringify(input)}); const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]); setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]); }
+    catch(error){setExecutionError(error instanceof Error?error.message:'Could not save task.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const executionAction = useCallback(async (id:string,action:'approve'|'cancel'|'retry') => {
+    setExecutionBusy(true);setExecutionError('');
+    try { await api('/api/executions/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:'{}'});const result=await api<{data:ExecutionJob[]}>('/api/executions');setExecutionJobs(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const enrollDevice = useCallback(async () => {
+    setExecutionBusy(true);setExecutionError('');
+    try {const result=await api<{device:ExecutionDevice;token:string}>('/api/devices/enroll',{method:'POST',body:JSON.stringify({name:'Windows PC',platform:'windows'})});setDeviceToken(result.token);const list=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(list.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Device enrollment failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const revokeDevice = useCallback(async (id:string) => {
+    setExecutionBusy(true);setExecutionError('');
+    try {await api('/api/devices/'+encodeURIComponent(id),{method:'DELETE'});const result=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Device revocation failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const addMcpServer = useCallback(async (input:any) => {
+    setExecutionBusy(true);setExecutionError('');
+    try {await api('/api/mcp/servers',{method:'POST',body:JSON.stringify(input)});const result=await api<{data:McpServer[]}>('/api/mcp/servers');setMcpServers(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Could not register MCP server.');}
+    finally{setExecutionBusy(false);}
+  },[]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
   const toggleVoiceReply = useCallback(() => {
     const next = !voiceEnabled;
@@ -279,7 +345,7 @@ function App() {
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
@@ -297,6 +363,7 @@ function App() {
         <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );
 }
