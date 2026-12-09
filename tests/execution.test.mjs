@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateExecutionInput, canTransitionExecution, SAFE_ACTIONS } from "../execution.js";
 
-test("execution input defaults to supervised approval and cloud target", () => {
+test("device task defaults to supervised approval", () => {
   const task = validateExecutionInput({ title: "Research", instructions: "Compare options.", target: "device" });
-  assert.equal(task.target, "cloud");
+  assert.equal(task.target, "device");
   assert.equal(task.mode, "supervised");
   assert.equal(task.status, "awaiting_approval");
   assert.equal(task.approval_required, true);
@@ -44,4 +44,10 @@ test("scheduled approval remains required when task reaches its scheduled time",
   const task = validateExecutionInput({ title: "Later", instructions: "Run report", target: "device", mode: "supervised", schedule_at: new Date(Date.now() + 60000).toISOString() });
   assert.equal(task.status, "scheduled");
   assert.equal(task.approval_required, true);
+});
+
+test("cloud jobs accept only MCP and Composio adapters", () => {
+  assert.throws(() => validateExecutionInput({ title: "Bad", instructions: "Run", target: "cloud", action: "shell" }), /MCP or Composio/);
+  const task = validateExecutionInput({ title: "Tool call", instructions: "Run tool", target: "cloud", mode: "autonomous", approval_required: false, action: "mcp_tool" });
+  assert.equal(task.status, "queued");
 });
