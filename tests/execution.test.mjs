@@ -24,7 +24,7 @@ test("rejects arbitrary device shell actions", () => {
   assert.throws(() => validateExecutionInput({
     title: "Run command", instructions: "run arbitrary code", target: "device",
     mode: "x", action: "run_powershell"
-  }), /approved action catalogue/);
+  }), /approved device catalogue/);
 });
 
 test("scheduled tasks must be valid and in the future", () => {
