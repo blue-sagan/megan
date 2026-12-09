@@ -22,7 +22,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 Start the configured local model engine, then start OpenJarvis:
 
 ```powershell
-jarvis serve
+scripts/run-openjarvis.ps1
 ```
 
 Open a second PowerShell window in the repository and run:
