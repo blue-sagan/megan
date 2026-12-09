@@ -50,8 +50,9 @@ function App() {
   const [isListening, setIsListening] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
+  const [pendingImage, setPendingImage] = useState<{dataUrl:string;name:string}|null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:string}>>([]);
+  const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:any}>>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
@@ -136,8 +137,11 @@ function App() {
     const text = rawText.trim();
     if (!text || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     setInputValue('');
-    const userMessage: ChatMessage = { id: `user-${Date.now()}`, sender:'USER', timestamp:nowTime(), content:text };
-    const nextHistory = [...history, { role:'user' as const, content:text }];
+    const displayText = text + (pendingImage ? `\n[Image attached: ${pendingImage.name}]` : '');
+    const userMessage: ChatMessage = { id: `user-${Date.now()}`, sender:'USER', timestamp:nowTime(), content:displayText };
+    const userContent = pendingImage ? [{type:'text',text},{type:'image_url',image_url:{url:pendingImage.dataUrl}}] : text;
+    const nextHistory = [...history, { role:'user' as const, content:userContent }];
+    setPendingImage(null);
     setMessages(prev=>[...prev,userMessage]);
     setCoreState('REASONING');
     try {
@@ -159,7 +163,7 @@ function App() {
     } catch (error) {
       setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
     } finally { setCoreState('IDLE'); }
-  }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted]);
+  }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage]);
 
   const toggleListen = useCallback(() => {
     if (isListening) { recognitionRef.current?.stop(); setIsListening(false); setCoreState('IDLE'); return; }
@@ -174,6 +178,14 @@ function App() {
     } catch { setIsListening(false);setCoreState('IDLE'); }
   },[isListening,executeDirective]);
 
+  const selectImage = useCallback((file:File) => {
+    if (!file.type.startsWith('image/')) { setMessages(prev=>[...prev,{id:'image-type-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Choose an image file.'}]); return; }
+    if (file.size > 4 * 1024 * 1024) { setMessages(prev=>[...prev,{id:'image-size-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Images must be 4 MB or smaller.'}]); return; }
+    const reader = new FileReader();
+    reader.onload = () => { if (typeof reader.result === 'string') setPendingImage({dataUrl:reader.result,name:file.name}); };
+    reader.onerror = () => setMessages(prev=>[...prev,{id:'image-read-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Megan could not read that image.'}]);
+    reader.readAsDataURL(file);
+  },[]);
   const addMemory = useCallback(async (content:string, category:string) => {
     await api('/api/memory',{method:'POST',body:JSON.stringify({content,category,importance:3})});
     const result=await api<{data:Memory[]}>('/api/memory');setMemories(result.data||[]);
@@ -225,7 +237,7 @@ function App() {
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat}/>
         <div className="flex flex-col gap-3 min-h-0">
           <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
-          <AgenticStream messages={messages} coreState={coreState} isListening={isListening} inputValue={inputValue} onInputChange={setInputValue} onSubmit={executeDirective} onToggleListen={toggleListen}/>
+          <AgenticStream messages={messages} coreState={coreState} isListening={isListening} inputValue={inputValue} pendingImageName={pendingImage?.name||''} onInputChange={setInputValue} onSubmit={executeDirective} onToggleListen={toggleListen} onSelectImage={selectImage} onClearImage={()=>setPendingImage(null)}/>
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
             <label className="flex items-center gap-2">MODEL
