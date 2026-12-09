@@ -42,6 +42,7 @@ export interface ChatMessage {
   reasoningSteps?: string[];
   tools?: ToolInvocation[];
   confidence?: number;
+  routing?: string;
 }
 
 export interface BrowserSessionFrame {
