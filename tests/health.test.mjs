@@ -17,7 +17,7 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(data.ok, true);
   assert.equal(data.services.supabase, true);
   assert.equal(data.services.encryption, true);
-  assert.equal(data.services.composio, false);
+  assert.equal(data.services.composio, true);
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
@@ -164,12 +164,16 @@ test("custom MCP endpoints are retired and return not found", async () => {
   assert.equal(response.status, 404);
 });
 
-test("Composio app search returns a compact catalog for the signed-in user", async () => {
+test("Composio app search uses the signed-in user's encrypted project key", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  const env = { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", MEGAN_ENCRYPTION_KEY: KEY };
+  const encrypted = await encryptSecret("composio-test-key", env);
+  globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_composio_credentials") return new Response(JSON.stringify([{ encrypted_secret: encrypted, key_hint: "t-key" }]), { status: 200 });
     if (url.pathname === "/api/v3.1/toolkits") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), "composio-test-key");
       assert.equal(url.searchParams.get("search"), "google");
       return new Response(JSON.stringify({ items: [{ slug: "gmail", name: "Gmail", meta: { description: "Email" } }] }), { status: 200 });
     }
@@ -178,7 +182,7 @@ test("Composio app search returns a compact catalog for the signed-in user", asy
   try {
     const response = await worker.fetch(new Request("https://megan.test/api/composio/toolkits?search=google", {
       headers: { authorization: "Bearer supabase-user-token" }
-    }), { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", COMPOSIO_API_KEY: "composio-test-key" });
+    }), env);
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
@@ -259,4 +263,69 @@ test("provider failures surface safe upstream status and message without leaking
 
 test("provider failures fall back to status when upstream body is not JSON", () => {
   assert.equal(providerFailureMessage(503, "<html>upstream unavailable</html>"), "The AI provider returned HTTP 503. Check its status and try again.");
+});
+
+test("Composio project API keys are stored encrypted per signed-in user", async () => {
+  const originalFetch = globalThis.fetch;
+  const env = { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", MEGAN_ENCRYPTION_KEY: KEY };
+  let stored;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/api/v3.1/toolkits") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), "composio-project-api-key-123");
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_composio_credentials" && init.method === "POST") {
+      stored = JSON.parse(init.body);
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/composio/key", {
+      method: "POST",
+      headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({ api_key: "composio-project-api-key-123" })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.configured, true);
+    assert.equal(stored.user_id, "user-123");
+    assert.equal(stored.key_hint, "-123");
+    assert.notEqual(stored.encrypted_secret, "composio-project-api-key-123");
+    assert.equal(await decryptSecret(stored.encrypted_secret, env), "composio-project-api-key-123");
+    assert.equal(JSON.stringify(data).includes("composio-project-api-key-123"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Composio Connect Links no longer require a project callback verifier", async () => {
+  const originalFetch = globalThis.fetch;
+  const env = { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", MEGAN_ENCRYPTION_KEY: KEY };
+  const encrypted = await encryptSecret("composio-project-api-key-123", env);
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input); calls.push({ url, init });
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_composio_credentials") return new Response(JSON.stringify([{ encrypted_secret: encrypted, key_hint: "y-123" }]), { status: 200 });
+    if (url.pathname === "/api/v3.1/auth_configs") return new Response(JSON.stringify({ items: [{ id: "auth-config-1", status: "ENABLED" }] }), { status: 200 });
+    if (url.pathname === "/api/v3.1/connected_accounts/link") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), "composio-project-api-key-123");
+      const body = JSON.parse(init.body);
+      assert.equal(body.user_id, "user-123");
+      assert.equal(body.callback_url, "https://megan.melyqratech.site/app?composio=connected");
+      return new Response(JSON.stringify({ redirect_url: "https://connect.composio.dev/session" }), { status: 201 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/composio/connect", {
+      method: "POST", headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({ toolkit_slug: "gmail", alias: "Work Gmail" })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.redirect_url, "https://connect.composio.dev/session");
+    assert.ok(calls.some((call) => call.url.pathname === "/api/v3.1/connected_accounts/link"));
+  } finally { globalThis.fetch = originalFetch; }
 });
