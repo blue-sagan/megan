@@ -74,7 +74,7 @@ function showView(view) {
   $("viewTitle").textContent = names[view] || "Assistant";
   if (view === "models") { loadProviders(); loadVoiceSettings(); }
   if (view === "memory") loadMemory();
-  if (view === "integrations") { loadComposio(); loadMcpServers(); }
+  if (view === "integrations") { loadComposio(); }
 }
 function updateHealth(health) {
   const pill = $("healthStatus");
@@ -124,7 +124,7 @@ async function handleSession(session) {
   activeWorkspaceUserId = session.user?.id || null;
 
   await checkHealth();
-  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadMcpServers(), loadVoiceSettings()]);
+  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadVoiceSettings()]);
   const params = new URLSearchParams(location.search);
   if (params.get("composio") === "connected") {
     toast("App connection verified and completed.");
@@ -601,84 +601,25 @@ $("memoryForm").addEventListener("submit", async (event) => {
 });
 $("refreshMemory").addEventListener("click", loadMemory);
 
-async function loadMcpServers() {
-  const list = $("mcpServerList");
+async function searchComposioToolkits(query) {
+  const datalist = $("composioToolkitOptions");
+  if (!datalist) return;
+  const search = String(query || "").trim();
+  if (search.length < 2) { datalist.replaceChildren(); return; }
   try {
-    const result = await api("/api/mcp/servers");
-    list.replaceChildren();
-    if (!(result.data || []).length) {
-      list.innerHTML = '<div class="empty-state">No custom MCP servers connected yet.</div>';
-      return;
+    const result = await api("/api/composio/toolkits?search=" + encodeURIComponent(search));
+    datalist.replaceChildren();
+    for (const toolkit of (result.data || [])) {
+      const option = document.createElement("option");
+      option.value = toolkit.slug;
+      option.label = toolkit.name + (toolkit.description ? " — " + toolkit.description : "");
+      datalist.append(option);
     }
-    for (const server of result.data) {
-      const row = document.createElement("div");
-      row.className = "provider-row";
-      const details = document.createElement("div");
-      const title = document.createElement("strong");
-      title.textContent = server.name;
-      const meta = document.createElement("small");
-      meta.textContent = server.endpoint + (server.key_hint ? " · token ending " + server.key_hint : " · no token");
-      const tools = document.createElement("small");
-      tools.textContent = "Loading available tools…";
-      details.append(title, meta, tools);
-      const actions = document.createElement("div");
-      actions.style.display = "flex";
-      actions.style.gap = "8px";
-      const refresh = document.createElement("button");
-      refresh.className = "button button-quiet button-small";
-      refresh.type = "button";
-      refresh.textContent = "Refresh tools";
-      refresh.addEventListener("click", async () => {
-        try {
-          const found = await api("/api/mcp/servers/" + encodeURIComponent(server.id) + "/tools");
-          tools.textContent = (found.data || []).length + " tools available";
-          toast("MCP tools refreshed.");
-        } catch (error) { tools.textContent = error.message; toast(error.message, true); }
-      });
-      const remove = document.createElement("button");
-      remove.className = "button button-quiet button-small";
-      remove.type = "button";
-      remove.textContent = "Remove";
-      remove.addEventListener("click", async () => {
-        if (!confirm("Remove " + server.name + " from Megan?")) return;
-        try {
-          await api("/api/mcp/servers/" + encodeURIComponent(server.id), { method: "DELETE" });
-          await loadMcpServers();
-          toast("MCP server removed.");
-        } catch (error) { toast(error.message, true); }
-      });
-      actions.append(refresh, remove);
-      row.append(details, actions);
-      list.append(row);
-      try {
-        const found = await api("/api/mcp/servers/" + encodeURIComponent(server.id) + "/tools");
-        tools.textContent = (found.data || []).length + " tools available";
-      } catch (error) { tools.textContent = "Connection issue: " + error.message; }
-    }
-  } catch (error) { list.textContent = error.message; }
+  } catch (error) {
+    setStatus("composioMessage", error.message, true);
+  }
 }
-$("mcpServerForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("saveMcpServer");
-  button.disabled = true;
-  setStatus("mcpStatus", "Connecting to MCP server and discovering tools…");
-  try {
-    const result = await api("/api/mcp/servers", {
-      method: "POST",
-      body: JSON.stringify({
-        name: $("mcpServerName").value.trim(),
-        endpoint: $("mcpServerUrl").value.trim(),
-        token: $("mcpServerToken").value.trim()
-      })
-    });
-    $("mcpServerToken").value = "";
-    setStatus("mcpStatus", "Connected. " + (result.tools || []).length + " tools discovered. Credentials are encrypted.");
-    $("mcpServerForm").reset();
-    await loadMcpServers();
-  } catch (error) { setStatus("mcpStatus", error.message, true); }
-  finally { button.disabled = false; }
-});
-$("refreshMcpServers").addEventListener("click", loadMcpServers);
+$("toolkitSlug").addEventListener("input", (event) => searchComposioToolkits(event.target.value));
 
 async function loadComposio() {
   try {
@@ -693,7 +634,7 @@ async function loadComposio() {
     } else if (!status.verifier_configured) {
       $("composioStatus").textContent = "Set the callback verifier URL in your Composio project, then set COMPOSIO_VERIFIER_CONFIGURED=true on the Worker.";
     } else {
-      $("composioStatus").textContent = "Composio is ready. App connections will be tied to your signed-in Megan account.";
+      $("composioStatus").textContent = "Composio is ready. Search for an app, choose its toolkit, and sign in. Your connection is private to your Megan account.";
       await loadConnectedApps();
     }
   } catch (error) {
@@ -733,7 +674,7 @@ $("composioForm").addEventListener("submit", async (event) => {
   try {
     const result = await api("/api/composio/connect", {
       method: "POST",
-      body: JSON.stringify({ toolkit_slug: $("toolkitSlug").value.trim().toLowerCase(), alias: $("composioAlias").value.trim() })
+      body: JSON.stringify({ toolkit_slug: $("toolkitSlug").value.trim().toLowerCase().replace(/\s+/g, "_"), alias: $("composioAlias").value.trim() })
     });
     location.assign(result.redirect_url);
   } catch (error) {

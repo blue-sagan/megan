@@ -7,9 +7,9 @@
   <meta name="description" content="Megan — your adaptive AI workspace.">
   <title>Megan AI — Melyqra Tech</title>
   <link rel="icon" href="/megan-logo.webp" type="image/webp">
-  <link rel="stylesheet" href="/styles.css?v=20261210-built-in-voices">
+  <link rel="stylesheet" href="/styles.css?v=20261210-composio-only">
   <script src="/retire-sw.js?v=20261209-sw-retirement" defer></script>
-  <script src="/route.js?v=20261210-built-in-voices" defer></script>
+  <script src="/route.js?v=20261210-composio-only" defer></script>
 </head>
 <body>
   <div class="ambient ambient-a"></div>
@@ -259,7 +259,7 @@
             <p class="fine-print">Keys are encrypted with a Worker-held AES-GCM key. Only encrypted values are stored in your user-scoped Supabase row.</p>
           </form>
           <div class="panel routing-panel">
-            <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">02</span></div>
+            <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">01</span></div>
             <div class="route-row"><span class="route-icon fast">⚡</span><div><strong>Fast</strong><small>Everyday questions, quick answers and simple tasks.</small></div></div>
             <div class="route-row"><span class="route-icon reason">◈</span><div><strong>Reasoning</strong><small>Research, analysis, planning, comparisons and complex decisions.</small></div></div>
             <div class="route-row"><span class="route-icon code">⌘</span><div><strong>Coding</strong><small>Code, debugging, tests, scripts and engineering work.</small></div></div>
@@ -285,45 +285,28 @@
       </section>
 
       <section id="integrationsView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Connect apps through Composio or add your own Model Context Protocol (MCP) server using Streamable HTTP.</p></div>
+        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Connect your apps securely through Composio. Search the app catalog, authorize once, and Megan keeps each connection private to your account.</p></div>
         <div class="settings-grid">
           <div class="panel composio-panel">
             <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect an app</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
             <p id="composioStatus" class="muted">Checking Composio configuration…</p>
             <div class="callback-box"><small>PROJECT CALLBACK VERIFIER URL</small><code id="composioCallbackUrl">https://megan.melyqratech.site/api/composio/callback</code><button id="copyCallback" class="button button-quiet button-small" type="button">Copy URL</button></div>
             <form id="composioForm" class="stack">
-              <label>App toolkit slug<input id="toolkitSlug" required pattern="[a-z0-9][a-z0-9_-]{1,63}" placeholder="gmail, github, slack, notion"></label>
+              <label>Search for an app<input id="toolkitSlug" required list="composioToolkitOptions" autocomplete="off" placeholder="Search Gmail, Google Drive, Slack…"></label><datalist id="composioToolkitOptions"></datalist>
               <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
               <button id="connectApp" class="button button-primary" type="submit" disabled>Connect app with Composio</button>
             </form>
             <p id="composioMessage" class="status-line" aria-live="polite"></p>
           </div>
           <div class="panel composio-steps">
-            <div class="panel-heading"><div><span class="panel-kicker">ONE-TIME SETUP</span><h3>Secure callback verification</h3></div><span class="panel-number">02</span></div>
+            <div class="panel-heading"><div><span class="panel-kicker">ONE-TIME SETUP</span><h3>One-time secure setup</h3></div><span class="panel-number">01</span></div>
             <ol>
               <li>Add <code>COMPOSIO_API_KEY</code> as a secret on the Megan Worker.</li>
               <li>In Composio, set the project callback verifier URL to the URL shown on the left.</li>
-              <li>Set the Worker variable <code>COMPOSIO_VERIFIER_CONFIGURED=true</code>.</li>
+              <li>Enable the verifier in your Composio project settings. Megan will show when the connection is ready.</li>
             </ol>
-            <p class="fine-print">Megan signs a short-lived, HttpOnly state cookie before redirecting to Composio. The callback verifies the returning Supabase user before Composio activates the connection.</p>
+            <p class="fine-print">This is a one-time security setup. Afterward, connecting an app is just search, authorize, and return to Megan.</p>
           </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-heading"><div><span class="panel-kicker">CUSTOM MCP</span><h3>Connect your own MCP server</h3></div><span class="status-badge">STREAMABLE HTTP</span></div>
-          <p class="muted">Connect any reachable Model Context Protocol server that supports Streamable HTTP. Megan will verify the server and display its available tools.</p>
-          <form id="mcpServerForm" class="form-grid">
-            <label>Connection name<input id="mcpServerName" required maxlength="80" placeholder="My project tools"></label>
-            <label>Server HTTPS endpoint<input id="mcpServerUrl" required type="url" placeholder="https://mcp.example.com/mcp"></label>
-            <label class="full-field">Bearer token (optional)<input id="mcpServerToken" type="password" autocomplete="off" placeholder="Paste server access token"></label>
-            <div class="form-actions full-field"><button id="saveMcpServer" class="button button-primary" type="submit">Connect MCP server</button></div>
-          </form>
-          <p id="mcpStatus" class="status-line" aria-live="polite"></p>
-          <p class="fine-print">Only public HTTPS endpoints are accepted. Tokens are encrypted before storage. Connect only servers you trust: their tools may access or change data in the connected service.</p>
-        </div>
-        <div class="panel">
-          <div class="panel-heading"><div><span class="panel-kicker">CUSTOM SERVERS</span><h3>Your MCP connections</h3></div><button id="refreshMcpServers" class="button button-quiet button-small" type="button">Refresh</button></div>
-          <div id="mcpServerList" class="provider-list"><div class="empty-state">Loading custom MCP servers…</div></div>
         </div>
 
         <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR ACCOUNT</span><h3>Connected apps</h3></div><button id="refreshApps" class="button button-quiet button-small" type="button">Refresh</button></div><div id="connectedApps" class="provider-list"><p class="empty-small">No apps loaded.</p></div></div>
