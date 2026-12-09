@@ -1,7 +1,7 @@
 import { buildMemoryContext, normalizeMemory, shouldAutoRemember } from "./memory-utils.js";
 
 const COMPANION = "http://127.0.0.1:8766";
-const SUPABASE_URL = "https://izikbvbjndjviljentqs.supabase.co";
+const API = "/api";
 const SUPABASE_ANON_KEY = "sb_publishable_WhFgP785jivq6l3Rhcxi9Q_iUXC-rWF";
 const AUTH_REDIRECT = "https://megan.melyqratech.site/app/";
 const SESSION_KEY = "megan_supabase_session";
@@ -62,9 +62,9 @@ async function sendMagicLink(event) {
   button.disabled = true;
   status.textContent = "Sending your secure sign-in link…";
   try {
-    const response = await fetch(SUPABASE_URL + "/auth/v1/otp", {
+    const response = await fetch(API + "/auth/otp", {
       method: "POST",
-      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, create_user: true, options: { emailRedirectTo: AUTH_REDIRECT } })
     });
     const data = await response.json();
@@ -76,9 +76,9 @@ async function sendMagicLink(event) {
 }
 async function refreshSession() {
   if (!session?.refresh_token) return false;
-  const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+  const response = await fetch(API + "/auth/token?grant_type=refresh_token", {
     method: "POST",
-    headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh_token: session.refresh_token })
   });
   const data = await response.json();
@@ -97,10 +97,10 @@ async function ensureValidSession() {
 async function authFetch(path, options = {}) {
   if (!(await ensureValidSession())) throw new Error("Your session expired. Sign in again.");
   const headers = new Headers(options.headers || {});
-  headers.set("apikey", SUPABASE_ANON_KEY);
+  
   headers.set("Authorization", "Bearer " + session.access_token);
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, { ...options, headers });
+  const response = await fetch(API + "/rest/v1/" + path, { ...options, headers });
   const raw = await response.text();
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
@@ -122,8 +122,8 @@ function consumeAuthRedirect() {
   return true;
 }
 async function identifySessionUser() {
-  const response = await fetch(SUPABASE_URL + "/auth/v1/user", {
-    headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + session.access_token }
+  const response = await fetch(API + "/auth/user", {
+    headers: { Authorization: "Bearer " + session.access_token }
   });
   const data = await response.json();
   if (!response.ok) throw new Error("Could not validate your Megan session.");
@@ -143,8 +143,8 @@ function showWorkspace() {
 }
 async function signOut() {
   try {
-    if (session?.access_token) await fetch(SUPABASE_URL + "/auth/v1/logout", {
-      method: "POST", headers: { apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + session.access_token }
+    if (session?.access_token) await fetch(API + "/auth/logout", {
+      method: "POST", headers: { Authorization: "Bearer " + session.access_token }
     });
   } catch {}
   storeSession(null);
