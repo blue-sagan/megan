@@ -5,6 +5,7 @@ let currentThreadId = null;
 let chatHistory = [];
 let providerCache = [];
 let pendingImage = null;
+let activeWorkspaceUserId = null;
 
 function toast(message, isError = false) {
   const node = document.createElement("div");
@@ -34,12 +35,30 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(data.error || "Megan could not complete that request.");
   return data;
 }
+function currentRoute() {
+  const path = window.location.pathname.replace(/\\/+$/, "") || "/";
+  if (path === "/login") return "login";
+  if (path === "/app") return "app";
+  return "landing";
+}
+function showLanding(message = "") {
+  $("landingPage").hidden = false;
+  $("authScreen").hidden = true;
+  $("appShell").hidden = true;
+  const status = $("landingStatus");
+  if (status) {
+    status.textContent = message;
+    status.hidden = !message;
+  }
+}
 function showAuth(message = "") {
+  $("landingPage").hidden = true;
   $("authScreen").hidden = false;
   $("appShell").hidden = true;
   setStatus("authStatus", message);
 }
 function showWorkspace() {
+  $("landingPage").hidden = true;
   $("authScreen").hidden = true;
   $("appShell").hidden = false;
 }
@@ -73,14 +92,36 @@ async function checkHealth() {
 }
 async function handleSession(session) {
   currentSession = session || null;
+  const route = currentRoute();
+
   if (!session) {
-    showAuth();
+    activeWorkspaceUserId = null;
+    if (route === "app") {
+      window.location.replace("/login");
+      return;
+    }
+    if (route === "login") showAuth();
+    else showLanding();
     return;
   }
+
+  if (route === "login") {
+    window.location.replace("/app");
+    return;
+  }
+  if (route !== "app") {
+    showLanding();
+    return;
+  }
+
   showWorkspace();
   const email = session.user?.email || "Signed in";
   $("userEmail").textContent = email;
   $("userAvatar").textContent = (email[0] || "M").toUpperCase();
+
+  if (activeWorkspaceUserId === session.user?.id) return;
+  activeWorkspaceUserId = session.user?.id || null;
+
   await checkHealth();
   await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio()]);
   const params = new URLSearchParams(location.search);
@@ -93,11 +134,28 @@ async function handleSession(session) {
     history.replaceState({}, "", location.pathname);
   }
 }
+function loadSupabaseLibrary() {
+  if (window.supabase?.createClient) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0";
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("The Supabase browser client could not be loaded."));
+    document.head.append(script);
+  });
+}
 async function init() {
+  if (currentRoute() === "landing") {
+    showLanding();
+    return;
+  }
+
   try {
     const configResponse = await fetch("/api/config", { cache: "no-store" });
     const config = await configResponse.json();
     if (!configResponse.ok) throw new Error(config.error || "Supabase is not configured.");
+    await loadSupabaseLibrary();
     if (!window.supabase?.createClient) throw new Error("The Supabase browser client could not be loaded.");
     supabaseClient = window.supabase.createClient(config.supabase_url, config.supabase_anon_key, {
       auth: {
@@ -111,10 +169,13 @@ async function init() {
     const { data: { session } } = await supabaseClient.auth.getSession();
     await handleSession(session);
     supabaseClient.auth.onAuthStateChange((_event, nextSession) => {
-      currentSession = nextSession;
       handleSession(nextSession);
     });
   } catch (error) {
+    if (currentRoute() === "app") {
+      window.location.replace("/login");
+      return;
+    }
     showAuth(error.message);
   }
 }
@@ -123,7 +184,7 @@ $("googleSignIn").addEventListener("click", async () => {
   setStatus("authStatus", "Redirecting to Google…");
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: window.location.origin + "/app" }
+    options: { redirectTo: window.location.origin + "/app", queryParams: { prompt: "select_account" } }
   });
   if (error) setStatus("authStatus", error.message, true);
 });
@@ -142,7 +203,8 @@ $("signOut").addEventListener("click", async () => {
   await supabaseClient?.auth.signOut();
   currentThreadId = null;
   chatHistory = [];
-  showAuth("You have signed out.");
+  activeWorkspaceUserId = null;
+  window.location.replace("/login");
 });
 document.querySelectorAll("[data-view]").forEach((button) => {
   button.addEventListener("click", () => showView(button.dataset.view));
