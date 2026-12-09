@@ -15,6 +15,7 @@ test("Megan speaks with the browser Speech Synthesis API and persists local voic
   assert.match(app, /SpeechSynthesisUtterance/);
   assert.match(app, /speechSynthesis\.getVoices\(\)/);
   assert.match(app, /voiceschanged/);
+  assert.match(app, /if \(previous && \[\.\.\.select\.options\]/, "the first available English voice should be selected instead of retaining an empty system-default value");
   assert.match(app, /localStorage/);
   assert.doesNotMatch(app, /\/api\/voice\/speech/);
 });
