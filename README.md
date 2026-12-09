@@ -27,7 +27,7 @@ Browser -> Cloudflare Worker + static dashboard
 5. Build the native Windows desktop installer with `scripts/build-desktop.ps1` (see `docs/desktop-build.md`).
 6. Run the dashboard locally with `npm run dev`, or deploy it with `npm run deploy` after configuring Cloudflare.
 
-OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis` rather than copied into Cassie; the companion installs the upstream runtime separately. Run `git submodule update --init --recursive` to inspect the pinned source.
+OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis` rather than copied into Cassie. The Windows setup script installs the OpenJarvis runtime directly from that pinned source. Run `git submodule update --init --recursive` to inspect it.
 
 ## Desktop and web builds
 
