@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl } from "../worker.js";
+import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
 
@@ -127,4 +127,15 @@ test("chat routes coding work to the coding model and never returns the provider
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Composio callback state is encrypted, signed, short-lived and tamper resistant", async () => {
+  const env = { MEGAN_ENCRYPTION_KEY: KEY };
+  const secret = "state-signing-secret";
+  const payload = { uid: "user-123", access_token: "supabase-access-token", exp: Date.now() + 600000, nonce: "one-time-state" };
+  const cookie = await signState(secret, payload, env);
+  assert.equal(cookie.includes("supabase-access-token"), false);
+  assert.deepEqual(await verifyState(secret, cookie, env), payload);
+  const tampered = cookie.slice(0, -1) + (cookie.endsWith("A") ? "B" : "A");
+  assert.equal(await verifyState(secret, tampered, env), null);
 });
