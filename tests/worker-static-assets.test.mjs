@@ -12,7 +12,7 @@ const markerIndex = workerSource.indexOf(marker);
 
 assert.notEqual(markerIndex, -1, "Worker must embed its public root assets");
 const jsonStart = markerIndex + marker.length;
-const jsonEnd = workerSource.indexOf(";\\n", jsonStart);
+const jsonEnd = workerSource.indexOf(";\n", jsonStart);
 assert.notEqual(jsonEnd, -1, "Worker static asset manifest must be a JSON object");
 const staticFiles = JSON.parse(workerSource.slice(jsonStart, jsonEnd));
 
@@ -39,6 +39,6 @@ test("Worker embeds every root-level public file with the exact repository conte
 });
 
 test("Worker retains the persistent execution engine module", () => {
-  assert.match(workerSource, /from ["']\\.\\/execution\\.js["']/);
+  assert.match(workerSource, /from ["']\.\/execution\.js["']/);
   assert.match(workerSource, /runExecutionScheduler/);
 });
