@@ -1,0 +1,10 @@
+name="megan"
+main="worker.js"
+compatibility_date="2026-12-09"
+workers_dev=true
+[assets]
+directory="./public"
+binding="ASSETS"
+run_worker_first=["/api/*"]
+[observability]
+enabled=true
