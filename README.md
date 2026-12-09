@@ -22,7 +22,7 @@ Browser -> Cloudflare Worker + static dashboard
 ## Setup (Windows)
 1. Install Python 3.11–3.13 and uv.
 2. Run `scripts/setup-windows.ps1` to install the OpenJarvis server extra and companion dependencies.
-3. Start your local inference engine, then start OpenJarvis with `jarvis serve`.
+3. Configure your local inference engine, then run `scripts/run-openjarvis.ps1`.
 4. Run `scripts/run-companion.ps1`. Copy the generated token into the dashboard.
 5. Build the native Windows desktop installer with `scripts/build-desktop.ps1` (see `docs/desktop-build.md`).
 6. Run the dashboard locally with `npm run dev`, or deploy it with `npm run deploy` after configuring Cloudflare.
