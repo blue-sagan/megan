@@ -43,11 +43,9 @@ OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The
 
 Never commit real tokens or model API keys. Do not expose port 8766 to a LAN or the public internet.
 
-## Roadmap
-1. Foundation: dashboard, secure local companion, OpenJarvis chat bridge, model selection and browser voice.
-2. Approval-gated Windows tools: allowlisted app launches, safe URL opening, folder listing, text-file reading and create-new-file.
-3. Signed native installer releases, background startup, device pairing, token rotation and local-device health checks.
-4. Voice output tuning, wake-word support and reliable hands-free sessions.
-5. Persistent local memory, scheduled tasks, research and integrations.
-6. Broader approved capabilities (screenshots, browser automation) with audit history, cancellation and kill switch.
-7. Optional encrypted sync and production Cloudflare deployment.
+## Next milestones
+1. Verify and publish signed native Windows installers.
+2. Add background startup, secure device pairing, token rotation and persistent audit history.
+3. Improve hands-free voice with wake-word support and configurable voices.
+4. Add more approved capabilities such as screenshots and browser automation, with cancellation and a kill switch.
+5. Expand scheduled tasks, research integrations and optional encrypted sync.
