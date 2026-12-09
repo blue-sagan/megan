@@ -140,6 +140,7 @@ function showWorkspace() {
   $("signOut").addEventListener("click", signOut);
   setupMemoryUI();
   setupProviderUI();
+  setupComposioUI();
 }
 async function signOut() {
   try {
@@ -538,6 +539,117 @@ function setupProviderUI() {
       button.disabled = false;
     }
   });
+}
+async function loadComposioAccounts() {
+  const list = $("composioAccounts");
+  if (!list) return;
+  list.textContent = "Loading connected apps…";
+  try {
+    const result = await providerFetch("/composio/accounts", {
+      method: "POST",
+      body: JSON.stringify({ supabase_access_token: session?.access_token || "" })
+    });
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.textContent = "No apps connected yet.";
+      return;
+    }
+    result.data.forEach((account) => {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const info = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = (account.alias || account.toolkit || "Connected app") + " · " + (account.toolkit || "app");
+      const status = document.createElement("small");
+      status.textContent = (account.status || "UNKNOWN") + (account.status_reason ? " · " + account.status_reason : "");
+      info.append(name, status);
+      row.append(info);
+      list.append(row);
+    });
+  } catch (error) {
+    list.textContent = error.message;
+  }
+}
+function setupComposioUI() {
+  if ($("composioPanel")) return;
+  const nav = [...document.querySelectorAll(".nav")].find((item) => item.textContent.toLowerCase().includes("integrations"));
+  if (nav) {
+    nav.classList.remove("muted");
+    nav.removeAttribute("aria-disabled");
+    nav.querySelector("small")?.remove();
+    nav.id = "integrationsNav";
+    nav.setAttribute("role", "button");
+    nav.tabIndex = 0;
+    const open = () => {
+      const panel = $("composioPanel");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        loadComposioAccounts();
+      }
+    };
+    nav.addEventListener("click", open);
+    nav.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") open();
+    });
+  }
+  const panel = document.createElement("section");
+  panel.id = "composioPanel";
+  panel.className = "panel provider-settings";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="panel-title"><div><small>APP CONNECTIONS</small><h3>Connect your apps with Composio</h3></div><span class="tag online">COMPOSIO</span></div>
+    <p>Composio handles app authorization and stores app tokens. Megan verifies your signed-in account before creating a private connection; app credentials never enter Megan's AI model or database.</p>
+    <form id="composioKeyForm" class="provider-form">
+      <label style="grid-column:1/-1">Composio project API key<input id="composioKey" type="password" autocomplete="off" placeholder="Paste Composio project API key"></label>
+      <button id="composioKeySave" type="submit">Save Composio key securely</button>
+      <small id="composioKeyStatus" class="hint">Stored in the local operating-system credential vault.</small>
+    </form>
+    <form id="composioConnectForm" class="provider-form">
+      <label>App / toolkit slug<input id="composioToolkit" required pattern="[a-z0-9][a-z0-9_-]{1,63}" placeholder="gmail, github, slack, notion"></label>
+      <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
+      <button id="composioConnect" type="submit">Connect app securely</button>
+      <small id="composioConnectStatus" class="hint">Megan will open Composio's hosted authorization page.</small>
+    </form>
+    <div class="panel-title"><div><small>YOUR CONNECTIONS</small><h3>Connected apps</h3></div><button id="composioRefresh" type="button">Refresh</button></div>
+    <div id="composioAccounts" class="provider-list" aria-live="polite">No apps loaded.</div>
+  `;
+  document.querySelector("main").insertBefore(panel, document.querySelector(".chat"));
+  $("composioKeyForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("composioKeySave");
+    button.disabled = true;
+    $("composioKeyStatus").textContent = "Saving key in the operating-system vault…";
+    try {
+      await providerFetch("/composio/key", { method: "POST", body: JSON.stringify({ api_key: $("composioKey").value }) });
+      $("composioKey").value = "";
+      $("composioKeyStatus").textContent = "Composio project key saved securely.";
+    } catch (error) {
+      $("composioKeyStatus").textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $("composioConnectForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("composioConnect");
+    button.disabled = true;
+    $("composioConnectStatus").textContent = "Preparing your private Composio authorization link…";
+    try {
+      const result = await providerFetch("/composio/connect", {
+        method: "POST",
+        body: JSON.stringify({
+          toolkit_slug: $("composioToolkit").value.trim().toLowerCase(),
+          alias: $("composioAlias").value.trim(),
+          supabase_access_token: session?.access_token || ""
+        })
+      });
+      $("composioConnectStatus").textContent = "Opening Composio. Complete the app authorization to return to Megan.";
+      location.assign(result.redirect_url);
+    } catch (error) {
+      $("composioConnectStatus").textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  $("composioRefresh").addEventListener("click", loadComposioAccounts);
 }
 async function initialize() {
   renderAuthShell();
