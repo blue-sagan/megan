@@ -1,12 +1,12 @@
-name: Cloudflare Worker check
+name: Megan Worker checks
 
 on:
   push:
     branches: [main]
-    paths: ["worker/**", "web/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
+    paths: ["worker/**", "web/**", "test/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
   pull_request:
     branches: [main]
-    paths: ["worker/**", "web/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
+    paths: ["worker/**", "web/**", "test/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
 
 jobs:
   build:
@@ -16,7 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
       - name: Install Wrangler
         run: npm install
+      - name: Run Worker behavior tests
+        run: npm test
       - name: Validate Worker bundle and static assets
         run: npm run check
