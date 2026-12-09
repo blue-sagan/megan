@@ -17,7 +17,7 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(data.ok, true);
   assert.equal(data.services.supabase, true);
   assert.equal(data.services.encryption, true);
-  assert.equal(data.services.composio, false);
+  assert.equal(data.services.composio, true);
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
@@ -164,12 +164,16 @@ test("custom MCP endpoints are retired and return not found", async () => {
   assert.equal(response.status, 404);
 });
 
-test("Composio app search returns a compact catalog for the signed-in user", async () => {
+test("Composio app search uses the signed-in user's encrypted project key", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  const env = { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", MEGAN_ENCRYPTION_KEY: KEY };
+  const encrypted = await encryptSecret("composio-test-key", env);
+  globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_composio_credentials") return new Response(JSON.stringify([{ encrypted_secret: encrypted, key_hint: "t-key" }]), { status: 200 });
     if (url.pathname === "/api/v3.1/toolkits") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), "composio-test-key");
       assert.equal(url.searchParams.get("search"), "google");
       return new Response(JSON.stringify({ items: [{ slug: "gmail", name: "Gmail", meta: { description: "Email" } }] }), { status: 200 });
     }
@@ -178,7 +182,7 @@ test("Composio app search returns a compact catalog for the signed-in user", asy
   try {
     const response = await worker.fetch(new Request("https://megan.test/api/composio/toolkits?search=google", {
       headers: { authorization: "Bearer supabase-user-token" }
-    }), { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", COMPOSIO_API_KEY: "composio-test-key" });
+    }), env);
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
@@ -288,7 +292,7 @@ test("Composio project API keys are stored encrypted per signed-in user", async 
     assert.equal(response.status, 200);
     assert.equal(data.configured, true);
     assert.equal(stored.user_id, "user-123");
-    assert.equal(stored.key_hint, "y-123");
+    assert.equal(stored.key_hint, "-123");
     assert.notEqual(stored.encrypted_secret, "composio-project-api-key-123");
     assert.equal(await decryptSecret(stored.encrypted_secret, env), "composio-project-api-key-123");
     assert.equal(JSON.stringify(data).includes("composio-project-api-key-123"), false);
