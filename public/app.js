@@ -78,6 +78,7 @@ function showWorkspace() {
   if (frame && !frame.dataset.sessionBridge) {
     frame.dataset.sessionBridge = "ready";
     frame.addEventListener("load", sendDashboardSession);
+    frame.src = frame.dataset.src || "/command-center/";
   }
   sendDashboardSession();
 }
