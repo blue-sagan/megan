@@ -601,51 +601,62 @@ async function threadsApi(request, env, url) {
   }
   throw new ApiError(404, "Conversation route not found.");
 }
-async function composioRequest(env, method, path, payload, query) {
-  if (!env.COMPOSIO_API_KEY) throw new ApiError(503, "Composio is not configured on this Worker.");
+async function composioRequest(env, apiKey, method, path, payload, query) {
+  if (!apiKey) throw new ApiError(400, "Add your Composio API key first.");
   const url = new URL(COMPOSIO_BASE_URL + path);
   if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
   let response;
   try {
     response = await fetch(url.toString(), {
-      method, headers: { "x-api-key": env.COMPOSIO_API_KEY, "content-type": "application/json" },
+      method, headers: { "x-api-key": apiKey, "content-type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload), redirect: "error"
     });
   } catch { throw new ApiError(502, "Megan could not reach Composio."); }
-  if (!response.ok) throw new ApiError(502, "Composio rejected the app connection request.");
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new ApiError(401, "That Composio API key was rejected. Check that you copied the project API key.");
+    throw new ApiError(502, "Composio rejected the request (HTTP " + response.status + ").");
+  }
   return response.status === 204 ? {} : response.json();
 }
-export async function signState(secret, value, env) {
-  const encrypted = await encryptSecret(JSON.stringify(value), env);
-  const encoded = base64url(new TextEncoder().encode(encrypted));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
-  return encoded + "." + base64url(new Uint8Array(signature));
-}
-export async function verifyState(secret, value, env) {
-  const parts = String(value || "").split(".");
-  if (parts.length !== 2) return null;
-  try {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    const valid = await crypto.subtle.verify("HMAC", key, fromBase64url(parts[1]), new TextEncoder().encode(parts[0]));
-    if (!valid) return null;
-    const encrypted = new TextDecoder().decode(fromBase64url(parts[0]));
-    const payload = JSON.parse(await decryptSecret(encrypted, env));
-    return payload.uid && payload.access_token && payload.exp > Date.now() ? payload : null;
-  } catch { return null; }
-}
-function cookieValue(request, name) {
-  const cookie = request.headers.get("cookie") || "";
-  const pair = cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(name + "="));
-  return pair ? pair.slice(name.length + 1) : "";
+async function getComposioCredential(env, auth) {
+  const rows = await dbRequest(env, auth, "megan_composio_credentials?select=encrypted_secret,key_hint&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return row ? { apiKey: await decryptSecret(row.encrypted_secret, env), key_hint: row.key_hint || "" } : null;
 }
 async function composioApi(request, env, url) {
+  if (url.pathname === "/api/composio/status" && request.method === "GET") {
+    const auth = await requireUser(request, env);
+    const credential = await getComposioCredential(env, auth);
+    return json({ configured: Boolean(credential), key_hint: credential ? credential.key_hint : "", callback_url: "https://megan.melyqratech.site/app?composio=connected" });
+  }
+  if (url.pathname === "/api/composio/key" && request.method === "POST") {
+    const auth = await requireUser(request, env);
+    if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure key storage is not configured on Megan.");
+    const body = await request.json();
+    const apiKey = String(body.api_key || "").trim();
+    if (apiKey.length < 12 || apiKey.length > 4000) throw new ApiError(400, "Paste a valid Composio project API key.");
+    // Verify the key with Composio before saving it.
+    await composioRequest(env, apiKey, "GET", "/toolkits", undefined, { limit: 1 });
+    const encrypted = await encryptSecret(apiKey, env);
+    await dbRequest(env, auth, "megan_composio_credentials?on_conflict=user_id", {
+      method: "POST",
+      body: { user_id: auth.user.id, encrypted_secret: encrypted, key_hint: apiKey.slice(-4), updated_at: new Date().toISOString() },
+      prefer: "resolution=merge-duplicates,return=minimal"
+    });
+    return json({ ok: true, configured: true, key_hint: apiKey.slice(-4) });
+  }
+  if (url.pathname === "/api/composio/key" && request.method === "DELETE") {
+    const auth = await requireUser(request, env);
+    await dbRequest(env, auth, "megan_composio_credentials?user_id=eq." + encodeURIComponent(auth.user.id), { method: "DELETE" });
+    return json({ ok: true, configured: false });
+  }
   if (url.pathname === "/api/composio/toolkits" && request.method === "GET") {
-    await requireUser(request, env);
-    if (!env.COMPOSIO_API_KEY) throw new ApiError(503, "Composio is not configured on this Worker.");
+    const auth = await requireUser(request, env);
+    const credential = await getComposioCredential(env, auth);
+    if (!credential) throw new ApiError(400, "Add your Composio API key before searching apps.");
     const search = String(url.searchParams.get("search") || "").trim().slice(0, 80);
     if (search.length < 2) return json({ data: [] });
-    const result = await composioRequest(env, "GET", "/toolkits", undefined, { search, limit: 20, sort_by: "usage" });
+    const result = await composioRequest(env, credential.apiKey, "GET", "/toolkits", undefined, { search, limit: 20, sort_by: "usage" });
     const items = (result.items || result.data || []).map((item) => ({
       slug: item.slug || (item.toolkit && item.toolkit.slug),
       name: item.name || (item.meta && item.meta.name) || item.slug || (item.toolkit && item.toolkit.slug),
@@ -653,59 +664,34 @@ async function composioApi(request, env, url) {
     })).filter((item) => item.slug && item.name);
     return json({ data: items });
   }
-  if (url.pathname === "/api/composio/status" && request.method === "GET") {
-    return json({ configured: Boolean(env.COMPOSIO_API_KEY), verifier_configured: env.COMPOSIO_VERIFIER_CONFIGURED === "true",
-      callback_url: "https://megan.melyqratech.site/api/composio/callback" });
-  }
   if (url.pathname === "/api/composio/connect" && request.method === "POST") {
     const auth = await requireUser(request, env);
-    if (!env.COMPOSIO_API_KEY) throw new ApiError(503, "Add the COMPOSIO_API_KEY Worker secret to enable app connections.");
-    if (!env.MEGAN_STATE_SECRET || env.COMPOSIO_VERIFIER_CONFIGURED !== "true") throw new ApiError(503, "Configure the Composio callback verifier URL shown in Integrations before connecting apps.");
+    const credential = await getComposioCredential(env, auth);
+    if (!credential) throw new ApiError(400, "Add your Composio API key before connecting apps.");
     const body = await request.json();
     const slug = String(body.toolkit_slug || "").trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(slug)) throw new ApiError(400, "Enter a valid Composio toolkit slug.");
-    const configs = await composioRequest(env, "GET", "/auth_configs", undefined, { toolkit_slug: slug, limit: 50 });
+    const configs = await composioRequest(env, credential.apiKey, "GET", "/auth_configs", undefined, { toolkit_slug: slug, limit: 50 });
     const items = configs.items || [];
     let config = items.find((item) => item && item.status === "ENABLED" && item.id);
     if (!config) {
-      const created = await composioRequest(env, "POST", "/auth_configs", { toolkit: { slug } });
+      const created = await composioRequest(env, credential.apiKey, "POST", "/auth_configs", { toolkit: { slug } });
       config = created.auth_config || created;
     }
     if (!config || !config.id) throw new ApiError(502, "Composio did not return an app authentication configuration.");
     const alias = String(body.alias || slug).trim().slice(0, 120);
-    const state = await signState(env.MEGAN_STATE_SECRET, { uid: auth.user.id, access_token: auth.token, exp: Date.now() + 600000, nonce: crypto.randomUUID() }, env);
-    const linked = await composioRequest(env, "POST", "/connected_accounts/link", {
+    const linked = await composioRequest(env, credential.apiKey, "POST", "/connected_accounts/link", {
       auth_config_id: config.id, user_id: auth.user.id, alias,
-      callback_url: "https://megan.melyqratech.site/?composio=connected"
+      callback_url: "https://megan.melyqratech.site/app?composio=connected"
     });
     if (!linked.redirect_url) throw new ApiError(502, "Composio did not return an authorization link.");
-    const cookie = "megan_composio_state=" + state + "; Path=/api/composio/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax";
-    return json({ redirect_url: linked.redirect_url }, 200, { "set-cookie": cookie });
-  }
-  if (url.pathname === "/api/composio/callback" && request.method === "GET") {
-    if (!env.COMPOSIO_API_KEY || !env.MEGAN_STATE_SECRET) throw new ApiError(503, "Composio callback verification is not configured.");
-    const sessionUri = url.searchParams.get("session_uri");
-    const state = await verifyState(env.MEGAN_STATE_SECRET, cookieValue(request, "megan_composio_state"), env);
-    const clearCookie = "megan_composio_state=; Path=/api/composio/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
-    if (!sessionUri || !state) return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/app?composio=failed", "set-cookie": clearCookie })) });
-    const completed = await composioRequest(env, "POST", "/connected_accounts/complete_auth", { session_uri: sessionUri, user_id: state.uid });
-    const accountId = completed.connected_account_id || completed.id;
-    const toolkit = completed.toolkit_slug || (completed.toolkit && completed.toolkit.slug) || "app";
-    if (accountId) {
-      try {
-        await dbRequest(env, { user: { id: state.uid }, token: state.access_token },
-          "megan_composio_connections?on_conflict=user_id,composio_account_id", {
-            method: "POST",
-            body: { user_id: state.uid, composio_account_id: accountId, app_name: toolkit, status: "active", updated_at: new Date().toISOString() },
-            prefer: "resolution=merge-duplicates,return=minimal"
-          });
-      } catch { /* The Composio account remains authoritative if metadata sync fails. */ }
-    }
-    return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/app?composio=connected", "set-cookie": clearCookie })) });
+    return json({ redirect_url: linked.redirect_url });
   }
   if (url.pathname === "/api/composio/accounts" && request.method === "GET") {
     const auth = await requireUser(request, env);
-    const data = await composioRequest(env, "GET", "/connected_accounts", undefined, {
+    const credential = await getComposioCredential(env, auth);
+    if (!credential) throw new ApiError(400, "Add your Composio API key before loading connected apps.");
+    const data = await composioRequest(env, credential.apiKey, "GET", "/connected_accounts", undefined, {
       user_ids: auth.user.id, limit: 100, order_by: "created_at", order_direction: "desc"
     });
     const items = (data.items || []).map((item) => ({
@@ -769,8 +755,8 @@ async function api(request, env, url) {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
-      composio: Boolean(env.COMPOSIO_API_KEY),
-      composio_verifier: env.COMPOSIO_VERIFIER_CONFIGURED === "true"
+      composio: true,
+      composio_verifier: false
     } });
   }
   if (url.pathname === "/api/config" && request.method === "GET") {
