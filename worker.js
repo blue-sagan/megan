@@ -802,7 +802,10 @@ async function serveAsset(request, env) {
     // root route is routed through this Worker again.
     const response = await env.ASSETS.fetch(request);
     const headers = secureHeaders(new Headers(response.headers));
-    if (pathname.startsWith("/command-center/")) headers.set("x-frame-options", "SAMEORIGIN");
+    if (pathname.startsWith("/command-center/")) {
+      headers.set("x-frame-options", "SAMEORIGIN");
+      headers.set("content-security-policy", headers.get("content-security-policy").replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+    }
     if (isSpaRoute || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
