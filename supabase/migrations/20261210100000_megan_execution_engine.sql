@@ -40,6 +40,10 @@ create index if not exists megan_execution_devices_user_idx on public.megan_exec
 
 alter table public.megan_execution_jobs enable row level security;
 alter table public.megan_execution_devices enable row level security;
+grant select, insert, update, delete on public.megan_execution_jobs to authenticated;
+grant select, insert, update, delete on public.megan_execution_devices to authenticated;
+grant all on public.megan_execution_jobs to service_role;
+grant all on public.megan_execution_devices to service_role;
 create policy "Users manage own execution jobs" on public.megan_execution_jobs
   for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "Users manage own execution devices" on public.megan_execution_devices
@@ -48,7 +52,7 @@ create policy "Users manage own execution devices" on public.megan_execution_dev
 -- Atomic claim: a device can only receive jobs belonging to its own account.
 create or replace function public.megan_claim_device_executions(p_device_id uuid, p_limit integer default 3)
 returns setof public.megan_execution_jobs
-language plpgsql security definer set search_path = public
+language plpgsql security invoker set search_path = public
 as $$
 begin
   return query
@@ -72,7 +76,7 @@ end;
 $$;
 
 create or replace function public.megan_promote_scheduled_executions()
-returns jsonb language plpgsql security definer set search_path = public
+returns jsonb language plpgsql security invoker set search_path = public
 as $fn$
 declare changed integer;
 begin
@@ -86,7 +90,7 @@ $fn$;
 
 create or replace function public.megan_claim_cloud_executions(p_limit integer default 5)
 returns setof public.megan_execution_jobs
-language plpgsql security definer set search_path = public
+language plpgsql security invoker set search_path = public
 as $fn$
 begin
   return query
