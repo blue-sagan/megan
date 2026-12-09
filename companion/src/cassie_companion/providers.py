@@ -40,6 +40,21 @@ def _validate_base_url(base_url: str) -> str:
     return base_url.strip().rstrip("/")
 
 
+def _ensure_secure_keyring() -> None:
+    getter = getattr(keyring, "get_keyring", None)
+    if getter is None:
+        return
+    backend = getter()
+    module = backend.__class__.__module__
+    secure_modules = (
+        "keyring.backends.Windows", "keyring.backends.macOS",
+        "keyring.backends.SecretService", "keyring.backends.kwallet",
+        "keyring.backends.libsecret",
+    )
+    if not module.startswith(secure_modules):
+        raise RuntimeError("No secure operating-system credential vault is available.")
+
+
 def save_provider(provider_id: str, name: str, base_url: str, api_key: str, models: dict) -> dict:
     provider_id = provider_id.strip().lower()
     if not PROVIDER_ID.fullmatch(provider_id):
@@ -55,6 +70,7 @@ def save_provider(provider_id: str, name: str, base_url: str, api_key: str, mode
     if not clean_models:
         raise ValueError("Add at least one model profile.")
     clean_url = _validate_base_url(base_url)
+    _ensure_secure_keyring()
     keyring.set_password(SERVICE_NAME, provider_id, api_key.strip())
     item = {"id": provider_id, "name": name.strip(), "base_url": clean_url, "models": clean_models}
     items = [entry for entry in _read() if entry.get("id") != provider_id]
