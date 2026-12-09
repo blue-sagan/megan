@@ -62,11 +62,11 @@ function showAuth(message = "") {
 }
 function sendDashboardSession() {
   const frame = $("commandCenterFrame");
-  if (!frame?.contentWindow || !currentSession?.access_token) return;
+  if (!frame?.contentWindow) return;
   frame.contentWindow.postMessage({
     type: "MEGAN_SESSION",
-    accessToken: currentSession.access_token,
-    user: { id: currentSession.user?.id, email: currentSession.user?.email || "" }
+    accessToken: currentSession?.access_token || null,
+    user: { id: currentSession?.user?.id || "", email: currentSession?.user?.email || "" }
   }, window.location.origin);
 }
 function showWorkspace() {
@@ -121,6 +121,7 @@ async function handleSession(session) {
   const route = currentRoute();
 
   if (!session) {
+    sendDashboardSession();
     activeWorkspaceUserId = null;
     if (route === "app" || route === "login") {
       showAuth(route === "app" ? "Sign in to open your private workspace." : "");
