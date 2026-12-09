@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../worker.js";
+
+test("public, login, and workspace routes all serve the same SPA entry document", async () => {
+  const requestedPaths = [];
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        requestedPaths.push(new URL(request.url).pathname);
+        return new Response("<!doctype html><title>Megan</title>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" }
+        });
+      }
+    }
+  };
+
+  for (const path of ["/", "/login", "/app", "/app/"]) {
+    const response = await worker.fetch(new Request("https://megan.test" + path), env);
+    assert.equal(response.status, 200, path + " should resolve to the application shell");
+    assert.match(response.headers.get("content-type") || "", /text\/html/);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+
+  assert.deepEqual(requestedPaths, ["/index.html", "/index.html", "/index.html", "/index.html"]);
+});
+
+test("static assets keep their own paths instead of being rewritten to the SPA shell", async () => {
+  let requestedPath = "";
+  const response = await worker.fetch(new Request("https://megan.test/styles.css"), {
+    ASSETS: {
+      async fetch(request) {
+        requestedPath = new URL(request.url).pathname;
+        return new Response("body { color: white; }", {
+          headers: { "content-type": "text/css", "cache-control": "public, max-age=300" }
+        });
+      }
+    }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(requestedPath, "/styles.css");
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+});
