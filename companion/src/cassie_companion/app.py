@@ -487,8 +487,14 @@ async def chat_completions(payload: dict[str, Any], _: None = Depends(require_to
         except LookupError:
             model = payload.get("local_model") or ""
             if not model:
-                raise HTTPException(status_code=400, detail="No cloud AI model is configured. Add an API provider in Model settings.")
-    elif ":" in model:
+                try:
+                    local_models = await _request_openjarvis("GET", "/v1/models")
+                    model = next((item.get("id") for item in local_models.get("data", []) if item.get("id")), "")
+                except HTTPException:
+                    model = ""
+            if not model:
+                raise HTTPException(status_code=400, detail="No AI model is configured. Add a provider in Model settings or start a local model runtime.")
+    elif ":" in model and providers.get_provider(model.split(":", 1)[0]):
         provider_id, model = model.split(":", 1)
     if payload.get("stream") is True:
         raise HTTPException(status_code=400, detail="Streaming is not enabled in this foundation.")
