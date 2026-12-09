@@ -6,7 +6,7 @@ workers_dev=true
 directory="./public"
 not_found_handling = "single-page-application"
 binding="ASSETS"
-run_worker_first=["/api/*", "/", "/login", "/login/", "/app", "/app/*", "/sw.js"]
+run_worker_first=["/api/*", "/", "/login", "/login/", "/app", "/app/*", "/sw.js", "/recover.html"]
 [observability]
 enabled=true
 
