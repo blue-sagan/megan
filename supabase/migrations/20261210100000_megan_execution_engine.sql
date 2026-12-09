@@ -73,7 +73,7 @@ $$;
 
 create or replace function public.megan_promote_scheduled_executions()
 returns jsonb language plpgsql security definer set search_path = public
-as $
+as $fn$
 declare changed integer;
 begin
   update public.megan_execution_jobs
@@ -82,12 +82,12 @@ begin
   get diagnostics changed = row_count;
   return jsonb_build_object('promoted', changed);
 end;
-$;
+$fn$;
 
 create or replace function public.megan_claim_cloud_executions(p_limit integer default 5)
 returns setof public.megan_execution_jobs
 language plpgsql security definer set search_path = public
-as $
+as $fn$
 begin
   return query
   with picked as (
