@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, signState, verifyState } from "../worker.js";
+import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
 
