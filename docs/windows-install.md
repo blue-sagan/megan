@@ -1,6 +1,6 @@
 # Install Melyqra Jarvis on Windows
 
-Melyqra Jarvis has two Windows entry points: a native Tauri desktop app built from the pinned OpenJarvis frontend, and an installable Cloudflare PWA dashboard. The native installer is locally buildable; code signing and public release distribution are not configured yet.
+Melyqra Jarvis has two Windows entry points: a native Tauri desktop app built from the pinned OpenJarvis frontend, and an installable Cloudflare PWA dashboard. A native installer build script is included; its Windows CI build is still being validated. Code signing and public release distribution are not configured yet.
 
 ## Prerequisites
 
