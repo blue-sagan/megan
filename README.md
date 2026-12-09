@@ -9,7 +9,7 @@ A Windows-first personal AI assistant built around the OpenJarvis local-first AI
 - **Cloudflare dashboard:** static UI and non-sensitive health/identity endpoints; no model secrets in browser code.
 - **Windows companion:** binds to 127.0.0.1, protects chat with a bearer token, and bridges the dashboard to OpenJarvis.
 - **Voice-first:** browser speech recognition and spoken replies are available where the browser supports them; text chat remains available.
-- **Safety:** no shell or arbitrary code execution. App launches, URL opening, folder listing, safe text reads, and new text-file creation are narrowly allowlisted and require explicit per-action approval; existing files cannot be overwritten.
+- **Safety:** Cassie's companion exposes no shell or arbitrary code execution. Its app launches, URL opening, folder listing, safe text reads, and new text-file creation are allowlisted and require explicit per-action approval. The native OpenJarvis app retains its own configurable agent/tool approval policy.
 
 ## Architecture
 ```text
