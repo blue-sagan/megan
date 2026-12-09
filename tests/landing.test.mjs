@@ -109,6 +109,8 @@ test("authenticated workspace mounts the React command center and forwards only 
   assert.match(html, /src="\/command-center\//, "the dashboard should load from the integrated React build");
   assert.match(app, /dashboard-mode/, "the legacy workspace shell should not remain visible beside the new dashboard");
   assert.match(app, /MEGAN_SESSION/, "the parent auth session should be bridged into the dashboard iframe");
+  assert.match(app, /MEGAN_DASHBOARD_READY/, "the dashboard should request its current session when it loads");
+  assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
   assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
   assert.match(wrangler, /directory="\.\/public"/, "the command center must be deployed as part of the existing Cloudflare assets");
   assert.match(wrangler, /run_worker_first=.*\/command-center/, "the command-center route should be served through the existing Worker asset pipeline");
