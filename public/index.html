@@ -217,6 +217,22 @@
 
       <section id="modelsView" class="view settings-view" hidden>
         <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h1>Connect your AI providers.</h1><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
+
+        <div class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">MEGAN VOICE</span><h3>Open-source Jarvis voice</h3></div><span class="status-badge">TTS ENGINE</span></div>
+          <p class="muted">Connect a self-hosted Kokoro, Piper, or OpenVoice service that exposes the OpenAI-compatible speech endpoint.</p>
+          <form id="voiceForm" class="form-grid">
+            <label>Engine<select id="voiceProvider"><option value="kokoro">Kokoro (recommended)</option><option value="piper">Piper</option><option value="openvoice">OpenVoice</option><option value="custom">Other compatible TTS</option></select></label>
+            <label>Model ID<input id="voiceModel" required value="kokoro" placeholder="kokoro"></label>
+            <label class="full-field">HTTPS API base URL<input id="voiceUrl" type="url" required placeholder="https://your-tts-host/v1"></label>
+            <label>Voice ID<input id="voiceId" required value="am_onyx" placeholder="am_onyx"></label>
+            <label>API key / bearer token<input id="voiceKey" type="password" required autocomplete="off" placeholder="Provider access key"></label>
+            <div class="form-actions full-field"><button id="saveVoice" class="button button-primary" type="submit">Save voice securely</button><button id="previewVoice" class="button button-quiet" type="button">Preview voice</button></div>
+          </form>
+          <p id="voiceStatus" class="status-line" aria-live="polite"></p>
+          <p class="fine-print">Kokoro model weights are Apache-2.0. Piper voice-model licences vary by voice; check the selected voice's licence. The API key is encrypted by Megan and never stored in browser storage.</p>
+        </div>
+
         <div class="settings-grid">
           <form id="providerForm" class="panel form-panel">
             <div class="panel-heading"><div><span class="panel-kicker">NEW CONNECTION</span><h3>AI provider</h3></div><span class="panel-number">01</span></div>
