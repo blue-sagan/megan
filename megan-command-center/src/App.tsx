@@ -116,7 +116,7 @@ function App() {
       const result = await api<{data:any[]}>(`/api/threads/${encodeURIComponent(threadId)}/messages`);
       const rows = result.data || [];
       setMessages(rows.map(toMessage));
-      setHistory(rows.filter(row=>row.role==='user'||row.role==='assistant').map(row=>({role:row.role,content:row.content})));
+      setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||'')})));
       setCurrentThreadId(threadId);
     } catch (error) { setMessages([{id:'load-error',sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Could not load conversation.'}]); }
   }, []);
