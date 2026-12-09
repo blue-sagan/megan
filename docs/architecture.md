@@ -1,6 +1,6 @@
 # Architecture
 
-Cassie integrates with the OpenJarvis Python distribution as the local AI runtime rather than running model inference inside Cloudflare Workers.
+Cassie pins the upstream OpenJarvis repository as a Git submodule at `upstream/OpenJarvis` and uses its Tauri desktop frontend. The Windows companion separately connects to the installed OpenJarvis local AI runtime rather than running model inference inside Cloudflare Workers.
 
 OpenJarvis provides model catalogs, inference engines, agents, tools, searchable memory, traces, telemetry, scheduling, and an OpenAI-compatible API. Cassie owns the Melyqra-branded dashboard, Windows companion, onboarding, pairing, and future desktop-control policy.
 
