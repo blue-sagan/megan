@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw "Git for Windows is required to fetch the pinned OpenJarvis source submodule."
@@ -16,14 +17,16 @@ if (($pythonList -join "`n") -notmatch "3\.(11|12|13)") {
 }
 
 Write-Host "Fetching pinned OpenJarvis desktop source…" -ForegroundColor Cyan
-git -C (Join-Path $PSScriptRoot "..") submodule update --init --recursive
+git -C $repoRoot submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize the OpenJarvis source submodule." }
 
 Write-Host "Installing OpenJarvis local AI runtime…" -ForegroundColor Cyan
 uv tool install --force --from (Join-Path $repoRoot "upstream/OpenJarvis") "OpenJarvis[server]"
+if ($LASTEXITCODE -ne 0) { throw "OpenJarvis runtime installation failed." }
 
 Write-Host "Installing Cassie companion…" -ForegroundColor Cyan
-uv sync --project "$PSScriptRoot/../companion" --extra dev
+uv sync --project "$repoRoot/companion" --extra dev
+if ($LASTEXITCODE -ne 0) { throw "Cassie companion dependency installation failed." }
 
 Write-Host ""
 Write-Host "Setup complete." -ForegroundColor Green
