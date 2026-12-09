@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .approvals import consume_pending, create_pending
 from .desktop import execute_tool
 from .security import allowed_origins, is_loopback_host, token_is_valid
+from . import providers
 
 logger = logging.getLogger("cassie.companion")
 TOKEN = os.getenv("CASSIE_API_TOKEN", "")
@@ -110,7 +111,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(allowed_origins()),
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -171,12 +172,13 @@ def _public_arguments(arguments: dict) -> dict:
     return visible
 
 
-def _approval_response(model: str, messages: list[dict], assistant_message: dict, tool_calls: list[dict]):
+def _approval_response(model: str, messages: list[dict], assistant_message: dict, tool_calls: list[dict], provider_id: str | None = None):
     approval_id = create_pending({
         "model": model,
         "messages": messages,
         "assistant_message": assistant_message,
         "tool_calls": tool_calls,
+        "provider_id": provider_id,
     })
     return {
         "requires_approval": True,
@@ -189,18 +191,39 @@ def _approval_response(model: str, messages: list[dict], assistant_message: dict
             for call in tool_calls
         ],
         "expires_in_seconds": 300,
-        "notice": "Jarvis has not performed these actions. Approve them to continue.",
+        "notice": "Megan has not performed these actions. Approve them to continue.",
     }
 
 
-async def _complete_with_openjarvis(model: str, messages: list[dict]):
+async def _complete_with_openjarvis(model: str, messages: list[dict], provider_id: str | None = None):
     payload = {
         "model": model,
         "messages": messages,
         "tools": TOOL_SCHEMAS,
         "stream": False,
     }
-    data = await _request_openjarvis("POST", "/v1/chat/completions", payload)
+    if provider_id:
+        provider = providers.get_provider(provider_id)
+        api_key = providers.get_api_key(provider_id)
+        if not provider or not api_key:
+            raise HTTPException(status_code=400, detail="The selected AI provider is not configured.")
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+                upstream = await client.post(
+                    provider["base_url"] + "/chat/completions",
+                    json=payload,
+                    headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+                )
+            if upstream.status_code >= 400:
+                logger.warning("AI provider %s returned HTTP %s", provider_id, upstream.status_code)
+                raise HTTPException(status_code=502, detail="The selected AI provider rejected the request. Check its key, model and usage limits.")
+            data = upstream.json()
+        except httpx.TimeoutException as exc:
+            raise HTTPException(status_code=504, detail="The selected AI provider timed out.") from exc
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=502, detail="The selected AI provider could not be reached.") from exc
+    else:
+        data = await _request_openjarvis("POST", "/v1/chat/completions", payload)
     choices = data.get("choices") or []
     if not choices:
         return {"requires_approval": False, "response": data}
@@ -258,7 +281,7 @@ async def _complete_with_openjarvis(model: str, messages: list[dict]):
         "content": assistant_message.get("content"),
         "tool_calls": normalized_calls,
     }
-    return _approval_response(model, messages, safe_assistant_message, normalized_calls)
+    return _approval_response(model, messages, safe_assistant_message, normalized_calls, provider_id)
 
 
 @app.get("/health")
@@ -271,19 +294,85 @@ async def health(_: None = Depends(require_token)) -> dict[str, Any]:
     }
 
 
+@app.get("/providers")
+async def list_providers(_: None = Depends(require_token)):
+    return {"data": providers.list_providers()}
+
+
+@app.post("/providers")
+async def add_provider(payload: dict[str, Any], _: None = Depends(require_token)):
+    try:
+        item = providers.save_provider(
+            str(payload.get("id", "")), str(payload.get("name", "")),
+            str(payload.get("base_url", "")), str(payload.get("api_key", "")),
+            payload.get("models") or {},
+        )
+        return {"ok": True, "provider": item}
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Provider credential storage failed")
+        raise HTTPException(status_code=503, detail="Secure credential storage is unavailable on this device.") from exc
+
+
+@app.delete("/providers/{provider_id}")
+async def remove_provider(provider_id: str, _: None = Depends(require_token)):
+    if not providers.delete_provider(provider_id):
+        raise HTTPException(status_code=404, detail="Provider not found.")
+    return {"ok": True}
+
+
+@app.get("/providers/{provider_id}/models")
+async def list_provider_models(provider_id: str, _: None = Depends(require_token)):
+    provider = providers.get_provider(provider_id)
+    api_key = providers.get_api_key(provider_id)
+    if not provider or not api_key:
+        raise HTTPException(status_code=404, detail="Provider not found or its key is unavailable.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            upstream = await client.get(provider["base_url"] + "/models", headers={"Authorization": "Bearer " + api_key})
+        if upstream.status_code >= 400:
+            raise HTTPException(status_code=502, detail="Provider model discovery failed. Check the API key and endpoint.")
+        return upstream.json()
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="Provider model discovery could not reach the endpoint.") from exc
+
+
 @app.get("/v1/models")
 async def list_models(_: None = Depends(require_token)):
-    """Return models discovered by the local OpenJarvis server."""
-    return await _request_openjarvis("GET", "/v1/models")
+    """Return configured cloud and local models without exposing provider credentials."""
+    data = [{"id": "auto", "object": "model", "owned_by": "Megan", "name": "Megan automatic selection"}]
+    for provider in providers.list_providers():
+        for profile, model in provider.get("models", {}).items():
+            data.append({"id": provider["id"] + ":" + model, "object": "model", "owned_by": provider["id"], "profile": profile})
+    try:
+        local = await _request_openjarvis("GET", "/v1/models")
+        data.extend(local.get("data", []))
+    except HTTPException:
+        pass
+    return {"object": "list", "data": data}
 
 
 @app.post("/v1/chat/completions")
 async def chat_completions(payload: dict[str, Any], _: None = Depends(require_token)):
     if not isinstance(payload.get("messages"), list) or not payload["messages"]:
         raise HTTPException(status_code=400, detail="messages must be a non-empty array")
-    model = payload.get("model")
+    model = payload.get("model") or "auto"
     if not isinstance(model, str) or not model.strip():
         raise HTTPException(status_code=400, detail="model must be a non-empty string")
+    provider_id = None
+    if model == "auto":
+        latest_user = next((item.get("content", "") for item in reversed(payload["messages"]) if isinstance(item, dict) and item.get("role") == "user"), "")
+        has_image = any(isinstance(item.get("content"), list) and any(part.get("type") == "image_url" for part in item.get("content", []) if isinstance(part, dict)) for item in payload["messages"] if isinstance(item, dict))
+        try:
+            provider_id, model, profile = providers.select_model(str(latest_user), has_image=has_image)
+            logger.info("Automatic model routing selected %s profile for provider %s", profile, provider_id)
+        except LookupError:
+            model = payload.get("local_model") or ""
+            if not model:
+                raise HTTPException(status_code=400, detail="No cloud AI model is configured. Add an API provider in Model settings.")
+    elif ":" in model:
+        provider_id, model = model.split(":", 1)
     if payload.get("stream") is True:
         raise HTTPException(status_code=400, detail="Streaming is not enabled in this foundation.")
 
@@ -294,7 +383,7 @@ async def chat_completions(payload: dict[str, Any], _: None = Depends(require_to
     if len(user_messages) != len(payload["messages"]):
         logger.info("Client-supplied system messages were ignored; Cassie supplies its own policy prompt.")
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *user_messages]
-    return await _complete_with_openjarvis(model, messages)
+    return await _complete_with_openjarvis(model, messages, provider_id)
 
 
 @app.post("/v1/approvals/{approval_id}")
@@ -338,4 +427,4 @@ async def resolve_approval(
         pending["assistant_message"],
         *tool_messages,
     ]
-    return await _complete_with_openjarvis(pending["model"], messages)
+    return await _complete_with_openjarvis(pending["model"], messages, pending.get("provider_id"))
