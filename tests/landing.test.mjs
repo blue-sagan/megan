@@ -103,3 +103,13 @@ test("AI provider setup is a single provider-and-key form with no manual model c
   assert.match(worker, /discoverModels\(\{ base_url: baseUrl, api_key: apiKey, protocol \}\)/, "Megan should discover models automatically during connection");
   assert.match(worker, /inferModelProfiles\(discoveredModels\)/, "Megan should assign task profiles automatically");
 });
+
+test("authenticated workspace mounts the React command center and forwards only the active Supabase session", () => {
+  assert.match(html, /id="commandCenterFrame"/, "the authenticated app should mount the selected command-center dashboard");
+  assert.match(html, /src="\/command-center\//, "the dashboard should load from the integrated React build");
+  assert.match(app, /dashboard-mode/, "the legacy workspace shell should not remain visible beside the new dashboard");
+  assert.match(app, /MEGAN_SESSION/, "the parent auth session should be bridged into the dashboard iframe");
+  assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
+  assert.match(wrangler, /directory="\.\/public"/, "the command center must be deployed as part of the existing Cloudflare assets");
+  assert.match(wrangler, /run_worker_first=.*\/command-center/, "the command-center route should be served through the existing Worker asset pipeline");
+});
