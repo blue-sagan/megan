@@ -1,14 +1,7 @@
 name: Windows desktop build
 
 on:
-  push:
-    branches: ["feat/**"]
-    paths:
-      - ".gitmodules"
-      - "scripts/**"
-      - "web/icon.svg"
-      - "upstream/OpenJarvis"
-      - ".github/workflows/windows-desktop-build.yml"
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -19,7 +12,7 @@ on:
       - ".github/workflows/windows-desktop-build.yml"
 
 concurrency:
-  group: windows-desktop-${{ github.ref }}
+  group: windows-desktop-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
