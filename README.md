@@ -1,6 +1,80 @@
 # Megan
-Clean Cloudflare-native rebuild. The only carry-forward asset is the user-approved Megan logo. No old app source, backend, bundles, credentials, or migrations are reused.
 
-Supabase Auth/Postgres memory and task-aware model provider routing require secure project configuration. Composio is the only app-connection provider. API routes fail closed until authentication and bindings are ready. Never expose service-role keys or provider secrets in the browser.
+Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.site`. The only carry-forward visual asset is the user-approved Megan logo. No previous application source, backend bundles, provider credentials, or old migrations are reused.
 
-Deploy using Wrangler to Cloudflare Workers. Do not use Netlify.
+## Architecture
+
+- **Cloudflare Workers + Workers Assets** serve the UI and authenticated API.
+- **Supabase Auth + Postgres** provide sign-in, private memories, and conversation history.
+- **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
+- **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
+- No service-role key or provider API key is exposed to browser code.
+
+## Supabase
+
+Project: **MEGAN-MEMORY**  
+URL: `https://izikbvbjndjviljentqs.supabase.co`
+
+The Worker uses the project publishable key and the signed-in user's access token. Row-level security scopes every database request to `auth.uid()`.
+
+Tables used:
+- `megan_model_credentials` — encrypted provider keys, endpoint, protocol, and model profiles.
+- `megan_memories` — user-owned long-term memory.
+- `megan_conversations` and `megan_messages` — persisted chat history.
+- `megan_composio_connections` — connection metadata.
+
+The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment.
+
+Enable Google under Supabase **Authentication → Providers → Google** and add the Supabase callback URL shown in the Google provider setup. Email magic-link sign-in remains available as a fallback.
+
+## Model providers
+
+Open **Model settings** after signing in. Enter a provider ID, display name, API protocol, public HTTPS base URL, and API key. Use **Discover models** to populate the model picker, then assign one or more profiles:
+
+- `fast` — everyday questions and quick tasks.
+- `reasoning` — research, analysis, planning, comparisons, and complex work.
+- `coding` — software engineering, debugging, tests, scripts, and SQL.
+- `vision` — image understanding, when an OpenAI-compatible vision model is connected.
+
+Megan classifies each request and chooses the first connected provider with a matching profile, falling back to that provider's fast model. The assistant's model selector also supports manual overrides.
+
+Supported protocols:
+- OpenAI-compatible chat completions (OpenAI, OpenRouter, Groq, Gemini's OpenAI-compatible endpoint, Mistral, and compatible gateways).
+- Anthropic Messages API. Anthropic image/vision requests are not enabled in this release.
+
+Provider keys are encrypted with AES-256-GCM in the Worker before being written to the user's Supabase row. The encryption key stays in Cloudflare Worker secrets. The browser receives only a short key hint and model metadata.
+
+## Composio app connections
+
+Composio is the only app-connection provider. Add `COMPOSIO_API_KEY` as a Cloudflare Worker secret. Then set the Composio project's callback verifier URL to:
+
+```
+https://megan.melyqratech.site/api/composio/callback
+```
+
+After setting that URL in Composio, set the Worker variable `COMPOSIO_VERIFIER_CONFIGURED=true`. The verifier uses a short-lived, signed, HttpOnly state cookie and calls Composio's `complete_auth` endpoint with the verified Supabase user ID. Connections remain disabled until both the project key and verifier configuration are present.
+
+## Worker configuration
+
+Public variables in `wrangler.toml`:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY` (the Supabase publishable key)
+- `COMPOSIO_VERIFIER_CONFIGURED` (false until the Composio verifier is configured)
+
+Cloudflare Worker secrets:
+- `MEGAN_ENCRYPTION_KEY` — 32-byte hexadecimal AES-GCM key.
+- `MEGAN_STATE_SECRET` — HMAC secret for Composio callback state.
+- `COMPOSIO_API_KEY` — Composio project API key; requires user configuration.
+
+The encryption and state secrets are already provisioned on the Megan Worker. Do not copy them into GitHub, Supabase, or browser code.
+
+## Development and deployment
+
+```bash
+npm install
+npm test
+npx wrangler dev
+npx wrangler deploy
+```
+
+Deploy only to Cloudflare Workers. Do not use Netlify.
