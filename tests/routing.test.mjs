@@ -28,9 +28,11 @@ test("public, login, and workspace routes serve the SPA shell without an index.h
     assert.match(response.headers.get("content-type") || "", /text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("location"), null, path + " must not redirect back to itself");
+    assert.match(await response.text(), /Available specialist skills/);
   }
 
-  assert.deepEqual(requestedPaths, routes);
+  assert.deepEqual(requestedPaths, [], "the updated SPA shell is served by the Worker override before stale ASSETS");
+
 });
 
 test("static assets keep their own paths instead of being rewritten to the SPA shell", async () => {
@@ -47,8 +49,9 @@ test("static assets keep their own paths instead of being rewritten to the SPA s
   });
 
   assert.equal(response.status, 200);
-  assert.equal(requestedPath, "/styles.css");
-  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(requestedPath, "", "the current stylesheet should be served from the Worker override");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(await response.text(), /skill-shared-chip/);
 });
 
 test("legacy service worker bootstrap is served without cache so old dashboard shells can be retired", async () => {
