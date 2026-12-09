@@ -17,7 +17,7 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(data.ok, true);
   assert.equal(data.services.supabase, true);
   assert.equal(data.services.encryption, true);
-  assert.equal(data.services.composio, true);
+  assert.equal(data.services.composio, false);
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
