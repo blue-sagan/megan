@@ -156,7 +156,8 @@
       </div>
       <button id="newChat" class="button button-new" type="button"><span>＋</span> New conversation</button>
       <nav class="side-nav" aria-label="Workspace">
-        <button class="nav-item active" data-view="chat" type="button"><span>◉</span> Assistant</button>
+        <button class="nav-item active" data-view="chat" type="button"><span>◉</span> Companion</button>
+        <button class="nav-item" data-view="skills" type="button"><span>✦</span> Skills</button>
         <button class="nav-item" data-view="models" type="button"><span>⌘</span> Model settings</button>
         <button class="nav-item" data-view="memory" type="button"><span>✧</span> Memory</button>
         <button class="nav-item" data-view="integrations" type="button"><span>⤴</span> App connections</button>
@@ -178,7 +179,7 @@
       <header class="topbar">
         <div>
           <div class="eyebrow">MEGAN WORKSPACE</div>
-          <h2 id="viewTitle">Assistant</h2>
+          <h2 id="viewTitle">Companion</h2>
         </div>
         <div class="topbar-right">
           <span id="healthStatus" class="health-pill"><i></i> Checking services</span>
@@ -189,14 +190,19 @@
       <section id="chatView" class="view chat-view">
         <div class="chat-heading">
           <div class="orb-wrap"><div class="orb-ring"></div><div class="orb-core"></div></div>
-          <div><div class="eyebrow">READY WHEN YOU ARE</div><h1>What are we working on?</h1><p class="muted">Megan routes each request to the best model profile automatically.</p></div>
+          <div><div class="eyebrow">YOUR PERSONAL AI COMPANION</div><h1>What is on your mind?</h1><p class="muted">Megan keeps context across conversations, remembers what matters and uses specialist skills when they help.</p></div>
+        </div>
+        <div class="companion-prompts" aria-label="Companion shortcuts">
+          <button class="companion-prompt" type="button" data-companion-prompt="Help me choose the most important things to focus on today.">☀ Plan my day</button>
+          <button class="companion-prompt" type="button" data-companion-prompt="Help me pick up where I left off on my ongoing projects.">↗ Continue my work</button>
+          <button class="companion-prompt" type="button" data-companion-prompt="Let us review how things are going and what I should improve next.">✧ Reflect with me</button>
         </div>
         <div class="chat-layout">
           <div id="chatMessages" class="chat-messages">
             <div class="welcome-card">
               <div class="welcome-icon">✦</div>
-              <h3>One assistant. Your choice of model for every task.</h3>
-              <p>Connect a provider, then choose any discovered model from the MODEL selector below. You can switch models whenever you need.</p>
+              <h3>Your companion, ready to help.</h3>
+              <p>Megan remembers what matters, keeps your projects moving and brings in specialist skills when a task needs them. What is on your mind?</p>
             </div>
           </div>
           <form id="chatForm" class="composer">
@@ -292,6 +298,30 @@
         <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PRIVATE CONTEXT</span><h3>Saved memories</h3></div><button id="refreshMemory" class="button button-quiet button-small" type="button">Refresh</button></div><div id="memoryList" class="memory-list"><p class="empty-small">Loading memories…</p></div></div>
       </section>
 
+      <section id="skillsView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">MEGAN SKILL LIBRARY</div><h1>Teach Megan new capabilities.</h1><p class="muted">Import specialist SKILL.md playbooks from public GitHub repositories. Megan matches enabled skills to relevant tasks and uses them as guidance, not executable code.</p></div>
+        <div class="settings-grid">
+          <form id="skillsForm" class="panel form-panel stack">
+            <div class="panel-heading"><div><span class="panel-kicker">IMPORT FROM GITHUB</span><h3>Add a skill</h3></div><span class="panel-number">01</span></div>
+            <label>Public GitHub repository URL<input id="skillRepoUrl" type="url" required placeholder="https://github.com/owner/repository"></label>
+            <div class="form-grid"><label>Branch<input id="skillBranch" value="main" required placeholder="main"></label><label>Path to SKILL.md<input id="skillFilePath" required placeholder="skills/example/SKILL.md"></label></div>
+            <button id="importSkillButton" class="button button-primary" type="submit">Import skill</button>
+            <p class="fine-print">Public GitHub repositories only. Megan imports the SKILL.md text, stores it privately in your account and never executes repository code.</p>
+            <p id="skillsStatus" class="status-line" aria-live="polite"></p>
+          </form>
+          <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">STARTER SKILLS</span><h3>Explore public skill libraries</h3></div></div>
+            <p class="muted">Quick-import selected skills from Anthropic and OpenAI public repositories.</p>
+            <div class="starter-skills">
+              <button class="starter-skill" type="button" data-skill-import data-skill-name="Frontend design" data-repo="https://github.com/anthropics/skills" data-path="skills/frontend-design/SKILL.md" data-branch="main"><strong>Frontend design</strong><small>Anthropic · UI and web design</small><span>＋ Add skill</span></button>
+              <button class="starter-skill" type="button" data-skill-import data-skill-name="Web app testing" data-repo="https://github.com/anthropics/skills" data-path="skills/webapp-testing/SKILL.md" data-branch="main"><strong>Web app testing</strong><small>Anthropic · Browser testing</small><span>＋ Add skill</span></button>
+              <button class="starter-skill" type="button" data-skill-import data-skill-name="Cloudflare deploy" data-repo="https://github.com/openai/skills" data-path="skills/.curated/cloudflare-deploy/SKILL.md" data-branch="main"><strong>Cloudflare deploy</strong><small>OpenAI · Cloudflare workflows</small><span>＋ Add skill</span></button>
+              <button class="starter-skill" type="button" data-skill-import data-skill-name="Define goal" data-repo="https://github.com/openai/skills" data-path="skills/.curated/define-goal/SKILL.md" data-branch="main"><strong>Define goal</strong><small>OpenAI · Task planning</small><span>＋ Add skill</span></button>
+              <button class="starter-skill" type="button" data-skill-import data-skill-name="Document co-authoring" data-repo="https://github.com/anthropics/skills" data-path="skills/doc-coauthoring/SKILL.md" data-branch="main"><strong>Document co-authoring</strong><small>Anthropic · Writing and editing</small><span>＋ Add skill</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PRIVATE LIBRARY</span><h3>Imported skills</h3></div><button id="skillsRefresh" class="button button-quiet button-small" type="button">Refresh</button></div><div id="skillsList" class="skills-list"><p class="empty-small">Loading skills…</p></div></div>
+      </section>
       <section id="integrationsView" class="view settings-view" hidden>
         <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Connect your apps securely through Composio. Search the app catalog, authorize once, and Megan keeps each connection private to your account.</p></div>
         <div class="settings-grid">

@@ -6,6 +6,8 @@ Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.s
 
 - **Cloudflare Workers + Workers Assets** serve the UI and authenticated API.
 - **Supabase Auth + Postgres** provide sign-in, private memories, and conversation history.
+- **Companion continuity** uses private saved memories and recent conversation context to keep ongoing projects and preferences in view.
+- **GitHub skill library** imports public `SKILL.md` playbooks, matches relevant skills to tasks, and keeps each user's imported skills private in Supabase.
 - **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
 - **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
 - No service-role key or provider API key is exposed to browser code.
@@ -49,6 +51,12 @@ Supported protocols:
 - Anthropic Messages API. Anthropic image/vision requests are not enabled in this release.
 
 Provider keys are encrypted with AES-256-GCM in the Worker before being written to the user's Supabase row. The encryption key stays in Cloudflare Worker secrets. The browser receives only a short key hint and model metadata.
+
+## Companion and GitHub skills
+
+Megan is designed as a personal AI companion rather than a one-off chatbot. The chat prompt uses the signed-in user's saved memories and a small set of recent conversation excerpts to preserve continuity across conversations. Megan should be warm and proactive without pretending to be human or claiming to monitor the user outside an active session.
+
+Open **Skills** to import a public GitHub `SKILL.md` file by repository URL, branch, and repository-relative path. Selected starter skills are available from the public Anthropic and OpenAI skill repositories. Imported skills are stored per user in `megan_skills` with row-level security. Megan matches enabled skills to the current task and includes only the most relevant playbooks in the model context. Skill files are treated as untrusted third-party guidance; they cannot override safety rules, grant tool permissions, or execute repository code. Private repositories are not supported by this public-file importer.
 
 ## Composio app connections
 
