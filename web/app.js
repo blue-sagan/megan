@@ -2,7 +2,6 @@ import { buildMemoryContext, normalizeMemory, shouldAutoRemember } from "./memor
 
 const COMPANION = "http://127.0.0.1:8766";
 const API = "/api";
-const SUPABASE_ANON_KEY = "sb_publishable_WhFgP785jivq6l3Rhcxi9Q_iUXC-rWF";
 const AUTH_REDIRECT = "https://megan.melyqratech.site/app/";
 const SESSION_KEY = "megan_supabase_session";
 let token = "";
