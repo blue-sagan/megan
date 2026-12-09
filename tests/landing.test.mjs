@@ -86,3 +86,18 @@ test("app connections use Composio only and do not expose custom MCP server setu
   assert.doesNotMatch(app, /loadMcpServers|mcpServerForm|\/api\/mcp\/servers/);
   assert.match(app, /\/api\/composio\/toolkits/);
 });
+
+
+test("AI provider setup is a single provider-and-key form with no manual model configuration", () => {
+  const start = html.indexOf('<form id="providerForm"');
+  const end = html.indexOf('</form>', start);
+  const form = html.slice(start, end);
+  assert.match(form, /id="providerChoice"/, "users should choose a known provider from one dropdown");
+  assert.match(form, /id="providerKey"/, "users should only need to paste their API key");
+  assert.match(form, /id="customProviderUrl"/, "custom OpenAI-compatible endpoints should remain supported");
+  assert.doesNotMatch(form, /profileFast|profileReasoning|profileCoding|profileVision|discoverModels|providerId|providerProtocol|providerUrl/,
+    "users must not manually enter provider metadata or model profiles");
+  assert.match(form, /Connect provider/, "the form should have one clear connect action");
+  assert.match(app, /discoverModels\(/, "Megan should discover models automatically during connection");
+  assert.match(app, /model_profiles/, "Megan should assign task profiles automatically");
+});
