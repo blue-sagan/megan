@@ -396,21 +396,23 @@ async function composioRequest(env, method, path, payload, query) {
   if (!response.ok) throw new ApiError(502, "Composio rejected the app connection request.");
   return response.status === 204 ? {} : response.json();
 }
-async function signState(secret, value) {
-  const encoded = base64url(new TextEncoder().encode(JSON.stringify(value)));
+async function signState(secret, value, env) {
+  const encrypted = await encryptSecret(JSON.stringify(value), env);
+  const encoded = base64url(new TextEncoder().encode(encrypted));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
   return encoded + "." + base64url(new Uint8Array(signature));
 }
-async function verifyState(secret, value) {
+async function verifyState(secret, value, env) {
   const parts = String(value || "").split(".");
   if (parts.length !== 2) return null;
   try {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
     const valid = await crypto.subtle.verify("HMAC", key, fromBase64url(parts[1]), new TextEncoder().encode(parts[0]));
     if (!valid) return null;
-    const payload = JSON.parse(new TextDecoder().decode(fromBase64url(parts[0])));
-    return payload.uid && payload.exp > Date.now() ? payload : null;
+    const encrypted = new TextDecoder().decode(fromBase64url(parts[0]));
+    const payload = JSON.parse(await decryptSecret(encrypted, env));
+    return payload.uid && payload.access_token && payload.exp > Date.now() ? payload : null;
   } catch { return null; }
 }
 function cookieValue(request, name) {
@@ -439,7 +441,7 @@ async function composioApi(request, env, url) {
     }
     if (!config || !config.id) throw new ApiError(502, "Composio did not return an app authentication configuration.");
     const alias = String(body.alias || slug).trim().slice(0, 120);
-    const state = await signState(env.MEGAN_STATE_SECRET, { uid: auth.user.id, exp: Date.now() + 600000, nonce: crypto.randomUUID() });
+    const state = await signState(env.MEGAN_STATE_SECRET, { uid: auth.user.id, access_token: auth.token, exp: Date.now() + 600000, nonce: crypto.randomUUID() }, env);
     const linked = await composioRequest(env, "POST", "/connected_accounts/link", {
       auth_config_id: config.id, user_id: auth.user.id, alias,
       callback_url: "https://megan.melyqratech.site/?composio=connected"
@@ -451,10 +453,22 @@ async function composioApi(request, env, url) {
   if (url.pathname === "/api/composio/callback" && request.method === "GET") {
     if (!env.COMPOSIO_API_KEY || !env.MEGAN_STATE_SECRET) throw new ApiError(503, "Composio callback verification is not configured.");
     const sessionUri = url.searchParams.get("session_uri");
-    const state = await verifyState(env.MEGAN_STATE_SECRET, cookieValue(request, "megan_composio_state"));
+    const state = await verifyState(env.MEGAN_STATE_SECRET, cookieValue(request, "megan_composio_state"), env);
     const clearCookie = "megan_composio_state=; Path=/api/composio/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
     if (!sessionUri || !state) return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/?composio=failed", "set-cookie": clearCookie })) });
-    await composioRequest(env, "POST", "/connected_accounts/complete_auth", { session_uri: sessionUri, user_id: state.uid });
+    const completed = await composioRequest(env, "POST", "/connected_accounts/complete_auth", { session_uri: sessionUri, user_id: state.uid });
+    const accountId = completed.connected_account_id || completed.id;
+    const toolkit = completed.toolkit_slug || (completed.toolkit && completed.toolkit.slug) || "app";
+    if (accountId) {
+      try {
+        await dbRequest(env, { user: { id: state.uid }, token: state.access_token },
+          "megan_composio_connections?on_conflict=user_id,composio_account_id", {
+            method: "POST",
+            body: { user_id: state.uid, composio_account_id: accountId, app_name: toolkit, status: "active", updated_at: new Date().toISOString() },
+            prefer: "resolution=merge-duplicates,return=minimal"
+          });
+      } catch { /* The Composio account remains authoritative if metadata sync fails. */ }
+    }
     return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/?composio=connected", "set-cookie": clearCookie })) });
   }
   if (url.pathname === "/api/composio/accounts" && request.method === "GET") {
