@@ -3,14 +3,20 @@
   "name": "megan",
   "workers_dev": true,
   "routes": [
-    { "pattern": "megan.melyqratech.site", "custom_domain": true }
+    {
+      "pattern": "megan.melyqratech.site",
+      "custom_domain": true
+    }
   ],
   "main": "worker/index.js",
   "compatibility_date": "2026-12-09",
   "assets": {
     "directory": "./web",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
   },
-  "observability": { "enabled": true }
+  "observability": {
+    "enabled": true
+  }
 }
