@@ -42,3 +42,14 @@ test("workspace uses a glowing Megan orb instead of a broken logo tile", async (
   assert.match(css, /@keyframes orb-glow/);
   assert.match(css, /\.orb-logo/);
 });
+
+
+test("worker fallback bundle includes API provider settings and memory module", async () => {
+  const app = await worker.fetch(request("/app/"), {});
+  assert.match(await app.text(), /Talk to Megan/);
+  const script = await worker.fetch(request("/app.js"), {});
+  assert.match(await script.text(), /MODEL SETTINGS/);
+  const memory = await worker.fetch(request("/memory-utils.js"), {});
+  assert.equal(memory.status, 200);
+  assert.match(memory.headers.get("content-type"), /javascript/);
+});

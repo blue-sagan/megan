@@ -72,3 +72,25 @@
 .orb-logo{position:relative;z-index:2;width:64%;height:64%;object-fit:contain;filter:drop-shadow(0 0 12px #d9ffffaa)}
 @media(max-width:800px){.account-chip{padding:10px 0 0;margin:0}.auth-card{padding:27px 22px}}
 @media(max-width:480px){.memory-controls,.memory-search{flex-direction:column}.memory-controls button,.memory-search button{min-height:38px}.account-chip{font-size:8px}}
+
+
+/* AI provider controls */
+.provider-settings[hidden]{display:none}
+.provider-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.provider-form label{display:grid;gap:6px;color:#9eb4c9;font-size:10px}
+.provider-form input{width:100%;background:#071321;border:1px solid #294057;border-radius:8px;color:#e8eef8;padding:11px;font:inherit;font-size:11px;min-width:0}
+.provider-form input:focus{outline:0;border-color:#51bce4}
+.profile-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.provider-form>button{grid-column:1/-1;border:0;border-radius:8px;padding:12px;background:#55c2e8;color:#041522;font-weight:700;font-size:11px;cursor:pointer}
+.provider-form>.hint{grid-column:1/-1;margin:0}
+.provider-list{display:grid;gap:8px;margin:14px 0}
+.provider-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #294057;border-radius:8px;background:#081624}
+.provider-row b,.provider-row small{display:block}
+.provider-row b{font-size:11px;color:#c8eaff}
+.provider-row small{font-size:9px;color:#7891a9;margin-top:4px;overflow-wrap:anywhere}
+.provider-row button{border:1px solid #66434b;border-radius:7px;background:#251922;color:#e8a9b5;padding:7px 10px;font-size:9px;cursor:pointer}
+@media(max-width:600px){.provider-form{grid-template-columns:1fr}.profile-grid{grid-template-columns:1fr}.provider-row{align-items:flex-start}.chat-tools .voice-output{font-size:7px}}
+
+#integrationsNav{cursor:pointer}#integrationsNav:hover{background:#122a40;color:#bce9ff}
+#composioKeyLabel{grid-column:1/-1}
+#composioPanel .panel-title>button{border:1px solid #294057;border-radius:7px;background:#10243a;color:#b6d8ea;padding:7px 10px;font-size:9px;cursor:pointer}

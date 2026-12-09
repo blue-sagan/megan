@@ -139,6 +139,8 @@ function showWorkspace() {
   $("accountEmail").textContent = session?.user?.email || "Signed in";
   $("signOut").addEventListener("click", signOut);
   setupMemoryUI();
+  setupProviderUI();
+  setupComposioUI();
 }
 async function signOut() {
   try {
@@ -199,7 +201,7 @@ async function connect() {
     const selector = $("model"); selector.replaceChildren();
     availableModels.forEach((model) => {
       if (!model.id) return;
-      const option = document.createElement("option"); option.value = model.id; option.textContent = model.id; selector.append(option);
+      const option = document.createElement("option"); option.value = model.id; option.textContent = model.id === "auto" ? "Megan · Auto-select" : model.id; selector.append(option);
     });
     if (!selector.options.length) throw new Error("OpenJarvis returned no usable model IDs.");
     token = value; $("token").value = ""; setStatus(true, "Device connected");
@@ -398,6 +400,258 @@ async function loadMemories(query = "") {
       item.append(content,meta,remove); list.append(item);
     });
   } catch (error) { list.textContent = error.message; }
+}
+async function providerFetch(path, options = {}) {
+  if (!token) throw new Error("Connect your Windows companion first.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + token);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(COMPANION + path, { ...options, headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Provider request failed (" + response.status + ")");
+  return data;
+}
+async function refreshModelChoices() {
+  const data = await providerFetch("/v1/models");
+  const selector = $("model");
+  const selected = selector.value;
+  selector.replaceChildren();
+  (data.data || []).forEach((model) => {
+    if (!model.id) return;
+    const option = document.createElement("option");
+    option.value = model.id;
+    option.textContent = model.id === "auto" ? "Megan · Auto-select" : model.id;
+    selector.append(option);
+  });
+  if ([...selector.options].some((option) => option.value === selected)) selector.value = selected;
+  else selector.value = "auto";
+}
+async function loadProviderCards() {
+  const list = $("providerList");
+  if (!list) return;
+  try {
+    const data = await providerFetch("/providers");
+    list.replaceChildren();
+    if (!(data.data || []).length) {
+      list.textContent = "No AI providers connected yet. Add an OpenAI-compatible provider below.";
+      return;
+    }
+    data.data.forEach((provider) => {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const info = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = provider.name;
+      const profiles = document.createElement("small");
+      profiles.textContent = Object.entries(provider.models || {}).map(([key, value]) => key + ": " + value).join(" · ");
+      info.append(name, profiles);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await providerFetch("/providers/" + encodeURIComponent(provider.id), { method: "DELETE" });
+          await loadProviderCards();
+          await refreshModelChoices();
+        } catch (error) {
+          profiles.textContent = error.message;
+          remove.disabled = false;
+        }
+      });
+      row.append(info, remove);
+      list.append(row);
+    });
+  } catch (error) {
+    list.textContent = error.message;
+  }
+}
+function setupProviderUI() {
+  if ($("providerSettings")) return;
+  const tools = document.querySelector(".chat-tools");
+  if (tools) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "voice-output";
+    button.textContent = "MODEL SETTINGS";
+    button.addEventListener("click", () => {
+      const panel = $("providerSettings");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        loadProviderCards();
+      }
+    });
+    tools.prepend(button);
+  }
+  const panel = document.createElement("section");
+  panel.id = "providerSettings";
+  panel.className = "panel provider-settings";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="panel-title"><div><small>YOUR AI PROVIDERS</small><h3>Connect API-key models</h3></div><span class="tag online">LOCAL KEY STORAGE</span></div>
+    <p>Connect an OpenAI-compatible API provider. API keys are stored by your Windows Credential Manager through the local companion, never in Megan's cloud or browser storage. Set one model for each task type; Megan automatically chooses the matching profile.</p>
+    <div id="providerList" class="provider-list" aria-live="polite"></div>
+    <form id="providerForm" class="provider-form">
+      <label>Provider ID<input id="providerId" required pattern="[a-z0-9][a-z0-9_-]{1,39}" placeholder="openai"></label>
+      <label>Display name<input id="providerName" required maxlength="80" placeholder="OpenAI"></label>
+      <label>API base URL<input id="providerUrl" type="url" required placeholder="https://api.openai.com/v1"></label>
+      <label>API key<input id="providerKey" type="password" required autocomplete="off" placeholder="Paste API key"></label>
+      <div class="profile-grid">
+        <label>Fast / everyday model<input id="modelFast" placeholder="gpt-4.1-mini"></label>
+        <label>Reasoning / research model<input id="modelReasoning" placeholder="o3"></label>
+        <label>Coding model<input id="modelCoding" placeholder="gpt-4.1"></label>
+        <label>Vision model<input id="modelVision" placeholder="gpt-4.1"></label>
+      </div>
+      <button id="providerSave" type="submit">Save provider securely</button>
+      <small id="providerStatus" class="hint">Keys are kept on this Windows device. Use a unique provider ID for each provider.</small>
+    </form>
+  `;
+  document.querySelector("main").insertBefore(panel, document.querySelector(".chat"));
+  $("providerForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("providerSave");
+    button.disabled = true;
+    $("providerStatus").textContent = "Saving provider and securing its API key…";
+    const models = {
+      fast: $("modelFast").value,
+      reasoning: $("modelReasoning").value,
+      coding: $("modelCoding").value,
+      vision: $("modelVision").value
+    };
+    Object.keys(models).forEach((key) => { if (!models[key].trim()) delete models[key]; });
+    try {
+      await providerFetch("/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          id: $("providerId").value.trim().toLowerCase(),
+          name: $("providerName").value.trim(),
+          base_url: $("providerUrl").value.trim(),
+          api_key: $("providerKey").value,
+          models
+        })
+      });
+      $("providerKey").value = "";
+      $("providerStatus").textContent = "Provider saved securely. Megan can now select its models automatically.";
+      await loadProviderCards();
+      await refreshModelChoices();
+    } catch (error) {
+      $("providerStatus").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+async function loadComposioAccounts() {
+  const list = $("composioAccounts");
+  if (!list) return;
+  list.textContent = "Loading connected apps…";
+  try {
+    const result = await providerFetch("/composio/accounts", {
+      method: "POST",
+      body: JSON.stringify({ supabase_access_token: session?.access_token || "" })
+    });
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.textContent = "No apps connected yet.";
+      return;
+    }
+    result.data.forEach((account) => {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const info = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = (account.alias || account.toolkit || "Connected app") + " · " + (account.toolkit || "app");
+      const status = document.createElement("small");
+      status.textContent = (account.status || "UNKNOWN") + (account.status_reason ? " · " + account.status_reason : "");
+      info.append(name, status);
+      row.append(info);
+      list.append(row);
+    });
+  } catch (error) {
+    list.textContent = error.message;
+  }
+}
+function setupComposioUI() {
+  if ($("composioPanel")) return;
+  const nav = [...document.querySelectorAll(".nav")].find((item) => item.textContent.toLowerCase().includes("integrations"));
+  if (nav) {
+    nav.classList.remove("muted");
+    nav.removeAttribute("aria-disabled");
+    nav.querySelector("small")?.remove();
+    nav.id = "integrationsNav";
+    nav.setAttribute("role", "button");
+    nav.tabIndex = 0;
+    const open = () => {
+      const panel = $("composioPanel");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        loadComposioAccounts();
+      }
+    };
+    nav.addEventListener("click", open);
+    nav.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") open();
+    });
+  }
+  const panel = document.createElement("section");
+  panel.id = "composioPanel";
+  panel.className = "panel provider-settings";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="panel-title"><div><small>APP CONNECTIONS</small><h3>Connect your apps with Composio</h3></div><span class="tag online">COMPOSIO</span></div>
+    <p>Composio handles app authorization and stores app tokens. Megan verifies your signed-in account before creating a private connection; app credentials never enter Megan's AI model or database.</p>
+    <form id="composioKeyForm" class="provider-form">
+      <label id="composioKeyLabel">Composio project API key<input id="composioKey" type="password" autocomplete="off" placeholder="Paste Composio project API key"></label>
+      <button id="composioKeySave" type="submit">Save Composio key securely</button>
+      <small id="composioKeyStatus" class="hint">Stored in the local operating-system credential vault.</small>
+    </form>
+    <form id="composioConnectForm" class="provider-form">
+      <label>App / toolkit slug<input id="composioToolkit" required pattern="[a-z0-9][a-z0-9_-]{1,63}" placeholder="gmail, github, slack, notion"></label>
+      <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
+      <button id="composioConnect" type="submit">Connect app securely</button>
+      <small id="composioConnectStatus" class="hint">Megan will open Composio's hosted authorization page.</small>
+    </form>
+    <div class="panel-title"><div><small>YOUR CONNECTIONS</small><h3>Connected apps</h3></div><button id="composioRefresh" type="button">Refresh</button></div>
+    <div id="composioAccounts" class="provider-list" aria-live="polite">No apps loaded.</div>
+  `;
+  document.querySelector("main").insertBefore(panel, document.querySelector(".chat"));
+  $("composioKeyForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("composioKeySave");
+    button.disabled = true;
+    $("composioKeyStatus").textContent = "Saving key in the operating-system vault…";
+    try {
+      await providerFetch("/composio/key", { method: "POST", body: JSON.stringify({ api_key: $("composioKey").value }) });
+      $("composioKey").value = "";
+      $("composioKeyStatus").textContent = "Composio project key saved securely.";
+    } catch (error) {
+      $("composioKeyStatus").textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $("composioConnectForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("composioConnect");
+    button.disabled = true;
+    $("composioConnectStatus").textContent = "Preparing your private Composio authorization link…";
+    try {
+      const result = await providerFetch("/composio/connect", {
+        method: "POST",
+        body: JSON.stringify({
+          toolkit_slug: $("composioToolkit").value.trim().toLowerCase(),
+          alias: $("composioAlias").value.trim(),
+          supabase_access_token: session?.access_token || ""
+        })
+      });
+      $("composioConnectStatus").textContent = "Opening Composio. Complete the app authorization to return to Megan.";
+      location.assign(result.redirect_url);
+    } catch (error) {
+      $("composioConnectStatus").textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  $("composioRefresh").addEventListener("click", loadComposioAccounts);
 }
 async function initialize() {
   renderAuthShell();

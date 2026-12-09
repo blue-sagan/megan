@@ -176,3 +176,93 @@ def test_companion_rejects_non_loopback_host_header():
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 403
+
+
+class FakeProviderAsyncClient:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def post(self, url, json, headers):
+        assert url == "https://api.example.com/v1/chat/completions"
+        assert headers["Authorization"] == "Bearer provider-secret"
+        assert json["model"] == "reasoning-model"
+        return FakeResponse({
+            "choices": [{"message": {"role": "assistant", "content": "Routed to the reasoning model"}}]
+        })
+
+
+def test_provider_listing_requires_companion_token():
+    assert client.get("/providers").status_code == 401
+
+
+def test_auto_chat_uses_task_selected_api_provider(monkeypatch):
+    monkeypatch.setattr("cassie_companion.app.providers.select_model", lambda task, has_image=False: ("custom", "reasoning-model", "reasoning"))
+    monkeypatch.setattr("cassie_companion.app.providers.get_provider", lambda provider_id: {
+        "id": "custom", "name": "Custom", "base_url": "https://api.example.com/v1", "models": {"reasoning": "reasoning-model"}
+    })
+    monkeypatch.setattr("cassie_companion.app.providers.get_api_key", lambda provider_id: "provider-secret")
+    monkeypatch.setattr("cassie_companion.app.httpx.AsyncClient", FakeProviderAsyncClient)
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "auto", "messages": [{"role": "user", "content": "Compare these architectures"}]},
+        headers={"Authorization": "Bearer test-secret"},
+    )
+    assert response.status_code == 200
+    assert response.json()["response"]["choices"][0]["message"]["content"] == "Routed to the reasoning model"
+
+
+class FakeComposioAsyncClient:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def get(self, url, headers):
+        assert url.endswith("/auth/v1/user")
+        assert headers["Authorization"] == "Bearer valid-supabase-session"
+        return FakeResponse({"id": "verified-supabase-user"})
+
+    async def request(self, method, url, params=None, json=None, headers=None):
+        assert headers["x-api-key"] == "composio-project-key"
+        if url.endswith("/auth_configs") and method == "GET":
+            return FakeResponse({"items": []})
+        if url.endswith("/auth_configs") and method == "POST":
+            assert json == {"toolkit": {"slug": "gmail"}}
+            return FakeResponse({"auth_config": {"id": "auth-config-gmail"}})
+        if url.endswith("/connected_accounts/link"):
+            assert json["auth_config_id"] == "auth-config-gmail"
+            assert json["user_id"] == "verified-supabase-user"
+            return FakeResponse({"redirect_url": "https://connect.composio.dev/session"})
+        raise AssertionError("Unexpected Composio request: " + method + " " + url)
+
+
+def test_composio_connect_verifies_supabase_user_and_creates_managed_link(monkeypatch):
+    monkeypatch.setattr("cassie_companion.app.composio.get_project_key", lambda: "composio-project-key")
+    monkeypatch.setattr("cassie_companion.app.httpx.AsyncClient", FakeComposioAsyncClient)
+    response = client.post(
+        "/composio/connect",
+        json={"toolkit_slug": "gmail", "supabase_access_token": "valid-supabase-session"},
+        headers={"Authorization": "Bearer test-secret"},
+    )
+    assert response.status_code == 200
+    assert response.json()["redirect_url"] == "https://connect.composio.dev/session"
+
+
+def test_composio_connect_rejects_missing_supabase_session(monkeypatch):
+    monkeypatch.setattr("cassie_companion.app.composio.get_project_key", lambda: "composio-project-key")
+    response = client.post(
+        "/composio/connect",
+        json={"toolkit_slug": "gmail"},
+        headers={"Authorization": "Bearer test-secret"},
+    )
+    assert response.status_code == 401
