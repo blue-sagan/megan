@@ -7,6 +7,7 @@ import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio } from './utils/jarvisAudio';
+import { readVoiceReplyPreference, writeVoiceReplyPreference } from './utils/voicePreferences.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -47,7 +48,8 @@ function App() {
   const sessionRevisionRef = useRef(0);
   const [userEmail, setUserEmail] = useState('');
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -108,6 +110,11 @@ function App() {
         const nextToken = event.data.accessToken || '';
         if (nextToken !== sessionToken) {
           sessionToken = nextToken;
+          const nextUserId = nextToken ? String(event.data.user?.id || '') : '';
+          voicePreferenceUserIdRef.current = nextUserId;
+          setVoiceEnabled(readVoiceReplyPreference(nextUserId));
+          setMuted(false);
+          jarvisAudio.muted = false;
           sessionRevisionRef.current += 1;
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
@@ -262,12 +269,17 @@ function App() {
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
+  const toggleVoiceReply = useCallback(() => {
+    const next = !voiceEnabled;
+    writeVoiceReplyPreference(voicePreferenceUserIdRef.current, next);
+    setVoiceEnabled(next);
+  }, [voiceEnabled]);
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={()=>setVoiceEnabled(v=>!v)} onOpenPalette={()=>setPaletteOpen(true)} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
