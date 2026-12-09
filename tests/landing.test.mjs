@@ -20,11 +20,11 @@ test("the root document contains a public landing page and keeps auth outside it
   assert.match(html, /<section id="authScreen"[^>]*hidden/, "the authentication screen should be hidden by default");
   assert.match(html, /<div id="appShell"[^>]*hidden/, "the private workspace should be hidden by default");
   assert.match(html, /<script src="\/retire-sw\.js\?v=20261209-sw-retirement" defer>/, "the landing page should check for legacy service workers");
-  assert.match(html, /<script src="\/route\.js\?v=20261210-built-in-voices" defer>/, "the landing page should bypass stale route-loader caches");
+  assert.match(html, /<script src="\/route\.js\?v=20261210-composio-only" defer>/, "the landing page should bypass stale route-loader caches");
   assert.doesNotMatch(html, /<script src="\/app\.js"/, "the public page should not download the workspace bundle");
   assert.doesNotMatch(html, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase/, "the public landing page should not load the auth client");
   assert.match(routeLoader, /path !== "\/login" && path !== "\/app"/, "the workspace bundle should only load on authentication and app routes");
-  assert.match(routeLoader, /script\.src = "\/app\.js\?v=20261210-built-in-voices"/, "the route loader should bypass the cached workspace bundle");
+  assert.match(routeLoader, /script\.src = "\/app\.js\?v=20261210-composio-only"/, "the route loader should bypass the cached workspace bundle");
 });
 
 test("Google authentication explicitly offers account selection and returns to Megan", () => {
