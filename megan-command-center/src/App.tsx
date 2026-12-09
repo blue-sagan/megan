@@ -7,7 +7,7 @@ import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio } from './utils/jarvisAudio';
-import { ExecutionCenter, type ExecutionJob, type ExecutionDevice } from './components/ExecutionCenter';
+import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -70,6 +70,7 @@ function App() {
   const [executionOpen, setExecutionOpen] = useState(false);
   const [executionJobs, setExecutionJobs] = useState<ExecutionJob[]>([]);
   const [executionDevices, setExecutionDevices] = useState<ExecutionDevice[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
   const [deviceToken, setDeviceToken] = useState('');
   const [executionBusy, setExecutionBusy] = useState(false);
   const [executionError, setExecutionError] = useState('');
@@ -87,7 +88,8 @@ function App() {
       api<{configured:boolean}>('/api/composio/status'),
       fetch('/api/health',{cache:'no-store'}).then(r=>r.json()),
       api<{data:ExecutionJob[]}>('/api/executions'),
-      api<{data:ExecutionDevice[]}>('/api/devices')
+      api<{data:ExecutionDevice[]}>('/api/devices'),
+      api<{data:McpServer[]}>('/api/mcp/servers')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -108,6 +110,7 @@ function App() {
     if (results[6].status === 'fulfilled') setHealth(results[6].value);
     if (results[7].status === 'fulfilled') setExecutionJobs(results[7].value.data || []);
     if (results[8].status === 'fulfilled') setExecutionDevices(results[8].value.data || []);
+    if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
     setLoading(false);
   }, []);
 
@@ -124,7 +127,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-          setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setDeviceToken(''); setExecutionError('');
+          setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError('');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -284,6 +287,12 @@ function App() {
     catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
     finally{setExecutionBusy(false);}
   },[]);
+  const addMcpServer = useCallback(async (input:any) => {
+    setExecutionBusy(true);setExecutionError('');
+    try {await api('/api/mcp/servers',{method:'POST',body:JSON.stringify(input)});const result=await api<{data:McpServer[]}>('/api/mcp/servers');setMcpServers(result.data||[]);}
+    catch(error){setExecutionError(error instanceof Error?error.message:'Could not register MCP server.');}
+    finally{setExecutionBusy(false);}
+  },[]);
   const enrollDevice = useCallback(async () => {
     setExecutionBusy(true);setExecutionError('');
     try {const result=await api<{device:ExecutionDevice;token:string}>('/api/devices/enroll',{method:'POST',body:JSON.stringify({name:'Windows PC',platform:'windows'})});setDeviceToken(result.token);const list=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(list.data||[]);}
@@ -314,7 +323,7 @@ function App() {
         <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
-      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onClearToken={()=>setDeviceToken('')}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );
 }
