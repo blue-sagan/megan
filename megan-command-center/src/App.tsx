@@ -86,6 +86,7 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (window.parent === window) { window.location.replace('/app'); return; }
     const receive = (event: MessageEvent<MessagePayload>) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return;
       if (event.data?.type === 'MEGAN_SESSION' && event.data.accessToken) {
