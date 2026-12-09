@@ -8,7 +8,7 @@ A Windows-first personal AI assistant built around the OpenJarvis local-first AI
 - **Local-first intelligence:** OpenJarvis supplies model engines, agents, memory, tools, traces, and learning primitives. Inference stays on the user's device by default.
 - **Cloudflare dashboard:** static UI and non-sensitive health/identity endpoints; no model secrets in browser code.
 - **Windows companion:** binds to 127.0.0.1, protects chat with a bearer token, and bridges the dashboard to OpenJarvis.
-- **Voice-first:** browser speech recognition is a progressive enhancement; text chat remains available.
+- **Voice-first:** browser speech recognition and spoken replies are available where the browser supports them; text chat remains available.
 - **Safety:** no arbitrary shell, filesystem write, browser-control, or desktop-control endpoint is exposed in this foundation.
 
 ## Architecture
