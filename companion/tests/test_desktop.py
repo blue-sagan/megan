@@ -59,3 +59,12 @@ def test_token_and_git_configuration_files_are_blocked(tmp_path, monkeypatch):
         execute_tool("read_text_file", {"path": str(token_file)})
     with pytest.raises(PermissionError):
         execute_tool("read_text_file", {"path": str(git_config)})
+
+def test_directory_listing_hides_credential_like_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("CASSIE_ALLOWED_PATHS", str(tmp_path))
+    (tmp_path / "notes.txt").write_text("safe", encoding="utf-8")
+    (tmp_path / "access_token.json").write_text('{"token":"private"}', encoding="utf-8")
+    (tmp_path / ".env").write_text("SECRET=value", encoding="utf-8")
+
+    result = execute_tool("list_directory", {"path": str(tmp_path)})
+    assert [item["name"] for item in result["entries"]] == ["notes.txt"]
