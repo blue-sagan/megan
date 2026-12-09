@@ -76,3 +76,13 @@ test("Megan exposes a browser recovery page for stale service workers and shell 
   assert.doesNotMatch(recovery, /document\.cookie|localStorage\.clear|sessionStorage\.clear/,
     "browser repair must preserve authentication cookies and user data");
 });
+
+
+test("app connections use Composio only and do not expose custom MCP server setup", () => {
+  const integrations = html.slice(html.indexOf('<section id="integrationsView"'));
+  assert.match(integrations, /COMPOSIO CONNECT/);
+  assert.match(integrations, /id="toolkitSearch"/);
+  assert.doesNotMatch(integrations, /CUSTOM MCP|mcpServerForm|mcpServerUrl|mcpServerToken|Model Context Protocol/);
+  assert.doesNotMatch(app, /loadMcpServers|mcpServerForm|\/api\/mcp\/servers/);
+  assert.match(app, /\/api\/composio\/toolkits/);
+});
