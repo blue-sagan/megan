@@ -69,6 +69,19 @@ export function chooseModelProfile(task, hasImage = false) {
   if (/\b(analy[sz]e|analysis|compare|tradeoff|architecture|strategy|reason|complex|research|plan|evaluate|design|investigate|summari[sz]e)\b/.test(text)) return "reasoning";
   return "fast";
 }
+export function inferModelProfiles(models) {
+  const ids = (Array.isArray(models) ? models : [])
+    .map((item) => String(item && item.id || "").trim())
+    .filter(Boolean);
+  if (!ids.length) throw new ApiError(400, "The provider returned no models. Check the API key and provider endpoint.");
+  const choose = (pattern, fallback) => ids.find((id) => pattern.test(id.toLowerCase())) || fallback;
+  const fast = choose(/(mini|flash|haiku|small|instant|fast|8b|lite)/, ids[0]);
+  const reasoning = choose(/(^|[-_/])(o1|o3|o4|r1|reason|reasoner|thinking|opus)([-_/]|$)|deepseek-r1/, fast);
+  const coding = choose(/(coder|codex|code|devstral|codestral)/, fast);
+  const vision = ids.find((id) => /(vision|gpt-4o|gemini|claude-3|claude-4|pixtral|qwen-vl|llama-4)/i.test(id));
+  return { fast, reasoning, coding, ...(vision ? { vision } : {}) };
+}
+
 export function validateProviderBaseUrl(value) {
   let parsed;
   try { parsed = new URL(String(value || "").trim()); }
@@ -163,13 +176,8 @@ async function saveProvider(request, env, auth) {
   if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(provider)) throw new ApiError(400, "Provider ID must be 2–40 lowercase letters, digits, underscores, or hyphens.");
   if (!displayName || displayName.length > 80) throw new ApiError(400, "Provider name is required (80 characters maximum).");
   if (!apiKey) throw new ApiError(400, "Provider API key is required.");
-  const profiles = body.model_profiles && typeof body.model_profiles === "object" ? body.model_profiles : {};
-  const cleanProfiles = {};
-  for (const name of ["fast", "reasoning", "coding", "vision"]) {
-    const model = String(profiles[name] || "").trim();
-    if (model) cleanProfiles[name] = model.slice(0, 200);
-  }
-  if (!Object.keys(cleanProfiles).length) throw new ApiError(400, "Assign at least one model profile before saving.");
+  const discoveredModels = await discoverModels({ base_url: baseUrl, api_key: apiKey, protocol });
+  const cleanProfiles = inferModelProfiles(discoveredModels);
   const encrypted = await encryptSecret(apiKey, env);
   const row = {
     user_id: auth.user.id, provider, display_name: displayName, base_url: baseUrl, protocol,

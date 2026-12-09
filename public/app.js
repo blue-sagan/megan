@@ -268,56 +268,49 @@ async function loadProviders() {
     setStatus("providerStatus", error.message, true);
   }
 }
-$("discoverModels").addEventListener("click", async () => {
-  const button = $("discoverModels");
-  button.disabled = true;
-  setStatus("providerStatus", "Discovering models from the provider…");
-  try {
-    const result = await api("/api/providers/discover", {
-      method: "POST",
-      body: JSON.stringify({
-        base_url: $("providerUrl").value.trim(),
-        api_key: $("providerKey").value,
-        protocol: $("providerProtocol").value
-      })
-    });
-    const datalist = $("availableModels");
-    datalist.replaceChildren();
-    (result.data || []).forEach((model) => {
-      const option = document.createElement("option");
-      option.value = model.id;
-      datalist.append(option);
-    });
-    setStatus("providerStatus", "Found " + (result.data || []).length + " models. Assign model profiles, then save.");
-  } catch (error) {
-    setStatus("providerStatus", error.message, true);
-  } finally { button.disabled = false; }
+const providerPresets = {
+  openai: { name: "OpenAI", protocol: "openai", base_url: "https://api.openai.com/v1" },
+  anthropic: { name: "Anthropic", protocol: "anthropic", base_url: "https://api.anthropic.com/v1" },
+  google: { name: "Google Gemini", protocol: "openai", base_url: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  groq: { name: "Groq", protocol: "openai", base_url: "https://api.groq.com/openai/v1" },
+  openrouter: { name: "OpenRouter", protocol: "openai", base_url: "https://openrouter.ai/api/v1" },
+  deepseek: { name: "DeepSeek", protocol: "openai", base_url: "https://api.deepseek.com/v1" },
+  mistral: { name: "Mistral", protocol: "openai", base_url: "https://api.mistral.ai/v1" },
+  together: { name: "Together AI", protocol: "openai", base_url: "https://api.together.xyz/v1" },
+  cerebras: { name: "Cerebras", protocol: "openai", base_url: "https://api.cerebras.ai/v1" },
+  xai: { name: "xAI", protocol: "openai", base_url: "https://api.x.ai/v1" }
+};
+$("providerChoice").addEventListener("change", () => {
+  const custom = $("providerChoice").value === "custom";
+  $("customProviderUrlField").hidden = !custom;
+  $("customProviderUrl").required = custom;
 });
 $("providerForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("saveProvider");
   button.disabled = true;
-  setStatus("providerStatus", "Encrypting and saving provider credentials…");
+  setStatus("providerStatus", "Checking your key, discovering models and connecting…");
   try {
-    const provider = $("providerId").value.trim().toLowerCase();
+    const choice = $("providerChoice").value;
+    const preset = providerPresets[choice];
+    const provider = preset ? choice : "custom";
+    const config = preset || {
+      name: "Custom provider",
+      protocol: "openai",
+      base_url: $("customProviderUrl").value.trim()
+    };
     const result = await api("/api/providers", {
       method: "POST",
       body: JSON.stringify({
         provider,
-        display_name: $("providerName").value.trim(),
-        protocol: $("providerProtocol").value,
-        base_url: $("providerUrl").value.trim(),
-        api_key: $("providerKey").value,
-        model_profiles: {
-          fast: $("profileFast").value.trim(),
-          reasoning: $("profileReasoning").value.trim(),
-          coding: $("profileCoding").value.trim(),
-          vision: $("profileVision").value.trim()
-        }
+        display_name: config.name,
+        protocol: config.protocol,
+        base_url: config.base_url,
+        api_key: $("providerKey").value
       })
     });
     $("providerKey").value = "";
-    setStatus("providerStatus", "Provider saved. Its API key is encrypted in your Supabase account.");
+    setStatus("providerStatus", "Connected. Megan discovered the models and configured automatic task routing.");
     toast(result.provider.display_name + " connected.");
     await loadProviders();
   } catch (error) {

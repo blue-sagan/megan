@@ -7,9 +7,9 @@
   <meta name="description" content="Megan — your adaptive AI workspace.">
   <title>Megan AI — Melyqra Tech</title>
   <link rel="icon" href="/megan-logo.webp" type="image/webp">
-  <link rel="stylesheet" href="/styles.css?v=20261210-composio-only">
+  <link rel="stylesheet" href="/styles.css?v=20261210-simple-model-setup">
   <script src="/retire-sw.js?v=20261209-sw-retirement" defer></script>
-  <script src="/route.js?v=20261210-composio-only" defer></script>
+  <script src="/route.js?v=20261210-simple-model-setup" defer></script>
 </head>
 <body>
   <div class="ambient ambient-a"></div>
@@ -99,11 +99,11 @@
       <div class="workflow-copy">
         <p class="eyebrow">A CLEARER WORKFLOW</p>
         <h2 id="workflowTitle">From provider setup<br>to useful work.</h2>
-        <p>Bring the models you already use. Set a profile for each kind of task, then work from one consistent assistant.</p>
+        <p>Bring the AI provider you already use. Connect it once and let Megan handle model discovery and task routing.</p>
       </div>
       <ol class="workflow-steps">
         <li><span>01</span><div><strong>Connect a provider</strong><small>Add an API key and discover the models available to you.</small></div></li>
-        <li><span>02</span><div><strong>Set your model profiles</strong><small>Choose the models Megan can use for fast, reasoning, coding and vision tasks.</small></div></li>
+        <li><span>02</span><div><strong>Megan sets up your models</strong><small>Paste your provider key. Megan discovers models and configures task routing for you.</small></div></li>
         <li><span>03</span><div><strong>Get on with the work</strong><small>Ask naturally. Megan routes the request and keeps your account context together.</small></div></li>
       </ol>
     </section>
@@ -235,28 +235,36 @@
 
         <div class="settings-grid">
           <form id="providerForm" class="panel form-panel">
-            <div class="panel-heading"><div><span class="panel-kicker">NEW CONNECTION</span><h3>AI provider</h3></div><span class="panel-number">01</span></div>
+            <div class="panel-heading"><div><span class="panel-kicker">QUICK SETUP</span><h3>Connect an AI provider</h3></div><span class="panel-number">01</span></div>
+            <p class="muted">Choose your provider, paste its API key and connect. Megan finds the available models and configures task routing automatically.</p>
             <div class="form-grid">
-              <label>Provider ID<input id="providerId" required maxlength="40" placeholder="openai"></label>
-              <label>Display name<input id="providerName" required maxlength="80" placeholder="OpenAI"></label>
-              <label>API protocol<select id="providerProtocol"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic Messages API</option></select></label>
-              <label>API base URL<input id="providerUrl" required type="url" placeholder="https://api.openai.com/v1"></label>
-              <label class="full-field">API key<input id="providerKey" required type="password" autocomplete="off" placeholder="Paste provider API key"></label>
-            </div>
-            <div class="profile-heading"><span>MODEL PROFILES</span><small>Assign at least one model; fast is recommended.</small></div>
-            <datalist id="availableModels"></datalist>
-            <div class="form-grid profile-grid">
-              <label>Fast / everyday<input id="profileFast" list="availableModels" placeholder="gpt-4.1-mini"></label>
-              <label>Reasoning / research<input id="profileReasoning" list="availableModels" placeholder="o3"></label>
-              <label>Coding / engineering<input id="profileCoding" list="availableModels" placeholder="gpt-4.1"></label>
-              <label>Vision / images<input id="profileVision" list="availableModels" placeholder="gpt-4.1"></label>
+              <label class="full-field">AI provider
+                <select id="providerChoice" required>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="google">Google (Gemini)</option>
+                  <option value="groq">Groq</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="mistral">Mistral</option>
+                  <option value="together">Together AI</option>
+                  <option value="cerebras">Cerebras</option>
+                  <option value="xai">xAI (Grok)</option>
+                  <option value="custom">Custom OpenAI-compatible provider</option>
+                </select>
+              </label>
+              <label id="customProviderUrlField" class="full-field" hidden>Custom API base URL
+                <input id="customProviderUrl" type="url" placeholder="https://your-provider.example/v1">
+              </label>
+              <label class="full-field">API key
+                <input id="providerKey" required type="password" autocomplete="off" placeholder="Paste your API key">
+              </label>
             </div>
             <div class="form-actions">
-              <button id="discoverModels" class="button button-quiet" type="button">Discover models</button>
-              <button id="saveProvider" class="button button-primary" type="submit">Save provider securely</button>
+              <button id="saveProvider" class="button button-primary" type="submit">Connect provider</button>
             </div>
             <p id="providerStatus" class="status-line" aria-live="polite"></p>
-            <p class="fine-print">Keys are encrypted with a Worker-held AES-GCM key. Only encrypted values are stored in your user-scoped Supabase row.</p>
+            <p class="fine-print">Megan securely saves your key, discovers models and assigns fast, reasoning and coding profiles. No model IDs or manual routing setup needed.</p>
           </form>
           <div class="panel routing-panel">
             <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">01</span></div>

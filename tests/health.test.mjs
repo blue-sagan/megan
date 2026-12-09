@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
+import worker, { chooseModelProfile, inferModelProfiles, encryptSecret, decryptSecret, validateProviderBaseUrl, validateVoiceSettings, signState, verifyState } from "../worker.js";
 
 const KEY = "a".repeat(64);
 
@@ -182,5 +182,67 @@ test("Composio app search returns a compact catalog for the signed-in user", asy
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("provider models are automatically assigned to task profiles", () => {
+  const profiles = inferModelProfiles([
+    { id: "gpt-4.1" },
+    { id: "gpt-4.1-mini" },
+    { id: "o3" },
+    { id: "gpt-4.1-codex" },
+    { id: "gpt-4o" }
+  ]);
+  assert.equal(profiles.fast, "gpt-4.1-mini");
+  assert.equal(profiles.reasoning, "o3");
+  assert.equal(profiles.coding, "gpt-4.1-codex");
+  assert.equal(profiles.vision, "gpt-4o");
+});
+
+test("provider model assignment uses the available model as a safe fallback", () => {
+  assert.deepEqual(inferModelProfiles([{ id: "provider-default" }]), {
+    fast: "provider-default", reasoning: "provider-default", coding: "provider-default"
+  });
+});
+
+
+test("connecting a provider discovers its models and saves automatic task profiles", async () => {
+  const originalFetch = globalThis.fetch;
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: KEY
+  };
+  let savedRow;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push(url.toString());
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/v1/models") return new Response(JSON.stringify({ data: [
+      { id: "gpt-4.1" }, { id: "gpt-4.1-mini" }, { id: "o3" }, { id: "gpt-4.1-codex" }, { id: "gpt-4o" }
+    ] }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
+      savedRow = JSON.parse(init.body);
+      return new Response(JSON.stringify([savedRow]), { status: 201 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+      method: "POST",
+      headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        provider: "openai", display_name: "OpenAI", protocol: "openai",
+        base_url: "https://api.openai.com/v1", api_key: "provider-secret-value"
+      })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(savedRow.model_profiles, { fast: "gpt-4.1-mini", reasoning: "o3", coding: "gpt-4.1-codex", vision: "gpt-4o" });
+    assert.ok(calls.includes("https://api.openai.com/v1/models"));
+    assert.equal(data.provider.model_profiles.fast, "gpt-4.1-mini");
+    assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
   } finally { globalThis.fetch = originalFetch; }
 });

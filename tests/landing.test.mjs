@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const routeLoader = readFileSync(new URL("../public/route.js", import.meta.url), "utf8");
 const serviceWorkerRetirement = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
@@ -20,11 +21,11 @@ test("the root document contains a public landing page and keeps auth outside it
   assert.match(html, /<section id="authScreen"[^>]*hidden/, "the authentication screen should be hidden by default");
   assert.match(html, /<div id="appShell"[^>]*hidden/, "the private workspace should be hidden by default");
   assert.match(html, /<script src="\/retire-sw\.js\?v=20261209-sw-retirement" defer>/, "the landing page should check for legacy service workers");
-  assert.match(html, /<script src="\/route\.js\?v=20261210-composio-only" defer>/, "the landing page should bypass stale route-loader caches");
+  assert.match(html, /<script src="\/route\.js\?v=20261210-simple-model-setup" defer>/, "the landing page should bypass stale route-loader caches");
   assert.doesNotMatch(html, /<script src="\/app\.js"/, "the public page should not download the workspace bundle");
   assert.doesNotMatch(html, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase/, "the public landing page should not load the auth client");
   assert.match(routeLoader, /path !== "\/login" && path !== "\/app"/, "the workspace bundle should only load on authentication and app routes");
-  assert.match(routeLoader, /script\.src = "\/app\.js\?v=20261210-composio-only"/, "the route loader should bypass the cached workspace bundle");
+  assert.match(routeLoader, /script\.src = "\/app\.js\?v=20261210-simple-model-setup"/, "the route loader should bypass the cached workspace bundle");
 });
 
 test("Google authentication explicitly offers account selection and returns to Megan", () => {
@@ -85,4 +86,20 @@ test("app connections use Composio only and do not expose custom MCP server setu
   assert.doesNotMatch(integrations, /CUSTOM MCP|mcpServerForm|mcpServerUrl|mcpServerToken|Model Context Protocol/);
   assert.doesNotMatch(app, /loadMcpServers|mcpServerForm|\/api\/mcp\/servers/);
   assert.match(app, /\/api\/composio\/toolkits/);
+});
+
+
+test("AI provider setup is a single provider-and-key form with no manual model configuration", () => {
+  const start = html.indexOf('<form id="providerForm"');
+  const end = html.indexOf('</form>', start);
+  const form = html.slice(start, end);
+  assert.match(form, /id="providerChoice"/, "users should choose a known provider from one dropdown");
+  assert.match(form, /id="providerKey"/, "users should only need to paste their API key");
+  assert.match(form, /id="customProviderUrl"/, "custom OpenAI-compatible endpoints should remain supported");
+  assert.doesNotMatch(form, /profileFast|profileReasoning|profileCoding|profileVision|discoverModels|providerId|providerProtocol|providerUrl/,
+    "users must not manually enter provider metadata or model profiles");
+  assert.match(form, /Connect provider/, "the form should have one clear connect action");
+  assert.match(app, /\/api\/providers/, "the form should connect through the provider API");
+  assert.match(worker, /discoverModels\(\{ base_url: baseUrl, api_key: apiKey, protocol \}\)/, "Megan should discover models automatically during connection");
+  assert.match(worker, /inferModelProfiles\(discoveredModels\)/, "Megan should assign task profiles automatically");
 });
