@@ -36,4 +36,4 @@ The submodule's working tree is modified by the branding overlay and icon genera
 - **Cloud dashboard:** Cassie's Melyqra-branded Cloudflare Worker/PWA.
 - **Companion bridge:** Cassie local FastAPI companion for additional approval-gated desktop capabilities.
 
-The upstream app includes its own agent approval center, model selection, voice, memory, traces, dashboards, and settings. Cassie's companion adds a separate allowlisted set of local actions; neither exposes arbitrary shell execution through the companion.
+The upstream app includes its own agent approval center, model selection, voice, memory, traces, dashboards, and settings. Cassie's companion adds a separate allowlisted set of local actions and does not expose shell execution. The upstream native app retains its own configurable agent tools and approval policy; review that policy before enabling code-execution capabilities.
