@@ -46,3 +46,16 @@ def test_text_file_creation_never_overwrites(tmp_path, monkeypatch):
 def test_unknown_desktop_tool_is_rejected():
     with pytest.raises(ValueError):
         execute_tool("run_shell", {"command": "whoami"})
+
+def test_token_and_git_configuration_files_are_blocked(tmp_path, monkeypatch):
+    monkeypatch.setenv("CASSIE_ALLOWED_PATHS", str(tmp_path))
+    token_file = tmp_path / "access_token.json"
+    token_file.write_text('{"token":"private"}', encoding="utf-8")
+    git_config = tmp_path / ".git" / "config"
+    git_config.parent.mkdir()
+    git_config.write_text("[remote]", encoding="utf-8")
+
+    with pytest.raises(PermissionError):
+        execute_tool("read_text_file", {"path": str(token_file)})
+    with pytest.raises(PermissionError):
+        execute_tool("read_text_file", {"path": str(git_config)})
