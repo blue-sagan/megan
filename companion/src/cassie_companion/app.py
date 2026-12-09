@@ -105,7 +105,7 @@ TOOL_SCHEMAS = [
 ]
 TOOL_NAMES = {item["function"]["name"] for item in TOOL_SCHEMAS}
 
-app = FastAPI(title="Cassie Local Companion", version="0.2.0")
+app = FastAPI(title="Melyqra Jarvis Local Companion", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(allowed_origins()),
