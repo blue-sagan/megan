@@ -260,7 +260,9 @@ export function providerFailureMessage(status, responseText) {
         : typeof payload.message === "string" ? payload.message
           : typeof payload.detail === "string" ? payload.detail : "";
   } catch { /* Do not surface HTML or unstructured provider responses. */ }
-  detail = detail.replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [redacted]")
+  detail = detail.replace(/Bearer\s+[^\\s"'<>]+/gi, "Bearer [redacted]")
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[redacted key]")
+    .replace(/[\r\n\t]+/g, " ").trim().slice(0, 240);
     .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[redacted key]")
     .replace(/[\\r\\n\\t]+/g, " ").trim().slice(0, 240);
   return detail
