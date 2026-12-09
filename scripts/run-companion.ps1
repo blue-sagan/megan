@@ -4,7 +4,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     throw "uv is required. Run scripts/setup-windows.ps1 first."
 }
 
-$token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$rng.Dispose()
+$token = [System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
 $env:CASSIE_API_TOKEN = $token
 
 Write-Host ""
