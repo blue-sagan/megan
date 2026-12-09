@@ -198,6 +198,11 @@ function App() {
     await api('/api/providers',{method:'POST',body:JSON.stringify(input)});
     await loadDashboard();
   },[loadDashboard]);
+  const removeProvider = useCallback(async (provider:string) => {
+    if (!window.confirm('Remove this AI provider and its encrypted key from your account?')) return;
+    await api('/api/providers/'+encodeURIComponent(provider),{method:'DELETE'});
+    await loadDashboard();
+  },[loadDashboard]);
   const saveComposioKey = useCallback(async (key:string) => {
     await api('/api/composio/key',{method:'POST',body:JSON.stringify({api_key:key})});
     await loadDashboard();
@@ -234,7 +239,7 @@ function App() {
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={()=>setVoiceEnabled(v=>!v)} onOpenPalette={()=>setPaletteOpen(true)} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
-        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat}/>
+        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
           <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
           <AgenticStream messages={messages} coreState={coreState} isListening={isListening} inputValue={inputValue} pendingImageName={pendingImage?.name||''} onInputChange={setInputValue} onSubmit={executeDirective} onToggleListen={toggleListen} onSelectImage={selectImage} onClearImage={()=>setPendingImage(null)}/>
