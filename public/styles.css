@@ -209,3 +209,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 
 .voice-toggle{flex-direction:row!important;align-items:center;gap:10px!important;padding:8px 0}.voice-toggle input{width:auto!important;accent-color:#6dd6ff}
+
+#customProviderUrlField[hidden]{display:none}
