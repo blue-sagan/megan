@@ -396,14 +396,14 @@ async function composioRequest(env, method, path, payload, query) {
   if (!response.ok) throw new ApiError(502, "Composio rejected the app connection request.");
   return response.status === 204 ? {} : response.json();
 }
-async function signState(secret, value, env) {
+export async function signState(secret, value, env) {
   const encrypted = await encryptSecret(JSON.stringify(value), env);
   const encoded = base64url(new TextEncoder().encode(encrypted));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded));
   return encoded + "." + base64url(new Uint8Array(signature));
 }
-async function verifyState(secret, value, env) {
+export async function verifyState(secret, value, env) {
   const parts = String(value || "").split(".");
   if (parts.length !== 2) return null;
   try {
