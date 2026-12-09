@@ -25,7 +25,7 @@ test("public, login, and workspace routes serve the SPA shell without an index.h
   for (const path of routes) {
     const response = await worker.fetch(new Request("https://megan.test" + path), env);
     assert.equal(response.status, 200, path + " should resolve to the application shell without a redirect");
-    assert.match(response.headers.get("content-type") || "", /text\\/html/);
+    assert.match(response.headers.get("content-type") || "", /text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("location"), null, path + " must not redirect back to itself");
   }
