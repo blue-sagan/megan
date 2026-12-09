@@ -3,6 +3,7 @@ const SENSITIVE = /\b(password|passphrase|secret|api[_ -]?key|access[_ -]?token|
 export function normalizeMemory(value) {
   if (typeof value !== "string" || !value.trim()) throw new Error("Memory cannot be empty.");
   const normalized = value.trim();
+  if (SENSITIVE.test(normalized)) throw new Error("Do not store passwords, tokens, API keys, PINs or other secrets as memories.");
   if (normalized.length > 4000) throw new Error("Memory must be 4000 characters or fewer.");
   return normalized;
 }
