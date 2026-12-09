@@ -1,5 +1,6 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_ACTIONS = new Set(["get_system_info", "get_disk_usage", "get_processes", "list_user_files"]);
+const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
 
 export function validateExecutionInput(input = {}, now = Date.now()) {
   const title = String(input.title || "").trim();
@@ -14,6 +15,7 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
   }
   const action = String(input.action || "").trim();
   if (target === "device" && action && !SAFE_ACTIONS.has(action)) throw new Error("That device action is not in Megan's approved action catalogue.");
+  if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   const approvalRequired = input.approval_required !== false || mode === "supervised" || mode === "x";
   return {
     title, instructions, target, mode, action: action || null,
@@ -170,10 +172,92 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
   apiError(ApiError, 404, "Execution route not found.");
 }
 
+async function decryptStoredSecret(value, env) {
+  const parts = String(value || "").split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("Stored integration credential has an unsupported format.");
+  const keyBytes = Uint8Array.from(String(env.MEGAN_ENCRYPTION_KEY || "").match(/.{2}/g) || [], (pair) => parseInt(pair, 16));
+  if (keyBytes.length !== 32) throw new Error("Megan encryption is not configured.");
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, ["decrypt"]);
+  const decode = (input) => { const normalized = input.replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), (ch) => ch.charCodeAt(0)); };
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(parts[1]) }, key, decode(parts[2]));
+  return new TextDecoder().decode(clear);
+}
+async function readMcpResponse(response) {
+  const raw = await response.text();
+  if (!response.ok) throw new Error("MCP server rejected the request (HTTP " + response.status + ").");
+  if ((response.headers.get("content-type") || "").includes("text/event-stream")) {
+    const line = raw.split("\n").find((item) => item.startsWith("data:"));
+    if (!line) throw new Error("MCP server returned no result.");
+    return JSON.parse(line.slice(5).trim());
+  }
+  return JSON.parse(raw);
+}
+async function executeMcpTool(env, job) {
+  const args = job.arguments || {};
+  if (!uuid(args.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(args.tool_name || ""))) throw new Error("MCP server and tool name are required.");
+  const rows = await serviceRequest(env, "megan_mcp_servers?select=id,user_id,endpoint,encrypted_secret&id=eq." + args.server_id + "&user_id=eq." + job.user_id + "&limit=1");
+  const server = Array.isArray(rows) ? rows[0] : null;
+  if (!server) throw new Error("MCP server not found in this account.");
+  const endpoint = new URL(server.endpoint);
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.hostname === "localhost" || endpoint.hostname.endsWith(".local") || endpoint.hostname.endsWith(".internal") || /^(127\.|10\.|192\.168\.|169\.254\.)/.test(endpoint.hostname)) throw new Error("MCP endpoint must be a public HTTPS URL.");
+  const secret = server.encrypted_secret ? await decryptStoredSecret(server.encrypted_secret, env) : "";
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  if (secret) headers.authorization = "Bearer " + secret;
+  const call = async (method, params) => {
+    const response = await fetch(endpoint.toString(), { method: "POST", headers, redirect: "error", body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, params }) });
+    const payload = await readMcpResponse(response);
+    if (payload.error) throw new Error(payload.error.message || "MCP tool call failed.");
+    return payload.result;
+  };
+  const catalogue = await call("tools/list", {});
+  if (!(catalogue?.tools || []).some((item) => item.name === args.tool_name)) throw new Error("The requested tool is not exposed by the selected MCP server.");
+  const result = await call("tools/call", { name: args.tool_name, arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} });
+  if (result?.isError) throw new Error((result.content || []).map((item) => item.text || "").join("\n").slice(0, 2000) || "MCP tool reported an error.");
+  return JSON.stringify(result).slice(0, 30000);
+}
+async function executeComposioTool(env, job) {
+  const args = job.arguments || {};
+  const slug = String(args.tool_slug || "");
+  const accountId = String(args.connected_account_id || "");
+  if (!/^[A-Z0-9_]{2,128}$/.test(slug) || !/^ca_[A-Za-z0-9_-]{5,160}$/.test(accountId)) throw new Error("A valid Composio tool slug and connected account are required.");
+  const credentials = await serviceRequest(env, "megan_composio_credentials?select=encrypted_secret&user_id=eq." + job.user_id + "&limit=1");
+  const row = Array.isArray(credentials) ? credentials[0] : null;
+  if (!row) throw new Error("Composio is not configured for this Megan account.");
+  const apiKey = await decryptStoredSecret(row.encrypted_secret, env);
+  const linked = await fetch("https://backend.composio.dev/api/v3.1/connected_accounts?user_ids=" + encodeURIComponent(job.user_id) + "&limit=100", { headers: { "x-api-key": apiKey, accept: "application/json" }, redirect: "error" });
+  if (!linked.ok) throw new Error("Could not verify the connected Composio account.");
+  const accountPayload = await linked.json();
+  const account = (accountPayload.items || []).find((item) => item.id === accountId && item.status === "ACTIVE");
+  if (!account) throw new Error("The Composio account is not active or does not belong to this Megan user.");
+  const response = await fetch("https://backend.composio.dev/api/v3.1/tools/execute/" + encodeURIComponent(slug), {
+    method: "POST", headers: { "x-api-key": apiKey, "content-type": "application/json", accept: "application/json" }, redirect: "error",
+    body: JSON.stringify({ user_id: job.user_id, connected_account_id: accountId, version: String(args.version || "latest"), arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} })
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error("Composio tool execution failed (HTTP " + response.status + "): " + raw.slice(0, 1000));
+  return raw.slice(0, 30000);
+}
+async function executeCloudJob(env, job) {
+  if (job.action === "mcp_tool") return executeMcpTool(env, job);
+  if (job.action === "composio_tool") return executeComposioTool(env, job);
+  throw new Error("Cloud execution action is not supported.");
+}
 export async function runExecutionScheduler(env) {
   if (!env.MEGAN_SUPABASE_SERVICE_ROLE_KEY) return { skipped: true, reason: "service_role_not_configured" };
   const promoted = await serviceRequest(env, "rpc/megan_promote_scheduled_executions", { method: "POST", body: {} });
-  return { skipped: false, promoted: Number(promoted?.promoted || 0) };
+  const jobs = await serviceRequest(env, "rpc/megan_claim_cloud_executions", { method: "POST", body: { p_limit: 5 } });
+  let completed = 0, failed = 0;
+  for (const job of Array.isArray(jobs) ? jobs : []) {
+    try {
+      const result = await executeCloudJob(env, job);
+      await serviceRequest(env, "megan_execution_jobs?id=eq." + job.id + "&status=eq.running", { method: "PATCH", body: { status: "completed", result, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() } });
+      completed++;
+    } catch (error) {
+      await serviceRequest(env, "megan_execution_jobs?id=eq." + job.id + "&status=eq.running", { method: "PATCH", body: { status: "failed", error: String(error?.message || "Cloud execution failed.").slice(0, 2000), completed_at: new Date().toISOString(), updated_at: new Date().toISOString() } });
+      failed++;
+    }
+  }
+  return { skipped: false, promoted: Number(promoted?.promoted || 0), completed, failed };
 }
 
-export { SAFE_ACTIONS };
+export { SAFE_ACTIONS, CLOUD_ACTIONS };
