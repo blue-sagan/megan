@@ -513,7 +513,7 @@ async function serveAsset(request, env) {
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
   const pathname = new URL(request.url).pathname;
-  const isFilePath = /\\.[a-z0-9]+$/i.test(pathname);
+  const isFilePath = /\.[a-z0-9]+$/i.test(pathname);
   const path = pathname === "/" || pathname === "/app" || pathname === "/app/" || !isFilePath
     ? "/index.html"
     : pathname;
