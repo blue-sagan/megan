@@ -484,6 +484,104 @@ async function composioApi(request, env, url) {
   }
   throw new ApiError(404, "Composio route not found.");
 }
+
+function validateMcpUrl(value) {
+  const normalized = validateProviderBaseUrl(value);
+  const parsed = new URL(normalized);
+  if (parsed.port && parsed.port !== "443") throw new ApiError(400, "Custom MCP servers must use standard HTTPS port 443.");
+  return normalized;
+}
+async function mcpRpc(endpoint, token, method, params, sessionId) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  if (token) headers.authorization = "Bearer " + token;
+  if (sessionId) headers["mcp-session-id"] = sessionId;
+  const response = await fetch(endpoint, {
+    method: "POST", headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, params: params || {} }),
+    redirect: "error"
+  });
+  if (!response.ok) throw new ApiError(502, "The MCP server rejected the " + method + " request (HTTP " + response.status + ").");
+  const newSession = response.headers.get("mcp-session-id") || sessionId || null;
+  const contentType = response.headers.get("content-type") || "";
+  let payload;
+  if (contentType.includes("text/event-stream")) {
+    const body = await response.text();
+    const dataLines = body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
+    for (let i = dataLines.length - 1; i >= 0; i--) {
+      try { payload = JSON.parse(dataLines[i]); if (payload && (payload.result || payload.error)) break; } catch {}
+    }
+  } else {
+    payload = await response.json();
+  }
+  if (!payload || payload.error) throw new ApiError(502, "The MCP server returned an invalid response for " + method + ".");
+  return { result: payload.result || {}, session_id: newSession };
+}
+async function connectMcp(endpoint, token) {
+  const init = await mcpRpc(endpoint, token, "initialize", {
+    protocolVersion: "2025-03-26",
+    capabilities: {},
+    clientInfo: { name: "Megan", version: VERSION }
+  });
+  await mcpRpc(endpoint, token, "notifications/initialized", {}, init.session_id).catch(() => null);
+  const tools = await mcpRpc(endpoint, token, "tools/list", {}, init.session_id);
+  return { tools: Array.isArray(tools.result.tools) ? tools.result.tools : [], session_id: tools.session_id };
+}
+async function mcpApi(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure MCP credential encryption is not configured.");
+  if (url.pathname === "/api/mcp/servers" && request.method === "GET") {
+    const rows = await dbRequest(env, auth, "megan_mcp_servers?select=id,name,endpoint,key_hint,created_at&user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&order=created_at.desc");
+    return json({ data: rows || [] });
+  }
+  if (url.pathname === "/api/mcp/servers" && request.method === "POST") {
+    const body = await request.json();
+    const name = String(body.name || "").trim();
+    const endpoint = validateMcpUrl(body.endpoint);
+    const token = String(body.token || "").trim();
+    if (!name || name.length > 80) throw new ApiError(400, "Give this MCP server a name (80 characters maximum).");
+    if (token.length > 4000) throw new ApiError(400, "MCP bearer token is too long.");
+    const connected = await connectMcp(endpoint, token);
+    const encrypted = token ? await encryptSecret(token, env) : "";
+    const saved = await dbRequest(env, auth, "megan_mcp_servers?on_conflict=user_id,endpoint", {
+      method: "POST",
+      body: { user_id: auth.user.id, name, endpoint, encrypted_secret: encrypted, key_hint: token ? token.slice(-4) : "", updated_at: new Date().toISOString() },
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    const row = Array.isArray(saved) ? saved[0] : saved;
+    return json({ ok: true, server: { id: row.id, name, endpoint, key_hint: token ? token.slice(-4) : "" }, tools: connected.tools }, 201);
+  }
+  const match = url.pathname.match(/^\/api\/mcp\/servers\/([0-9a-f-]{36})(?:\/(tools|call))?$/i);
+  if (!match) throw new ApiError(404, "MCP route not found.");
+  const rows = await dbRequest(env, auth, "megan_mcp_servers?select=id,name,endpoint,encrypted_secret,key_hint&id=eq." +
+    encodeURIComponent(match[1]) + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+  const server = Array.isArray(rows) ? rows[0] : null;
+  if (!server) throw new ApiError(404, "MCP server not found.");
+  const token = server.encrypted_secret ? await decryptSecret(server.encrypted_secret, env) : "";
+  if (match[2] === "tools" && request.method === "GET") {
+    const connected = await connectMcp(server.endpoint, token);
+    return json({ data: connected.tools });
+  }
+  if (match[2] === "call" && request.method === "POST") {
+    const body = await request.json();
+    const toolName = String(body.name || "");
+    if (!/^[a-zA-Z0-9_.:-]{1,128}$/.test(toolName)) throw new ApiError(400, "Enter a valid MCP tool name.");
+    const connected = await connectMcp(server.endpoint, token);
+    const available = connected.tools.some((tool) => tool && tool.name === toolName);
+    if (!available) throw new ApiError(404, "That tool is not exposed by this MCP server.");
+    const called = await mcpRpc(server.endpoint, token, "tools/call", {
+      name: toolName, arguments: body.arguments && typeof body.arguments === "object" ? body.arguments : {}
+    }, connected.session_id);
+    return json({ result: called.result });
+  }
+  if (!match[2] && request.method === "DELETE") {
+    await dbRequest(env, auth, "megan_mcp_servers?id=eq." + encodeURIComponent(server.id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id), { method: "DELETE", prefer: "return=minimal" });
+    return json({ ok: true });
+  }
+  throw new ApiError(405, "MCP method not allowed.");
+}
+
 async function api(request, env, url) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, services: {
@@ -497,6 +595,7 @@ async function api(request, env, url) {
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) throw new ApiError(503, "Supabase public configuration is missing.");
     return json({ supabase_url: env.SUPABASE_URL, supabase_anon_key: env.SUPABASE_ANON_KEY });
   }
+  if (url.pathname.startsWith("/api/mcp/")) return mcpApi(request, env, url);
   if (url.pathname.startsWith("/api/providers")) return providerApi(request, env, url);
   if (url.pathname === "/api/models" && request.method === "GET") return modelsApi(request, env);
   if (url.pathname === "/api/chat" && request.method === "POST") return chatApi(request, env);
