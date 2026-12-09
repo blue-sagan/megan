@@ -8,7 +8,7 @@
   if (path !== "/login" && path !== "/app") return;
 
   const script = document.createElement("script");
-  script.src = "/app.js?v=20261210-built-in-voices";
+  script.src = "/app.js?v=20261210-composio-only";
   script.async = true;
   script.onerror = () => {
     const landing = document.getElementById("landingPage");
