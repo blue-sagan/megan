@@ -74,6 +74,13 @@ Cloudflare Worker secrets:
 
 The encryption and state secrets are already provisioned on the Megan Worker. Do not copy them into GitHub, Supabase, or browser code.
 
+## Application routes
+
+- `/` is the public product landing page; it does not render sign-in controls.
+- `/login` hosts Google and email magic-link authentication.
+- `/app` is the authenticated workspace. The Worker serves the same HTML shell for these routes and the client chooses the screen after checking the Supabase session.
+- Google sign-in requests `prompt=select_account` and returns to the current Megan origin at `/app`.
+
 ## Development and deployment
 
 ```bash
