@@ -21,6 +21,20 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
+test("health exposes Composio readiness only when the private Worker project secret exists", async () => {
+  const projectSecret = "composio-project-secret-must-not-leak";
+  const response = await worker.fetch(new Request("https://megan.test/api/health"), {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: KEY,
+    COMPOSIO_API_KEY: projectSecret
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.services.composio, true);
+  assert.equal(JSON.stringify(data).includes(projectSecret), false);
+});
+
 test("unknown API routes fail closed", async () => {
   const response = await worker.fetch(new Request("https://megan.test/api/not-a-route"), {});
   assert.equal(response.status, 404);
