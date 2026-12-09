@@ -1,0 +1,483 @@
+const $ = (id) => document.getElementById(id);
+let supabaseClient = null;
+let currentSession = null;
+let currentThreadId = null;
+let chatHistory = [];
+let providerCache = [];
+
+function toast(message, isError = false) {
+  const node = document.createElement("div");
+  node.className = "toast" + (isError ? " error" : "");
+  node.textContent = message;
+  document.body.append(node);
+  window.setTimeout(() => node.remove(), 4200);
+}
+function setStatus(id, message, isError = false) {
+  const node = $(id);
+  if (!node) return;
+  node.textContent = message || "";
+  node.style.color = isError ? "#ff9a9f" : "";
+}
+function escapeText(value) {
+  return String(value ?? "");
+}
+async function api(path, options = {}) {
+  if (!supabaseClient) throw new Error("Authentication is not ready.");
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (!session?.access_token) throw new Error("Your session has expired. Sign in again.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + session.access_token);
+  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(path, { ...options, headers, cache: "no-store" });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Megan could not complete that request.");
+  return data;
+}
+function showAuth(message = "") {
+  $("authScreen").hidden = false;
+  $("appShell").hidden = true;
+  setStatus("authStatus", message);
+}
+function showWorkspace() {
+  $("authScreen").hidden = true;
+  $("appShell").hidden = false;
+}
+function showView(view) {
+  const names = { chat: "Assistant", models: "Model settings", memory: "Memory", integrations: "App connections" };
+  for (const name of Object.keys(names)) {
+    $(name + "View").hidden = name !== view;
+    document.querySelector('[data-view="' + name + '"]')?.classList.toggle("active", name === view);
+  }
+  $("viewTitle").textContent = names[view] || "Assistant";
+  if (view === "models") loadProviders();
+  if (view === "memory") loadMemory();
+  if (view === "integrations") loadComposio();
+}
+function updateHealth(health) {
+  const pill = $("healthStatus");
+  const services = health.services || {};
+  const coreReady = services.supabase && services.encryption;
+  pill.className = "health-pill " + (coreReady ? "ok" : "warn");
+  pill.innerHTML = "<i></i>" + (coreReady ? "SECURE SERVICES READY" : "SETUP REQUIRED");
+  pill.title = "Supabase: " + Boolean(services.supabase) + " · Encryption: " + Boolean(services.encryption) + " · Composio: " + Boolean(services.composio);
+}
+async function checkHealth() {
+  try {
+    const response = await fetch("/api/health", { cache: "no-store" });
+    updateHealth(await response.json());
+  } catch {
+    $("healthStatus").textContent = "Service unavailable";
+    $("healthStatus").className = "health-pill warn";
+  }
+}
+async function handleSession(session) {
+  currentSession = session || null;
+  if (!session) {
+    showAuth();
+    return;
+  }
+  showWorkspace();
+  const email = session.user?.email || "Signed in";
+  $("userEmail").textContent = email;
+  $("userAvatar").textContent = (email[0] || "M").toUpperCase();
+  await checkHealth();
+  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio()]);
+  const params = new URLSearchParams(location.search);
+  if (params.get("composio") === "connected") {
+    toast("App connection verified and completed.");
+    history.replaceState({}, "", location.pathname);
+    loadComposio();
+  } else if (params.get("composio") === "failed") {
+    toast("Composio could not verify this connection. Start again from Integrations.", true);
+    history.replaceState({}, "", location.pathname);
+  }
+}
+async function init() {
+  try {
+    const configResponse = await fetch("/api/config", { cache: "no-store" });
+    const config = await configResponse.json();
+    if (!configResponse.ok) throw new Error(config.error || "Supabase is not configured.");
+    if (!window.supabase?.createClient) throw new Error("The Supabase browser client could not be loaded.");
+    supabaseClient = window.supabase.createClient(config.supabase_url, config.supabase_anon_key, {
+      auth: {
+        storage: window.sessionStorage,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "pkce"
+      }
+    });
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    await handleSession(session);
+    supabaseClient.auth.onAuthStateChange((_event, nextSession) => {
+      currentSession = nextSession;
+      handleSession(nextSession);
+    });
+  } catch (error) {
+    showAuth(error.message);
+  }
+}
+$("googleSignIn").addEventListener("click", async () => {
+  if (!supabaseClient) return setStatus("authStatus", "Authentication is not ready.", true);
+  setStatus("authStatus", "Redirecting to Google…");
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin + "/" }
+  });
+  if (error) setStatus("authStatus", error.message, true);
+});
+$("emailForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabaseClient) return setStatus("authStatus", "Authentication is not ready.", true);
+  const email = $("emailInput").value.trim();
+  setStatus("authStatus", "Sending your secure sign-in link…");
+  const { error } = await supabaseClient.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.origin + "/" }
+  });
+  setStatus("authStatus", error ? error.message : "Check your inbox for the sign-in link.", Boolean(error));
+});
+$("signOut").addEventListener("click", async () => {
+  await supabaseClient?.auth.signOut();
+  currentThreadId = null;
+  chatHistory = [];
+  showAuth("You have signed out.");
+});
+document.querySelectorAll("[data-view]").forEach((button) => {
+  button.addEventListener("click", () => showView(button.dataset.view));
+});
+function renderProviderList(rows) {
+  const list = $("providerList");
+  list.replaceChildren();
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty-state">No AI providers connected. Add one above to enable chat.</div>';
+    return;
+  }
+  rows.forEach((row) => {
+    const item = document.createElement("div");
+    item.className = "provider-row";
+    const details = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = row.display_name + " · " + row.provider;
+    const meta = document.createElement("small");
+    meta.textContent = row.protocol + " · " + row.base_url + " · key ending " + (row.key_hint || "••••");
+    const profiles = document.createElement("small");
+    profiles.textContent = Object.entries(row.model_profiles || {}).map(([key, value]) => key + ": " + value).join("  ·  ");
+    details.append(title, meta, profiles);
+    const remove = document.createElement("button");
+    remove.className = "button button-quiet";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", async () => {
+      if (!confirm("Remove " + row.display_name + " from Megan?")) return;
+      try {
+        await api("/api/providers/" + encodeURIComponent(row.provider), { method: "DELETE" });
+        toast("Provider removed.");
+        await loadProviders();
+      } catch (error) { toast(error.message, true); }
+    });
+    item.append(details, remove);
+    list.append(item);
+  });
+}
+async function loadProviders() {
+  try {
+    const result = await api("/api/providers");
+    providerCache = result.data || [];
+    renderProviderList(providerCache);
+    const models = await api("/api/models");
+    const select = $("modelSelect");
+    const current = select.value || "auto";
+    select.replaceChildren();
+    (models.data || []).forEach((model) => {
+      const option = document.createElement("option");
+      option.value = model.id;
+      option.textContent = model.label;
+      select.append(option);
+    });
+    select.value = [...select.options].some((option) => option.value === current) ? current : "auto";
+    if (!providerCache.length) setStatus("providerStatus", "Connect a provider to activate Megan's chat.");
+  } catch (error) {
+    renderProviderList([]);
+    setStatus("providerStatus", error.message, true);
+  }
+}
+$("discoverModels").addEventListener("click", async () => {
+  const button = $("discoverModels");
+  button.disabled = true;
+  setStatus("providerStatus", "Discovering models from the provider…");
+  try {
+    const result = await api("/api/providers/discover", {
+      method: "POST",
+      body: JSON.stringify({
+        base_url: $("providerUrl").value.trim(),
+        api_key: $("providerKey").value,
+        protocol: $("providerProtocol").value
+      })
+    });
+    const datalist = $("availableModels");
+    datalist.replaceChildren();
+    (result.data || []).forEach((model) => {
+      const option = document.createElement("option");
+      option.value = model.id;
+      datalist.append(option);
+    });
+    setStatus("providerStatus", "Found " + (result.data || []).length + " models. Assign model profiles, then save.");
+  } catch (error) {
+    setStatus("providerStatus", error.message, true);
+  } finally { button.disabled = false; }
+});
+$("providerForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("saveProvider");
+  button.disabled = true;
+  setStatus("providerStatus", "Encrypting and saving provider credentials…");
+  try {
+    const provider = $("providerId").value.trim().toLowerCase();
+    const result = await api("/api/providers", {
+      method: "POST",
+      body: JSON.stringify({
+        provider,
+        display_name: $("providerName").value.trim(),
+        protocol: $("providerProtocol").value,
+        base_url: $("providerUrl").value.trim(),
+        api_key: $("providerKey").value,
+        model_profiles: {
+          fast: $("profileFast").value.trim(),
+          reasoning: $("profileReasoning").value.trim(),
+          coding: $("profileCoding").value.trim(),
+          vision: $("profileVision").value.trim()
+        }
+      })
+    });
+    $("providerKey").value = "";
+    setStatus("providerStatus", "Provider saved. Its API key is encrypted in your Supabase account.");
+    toast(result.provider.display_name + " connected.");
+    await loadProviders();
+  } catch (error) {
+    setStatus("providerStatus", error.message, true);
+  } finally { button.disabled = false; }
+});
+$("refreshProviders").addEventListener("click", loadProviders);
+function appendMessage(role, content, meta = "") {
+  const container = $("chatMessages");
+  const welcome = container.querySelector(".welcome-card");
+  if (welcome) welcome.remove();
+  const item = document.createElement("div");
+  item.className = "message " + role;
+  item.textContent = escapeText(content);
+  if (meta) {
+    const note = document.createElement("div");
+    note.className = "message-meta";
+    note.textContent = meta;
+    item.append(note);
+  }
+  container.append(item);
+  container.scrollTop = container.scrollHeight;
+}
+function renderWelcome() {
+  $("chatMessages").innerHTML = '<div class="welcome-card"><div class="welcome-icon">✦</div><h3>One assistant. The right model for every task.</h3><p>Connect your AI providers in Model settings. Megan will route each request to the most suitable model profile.</p></div>';
+}
+async function loadThreads() {
+  try {
+    const result = await api("/api/threads");
+    const list = $("threadList");
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.innerHTML = '<p class="empty-small">Your conversations appear here.</p>';
+      return;
+    }
+    result.data.forEach((thread) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "thread-item" + (thread.id === currentThreadId ? " active" : "");
+      button.textContent = thread.title || "Conversation";
+      button.title = thread.title || "Conversation";
+      button.addEventListener("click", () => loadThread(thread.id));
+      list.append(button);
+    });
+  } catch (error) {
+    $("threadList").textContent = error.message;
+  }
+}
+async function loadThread(id) {
+  try {
+    const result = await api("/api/threads/" + encodeURIComponent(id) + "/messages");
+    currentThreadId = id;
+    chatHistory = (result.data || []).map((message) => ({ role: message.role, content: message.content }));
+    $("chatMessages").replaceChildren();
+    if (!chatHistory.length) renderWelcome();
+    chatHistory.forEach((message) => appendMessage(message.role, message.content));
+    await loadThreads();
+    showView("chat");
+  } catch (error) { toast(error.message, true); }
+}
+$("newChat").addEventListener("click", () => {
+  currentThreadId = null;
+  chatHistory = [];
+  renderWelcome();
+  loadThreads();
+  showView("chat");
+  $("chatInput").focus();
+});
+$("chatForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("chatInput");
+  const message = input.value.trim();
+  if (!message) return;
+  const button = $("sendButton");
+  const userMessage = { role: "user", content: message };
+  chatHistory.push(userMessage);
+  appendMessage("user", message);
+  input.value = "";
+  button.disabled = true;
+  $("routeHint").textContent = "SELECTING MODEL…";
+  try {
+    const result = await api("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({ messages: chatHistory, model: $("modelSelect").value || "auto", conversation_id: currentThreadId })
+    });
+    currentThreadId = result.thread_id || currentThreadId;
+    const assistant = result.choices?.[0]?.message?.content || "The provider returned an empty response.";
+    chatHistory.push({ role: "assistant", content: assistant });
+    const route = result.routed ? result.routed.provider + " · " + result.routed.profile + " · " + result.routed.model : "";
+    appendMessage("assistant", assistant, route + (result.history_saved ? " · saved" : ""));
+    $("routeHint").textContent = result.routed ? result.routed.profile.toUpperCase() : "AUTO ROUTING";
+    await loadThreads();
+  } catch (error) {
+    appendMessage("assistant", "I couldn't complete that request: " + error.message, "REQUEST FAILED");
+    $("routeHint").textContent = "CHECK MODEL SETTINGS";
+  } finally {
+    button.disabled = false;
+    input.focus();
+  }
+});
+$("chatInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    $("chatForm").requestSubmit();
+  }
+});
+async function loadMemory() {
+  try {
+    const result = await api("/api/memory");
+    const list = $("memoryList");
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.innerHTML = '<div class="empty-state">No memories saved yet. Add a useful preference or project detail above.</div>';
+      return;
+    }
+    result.data.forEach((memory) => {
+      const row = document.createElement("div");
+      row.className = "memory-item";
+      const text = document.createElement("div");
+      const content = document.createElement("p");
+      content.textContent = memory.content;
+      const meta = document.createElement("small");
+      meta.textContent = (memory.category || "general") + " · importance " + memory.importance + " · " + new Date(memory.created_at).toLocaleDateString();
+      text.append(content, meta);
+      const remove = document.createElement("button");
+      remove.className = "button button-quiet button-small";
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", async () => {
+        try {
+          await api("/api/memory/" + encodeURIComponent(memory.id), { method: "DELETE" });
+          await loadMemory();
+          toast("Memory deleted.");
+        } catch (error) { toast(error.message, true); }
+      });
+      row.append(text, remove);
+      list.append(row);
+    });
+  } catch (error) { $("memoryList").textContent = error.message; }
+}
+$("memoryForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    await api("/api/memory", {
+      method: "POST",
+      body: JSON.stringify({
+        content: $("memoryContent").value.trim(),
+        category: $("memoryCategory").value,
+        importance: Number($("memoryImportance").value)
+      })
+    });
+    $("memoryContent").value = "";
+    setStatus("memoryStatus", "Memory saved to your private Supabase account.");
+    await loadMemory();
+  } catch (error) { setStatus("memoryStatus", error.message, true); }
+  finally { if (button) button.disabled = false; }
+});
+$("refreshMemory").addEventListener("click", loadMemory);
+async function loadComposio() {
+  try {
+    const status = await fetch("/api/composio/status", { cache: "no-store" }).then((response) => response.json());
+    const ready = status.configured && status.verifier_configured;
+    $("composioBadge").textContent = ready ? "READY" : "SETUP REQUIRED";
+    $("composioBadge").className = "status-badge" + (ready ? " ready" : "");
+    $("connectApp").disabled = !ready;
+    $("composioCallbackUrl").textContent = status.callback_url;
+    if (!status.configured) {
+      $("composioStatus").textContent = "Composio API key is not configured. Add COMPOSIO_API_KEY as a Cloudflare Worker secret.";
+    } else if (!status.verifier_configured) {
+      $("composioStatus").textContent = "Set the callback verifier URL in your Composio project, then set COMPOSIO_VERIFIER_CONFIGURED=true on the Worker.";
+    } else {
+      $("composioStatus").textContent = "Composio is ready. App connections will be tied to your signed-in Megan account.";
+      await loadConnectedApps();
+    }
+  } catch (error) {
+    $("composioStatus").textContent = error.message;
+    $("connectApp").disabled = true;
+  }
+}
+async function loadConnectedApps() {
+  const list = $("connectedApps");
+  list.textContent = "Loading connected apps…";
+  try {
+    const result = await api("/api/composio/accounts");
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.innerHTML = '<div class="empty-state">No apps connected yet.</div>';
+      return;
+    }
+    result.data.forEach((account) => {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const info = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = (account.alias || account.toolkit) + " · " + account.toolkit;
+      const meta = document.createElement("small");
+      meta.textContent = account.status + (account.created_at ? " · " + new Date(account.created_at).toLocaleDateString() : "");
+      info.append(name, meta);
+      row.append(info);
+      list.append(row);
+    });
+  } catch (error) { list.textContent = error.message; }
+}
+$("composioForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("connectApp");
+  button.disabled = true;
+  setStatus("composioMessage", "Creating a verified Composio authorization link…");
+  try {
+    const result = await api("/api/composio/connect", {
+      method: "POST",
+      body: JSON.stringify({ toolkit_slug: $("toolkitSlug").value.trim().toLowerCase(), alias: $("composioAlias").value.trim() })
+    });
+    location.assign(result.redirect_url);
+  } catch (error) {
+    setStatus("composioMessage", error.message, true);
+    button.disabled = false;
+  }
+});
+$("refreshApps").addEventListener("click", loadConnectedApps);
+$("copyCallback").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("composioCallbackUrl").textContent);
+    toast("Callback URL copied.");
+  } catch { toast("Clipboard access is unavailable.", true); }
+});
+init();
