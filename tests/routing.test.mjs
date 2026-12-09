@@ -83,6 +83,6 @@ test("the dedicated browser recovery page is served directly and never cached", 
 
   assert.equal(response.status, 200);
   assert.equal(requestedPath, "/recover.html");
-  assert.match(response.headers.get("content-type") || "", /text\\/html/);
+  assert.match(response.headers.get("content-type") || "", /text\/html/);
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
