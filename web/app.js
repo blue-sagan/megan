@@ -37,8 +37,23 @@ async function connect() {
     if (!response.ok) throw new Error("HTTP " + response.status);
     const data = await response.json();
     if (!data.ok) throw new Error("Companion is not ready");
+    const modelResponse = await fetch(COMPANION + "/v1/models", { headers: { Authorization: "Bearer " + value } });
+    if (!modelResponse.ok) throw new Error("OpenJarvis model discovery failed (" + modelResponse.status + ")");
+    const modelData = await modelResponse.json();
+    const availableModels = Array.isArray(modelData.data) ? modelData.data : [];
+    if (!availableModels.length) throw new Error("No models are available. Configure a model in OpenJarvis first.");
+    const selector = $("model");
+    selector.replaceChildren();
+    availableModels.forEach((model) => {
+      if (!model.id) return;
+      const option = document.createElement("option");
+      option.value = model.id;
+      option.textContent = model.id;
+      selector.append(option);
+    });
+    if (!selector.options.length) throw new Error("OpenJarvis returned no usable model IDs.");
     token = value; $("token").value = ""; setStatus(true, "Device connected");
-    $("hint").textContent = "Connected to OpenJarvis. Token remains in this tab's memory.";
+    $("hint").textContent = "Connected to OpenJarvis. Choose a model above; token remains in this tab's memory.";
   } catch (error) {
     token = ""; setStatus(false, "Device unavailable");
     $("hint").textContent = "Could not connect. Start the companion and verify the token. " + error.message;
@@ -50,7 +65,7 @@ async function sendMessage(content) {
   try {
     const response = await fetch(COMPANION + "/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ model: "default", messages: [{ role: "user", content }], stream: false })
+      body: JSON.stringify({ model: $("model").value, messages: [{ role: "user", content }], stream: false })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "Chat failed (" + response.status + ")");
