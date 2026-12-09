@@ -8,7 +8,7 @@
   if (path !== "/login" && path !== "/app") return;
 
   const script = document.createElement("script");
-  script.src = "/app.js?v=20261210-client-composio-key";
+  script.src = "/app.js?v=20261210-command-center-dashboard";
   script.async = true;
   script.onerror = () => {
     const landing = document.getElementById("landingPage");
