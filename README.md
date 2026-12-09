@@ -33,7 +33,8 @@ There is deliberately no Cloudflare service binding to the deleted legacy backen
 OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis`. Run `git submodule update --init --recursive` to inspect it.
 
 ## Deployment
-- Production dashboard: https://megan.melyqratech.site
+- Public landing page: https://megan.melyqratech.site
+- Assistant workspace: https://megan.melyqratech.site/app/
 - Cloudflare configuration: `wrangler.jsonc` (Worker name: `megan`).
 - GitHub Actions workflow: **Deploy Megan Worker**.
 - Required repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
