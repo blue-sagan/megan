@@ -785,18 +785,18 @@ $("toolkitSlug").addEventListener("input", (event) => searchComposioToolkits(eve
 async function loadComposio() {
   try {
     const status = await api("/api/composio/status");
-    const ready = Boolean(status.configured);
-    $("composioBadge").textContent = ready ? "CONNECTED" : "ADD YOUR KEY";
+    const ready = Boolean(status.configured && status.session_ready);
+    $("composioBadge").textContent = ready ? "READY" : "UNAVAILABLE";
     $("composioBadge").className = "status-badge" + (ready ? " ready" : "");
     $("connectApp").disabled = !ready;
     $("composioStatus").textContent = ready
-      ? "Your Composio project is connected. Search for an app and authorize it — no Worker secrets or callback setup required."
-      : "Paste your Composio project API key below. Megan verifies it and stores it encrypted in your private account.";
-    $("composioKeyHint").textContent = ready ? "Saved key ending in " + status.key_hint : "No Composio key saved.";
-    $("composioRemoveKey").hidden = !ready;
+      ? "Megan is ready to connect apps for your account. Search for a service, sign in, and approve the access you want to grant."
+      : "Megan's app-connection service is not currently available. Please try again later.";
     if (ready) await loadConnectedApps();
-    else $("connectedApps").innerHTML = '<div class="empty-state">Add your Composio key to view and connect apps.</div>';
+    else $("connectedApps").innerHTML = '<div class="empty-state">App connections are temporarily unavailable.</div>';
   } catch (error) {
+    $("composioBadge").textContent = "UNAVAILABLE";
+    $("composioBadge").className = "status-badge";
     $("composioStatus").textContent = error.message;
     $("connectApp").disabled = true;
   }
@@ -842,27 +842,4 @@ $("composioForm").addEventListener("submit", async (event) => {
   }
 });
 $("refreshApps").addEventListener("click", loadConnectedApps);
-$("composioKeyForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("saveComposioKey");
-  button.disabled = true;
-  setStatus("composioKeyStatus", "Verifying and securely saving your Composio key…");
-  try {
-    const apiKey = $("composioApiKey").value.trim();
-    await api("/api/composio/key", { method: "POST", body: JSON.stringify({ api_key: apiKey }) });
-    $("composioApiKey").value = "";
-    setStatus("composioKeyStatus", "Composio key verified and saved securely.");
-    toast("Composio connected to your account.");
-    await loadComposio();
-  } catch (error) { setStatus("composioKeyStatus", error.message, true); }
-  finally { button.disabled = false; }
-});
-$("composioRemoveKey").addEventListener("click", async () => {
-  if (!confirm("Remove your Composio API key from Megan? Existing Composio connections will remain in your Composio project, but Megan will no longer manage them.")) return;
-  try {
-    await api("/api/composio/key", { method: "DELETE" });
-    toast("Composio key removed from Megan.");
-    await loadComposio();
-  } catch (error) { toast(error.message, true); }
-});
 init();
