@@ -17,7 +17,7 @@ type ConnectedApp = { id: string; alias: string; toolkit: string; status: string
 type Toolkit = { slug: string; name: string; description?: string };
 type ProviderInput = { provider: string; display_name: string; protocol: string; base_url: string; api_key: string };
 type Health = { ok?: boolean; version?: string; services?: Record<string,boolean> };
-type MessagePayload = { type: string; accessToken?: string; user?: { id?: string; email?: string } };
+type MessagePayload = { type: string; accessToken?: string | null; user?: { id?: string; email?: string } };
 
 declare global { interface Window { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike; } }
 interface SpeechRecognitionLike {
@@ -43,6 +43,8 @@ function toMessage(row: any): ChatMessage {
 }
 function App() {
   const [tokenReady, setTokenReady] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const sessionRevisionRef = useRef(0);
   const [userEmail, setUserEmail] = useState('');
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
   const [voiceEnabled, setVoiceEnabled] = useState(false);
@@ -67,6 +69,7 @@ function App() {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const loadDashboard = useCallback(async () => {
+    const requestRevision = sessionRevisionRef.current;
     setLoading(true);
     const results = await Promise.allSettled([
       api<{data:Provider[]}>('/api/providers'),
@@ -77,6 +80,7 @@ function App() {
       api<{configured:boolean}>('/api/composio/status'),
       fetch('/api/health',{cache:'no-store'}).then(r=>r.json())
     ]);
+    if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
     if (results[1].status === 'fulfilled') {
       const available = results[1].value.data || [{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}];
@@ -99,12 +103,19 @@ function App() {
     if (window.parent === window) { window.location.replace('/app'); return; }
     const receive = (event: MessageEvent<MessagePayload>) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return;
-      if (event.data?.type === 'MEGAN_SESSION' && event.data.accessToken) {
-        sessionToken = event.data.accessToken;
-        setUserEmail(event.data.user?.email || '');
-        setTokenReady(true);
-      } else if (event.data?.type === 'MEGAN_SESSION' && !event.data.accessToken) {
-        sessionToken = ''; setTokenReady(false);
+      if (event.data?.type === 'MEGAN_SESSION') {
+        const nextToken = event.data.accessToken || '';
+        if (nextToken !== sessionToken) {
+          sessionToken = nextToken;
+          sessionRevisionRef.current += 1;
+          setSessionRevision(sessionRevisionRef.current);
+          setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
+          setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
+          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]);
+          setComposioConfigured(false); setHealth({});
+        }
+        setUserEmail(nextToken ? (event.data.user?.email || '') : '');
+        setTokenReady(Boolean(nextToken));
       }
     };
     window.addEventListener('message', receive);
@@ -112,7 +123,7 @@ function App() {
     return () => window.removeEventListener('message', receive);
   }, []);
 
-  useEffect(() => { if (tokenReady) void loadDashboard(); }, [tokenReady, loadDashboard]);
+  useEffect(() => { if (tokenReady) void loadDashboard(); }, [tokenReady, sessionRevision, loadDashboard]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(v=>!v); }
@@ -123,8 +134,10 @@ function App() {
   }, []);
 
   const loadThread = useCallback(async (threadId: string) => {
+    const requestRevision = sessionRevisionRef.current;
     try {
       const result = await api<{data:any[]}>(`/api/threads/${encodeURIComponent(threadId)}/messages`);
+      if (requestRevision !== sessionRevisionRef.current) return;
       const rows = result.data || [];
       setMessages(rows.map(toMessage));
       setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||'')})));
@@ -138,6 +151,7 @@ function App() {
   }, []);
 
   const executeDirective = useCallback(async (rawText: string) => {
+    const requestRevision = sessionRevisionRef.current;
     const text = rawText.trim();
     if (!text || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     setInputValue('');
@@ -153,6 +167,7 @@ function App() {
         method:'POST',
         body:JSON.stringify({ messages:nextHistory, conversation_id:currentThreadId, model:selectedModel })
       });
+      if (requestRevision !== sessionRevisionRef.current) return;
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
       const assistantMessage: ChatMessage = { id:`assistant-${Date.now()}`, sender:'MEGAN', timestamp:nowTime(), content:String(reply), routing:result.routed ? `${result.routed.provider} · ${result.routed.model}` : undefined };
       const finalHistory = [...nextHistory,{role:'assistant' as const,content:String(reply)}];
@@ -162,8 +177,8 @@ function App() {
       const threadList = await api<{data:Thread[]}>('/api/threads');
       setThreads(threadList.data || []);
     } catch (error) {
-      setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
-    } finally { setCoreState('IDLE'); }
+      if (requestRevision === sessionRevisionRef.current) setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
+    } finally { if (requestRevision === sessionRevisionRef.current) setCoreState('IDLE'); }
   }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage]);
 
   const toggleListen = useCallback(() => {
