@@ -1099,7 +1099,10 @@ async function serveAsset(request, env) {
       "content-type": overrideAsset.contentType,
       "cache-control": "no-store"
     }));
-    return new Response(overrideAsset.body, { status: 200, headers });
+    const overrideBody = overrideAsset.encoding === "base64"
+      ? Uint8Array.from(atob(overrideAsset.body), (character) => character.charCodeAt(0))
+      : overrideAsset.body;
+    return new Response(overrideBody, { status: 200, headers });
   }
 
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
