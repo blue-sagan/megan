@@ -3,8 +3,10 @@ name: Cloudflare Worker check
 on:
   push:
     branches: [main, "feat/**"]
+    paths: ["worker/**", "web/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
   pull_request:
     branches: [main]
+    paths: ["worker/**", "web/**", "wrangler.jsonc", "package.json", ".github/workflows/worker-check.yml"]
 
 jobs:
   build:
