@@ -90,6 +90,9 @@
             <textarea id="chatInput" rows="1" placeholder="Message Megan…" aria-label="Message Megan"></textarea>
             <div class="composer-bottom">
               <div class="composer-tools">
+                <label class="attach-button" for="imageInput" title="Attach an image">＋ Image</label>
+                <input id="imageInput" type="file" accept="image/*" hidden>
+                <span id="imageAttachment" class="route-hint"></span>
                 <label class="model-select-label" for="modelSelect">MODEL</label>
                 <select id="modelSelect" aria-label="Model selection"><option value="auto">Megan chooses automatically</option></select>
                 <span id="routeHint" class="route-hint">AUTO ROUTING</span>
