@@ -16,6 +16,8 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
+      - name: Build React command center
+        run: npm run build
       - name: Run Worker tests
         run: npm test
       - name: Validate Worker deployment bundle
