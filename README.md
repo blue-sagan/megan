@@ -51,3 +51,13 @@ OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The
 3. Add secure device pairing, token rotation and persistent audit history.
 4. Improve hands-free voice with wake-word support and configurable voices.
 5. Expand approved capabilities with cancellation and a kill switch.
+
+
+## Persistent memory (Supabase)
+- Dedicated project: `MEGAN-MEMORY` (`izikbvbjndjviljentqs`) in the Melyqra Supabase organization, Mumbai region.
+- Tables: `memory_items`, `conversation_threads`, and `conversation_messages`.
+- All three tables have Row Level Security enabled. Authenticated users can access only rows whose `user_id` matches `auth.uid()`.
+- The Worker proxies only Supabase Auth endpoints and the three allowlisted memory/conversation resources. It forwards the user's access token; it does not use a service-role key.
+- The dashboard uses passwordless email sign-in. Conversations persist automatically. Explicit `Remember that ...` requests and memories added from the Memory panel are stored as long-term memories; relevant memories are retrieved with PostgreSQL full-text search before each model request.
+- Before first sign-in, set the Supabase Auth **Site URL** to `https://megan.melyqratech.site` and add `https://megan.melyqratech.site/app/**` to the Auth redirect URL allow list. The sign-in form is prefilled with `munyi@melyqratech.site`; other users may enter their own email.
+- Worker runtime bindings: `SUPABASE_URL` and the publishable `SUPABASE_ANON_KEY`. No service-role key is exposed to the browser or Worker.
