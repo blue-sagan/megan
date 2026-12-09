@@ -13,11 +13,45 @@ function staticAsset(path) {
  const type=key.endsWith(".html")||key==="/ "||key==="/"?"text/html; charset=utf-8":key.endsWith(".css")?"text/css; charset=utf-8":key.endsWith(".js")?"application/javascript; charset=utf-8":key.endsWith(".webmanifest")?"application/manifest+json; charset=utf-8":key.endsWith(".svg")?"image/svg+xml":key.endsWith(".webp")?"image/webp":"application/octet-stream";
  return new Response(body,{headers:{"content-type":type,"cache-control":type.startsWith("text/html")?"no-cache":"public, max-age=3600"}});
 }
+async function proxySupabase(request, env, url) {
+ if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return secure(json({error:"Supabase is not configured"},503));
+ let target;
+ if (url.pathname.startsWith("/api/auth/")) {
+   const action=url.pathname.slice("/api/auth/".length);
+   if (!["otp","verify","token","user","logout"].includes(action)) return secure(json({error:"Unsupported auth operation"},404));
+   target=env.SUPABASE_URL.replace(/\\/$/,"")+"/auth/v1/"+action+url.search;
+ } else {
+   const restPath=url.pathname.slice("/api/rest/v1/".length);
+   const allowed=["memory_items","conversation_threads","conversation_messages","rpc/search_user_memories"];
+   if (!allowed.some((prefix)=>restPath===prefix || restPath.startsWith(prefix+"?") || restPath.startsWith(prefix+"/"))) return secure(json({error:"Unsupported memory resource"},404));
+   const authorization=request.headers.get("authorization");
+   if (!authorization || !authorization.startsWith("Bearer ")) return secure(json({error:"Sign-in required"},401));
+   target=env.SUPABASE_URL.replace(/\\/$/,"")+"/rest/v1/"+restPath+url.search;
+ }
+ const headers=new Headers();
+ headers.set("apikey",env.SUPABASE_ANON_KEY);
+ for (const name of ["authorization","content-type","prefer","accept","range","range-unit"]) {
+   const value=request.headers.get(name);
+   if (value) headers.set(name,value);
+ }
+ const init={method:request.method,headers};
+ if (request.method!=="GET" && request.method!=="HEAD") init.body=await request.arrayBuffer();
+ try {
+   const upstream=await fetch(target,init);
+   const responseHeaders=new Headers(upstream.headers);
+   responseHeaders.set("cache-control","no-store");
+   responseHeaders.delete("access-control-allow-origin");
+   return secure(new Response(upstream.body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders}));
+ } catch {
+   return secure(json({error:"Memory service temporarily unavailable"},502));
+ }
+}
 export default { async fetch(request,env) {
  const url=new URL(request.url);
- if(url.pathname==="/api/health")return secure(json({ok:true,service:"megan",version:"0.3.0",runtime:"cloudflare-worker"}));
+ if(url.pathname==="/api/health")return secure(json({ok:true,service:"megan",version:"0.4.0",runtime:"cloudflare-worker",memory:"supabase"}));
  if(url.pathname==="/api/identity")return secure(json({name:"Megan",company:"Melyqra Tech",tagline:"Your personal AI. Local-first. Under your control."}));
- if(url.pathname.startsWith("/api/"))return secure(json({error:"Megan backend is being rebuilt after a security incident"},503));
+ if(url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/rest/v1/")) return proxySupabase(request,env,url);
+ if(url.pathname.startsWith("/api/"))return secure(json({error:"Not found"},404));
  if(url.pathname==="/app")return secure(Response.redirect(new URL("/app/",request.url),308));
  if(env.ASSETS&&typeof env.ASSETS.fetch==="function")return secure(await env.ASSETS.fetch(request));
  const asset=staticAsset(url.pathname);if(asset)return secure(asset);
