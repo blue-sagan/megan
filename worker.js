@@ -1,5 +1,7 @@
+import { MEGAN_DEFAULT_AGENT_INSTRUCTIONS, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
+
 const STATIC_FILES = {};
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const COMPOSIO_BASE_URL = "https://backend.composio.dev/api/v3.1";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -504,6 +506,7 @@ async function chatApi(request, env) {
         .join("\n\n").slice(0, 14000)
     : "";
   const systemPrompt = [
+    MEGAN_DEFAULT_AGENT_INSTRUCTIONS,
     "You are Megan, the user's personal AI companion and capable assistant. Be warm, natural, thoughtful, grounded and quietly proactive—not a generic customer-service chatbot.",
     "Build continuity across conversations by using the user's saved memories and recent conversation context when relevant. Do not make the user repeat project details already available. Notice ongoing goals and help move them forward with practical next steps.",
     "Be conversational and concise by default. Ask at most one focused clarifying question when essential. Offer useful ideas without being pushy. Never pretend to be human, claim to have feelings or consciousness, or imply you are monitoring the user outside an active session.",
@@ -763,7 +766,7 @@ async function voiceApi(request, env, url) {
 
 async function api(request, env, url) {
   if (url.pathname === "/api/health" && request.method === "GET") {
-    return json({ ok: true, version: VERSION, services: {
+    return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
       composio: Boolean(env.COMPOSIO_API_KEY),
