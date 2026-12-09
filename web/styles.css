@@ -42,3 +42,14 @@
 @media(max-width:800px){.brand{padding:0;min-height:54px}.brand-mark{width:35px;height:35px}.hero{min-height:330px}.orb{width:210px;height:260px}.orb-core{width:132px}}
 @media(max-width:560px){.hero{align-items:flex-start;min-height:0;padding:28px 20px;flex-direction:column}.orb{align-self:center;width:220px;height:235px;margin:0}.orb-core{width:130px}.orb>small{bottom:0}.hero h2{font-size:40px}}
 @media(prefers-reduced-motion:reduce){.orb-core,.orb-aura,.orb-core:after{animation:none!important}}
+
+
+/* Restore the exact original 512px Megan logo; the orb is its illuminated frame, not a replacement mark. */
+.brand-mark{overflow:hidden;border-radius:12px;background:#070d18;box-shadow:0 0 12px #52dfff55,0 0 26px #387bff55}
+.brand-mark:before,.brand-mark:after{display:none}
+.brand-mark img{display:block;width:100%;height:100%;object-fit:cover}
+.orb-core{overflow:visible;background:transparent;border:0;box-shadow:none;animation:none}
+.orb-core:before,.orb-core:after{display:none}
+.orb-logo{position:relative;z-index:2;width:100%;height:100%;object-fit:contain;border-radius:50%;box-shadow:0 0 22px #71eaff88,0 0 55px #369fff77,0 0 95px #7967ff55;animation:orb-glow 3.2s ease-in-out infinite}
+.orb-highlight{z-index:3;pointer-events:none}
+@keyframes orb-glow{0%,100%{filter:brightness(.96) drop-shadow(0 0 8px #71eaff66)}50%{filter:brightness(1.12) drop-shadow(0 0 24px #8ceaffcc) drop-shadow(0 0 38px #7967ff66)}}
