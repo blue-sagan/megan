@@ -44,8 +44,10 @@ class FakeToolAsyncClient(FakeAsyncClient):
     async def post(self, url, json):
         assert url.endswith("/v1/chat/completions")
         if any(message.get("role") == "tool" for message in json["messages"]):
+            denied = '"status": "denied"' in json["messages"][-1].get("content", "")
+            answer = "I did not open the calculator because you denied the action." if denied else "The calculator is open."
             return FakeResponse({
-                "choices": [{"message": {"role": "assistant", "content": "The calculator is open."}}]
+                "choices": [{"message": {"role": "assistant", "content": answer}}]
             })
         return FakeResponse({
             "choices": [{
@@ -165,7 +167,7 @@ def test_denied_tool_call_is_not_executed(monkeypatch):
         headers=headers,
     )
     assert result.status_code == 200
-    assert result.json()["response"]["choices"][0]["message"]["content"] == "The calculator is open."
+    assert result.json()["response"]["choices"][0]["message"]["content"] == "I did not open the calculator because you denied the action."
 
 
 def test_companion_rejects_non_loopback_host_header():
