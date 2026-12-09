@@ -64,7 +64,7 @@ Composio is Megan's app-connection provider. Megan uses one private, scoped Plat
 
 Each authenticated Megan user receives a dedicated Composio session whose `user_id` is the verified Supabase Auth user UUID. Session IDs are stored in `megan_composio_sessions`, protected by row-level security, and reused only after Composio confirms that the session owner matches the signed-in Megan user. Toolkit discovery, account listing, and hosted OAuth links are scoped to that user's session. Each person authorizes their own Google, GitHub, Slack, Notion, and other supported accounts.
 
-The legacy `megan_composio_credentials` table is retained for backward compatibility but is no longer read or written by the shared-project integration. Megan does not ask users for Composio project API keys.
+The legacy `megan_composio_credentials` table is retained for backward compatibility but is no longer read or written by the shared-project integration. Megan does not ask users for Composio project API keys. When the model proposes a connected-app tool call, Megan stores it as a short-lived pending action. The user sees the tool name, description, and arguments and must explicitly approve it in chat before the Worker executes it. Pending actions expire after 10 minutes, are bound to the authenticated user with RLS, and are claimed once to prevent replay. Returned credential-like fields are redacted before being sent to the browser. Connected-app tool calling is currently supported with OpenAI-compatible chat providers; Anthropic-provider tool calling is not enabled yet.
 
 ## Worker configuration
 
