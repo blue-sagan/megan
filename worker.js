@@ -455,7 +455,7 @@ async function composioApi(request, env, url) {
     const sessionUri = url.searchParams.get("session_uri");
     const state = await verifyState(env.MEGAN_STATE_SECRET, cookieValue(request, "megan_composio_state"), env);
     const clearCookie = "megan_composio_state=; Path=/api/composio/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
-    if (!sessionUri || !state) return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/?composio=failed", "set-cookie": clearCookie })) });
+    if (!sessionUri || !state) return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/app?composio=failed", "set-cookie": clearCookie })) });
     const completed = await composioRequest(env, "POST", "/connected_accounts/complete_auth", { session_uri: sessionUri, user_id: state.uid });
     const accountId = completed.connected_account_id || completed.id;
     const toolkit = completed.toolkit_slug || (completed.toolkit && completed.toolkit.slug) || "app";
@@ -469,7 +469,7 @@ async function composioApi(request, env, url) {
           });
       } catch { /* The Composio account remains authoritative if metadata sync fails. */ }
     }
-    return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/?composio=connected", "set-cookie": clearCookie })) });
+    return new Response(null, { status: 302, headers: secureHeaders(new Headers({ location: "/app?composio=connected", "set-cookie": clearCookie })) });
   }
   if (url.pathname === "/api/composio/accounts" && request.method === "GET") {
     const auth = await requireUser(request, env);
@@ -513,7 +513,10 @@ async function serveAsset(request, env) {
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
   const pathname = new URL(request.url).pathname;
-  const path = pathname === "/" ? "/index.html" : pathname;
+  const isFilePath = /\\.[a-z0-9]+$/i.test(pathname);
+  const path = pathname === "/" || pathname === "/app" || pathname === "/app/" || !isFilePath
+    ? "/index.html"
+    : pathname;
   const asset = STATIC_FILES[path];
   if (!asset) return json({ error: "Megan page not found." }, 404);
   const headers = secureHeaders(new Headers({
