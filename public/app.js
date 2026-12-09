@@ -72,7 +72,7 @@ function showView(view) {
     document.querySelector('[data-view="' + name + '"]')?.classList.toggle("active", name === view);
   }
   $("viewTitle").textContent = names[view] || "Assistant";
-  if (view === "models") loadProviders();
+  if (view === "models") { loadProviders(); loadVoiceSettings(); }
   if (view === "memory") loadMemory();
   if (view === "integrations") { loadComposio(); loadMcpServers(); }
 }
@@ -126,7 +126,7 @@ async function handleSession(session) {
   activeWorkspaceUserId = session.user?.id || null;
 
   await checkHealth();
-  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadMcpServers()]);
+  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadMcpServers(), loadVoiceSettings()]);
   const params = new URLSearchParams(location.search);
   if (params.get("composio") === "connected") {
     toast("App connection verified and completed.");
@@ -339,6 +339,7 @@ function appendMessage(role, content, meta = "") {
     item.append(note);
   }
   container.append(item);
+  if (role === "assistant") { const speak = document.createElement("button"); speak.type = "button"; speak.className = "button button-quiet button-small"; speak.textContent = "▶ Speak"; speak.addEventListener("click", async () => { speak.disabled = true; try { await speakText(content); } catch (error) { toast(error.message, true); } finally { speak.disabled = false; } }); item.append(speak); }
   container.scrollTop = container.scrollHeight;
 }
 function renderWelcome() {
@@ -451,6 +452,58 @@ $("chatInput").addEventListener("keydown", (event) => {
     $("chatForm").requestSubmit();
   }
 });
+
+async function loadVoiceSettings() {
+  try {
+    const result = await api("/api/voice/settings");
+    const settings = result.settings;
+    if (settings) {
+      $("voiceProvider").value = settings.provider || "custom";
+      $("voiceUrl").value = settings.base_url || "";
+      $("voiceModel").value = settings.model || "";
+      $("voiceId").value = settings.voice || "";
+      $("voiceKey").placeholder = "Saved securely · key ending " + (settings.key_hint || "••••");
+      $("voiceKey").required = false;
+      setStatus("voiceStatus", "Voice provider connected. Save a new key only when rotating credentials.");
+    }
+  } catch (error) { setStatus("voiceStatus", error.message, true); }
+}
+$("voiceForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("saveVoice");
+  button.disabled = true;
+  try {
+    const result = await api("/api/voice/settings", {method:"POST",body:JSON.stringify({
+      provider:$("voiceProvider").value,base_url:$("voiceUrl").value.trim(),model:$("voiceModel").value.trim(),
+      voice:$("voiceId").value.trim(),api_key:$("voiceKey").value.trim()
+    })});
+    $("voiceKey").value = "";
+    $("voiceKey").required = false;
+    $("voiceKey").placeholder = "Saved securely · key ending " + (result.settings.key_hint || "••••");
+    setStatus("voiceStatus", "Voice engine saved securely. Use Preview voice to test it.");
+  } catch (error) { setStatus("voiceStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+async function speakText(text) {
+  const response = await fetch("/api/voice/speech", {
+    method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+(await supabaseClient.auth.getSession()).data.session.access_token},
+    body:JSON.stringify({input:text.slice(0,6000)})
+  });
+  if (!response.ok) { const error = await response.json().catch(()=>({})); throw new Error(error.error || "Speech generation failed."); }
+  const blob = await response.blob();
+  const audioUrl = URL.createObjectURL(blob);
+  const audio = new Audio(audioUrl);
+  audio.onended = () => URL.revokeObjectURL(audioUrl);
+  await audio.play();
+}
+$("previewVoice").addEventListener("click", async () => {
+  const button = $("previewVoice");
+  button.disabled = true;
+  try { await speakText("Good evening. All systems are online. I am ready when you are."); setStatus("voiceStatus","Voice preview playing."); }
+  catch (error) { setStatus("voiceStatus",error.message,true); }
+  finally { button.disabled = false; }
+});
+
 async function loadMemory() {
   try {
     const result = await api("/api/memory");
