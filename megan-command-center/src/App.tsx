@@ -39,7 +39,7 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
 }
 function nowTime() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function toMessage(row: any): ChatMessage {
-  return { id: String(row.id), sender: row.role === 'user' ? 'USER' : 'MEGAN', timestamp: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), content: String(row.content || '') };
+  return { id: String(row.id), sender: row.role === 'user' ? 'USER' : 'MEGAN', timestamp: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), content: String(row.content || ''), routing: row.model ? String(row.model) : undefined };
 }
 function App() {
   const [tokenReady, setTokenReady] = useState(false);
@@ -154,13 +154,10 @@ function App() {
         body:JSON.stringify({ messages:nextHistory, conversation_id:currentThreadId, model:selectedModel })
       });
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
-      const assistantMessage: ChatMessage = { id:`assistant-${Date.now()}`, sender:'MEGAN', timestamp:nowTime(), content:String(reply) };
+      const assistantMessage: ChatMessage = { id:`assistant-${Date.now()}`, sender:'MEGAN', timestamp:nowTime(), content:String(reply), routing:result.routed ? `${result.routed.provider} · ${result.routed.model}` : undefined };
       const finalHistory = [...nextHistory,{role:'assistant' as const,content:String(reply)}];
       setHistory(finalHistory); setMessages(prev=>[...prev,assistantMessage]);
       if (result.thread_id) setCurrentThreadId(result.thread_id);
-      if (result.routed?.model) {
-        setMessages(prev=>prev.map((item)=>item.id===assistantMessage.id?{...item,tools:[{id:'route-'+assistantMessage.id,name:'Model routing',status:'COMPLETED',durationMs:0,summary:`${result.routed.provider} · ${result.routed.model}`,payload:JSON.stringify({provider:result.routed.provider,profile:result.routed.profile,model:result.routed.model,skills:result.applied_skills||[]})}]}:item));
-      }
       if (voiceEnabled && !muted) jarvisAudio.speak(String(reply));
       const threadList = await api<{data:Thread[]}>('/api/threads');
       setThreads(threadList.data || []);
