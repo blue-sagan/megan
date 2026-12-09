@@ -48,16 +48,17 @@ test("new pages immediately request an update for an existing root-scope service
 });
 
 
+
 test("authentication state changes never bounce between /app and /login", () => {
-  assert.doesNotMatch(app, /window\\.location\\.replace\\(\s*[\\"']\\/(?:app|login)[\\"']\\s*\\)/,
-    "session detection must not trigger a full-page redirect loop between protected and sign-in routes");
-  assert.match(app, /history\\.replaceState\\(\\{\\},\\s*[\\"'][\\"'],\\s*[\\"']\\/app[\\"']\\)/,
+  assert.doesNotMatch(app, /window\.location\.replace\(/,
+    "session detection must not trigger full-page route redirects");
+  assert.match(app, /history\.replaceState\(\{\}, "", "\/app"\)/,
     "an authenticated login route should transition to /app without reloading the page");
-  assert.match(app, /if \\(route === [\\"']app[\\"'] \\|\\| route === [\\"']login[\\"']\\)/,
+  assert.match(app, /if \(route === "app" \|\| route === "login"\)/,
     "unauthenticated app visits should render the sign-in screen in place");
 });
 
 test("workspace script load failures show a recoverable message without redirecting", () => {
-  assert.doesNotMatch(routeLoader, /window\\.location\\.replace/,
+  assert.doesNotMatch(routeLoader, /window\.location\.replace/,
     "the route loader must not redirect to another route when the app bundle fails to load");
 });
