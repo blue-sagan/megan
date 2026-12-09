@@ -66,3 +66,23 @@ test("legacy service worker bootstrap is served without cache so old dashboard s
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.match(await response.text(), /MEGAN_LEGACY_SW_RETIREMENT/);
 });
+
+
+test("the dedicated browser recovery page is served directly and never cached", async () => {
+  let requestedPath = "";
+  const response = await worker.fetch(new Request("https://megan.test/recover.html"), {
+    ASSETS: {
+      async fetch(request) {
+        requestedPath = new URL(request.url).pathname;
+        return new Response("<!doctype html><title>Repair Megan</title>", {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=31536000" }
+        });
+      }
+    }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(requestedPath, "/recover.html");
+  assert.match(response.headers.get("content-type") || "", /text\\/html/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
