@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Repair Megan Browser Cache</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #07101c; color: #edf5ff; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 0, #123458 0, #07101c 55%); }
+    main { width: min(100%, 520px); padding: 34px; border: 1px solid #25415f; border-radius: 22px; background: rgba(8, 19, 33, .94); box-shadow: 0 24px 80px #0008; }
+    .mark { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 15px; background: #102d4b; color: #8ecaff; font-size: 23px; font-weight: 800; }
+    h1 { margin: 24px 0 10px; font-size: 25px; letter-spacing: -.035em; }
+    p { color: #aec2d8; line-height: 1.65; }
+    #status { min-height: 52px; }
+    a { display: inline-flex; margin-top: 14px; padding: 12px 18px; border-radius: 12px; background: #d9edff; color: #071827; font-weight: 700; text-decoration: none; }
+    a:focus-visible { outline: 3px solid #64b5ff; outline-offset: 3px; }
+    .note { margin-top: 22px; font-size: 13px; color: #7890aa; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">M</div>
+    <h1>Repairing Megan in this browser</h1>
+    <p id="status" role="status" aria-live="polite">Removing Megan's outdated offline app worker and cached dashboard files. Your sign-in cookies and saved browser data will be kept.</p>
+    <a id="continue" href="/?__megan_clean=37" hidden>Open Megan</a>
+    <p class="note">This only removes Megan's legacy service worker and its old application-shell cache.</p>
+  </main>
+  <script>
+    (async () => {
+      const status = document.getElementById("status");
+      const link = document.getElementById("continue");
+      try {
+        if ("serviceWorker" in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.allSettled(registrations
+            .filter((registration) => new URL(registration.scope).origin === location.origin)
+            .map((registration) => registration.unregister()));
+        }
+        if ("caches" in window) {
+          const names = await caches.keys();
+          await Promise.allSettled(names
+            .filter((name) => name.startsWith("melyqra-jarvis-") || name.startsWith("megan-shell-"))
+            .map((name) => caches.delete(name)));
+        }
+        status.textContent = "Megan's old offline app worker and cached dashboard have been removed. Your sign-in data was not cleared. Open the clean site below.";
+      } catch (error) {
+        status.textContent = "The browser limited automatic cleanup. You can still open Megan below; if the error remains, site data may need to be cleared manually.";
+      } finally {
+        link.hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>
