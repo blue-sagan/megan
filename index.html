@@ -1,11 +1,187 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d1c"><title>Megan — AI Workspace</title><link rel="icon" href="/megan-logo.webp"><style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');:root{color-scheme:dark;--bg:#080d1c;--line:#293958;--muted:#94a3c2;--cyan:#8be7ff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 8%,#17264c,transparent 42%),var(--bg);color:#f3f6ff;font-family:'DM Sans',sans-serif}.layout{min-height:100vh;display:grid;grid-template-columns:235px 1fr}.side{padding:28px 18px;border-right:1px solid #25314c;display:flex;flex-direction:column;background:#080d1cdd}.brand{display:flex;align-items:center;gap:12px;margin:0 0 55px 6px;font:800 14px Manrope;letter-spacing:.22em}.brand img{width:39px;height:39px;object-fit:contain;border-radius:8px}.cap{font-size:10px;letter-spacing:.18em;color:#7f8eaf;margin:0 0 14px 10px}.nav{border:0;background:none;color:#aab7d1;text-align:left;padding:13px;border-radius:10px;cursor:pointer;font-size:13px}.nav.active,.nav:hover{background:#27385c88;color:white}.bottom{margin-top:auto;font-size:11px;color:#91a1c1}.online{color:#74e8c2}.main{width:min(1080px,100%);margin:auto;padding:38px 6vw 20px}.top{display:flex;justify-content:space-between;align-items:center}.eyebrow{font-size:10px;letter-spacing:.2em;color:#92a2c2;font-weight:700}.top h1{font:700 25px Manrope;margin:9px 0}.private{font-size:11px;color:#9caecc}.hero{min-height:340px;display:grid;grid-template-columns:1fr 1fr;align-items:center}.visual{height:320px;display:grid;place-items:center;position:relative}.glow{position:absolute;width:230px;height:230px;border-radius:50%;background:#438cff;filter:blur(80px);opacity:.3;animation:pulse 4s infinite}.orb{width:178px;height:178px;border-radius:50%;position:relative;background:radial-gradient(circle at 30% 25%,#f2ffff 0,#a3f0ff 8%,#50baff 25%,#5d6ce5 52%,#101a4c 100%);box-shadow:inset -17px -20px 35px #070e30,inset 10px 10px 25px #c7f7ff,0 0 28px #5dcaff,0 0 85px #567cff88;animation:float 6s ease-in-out infinite}.orb:before{content:'';position:absolute;inset:12px;border:1px solid #d4f9ff99;border-radius:50%;box-shadow:0 0 24px #6fdcff88}.core{position:absolute;inset:35%;border-radius:50%;background:#fff;filter:blur(12px);box-shadow:0 0 35px #9deeff}.ring{position:absolute;width:265px;height:265px;border:1px solid #85cfff44;border-radius:50%;transform:rotateX(68deg) rotateZ(-25deg)}.ring.r2{width:300px;height:300px;transform:rotateX(72deg) rotateZ(36deg);border-color:#9e8dff44}.hero h2{font:800 clamp(34px,4vw,49px)/1.1 Manrope;letter-spacing:-.05em;margin:15px 0}.hero h2 em{font-style:normal;background:linear-gradient(90deg,#91eaff,#a99aff);background-clip:text;color:transparent}.hero p{color:#9aa9c5;font-size:13px;line-height:1.7;max-width:390px}.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.tags span{border:1px solid #344364;border-radius:30px;padding:7px 10px;color:#b2c0db;font-size:10px}.composer{background:linear-gradient(145deg,#131f3b,#0c1428);border:1px solid #40527a88;border-radius:16px;padding:18px 20px;box-shadow:0 18px 60px #0005}.compose-head,.compose-foot{display:flex;justify-content:space-between;align-items:center}.compose-head{font-size:10px;letter-spacing:.16em;color:#9aabc9}.composer textarea{width:100%;min-height:85px;resize:vertical;border:0;outline:0;background:transparent;color:white;padding:18px 0;font:14px 'DM Sans'}.composer textarea::placeholder{color:#71809f}.compose-foot{border-top:1px solid #2b3a5a;padding-top:12px}.send{border:0;border-radius:9px;background:linear-gradient(100deg,#4a9fff,#826cff);color:white;font-weight:700;padding:11px 16px;cursor:pointer}.tools{color:#a1b0cb;font-size:12px}.answer{display:none;white-space:pre-wrap;padding-top:15px;font-size:13px;line-height:1.6;color:#dce7ff}.answer.show{display:block}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0 26px}.card{background:#0c152a;border:1px solid #273655;border-radius:13px;padding:16px;color:white;text-align:left;cursor:pointer}.card b,.card small{display:block}.card b{font-size:12px}.card small{font-size:10px;color:#94a3c0;line-height:1.5;margin-top:7px}.symbol{font-size:21px;color:var(--cyan);display:block;margin-bottom:13px}footer{text-align:center;color:#61708e;font-size:9px;letter-spacing:.2em;padding:10px}.modal{position:fixed;inset:0;z-index:10;background:#050916eF;display:grid;place-items:center;padding:20px}.modal.hidden{display:none}.dialog{width:min(410px,100%);background:#111b32;border:1px solid #40527a;border-radius:18px;padding:26px;box-shadow:0 25px 90px #0009}.dialog img{width:54px;height:54px;object-fit:contain}.dialog h2{font:700 23px Manrope}.dialog p{color:#9cabc6;font-size:13px;line-height:1.6}.dialog input{width:100%;padding:13px;border:1px solid #3a4b6b;border-radius:9px;background:#0a1224;color:white;margin:10px 0 14px}.dialog button{width:100%;padding:13px;border:0;border-radius:9px;background:linear-gradient(90deg,#4a9fff,#826cff);color:white;font-weight:700;cursor:pointer}.dialog small{display:block;color:#8e9bb7;margin-top:12px;line-height:1.5}.memories{display:grid;gap:9px;margin-top:12px}.memory{padding:13px;border:1px solid #334463;border-radius:10px;color:#dce7ff;font-size:13px}.memory button{float:right;background:none;border:0;color:#9aabc6;cursor:pointer}@keyframes float{50%{transform:translateY(-12px) rotate(4deg)}}@keyframes pulse{50%{opacity:.45;transform:scale(1.12)}}@media(max-width:760px){.layout{grid-template-columns:1fr}.side{padding:12px;flex-direction:row;align-items:center;gap:5px;border-right:0;border-bottom:1px solid #25314c;overflow:auto}.brand{margin:0 10px 0 0}.brand span,.cap,.bottom{display:none}.nav{white-space:nowrap;padding:10px}.main{padding:25px 17px}.hero{grid-template-columns:1fr;margin:12px 0}.visual{height:225px}.orb{width:145px;height:145px}.ring{width:220px;height:220px}.ring.r2{width:250px;height:250px}.hero-copy{text-align:center}.hero p{margin:auto}.tags{justify-content:center}.cards{grid-template-columns:1fr}.private{display:none}}
-</style></head><body><div class="modal" id="login"><div class="dialog"><img src="/megan-logo.webp" alt="Megan"><h2>Welcome to Megan</h2><p>Sign in securely. Megan uses your private workspace and memory, protected by your account.</p><input id="email" type="email" value="munyi@melyqratech.site" autocomplete="email"><button id="signin">Send secure sign-in link</button><small id="login-note">A one-time link will be sent to your email. No password required.</small></div></div>
-<div class="layout"><aside class="side"><div class="brand"><img src="/megan-logo.webp" alt="Megan logo"><span>MEGAN</span></div><div class="cap">WORKSPACE</div><button class="nav active" data-section="Assistant">✳ &nbsp; Assistant</button><button class="nav" data-section="Activity">◷ &nbsp; Activity</button><button class="nav" data-section="Memory">⌁ &nbsp; Memory</button><button class="nav" data-section="AI models">◇ &nbsp; AI models</button><button class="nav" data-section="Connections">⌘ &nbsp; Connections</button><div class="bottom"><span class="online">●</span> &nbsp; Megan workspace</div></aside><main class="main"><header class="top"><div><div class="eyebrow">YOUR INTELLIGENT WORKSPACE</div><h1 id="heading">Good to see you.</h1></div><div class="private" id="account">◉ &nbsp; Private workspace</div></header><section class="hero"><div class="visual"><div class="glow"></div><div class="ring"></div><div class="ring r2"></div><div class="orb"><div class="core"></div></div></div><div class="hero-copy"><div class="eyebrow">MEGAN AI CORE</div><h2>What shall we<br><em>make happen?</em></h2><p>Your AI workspace is ready. Ask a question, plan something ambitious, or give Megan a task to work through.</p><div class="tags"><span>✦ Adaptive intelligence</span><span>◉ Voice ready</span><span>⌁ Persistent memory</span></div></div></section><section class="composer"><div class="compose-head"><b>MESSAGE MEGAN</b><span>✦ &nbsp; Task-aware model selection</span></div><textarea id="prompt" placeholder="Ask Megan anything, or describe a task to get started…"></textarea><div class="compose-foot"><span class="tools">◉ Voice &nbsp; · &nbsp; ＋ Attach</span><button class="send" id="send">Send to Megan &nbsp; ↗</button></div><div class="answer" id="answer" aria-live="polite"></div></section><section id="model-settings" style="display:none;background:#101a31;border:1px solid #34466b;border-radius:14px;padding:18px;margin-top:14px"><div class="eyebrow">CONNECTED AI PROVIDERS</div><div id="model-list" style="margin:12px 0;color:#b7c6e2;font-size:12px">Loading providers…</div><form id="model-form"><select id="provider" style="padding:11px;background:#0a1224;color:white;border:1px solid #40527a;border-radius:8px;width:100%;margin:7px 0"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select><input id="model-name" placeholder="Model ID (optional — use provider default)" style="padding:11px;background:#0a1224;color:white;border:1px solid #40527a;border-radius:8px;width:100%;margin:7px 0"><input id="model-key" type="password" autocomplete="off" required placeholder="Paste provider API key" style="padding:11px;background:#0a1224;color:white;border:1px solid #40527a;border-radius:8px;width:100%;margin:7px 0"><button class="send" type="submit">Save encrypted API key</button></form><div style="clear:both;padding-top:16px;color:#91a3c4;font-size:11px">Keys are encrypted in the Cloudflare Worker before storage. Megan chooses among configured providers based on the task. Only configured providers can be used.</div></section><section id="connection-settings" style="display:none;background:#101a31;border:1px solid #34466b;border-radius:14px;padding:18px;margin-top:14px"><div class="eyebrow">APP CONNECTIONS · POWERED BY COMPOSIO</div><div id="connection-list" style="margin:12px 0;color:#b7c6e2;font-size:12px">Loading connected apps…</div><form id="connection-form"><select id="auth-config" style="padding:11px;background:#0a1224;color:white;border:1px solid #40527a;border-radius:8px;width:100%;margin:7px 0"><option value="">Select an app</option></select><button class="send" type="submit">Connect app securely</button></form><div style="clear:both;padding-top:16px;color:#91a3c4;font-size:11px">Megan uses Composio as the only app-connection provider. OAuth credentials stay with Composio.</div></section><section id="memory-list" class="memories"></section><section class="cards"><button class="card" data-prompt="Research this topic and prepare a sourced report: "><span class="symbol">⌕</span><b>Research anything</b><small>Find answers and make sense of information.</small></button><button class="card" data-prompt="Help me plan and execute this project: "><span class="symbol">◈</span><b>Plan a project</b><small>Turn an idea into clear next steps.</small></button><button class="card" data-prompt="Help me create or improve: "><span class="symbol">✎</span><b>Create something</b><small>Write, code, and shape new ideas.</small></button></section><footer>MEGAN &nbsp; · &nbsp; BUILT FOR WHAT'S NEXT</footer></main></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
-let supabase=null,user=null,currentConversation=null;const $=s=>document.querySelector(s),answer=$('#answer');function note(t){answer.textContent=t;answer.classList.add('show')}async function init(){try{const cfg=await fetch('/api/config').then(r=>r.json());if(!cfg.url||!cfg.key)throw Error('Supabase configuration unavailable');supabase=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const {data:{session}}=await supabase.auth.getSession();if(session){user=session.user;$('#login').classList.add('hidden');$('#account').textContent=user.email;loadMemories()}supabase.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;$('#login').classList.toggle('hidden',!!user);$('#account').textContent=user?.email||'Private workspace';if(user)loadMemories()})}catch(e){$('#login-note').textContent='Secure account connection is not ready: '+e.message}}$('#signin').onclick=async()=>{const email=$('#email').value.trim();if(!email.includes('@'))return $('#login-note').textContent='Enter a valid email address.';$('#signin').disabled=true;$('#login-note').textContent='Sending your secure sign-in link…';const {error}=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:'https://megan.melyqratech.site/app/'}});$('#login-note').textContent=error?error.message:'Check your inbox for the sign-in link.';$('#signin').disabled=false};async function loadMemories(){if(!user)return;const {data,error}=await supabase.from('megan_memories').select('id,content,category,created_at').order('created_at',{ascending:false}).limit(20);const box=$('#memory-list');if(error){box.textContent='Memory could not be loaded: '+error.message;return}box.innerHTML='<div class="eyebrow">YOUR SAVED MEMORIES</div><form id="memory-form" style="display:flex;gap:8px;margin:10px 0"><input id="memory-content" maxlength="4000" required placeholder="Save a fact or preference for Megan…" style="flex:1;min-width:0;padding:11px;background:#0a1224;color:white;border:1px solid #40527a;border-radius:8px"><button class="send" type="submit">Save memory</button></form>';$('#memory-form').onsubmit=async e=>{e.preventDefault();const content=$('#memory-content').value.trim();if(!content)return;const {error}=await supabase.from('megan_memories').insert({user_id:user.id,content,category:'general'});if(error){note('Memory save failed: '+error.message);return}$('#memory-content').value='';loadMemories()};for(const m of data||[]){const el=document.createElement('div');el.className='memory';el.textContent=m.content;box.appendChild(el)}}document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));b.classList.add('active');$('#heading').textContent=b.dataset.section;if(b.dataset.section==='Memory')loadMemories();if(b.dataset.section==='AI models'){const box=$('#model-settings');box.style.display='block';$('#memory-list').style.display='none';loadModels()}else{$('#model-settings').style.display='none';$('#memory-list').style.display='grid'}if(b.dataset.section==='Connections'){const box=$('#connection-settings');box.style.display='block';$('#memory-list').style.display='none';loadConnections()}else{$('#connection-settings').style.display='none'}if(b.dataset.section==='Activity')loadActivity()});document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus()});async function loadActivity(){if(!user)return;const {data,error}=await supabase.from('megan_conversations').select('id,title,updated_at').order('updated_at',{ascending:false}).limit(15);const box=$('#memory-list');box.style.display='grid';box.innerHTML='<div class="eyebrow">RECENT CONVERSATIONS</div>';if(error){box.textContent=error.message;return}for(const c of data||[]){const el=document.createElement('button');el.className='memory';el.textContent=c.title;el.onclick=()=>loadConversation(c.id);box.appendChild(el)}}async function loadConversation(id){currentConversation=id;const {data,error}=await supabase.from('megan_messages').select('role,content').eq('conversation_id',id).order('created_at');if(error){note(error.message);return}note((data||[]).map(m=>(m.role==='assistant'?'Megan: ':'You: ')+m.content).join('\\n\\n'))}
-async function loadConnections(){if(!user)return;const s=await supabase.auth.getSession(),headers={authorization:'Bearer '+s.data.session.access_token};const [a,c]=await Promise.all([fetch('/api/connections/auth-configs',{headers}),fetch('/api/connections',{headers})]);const configs=await a.json(),accounts=await c.json();const list=$('#connection-list');if(!a.ok){list.textContent=a.status===503?'Composio project API key has not been added to the Megan Worker yet.':'Composio: '+(configs.message||configs.error);return}list.innerHTML='';for(const x of Array.isArray(accounts)?accounts:[]){const el=document.createElement('div');el.className='memory';el.textContent=x.toolkit+' · '+x.status;list.appendChild(el)}const select=$('#auth-config');select.innerHTML='<option value="">Select an app to connect</option>';for(const x of Array.isArray(configs)?configs:[]){const o=document.createElement('option');o.value=x.id;o.textContent=(x.name||x.toolkit)+' · '+x.toolkit;select.appendChild(o)}if(!select.options.length)list.textContent='No enabled Composio auth configurations found.'}
-$('#connection-form').onsubmit=async e=>{e.preventDefault();if(!user)return;const auth_config_id=$('#auth-config').value;if(!auth_config_id)return;const s=await supabase.auth.getSession(),r=await fetch('/api/connections/link',{method:'POST',headers:{authorization:'Bearer '+s.data.session.access_token,'content-type':'application/json'},body:JSON.stringify({auth_config_id})});const d=await r.json();if(!r.ok){$('#connection-list').textContent=d.message||d.error||'Could not start connection';return}if(d.redirect_url)location.href=d.redirect_url};\nasync function loadModels(){if(!user)return;const s=await supabase.auth.getSession();const r=await fetch('/api/models',{headers:{authorization:'Bearer '+s.data.session.access_token}});const data=await r.json();$('#model-list').textContent=Array.isArray(data)&&data.length?data.map(x=>x.provider+' · key ending '+x.key_hint).join(' | '):'No providers connected yet.'}
-$('#model-form').onsubmit=async e=>{e.preventDefault();if(!user)return;const s=await supabase.auth.getSession();const btn=e.submitter;btn.disabled=true;btn.textContent='Encrypting and saving…';try{const r=await fetch('/api/models',{method:'POST',headers:{authorization:'Bearer '+s.data.session.access_token,'content-type':'application/json'},body:JSON.stringify({provider:$('#provider').value,model:$('#model-name').value,apiKey:$('#model-key').value})});const d=await r.json();if(!r.ok)throw Error(d.message||d.error||'Save failed');$('#model-key').value='';$('#model-name').value='';$('#model-list').textContent='Provider saved securely.';await loadModels()}catch(err){$('#model-list').textContent=err.message}finally{btn.disabled=false;btn.textContent='Save encrypted API key'}};
-$('#send').onclick=async()=>{if(!user)return note('Sign in first to use your private workspace.');const prompt=$('#prompt').value.trim();if(!prompt)return;const s=await supabase.auth.getSession();$('#send').disabled=true;$('#send').textContent='Thinking…';try{const r=await fetch('/api/chat',{method:'POST',headers:{authorization:'Bearer '+s.data.session.access_token,'content-type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:prompt}]})});const d=await r.json();if(!r.ok)throw Error(d.message||d.error||'Request failed');if(!currentConversation){const {data:thread,error:threadError}=await supabase.from('megan_conversations').insert({user_id:user.id,title:prompt.slice(0,80)}).select('id').single();if(threadError)throw threadError;currentConversation=thread.id}await supabase.from('megan_messages').insert([{conversation_id:currentConversation,user_id:user.id,role:'user',content:prompt},{conversation_id:currentConversation,user_id:user.id,role:'assistant',content:d.text,model:d.provider+'/'+d.model}]);note(d.text+'\\n\\n— '+d.provider+' / '+d.model+' · '+d.task)}catch(err){note(err.message)}finally{$('#send').disabled=false;$('#send').innerHTML='Send to Megan &nbsp; ↗'}};init();fetch('/api/health').then(r=>r.json()).then(d=>{if(d.status==='ok')document.querySelector('.bottom').innerHTML='<span class="online">●</span> &nbsp; Megan systems online'}).catch(()=>{});
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07121e">
+  <meta name="description" content="Megan — your adaptive AI workspace.">
+  <title>Megan AI — Melyqra Tech</title>
+  <link rel="icon" href="/megan-logo.webp" type="image/webp">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <img class="brand-logo" src="/megan-logo.webp" alt="Megan">
+      <div class="eyebrow">MELYQRA TECH · PERSONAL AI</div>
+      <h1>Your work, <span>in good hands.</span></h1>
+      <p class="muted">Megan chooses the right connected model for each task, remembers what matters, and connects to your apps through Composio.</p>
+      <button id="googleSignIn" class="button button-primary button-wide" type="button">
+        <span class="google-mark">G</span> Continue with Google
+      </button>
+      <div class="or-divider"><span>or use email</span></div>
+      <form id="emailForm" class="stack">
+        <label for="emailInput">Email address</label>
+        <input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <button class="button button-secondary button-wide" type="submit">Send secure sign-in link</button>
+      </form>
+      <p id="authStatus" class="status-line" aria-live="polite"></p>
+      <p class="fine-print">Your provider keys are encrypted before storage. Megan never sends them to a model.</p>
+    </div>
+    <div class="auth-footer">MEGAN · BUILT BY MELYQRA TECH</div>
+  </section>
+
+  <div id="appShell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/megan-logo.webp" alt="">
+        <div><strong>MEGAN</strong><small>PERSONAL AI</small></div>
+      </div>
+      <button id="newChat" class="button button-new" type="button"><span>＋</span> New conversation</button>
+      <nav class="side-nav" aria-label="Workspace">
+        <button class="nav-item active" data-view="chat" type="button"><span>◉</span> Assistant</button>
+        <button class="nav-item" data-view="models" type="button"><span>⌘</span> Model settings</button>
+        <button class="nav-item" data-view="memory" type="button"><span>✧</span> Memory</button>
+        <button class="nav-item" data-view="integrations" type="button"><span>⤴</span> App connections</button>
+      </nav>
+      <div class="sidebar-section">
+        <div class="section-label">RECENT CONVERSATIONS</div>
+        <div id="threadList" class="thread-list"><p class="empty-small">Your conversations appear here.</p></div>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="profile-mini">
+          <div class="avatar" id="userAvatar">M</div>
+          <div class="profile-text"><strong id="userEmail">Signed in</strong><small>PRIVATE WORKSPACE</small></div>
+        </div>
+        <button id="signOut" class="icon-button" type="button" aria-label="Sign out" title="Sign out">↗</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">MEGAN WORKSPACE</div>
+          <h2 id="viewTitle">Assistant</h2>
+        </div>
+        <div class="topbar-right">
+          <span id="healthStatus" class="health-pill"><i></i> Checking services</span>
+          <span class="secure-label"><span>◆</span> PRIVATE</span>
+        </div>
+      </header>
+
+      <section id="chatView" class="view chat-view">
+        <div class="chat-heading">
+          <div class="orb-wrap"><div class="orb-ring"></div><div class="orb-core"></div></div>
+          <div><div class="eyebrow">READY WHEN YOU ARE</div><h1>What are we working on?</h1><p class="muted">Megan routes each request to the best model profile automatically.</p></div>
+        </div>
+        <div class="chat-layout">
+          <div id="chatMessages" class="chat-messages">
+            <div class="welcome-card">
+              <div class="welcome-icon">✦</div>
+              <h3>One assistant. The right model for every task.</h3>
+              <p>Connect your AI providers in Model settings. Megan will use fast models for everyday questions, reasoning models for research and planning, coding models for software work, and vision models for image tasks.</p>
+            </div>
+          </div>
+          <form id="chatForm" class="composer">
+            <textarea id="chatInput" rows="1" placeholder="Message Megan…" aria-label="Message Megan"></textarea>
+            <div class="composer-bottom">
+              <div class="composer-tools">
+                <label class="model-select-label" for="modelSelect">MODEL</label>
+                <select id="modelSelect" aria-label="Model selection"><option value="auto">Megan chooses automatically</option></select>
+                <span id="routeHint" class="route-hint">AUTO ROUTING</span>
+              </div>
+              <button id="sendButton" class="button button-primary send-button" type="submit"><span>Send</span><b>↑</b></button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="modelsView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h1>Connect your AI providers.</h1><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
+        <div class="settings-grid">
+          <form id="providerForm" class="panel form-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">NEW CONNECTION</span><h3>AI provider</h3></div><span class="panel-number">01</span></div>
+            <div class="form-grid">
+              <label>Provider ID<input id="providerId" required maxlength="40" placeholder="openai"></label>
+              <label>Display name<input id="providerName" required maxlength="80" placeholder="OpenAI"></label>
+              <label>API protocol<select id="providerProtocol"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic Messages API</option></select></label>
+              <label>API base URL<input id="providerUrl" required type="url" placeholder="https://api.openai.com/v1"></label>
+              <label class="full-field">API key<input id="providerKey" required type="password" autocomplete="off" placeholder="Paste provider API key"></label>
+            </div>
+            <div class="profile-heading"><span>MODEL PROFILES</span><small>Assign at least one model; fast is recommended.</small></div>
+            <datalist id="availableModels"></datalist>
+            <div class="form-grid profile-grid">
+              <label>Fast / everyday<input id="profileFast" list="availableModels" placeholder="gpt-4.1-mini"></label>
+              <label>Reasoning / research<input id="profileReasoning" list="availableModels" placeholder="o3"></label>
+              <label>Coding / engineering<input id="profileCoding" list="availableModels" placeholder="gpt-4.1"></label>
+              <label>Vision / images<input id="profileVision" list="availableModels" placeholder="gpt-4.1"></label>
+            </div>
+            <div class="form-actions">
+              <button id="discoverModels" class="button button-quiet" type="button">Discover models</button>
+              <button id="saveProvider" class="button button-primary" type="submit">Save provider securely</button>
+            </div>
+            <p id="providerStatus" class="status-line" aria-live="polite"></p>
+            <p class="fine-print">Keys are encrypted with a Worker-held AES-GCM key. Only encrypted values are stored in your user-scoped Supabase row.</p>
+          </form>
+          <div class="panel routing-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">02</span></div>
+            <div class="route-row"><span class="route-icon fast">⚡</span><div><strong>Fast</strong><small>Everyday questions, quick answers and simple tasks.</small></div></div>
+            <div class="route-row"><span class="route-icon reason">◈</span><div><strong>Reasoning</strong><small>Research, analysis, planning, comparisons and complex decisions.</small></div></div>
+            <div class="route-row"><span class="route-icon code">⌘</span><div><strong>Coding</strong><small>Code, debugging, tests, scripts and engineering work.</small></div></div>
+            <div class="route-row"><span class="route-icon vision">▧</span><div><strong>Vision</strong><small>Image understanding and visual tasks when a vision model is connected.</small></div></div>
+            <div class="routing-note">You can override automatic selection from the model menu in the assistant.</div>
+          </div>
+        </div>
+        <div class="panel connected-panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PROVIDERS</span><h3>Connected model providers</h3></div><button id="refreshProviders" class="button button-quiet button-small" type="button">Refresh</button></div><div id="providerList" class="provider-list"><p class="empty-small">No providers connected yet.</p></div></div>
+      </section>
+
+      <section id="memoryView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">LONG-TERM CONTEXT</div><h1>Memory that stays yours.</h1><p class="muted">Your memories live in your Supabase account and are only available to your signed-in user.</p></div>
+        <div class="panel memory-form-panel">
+          <form id="memoryForm" class="memory-form">
+            <label class="memory-content">What should Megan remember?<input id="memoryContent" maxlength="2000" required placeholder="A preference, project detail, or useful fact…"></label>
+            <label>Category<select id="memoryCategory"><option value="general">General</option><option value="work">Work</option><option value="preference">Preference</option><option value="project">Project</option><option value="workflow">Workflow</option></select></label>
+            <label>Importance<select id="memoryImportance"><option value="3">Normal</option><option value="5">High</option><option value="1">Low</option></select></label>
+            <button class="button button-primary" type="submit">Save memory</button>
+          </form>
+          <p id="memoryStatus" class="status-line" aria-live="polite"></p>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PRIVATE CONTEXT</span><h3>Saved memories</h3></div><button id="refreshMemory" class="button button-quiet button-small" type="button">Refresh</button></div><div id="memoryList" class="memory-list"><p class="empty-small">Loading memories…</p></div></div>
+      </section>
+
+      <section id="integrationsView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Composio is Megan’s only app-connection provider. It handles OAuth and stores connected app credentials outside Megan’s database.</p></div>
+        <div class="settings-grid">
+          <div class="panel composio-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect an app</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
+            <p id="composioStatus" class="muted">Checking Composio configuration…</p>
+            <div class="callback-box"><small>PROJECT CALLBACK VERIFIER URL</small><code id="composioCallbackUrl">https://megan.melyqratech.site/api/composio/callback</code><button id="copyCallback" class="button button-quiet button-small" type="button">Copy URL</button></div>
+            <form id="composioForm" class="stack">
+              <label>App toolkit slug<input id="toolkitSlug" required pattern="[a-z0-9][a-z0-9_-]{1,63}" placeholder="gmail, github, slack, notion"></label>
+              <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
+              <button id="connectApp" class="button button-primary" type="submit" disabled>Connect app with Composio</button>
+            </form>
+            <p id="composioMessage" class="status-line" aria-live="polite"></p>
+          </div>
+          <div class="panel composio-steps">
+            <div class="panel-heading"><div><span class="panel-kicker">ONE-TIME SETUP</span><h3>Secure callback verification</h3></div><span class="panel-number">02</span></div>
+            <ol>
+              <li>Add <code>COMPOSIO_API_KEY</code> as a secret on the Megan Worker.</li>
+              <li>In Composio, set the project callback verifier URL to the URL shown on the left.</li>
+              <li>Set the Worker variable <code>COMPOSIO_VERIFIER_CONFIGURED=true</code>.</li>
+            </ol>
+            <p class="fine-print">Megan signs a short-lived, HttpOnly state cookie before redirecting to Composio. The callback verifies the returning Supabase user before Composio activates the connection.</p>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR ACCOUNT</span><h3>Connected apps</h3></div><button id="refreshApps" class="button button-quiet button-small" type="button">Refresh</button></div><div id="connectedApps" class="provider-list"><p class="empty-small">No apps loaded.</p></div></div>
+      </section>
+
+      <footer class="app-footer"><span>MEGAN · MELYQRA TECH</span><span>YOUR MODELS. YOUR MEMORY. YOUR DATA.</span></footer>
+    </main>
+  </div>
+</body>
+</html>
