@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "megan-jarvis",
+  "name": "megan",
   "workers_dev": true,
   "routes": [
     { "pattern": "megan.melyqratech.site", "custom_domain": true }
@@ -12,12 +12,5 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
-  "services": [
-    {
-      "binding": "MEGAN_LEGACY",
-      "service": "megan-assistant",
-      "environment": "production"
-    }
-  ],
   "observability": { "enabled": true }
 }
