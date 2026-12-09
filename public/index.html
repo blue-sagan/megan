@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07121e">
+  <meta name="description" content="Megan — your adaptive AI workspace.">
+  <title>Megan AI — Melyqra Tech</title>
+  <link rel="icon" href="/megan-logo.webp" type="image/webp">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <img class="brand-logo" src="/megan-logo.webp" alt="Megan">
+      <div class="eyebrow">MELYQRA TECH · PERSONAL AI</div>
+      <h1>Your work, <span>in good hands.</span></h1>
+      <p class="muted">Megan chooses the right connected model for each task, remembers what matters, and connects to your apps through Composio.</p>
+      <button id="googleSignIn" class="button button-primary button-wide" type="button">
+        <span class="google-mark">G</span> Continue with Google
+      </button>
+      <div class="or-divider"><span>or use email</span></div>
+      <form id="emailForm" class="stack">
+        <label for="emailInput">Email address</label>
+        <input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <button class="button button-secondary button-wide" type="submit">Send secure sign-in link</button>
+      </form>
+      <p id="authStatus" class="status-line" aria-live="polite"></p>
+      <p class="fine-print">Your provider keys are encrypted before storage. Megan never sends them to a model.</p>
+    </div>
+    <div class="auth-footer">MEGAN · BUILT BY MELYQRA TECH</div>
+  </section>
+
+  <div id="appShell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/megan-logo.webp" alt="">
+        <div><strong>MEGAN</strong><small>PERSONAL AI</small></div>
+      </div>
+      <button id="newChat" class="button button-new" type="button"><span>＋</span> New conversation</button>
+      <nav class="side-nav" aria-label="Workspace">
+        <button class="nav-item active" data-view="chat" type="button"><span>◉</span> Assistant</button>
+        <button class="nav-item" data-view="models" type="button"><span>⌘</span> Model settings</button>
+        <button class="nav-item" data-view="memory" type="button"><span>✧</span> Memory</button>
+        <button class="nav-item" data-view="integrations" type="button"><span>⤴</span> App connections</button>
+      </nav>
+      <div class="sidebar-section">
+        <div class="section-label">RECENT CONVERSATIONS</div>
+        <div id="threadList" class="thread-list"><p class="empty-small">Your conversations appear here.</p></div>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="profile-mini">
+          <div class="avatar" id="userAvatar">M</div>
+          <div class="profile-text"><strong id="userEmail">Signed in</strong><small>PRIVATE WORKSPACE</small></div>
+        </div>
+        <button id="signOut" class="icon-button" type="button" aria-label="Sign out" title="Sign out">↗</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">MEGAN WORKSPACE</div>
+          <h2 id="viewTitle">Assistant</h2>
+        </div>
+        <div class="topbar-right">
+          <span id="healthStatus" class="health-pill"><i></i> Checking services</span>
+          <span class="secure-label"><span>◆</span> PRIVATE</span>
+        </div>
+      </header>
+
+      <section id="chatView" class="view chat-view">
+        <div class="chat-heading">
+          <div class="orb-wrap"><div class="orb-ring"></div><div class="orb-core"></div></div>
+          <div><div class="eyebrow">READY WHEN YOU ARE</div><h1>What are we working on?</h1><p class="muted">Megan routes each request to the best model profile automatically.</p></div>
+        </div>
+        <div class="chat-layout">
+          <div id="chatMessages" class="chat-messages">
+            <div class="welcome-card">
+              <div class="welcome-icon">✦</div>
+              <h3>One assistant. The right model for every task.</h3>
+              <p>Connect your AI providers in Model settings. Megan will use fast models for everyday questions, reasoning models for research and planning, coding models for software work, and vision models for image tasks.</p>
+            </div>
+          </div>
+          <form id="chatForm" class="composer">
+            <textarea id="chatInput" rows="1" placeholder="Message Megan…" aria-label="Message Megan"></textarea>
+            <div class="composer-bottom">
+              <div class="composer-tools">
+                <label class="model-select-label" for="modelSelect">MODEL</label>
+                <select id="modelSelect" aria-label="Model selection"><option value="auto">Megan chooses automatically</option></select>
+                <span id="routeHint" class="route-hint">AUTO ROUTING</span>
+              </div>
+              <button id="sendButton" class="button button-primary send-button" type="submit"><span>Send</span><b>↑</b></button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="modelsView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h1>Connect your AI providers.</h1><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
+        <div class="settings-grid">
+          <form id="providerForm" class="panel form-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">NEW CONNECTION</span><h3>AI provider</h3></div><span class="panel-number">01</span></div>
+            <div class="form-grid">
+              <label>Provider ID<input id="providerId" required maxlength="40" placeholder="openai"></label>
+              <label>Display name<input id="providerName" required maxlength="80" placeholder="OpenAI"></label>
+              <label>API protocol<select id="providerProtocol"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic Messages API</option></select></label>
+              <label>API base URL<input id="providerUrl" required type="url" placeholder="https://api.openai.com/v1"></label>
+              <label class="full-field">API key<input id="providerKey" required type="password" autocomplete="off" placeholder="Paste provider API key"></label>
+            </div>
+            <div class="profile-heading"><span>MODEL PROFILES</span><small>Assign at least one model; fast is recommended.</small></div>
+            <datalist id="availableModels"></datalist>
+            <div class="form-grid profile-grid">
+              <label>Fast / everyday<input id="profileFast" list="availableModels" placeholder="gpt-4.1-mini"></label>
+              <label>Reasoning / research<input id="profileReasoning" list="availableModels" placeholder="o3"></label>
+              <label>Coding / engineering<input id="profileCoding" list="availableModels" placeholder="gpt-4.1"></label>
+              <label>Vision / images<input id="profileVision" list="availableModels" placeholder="gpt-4.1"></label>
+            </div>
+            <div class="form-actions">
+              <button id="discoverModels" class="button button-quiet" type="button">Discover models</button>
+              <button id="saveProvider" class="button button-primary" type="submit">Save provider securely</button>
+            </div>
+            <p id="providerStatus" class="status-line" aria-live="polite"></p>
+            <p class="fine-print">Keys are encrypted with a Worker-held AES-GCM key. Only encrypted values are stored in your user-scoped Supabase row.</p>
+          </form>
+          <div class="panel routing-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">02</span></div>
+            <div class="route-row"><span class="route-icon fast">⚡</span><div><strong>Fast</strong><small>Everyday questions, quick answers and simple tasks.</small></div></div>
+            <div class="route-row"><span class="route-icon reason">◈</span><div><strong>Reasoning</strong><small>Research, analysis, planning, comparisons and complex decisions.</small></div></div>
+            <div class="route-row"><span class="route-icon code">⌘</span><div><strong>Coding</strong><small>Code, debugging, tests, scripts and engineering work.</small></div></div>
+            <div class="route-row"><span class="route-icon vision">▧</span><div><strong>Vision</strong><small>Image understanding and visual tasks when a vision model is connected.</small></div></div>
+            <div class="routing-note">You can override automatic selection from the model menu in the assistant.</div>
+          </div>
+        </div>
+        <div class="panel connected-panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PROVIDERS</span><h3>Connected model providers</h3></div><button id="refreshProviders" class="button button-quiet button-small" type="button">Refresh</button></div><div id="providerList" class="provider-list"><p class="empty-small">No providers connected yet.</p></div></div>
+      </section>
+
+      <section id="memoryView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">LONG-TERM CONTEXT</div><h1>Memory that stays yours.</h1><p class="muted">Your memories live in your Supabase account and are only available to your signed-in user.</p></div>
+        <div class="panel memory-form-panel">
+          <form id="memoryForm" class="memory-form">
+            <label class="memory-content">What should Megan remember?<input id="memoryContent" maxlength="2000" required placeholder="A preference, project detail, or useful fact…"></label>
+            <label>Category<select id="memoryCategory"><option value="general">General</option><option value="work">Work</option><option value="preference">Preference</option><option value="project">Project</option><option value="workflow">Workflow</option></select></label>
+            <label>Importance<select id="memoryImportance"><option value="3">Normal</option><option value="5">High</option><option value="1">Low</option></select></label>
+            <button class="button button-primary" type="submit">Save memory</button>
+          </form>
+          <p id="memoryStatus" class="status-line" aria-live="polite"></p>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PRIVATE CONTEXT</span><h3>Saved memories</h3></div><button id="refreshMemory" class="button button-quiet button-small" type="button">Refresh</button></div><div id="memoryList" class="memory-list"><p class="empty-small">Loading memories…</p></div></div>
+      </section>
+
+      <section id="integrationsView" class="view settings-view" hidden>
+        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Composio is Megan’s only app-connection provider. It handles OAuth and stores connected app credentials outside Megan’s database.</p></div>
+        <div class="settings-grid">
+          <div class="panel composio-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect an app</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
+            <p id="composioStatus" class="muted">Checking Composio configuration…</p>
+            <div class="callback-box"><small>PROJECT CALLBACK VERIFIER URL</small><code id="composioCallbackUrl">https://megan.melyqratech.site/api/composio/callback</code><button id="copyCallback" class="button button-quiet button-small" type="button">Copy URL</button></div>
+            <form id="composioForm" class="stack">
+              <label>App toolkit slug<input id="toolkitSlug" required pattern="[a-z0-9][a-z0-9_-]{1,63}" placeholder="gmail, github, slack, notion"></label>
+              <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
+              <button id="connectApp" class="button button-primary" type="submit" disabled>Connect app with Composio</button>
+            </form>
+            <p id="composioMessage" class="status-line" aria-live="polite"></p>
+          </div>
+          <div class="panel composio-steps">
+            <div class="panel-heading"><div><span class="panel-kicker">ONE-TIME SETUP</span><h3>Secure callback verification</h3></div><span class="panel-number">02</span></div>
+            <ol>
+              <li>Add <code>COMPOSIO_API_KEY</code> as a secret on the Megan Worker.</li>
+              <li>In Composio, set the project callback verifier URL to the URL shown on the left.</li>
+              <li>Set the Worker variable <code>COMPOSIO_VERIFIER_CONFIGURED=true</code>.</li>
+            </ol>
+            <p class="fine-print">Megan signs a short-lived, HttpOnly state cookie before redirecting to Composio. The callback verifies the returning Supabase user before Composio activates the connection.</p>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR ACCOUNT</span><h3>Connected apps</h3></div><button id="refreshApps" class="button button-quiet button-small" type="button">Refresh</button></div><div id="connectedApps" class="provider-list"><p class="empty-small">No apps loaded.</p></div></div>
+      </section>
+
+      <footer class="app-footer"><span>MEGAN · MELYQRA TECH</span><span>YOUR MODELS. YOUR MEMORY. YOUR DATA.</span></footer>
+    </main>
+  </div>
+</body>
+</html>
