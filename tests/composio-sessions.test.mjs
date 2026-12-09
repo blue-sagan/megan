@@ -56,7 +56,13 @@ function mockBackend({ sessionRows = [], sessionOwner = USER_ID } = {}) {
         }), { status: 200 });
       }
       if (url.pathname.endsWith("/toolkits") && (init.method || "GET") === "GET") {
-        return new Response(JSON.stringify({ items: [
+        const connectedOnly = url.searchParams.get("is_connected") === "true";
+        return new Response(JSON.stringify({ items: connectedOnly ? [
+          { slug: "gmail", name: "Gmail", connected_account: {
+            id: "ca_user_gmail", user_id: USER_ID, status: "ACTIVE",
+            created_at: "2026-12-10T00:00:00Z", alias: "Work Inbox"
+          } }
+        ] : [
           { slug: "gmail", name: "Gmail", meta: { description: "Email" } },
           { slug: "googlecalendar", name: "Google Calendar", meta: { description: "Calendar" } }
         ] }), { status: 200 });
@@ -165,6 +171,24 @@ test("toolkit discovery and app authorization are performed through the user's C
     assert.equal(linkResponse.status, 200);
     assert.equal(link.redirect_url, "https://app.composio.dev/link/example");
     assert.equal(backend.state.calls.some((call) => call.url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/link"), true);
+  } finally {
+    backend.restore();
+  }
+});
+
+test("connected accounts are listed from the signed-in user's Composio session only", async () => {
+  const backend = mockBackend({ sessionRows: [{ session_id: "trs_existing_session" }] });
+  try {
+    const response = await worker.fetch(authRequest("/api/composio/accounts"), env());
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.data.length, 1);
+    assert.equal(data.data[0].id, "ca_user_gmail");
+    assert.equal(data.data[0].alias, "Work Inbox");
+    assert.equal(data.data[0].toolkit, "gmail");
+    assert.equal(backend.state.calls.some((call) =>
+      call.url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/toolkits" &&
+      call.url.searchParams.get("is_connected") === "true"), true);
   } finally {
     backend.restore();
   }
