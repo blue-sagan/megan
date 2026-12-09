@@ -178,7 +178,7 @@ test("Composio app search returns a compact catalog for the signed-in user", asy
   try {
     const response = await worker.fetch(new Request("https://megan.test/api/composio/toolkits?search=google", {
       headers: { authorization: "Bearer supabase-user-token" }
-    }), { COMPOSIO_API_KEY: "composio-test-key" });
+    }), { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", COMPOSIO_API_KEY: "composio-test-key" });
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
