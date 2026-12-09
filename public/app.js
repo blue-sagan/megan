@@ -16,7 +16,7 @@ function setStatus(id, message, isError = false) {
   const node = $(id);
   if (!node) return;
   node.textContent = message || "";
-  node.style.color = isError ? "#ff9a9f" : "";
+  node.classList.toggle("error", isError);
 }
 function escapeText(value) {
   return String(value ?? "");
