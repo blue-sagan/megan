@@ -221,7 +221,7 @@ test("connecting a provider discovers its models and saves automatic task profil
     calls.push(url.toString());
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
     if (url.pathname === "/v1/models") return new Response(JSON.stringify({ data: [
-      { id: "gpt-4.1" }, { id: "gpt-4.1-mini" }, { id: "o3" }, { id: "gpt-4o" }
+      { id: "gpt-4.1" }, { id: "gpt-4.1-mini" }, { id: "o3" }, { id: "gpt-4.1-codex" }, { id: "gpt-4o" }
     ] }), { status: 200 });
     if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
       savedRow = JSON.parse(init.body);
@@ -240,7 +240,7 @@ test("connecting a provider discovers its models and saves automatic task profil
     }), env);
     const data = await response.json();
     assert.equal(response.status, 200);
-    assert.deepEqual(savedRow.model_profiles, { fast: "gpt-4.1-mini", reasoning: "o3", coding: "gpt-4.1", vision: "gpt-4o" });
+    assert.deepEqual(savedRow.model_profiles, { fast: "gpt-4.1-mini", reasoning: "o3", coding: "gpt-4.1-codex", vision: "gpt-4o" });
     assert.ok(calls.includes("https://api.openai.com/v1/models"));
     assert.equal(data.provider.model_profiles.fast, "gpt-4.1-mini");
     assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
