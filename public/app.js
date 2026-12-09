@@ -36,7 +36,10 @@ async function api(path, options = {}) {
   return data;
 }
 function currentRoute() {
-  const path = window.location.pathname.replace(/\\/+$/, "") || "/";
+  const currentPath = window.location.pathname;
+  const path = currentPath.endsWith("/") && currentPath !== "/"
+    ? currentPath.slice(0, -1)
+    : currentPath;
   if (path === "/login") return "login";
   if (path === "/app") return "app";
   return "landing";
