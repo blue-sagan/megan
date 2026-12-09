@@ -120,7 +120,6 @@ test("every signed-in account receives the same platform-wide instructions in it
       assert.match(prompt, /Do not stop to announce each completed phase/);
       assert.match(prompt, /GLOBAL_SKILL_SENTINEL/);
     }
-    }
   } finally {
     globalThis.fetch = originalFetch;
   }
