@@ -30,7 +30,7 @@ test("the shared policy defines the master operating and delivery standards", ()
 test("the shared default explicitly applies to every account without sharing private data", () => {
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /every Megan account/i);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /account isolation/i);
-  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /never retrieve, disclose, or use another account/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /never retrieve, disclose, infer, or use another account/i);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Composio/i);
 });
 
