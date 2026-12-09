@@ -2,6 +2,9 @@ name: Deploy Megan Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["worker/**", "web/**", "wrangler.jsonc", ".github/workflows/deploy-cloudflare.yml"]
 
 permissions:
   contents: read
