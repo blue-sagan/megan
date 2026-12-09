@@ -27,8 +27,9 @@ foreach ($command in @(Get-Command link.exe -All -CommandType Application -Error
         $msvcFound = $true
     }
 }
-if (-not $msvcFound -and \${env:ProgramFiles(x86)}) {
-    $vswhere = Join-Path \${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$programFilesX86 = [System.Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+if (-not $msvcFound -and $programFilesX86) {
+    $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vswhere) {
         $found = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Host*\*\link.exe' 2>$null
         if ($LASTEXITCODE -eq 0 -and $found) { $msvcFound = $true }
