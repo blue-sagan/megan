@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/index.js";
 const request = (path) => new Request("https://megan.melyqratech.site" + path);
-test("health endpoint identifies Megan", async () => { const response = await worker.fetch(request("/api/health"), {}); assert.equal(response.status, 200); assert.deepEqual(await response.json(), {ok:true,service:"megan",version:"0.3.0",runtime:"cloudflare-worker"}); });
+test("health endpoint identifies Megan", async () => { const response = await worker.fetch(request("/api/health"), {}); assert.equal(response.status, 200); assert.deepEqual(await response.json(), {ok:true,service:"megan",version:"0.4.0",runtime:"cloudflare-worker"}); });
 test("identity endpoint identifies Megan and Melyqra Tech", async () => { const response = await worker.fetch(request("/api/identity"), {}); assert.equal(response.status, 200); const body = await response.json(); assert.equal(body.name,"Megan"); assert.equal(body.company,"Melyqra Tech"); });
-test("data APIs fail closed while the compromised backend is rebuilt", async () => { const response = await worker.fetch(request("/api/private-data"), {}); assert.equal(response.status,503); assert.match((await response.json()).error,/being rebuilt after a security incident/i); });
+test("unknown API routes return not found", async () => { const response = await worker.fetch(request("/api/private-data"), {}); assert.equal(response.status,404); });
+test("memory REST routes require a signed-in bearer token", async () => { const response = await worker.fetch(request("/api/rest/v1/memory_items"), {SUPABASE_URL:"https://example.supabase.co",SUPABASE_ANON_KEY:"public-key"}); assert.equal(response.status,401); });
+test("memory proxy rejects unsupported resources", async () => { const response = await worker.fetch(new Request("https://megan.melyqratech.site/api/rest/v1/admin_users",{headers:{Authorization:"Bearer fake"}}), {SUPABASE_URL:"https://example.supabase.co",SUPABASE_ANON_KEY:"public-key"}); assert.equal(response.status,404); });
 test("dashboard assets are served through the assets binding", async () => { const expected = new Response("landing page"); const response = await worker.fetch(request("/"), {ASSETS:{fetch:async()=>expected}}); assert.equal(await response.text(),"landing page"); });
 test("assistant route is served through static assets", async () => { const expected = new Response("assistant workspace"); const response = await worker.fetch(request("/app/"), {ASSETS:{fetch:async()=>expected}}); assert.equal(await response.text(),"assistant workspace"); });
 
