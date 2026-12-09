@@ -806,7 +806,7 @@ async function serveAsset(request, env) {
       headers.set("x-frame-options", "SAMEORIGIN");
       headers.set("content-security-policy", headers.get("content-security-policy").replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
     }
-    if (isSpaRoute || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
+    if (isSpaRoute || pathname === "/command-center/" || pathname === "/command-center/index.html" || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
