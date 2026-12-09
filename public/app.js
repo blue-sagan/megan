@@ -52,7 +52,7 @@ function showView(view) {
   $("viewTitle").textContent = names[view] || "Assistant";
   if (view === "models") loadProviders();
   if (view === "memory") loadMemory();
-  if (view === "integrations") loadComposio();
+  if (view === "integrations") { loadComposio(); loadMcpServers(); }
 }
 function updateHealth(health) {
   const pill = $("healthStatus");
@@ -82,7 +82,7 @@ async function handleSession(session) {
   $("userEmail").textContent = email;
   $("userAvatar").textContent = (email[0] || "M").toUpperCase();
   await checkHealth();
-  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio()]);
+  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadMcpServers()]);
   const params = new URLSearchParams(location.search);
   if (params.get("composio") === "connected") {
     toast("App connection verified and completed.");
@@ -440,6 +440,86 @@ $("memoryForm").addEventListener("submit", async (event) => {
   finally { if (button) button.disabled = false; }
 });
 $("refreshMemory").addEventListener("click", loadMemory);
+
+async function loadMcpServers() {
+  const list = $("mcpServerList");
+  try {
+    const result = await api("/api/mcp/servers");
+    list.replaceChildren();
+    if (!(result.data || []).length) {
+      list.innerHTML = '<div class="empty-state">No custom MCP servers connected yet.</div>';
+      return;
+    }
+    for (const server of result.data) {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const details = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = server.name;
+      const meta = document.createElement("small");
+      meta.textContent = server.endpoint + (server.key_hint ? " · token ending " + server.key_hint : " · no token");
+      const tools = document.createElement("small");
+      tools.textContent = "Loading available tools…";
+      details.append(title, meta, tools);
+      const actions = document.createElement("div");
+      actions.style.display = "flex";
+      actions.style.gap = "8px";
+      const refresh = document.createElement("button");
+      refresh.className = "button button-quiet button-small";
+      refresh.type = "button";
+      refresh.textContent = "Refresh tools";
+      refresh.addEventListener("click", async () => {
+        try {
+          const found = await api("/api/mcp/servers/" + encodeURIComponent(server.id) + "/tools");
+          tools.textContent = (found.data || []).length + " tools available";
+          toast("MCP tools refreshed.");
+        } catch (error) { tools.textContent = error.message; toast(error.message, true); }
+      });
+      const remove = document.createElement("button");
+      remove.className = "button button-quiet button-small";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Remove " + server.name + " from Megan?")) return;
+        try {
+          await api("/api/mcp/servers/" + encodeURIComponent(server.id), { method: "DELETE" });
+          await loadMcpServers();
+          toast("MCP server removed.");
+        } catch (error) { toast(error.message, true); }
+      });
+      actions.append(refresh, remove);
+      row.append(details, actions);
+      list.append(row);
+      try {
+        const found = await api("/api/mcp/servers/" + encodeURIComponent(server.id) + "/tools");
+        tools.textContent = (found.data || []).length + " tools available";
+      } catch (error) { tools.textContent = "Connection issue: " + error.message; }
+    }
+  } catch (error) { list.textContent = error.message; }
+}
+$("mcpServerForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("saveMcpServer");
+  button.disabled = true;
+  setStatus("mcpStatus", "Connecting to MCP server and discovering tools…");
+  try {
+    const result = await api("/api/mcp/servers", {
+      method: "POST",
+      body: JSON.stringify({
+        name: $("mcpServerName").value.trim(),
+        endpoint: $("mcpServerUrl").value.trim(),
+        token: $("mcpServerToken").value.trim()
+      })
+    });
+    $("mcpServerToken").value = "";
+    setStatus("mcpStatus", "Connected. " + (result.tools || []).length + " tools discovered. Credentials are encrypted.");
+    $("mcpServerForm").reset();
+    await loadMcpServers();
+  } catch (error) { setStatus("mcpStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+$("refreshMcpServers").addEventListener("click", loadMcpServers);
+
 async function loadComposio() {
   try {
     const status = await fetch("/api/composio/status", { cache: "no-store" }).then((response) => response.json());
