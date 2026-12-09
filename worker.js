@@ -807,9 +807,9 @@ async function api(request, env, url) {
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) throw new ApiError(503, "Supabase public configuration is missing.");
     return json({ supabase_url: env.SUPABASE_URL, supabase_anon_key: env.SUPABASE_ANON_KEY });
   }
-  if (url.pathname.startsWith("/api/executions") || url.pathname.startsWith("/api/devices") || url.pathname.startsWith("/api/agent/")) {
+  if (url.pathname.startsWith("/api/executions") || url.pathname.startsWith("/api/devices") || url.pathname.startsWith("/api/agent/") || url.pathname.startsWith("/api/mcp/")) {
     const auth = url.pathname.startsWith("/api/agent/") ? null : await requireUser(request, env);
-    return handleExecutionApi(request, url, env, auth, { ApiError, dbRequest });
+    return handleExecutionApi(request, url, env, auth, { ApiError, dbRequest, encryptSecret });
   }
   if (url.pathname.startsWith("/api/voice/")) return voiceApi(request, env, url);
   if (url.pathname.startsWith("/api/providers")) return providerApi(request, env, url);
