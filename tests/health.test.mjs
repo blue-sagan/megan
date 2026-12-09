@@ -139,3 +139,9 @@ test("Composio callback state is encrypted, signed, short-lived and tamper resis
   const tampered = cookie.slice(0, -1) + (cookie.endsWith("A") ? "B" : "A");
   assert.equal(await verifyState(secret, tampered, env), null);
 });
+
+test("voice endpoint accepts only public HTTPS and supported OpenAI speech settings", () => {
+  assert.deepEqual(validateVoiceSettings({base_url:"https://tts.example.com/v1",model:"kokoro",voice:"af_heart"}), {base_url:"https://tts.example.com/v1",model:"kokoro",voice:"af_heart"});
+  assert.throws(() => validateVoiceSettings({base_url:"http://localhost:8880/v1",model:"kokoro",voice:"af_heart"}));
+  assert.throws(() => validateVoiceSettings({base_url:"https://tts.example.com/v1",model:"",voice:"af_heart"}));
+});
