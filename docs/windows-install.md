@@ -1,6 +1,6 @@
 # Install Melyqra Jarvis on Windows
 
-The first release uses an installable Edge/Chrome app window plus the local Cassie companion. A signed standalone EXE installer is a later release milestone.
+Melyqra Jarvis has two Windows entry points: a native Tauri desktop app built from the pinned OpenJarvis frontend, and an installable Cloudflare PWA dashboard. The native installer is locally buildable; code signing and public release distribution are not configured yet.
 
 ## Prerequisites
 
@@ -8,6 +8,7 @@ The first release uses an installable Edge/Chrome app window plus the local Cass
 - Python 3.11–3.13
 - [uv](https://docs.astral.sh/uv/)
 - A local inference engine configured in OpenJarvis (for example, Ollama)
+- For the native desktop build: Node.js 22.22+, npm 11.19+, Rust/MSVC, Visual Studio C++ Build Tools, and WebView2 Runtime
 
 ## Install the local runtime
 
@@ -40,7 +41,7 @@ After the dashboard is deployed to its HTTPS Cloudflare address:
 2. Select **Settings and more (…) → Apps → Install this site as an app**.
 3. Pin Melyqra Jarvis to Start or the taskbar.
 4. Open the installed app and paste the companion token.
-5. Choose one of the models discovered from OpenJarvis.
+6. Choose one of the models discovered from OpenJarvis.
 
 The browser may ask permission to connect to the local companion and to use the microphone. Allow microphone access only if you want voice input.
 
@@ -55,4 +56,4 @@ File access is read/write-limited to Documents, Downloads, and Desktop by defaul
 - Keep the companion bound to `127.0.0.1`; never expose port 8766 to the internet or a LAN.
 - The token is generated for the current companion session and is not persisted by the dashboard.
 - The first release does not expose arbitrary shell commands or arbitrary code execution.
-- Native packaging, background startup, device pairing, and persistent audit history are not yet included.
+- Code signing, background startup, device pairing, persistent audit history, and production Cloudflare deployment are not yet configured.
