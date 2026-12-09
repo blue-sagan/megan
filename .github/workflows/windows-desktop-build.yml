@@ -18,6 +18,10 @@ on:
       - "upstream/OpenJarvis"
       - ".github/workflows/windows-desktop-build.yml"
 
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
