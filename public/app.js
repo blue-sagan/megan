@@ -701,20 +701,18 @@ $("toolkitSlug").addEventListener("input", (event) => searchComposioToolkits(eve
 
 async function loadComposio() {
   try {
-    const status = await fetch("/api/composio/status", { cache: "no-store" }).then((response) => response.json());
-    const ready = status.configured && status.verifier_configured;
-    $("composioBadge").textContent = ready ? "READY" : "SETUP REQUIRED";
+    const status = await api("/api/composio/status");
+    const ready = Boolean(status.configured);
+    $("composioBadge").textContent = ready ? "CONNECTED" : "ADD YOUR KEY";
     $("composioBadge").className = "status-badge" + (ready ? " ready" : "");
     $("connectApp").disabled = !ready;
-    $("composioCallbackUrl").textContent = status.callback_url;
-    if (!status.configured) {
-      $("composioStatus").textContent = "Composio API key is not configured. Add COMPOSIO_API_KEY as a Cloudflare Worker secret.";
-    } else if (!status.verifier_configured) {
-      $("composioStatus").textContent = "Set the callback verifier URL in your Composio project, then set COMPOSIO_VERIFIER_CONFIGURED=true on the Worker.";
-    } else {
-      $("composioStatus").textContent = "Composio is ready. Search for an app, choose its toolkit, and sign in. Your connection is private to your Megan account.";
-      await loadConnectedApps();
-    }
+    $("composioStatus").textContent = ready
+      ? "Your Composio project is connected. Search for an app and authorize it — no Worker secrets or callback setup required."
+      : "Paste your Composio project API key below. Megan verifies it and stores it encrypted in your private account.";
+    $("composioKeyHint").textContent = ready ? "Saved key ending in " + status.key_hint : "No Composio key saved.";
+    $("composioRemoveKey").hidden = !ready;
+    if (ready) await loadConnectedApps();
+    else $("connectedApps").innerHTML = '<div class="empty-state">Add your Composio key to view and connect apps.</div>';
   } catch (error) {
     $("composioStatus").textContent = error.message;
     $("connectApp").disabled = true;
@@ -748,7 +746,7 @@ $("composioForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("connectApp");
   button.disabled = true;
-  setStatus("composioMessage", "Creating a verified Composio authorization link…");
+  setStatus("composioMessage", "Creating your secure Composio connection link…");
   try {
     const result = await api("/api/composio/connect", {
       method: "POST",
@@ -761,10 +759,27 @@ $("composioForm").addEventListener("submit", async (event) => {
   }
 });
 $("refreshApps").addEventListener("click", loadConnectedApps);
-$("copyCallback").addEventListener("click", async () => {
+$("composioKeyForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("saveComposioKey");
+  button.disabled = true;
+  setStatus("composioKeyStatus", "Verifying and securely saving your Composio key…");
   try {
-    await navigator.clipboard.writeText($("composioCallbackUrl").textContent);
-    toast("Callback URL copied.");
-  } catch { toast("Clipboard access is unavailable.", true); }
+    const apiKey = $("composioApiKey").value.trim();
+    await api("/api/composio/key", { method: "POST", body: JSON.stringify({ api_key: apiKey }) });
+    $("composioApiKey").value = "";
+    setStatus("composioKeyStatus", "Composio key verified and saved securely.");
+    toast("Composio connected to your account.");
+    await loadComposio();
+  } catch (error) { setStatus("composioKeyStatus", error.message, true); }
+  finally { button.disabled = false; }
+});
+$("composioRemoveKey").addEventListener("click", async () => {
+  if (!confirm("Remove your Composio API key from Megan? Existing Composio connections will remain in your Composio project, but Megan will no longer manage them.")) return;
+  try {
+    await api("/api/composio/key", { method: "DELETE" });
+    toast("Composio key removed from Megan.");
+    await loadComposio();
+  } catch (error) { toast(error.message, true); }
 });
 init();
