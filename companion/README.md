@@ -22,3 +22,6 @@ The current provider adapter uses the OpenAI-compatible Chat Completions API. An
 ## App connections
 
 Megan's app integrations are intended to use Composio Connect Links and connected accounts only. App OAuth credentials and refresh tokens should remain with Composio; Megan should not implement separate OAuth flows or store app tokens itself. Configure a Composio project API key and auth configurations before enabling app connections. The Composio project key is not an AI model key and is not interchangeable with provider API keys.
+
+
+**Production security note:** The current local Connect Link flow verifies the signed-in Supabase user before starting authorization. Do not connect sensitive production accounts until Composio callback identity verification is configured and its verifier callback is implemented for this deployment.
