@@ -503,7 +503,7 @@ function loadVoiceSettings() {
   $("voicePitch").value = String(saved.pitch || 1);
   $("autoSpeak").checked = Boolean(saved.autoSpeak);
   refreshBuiltInVoices();
-  window.speechSynthesis.addEventListener("voiceschanged", refreshBuiltInVoices);
+  window.speechSynthesis.onvoiceschanged = refreshBuiltInVoices;
   setStatus("voiceStatus", "Ready · voices are supplied by your device. No API key or external voice server is needed.");
 }
 $("voiceForm").addEventListener("submit", (event) => {
