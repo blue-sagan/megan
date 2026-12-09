@@ -27,6 +27,7 @@ function secure(response) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
     if (url.pathname === "/api/health") {
       return secure(json({
         ok: true,
@@ -35,6 +36,7 @@ export default {
         runtime: "cloudflare-worker"
       }));
     }
+
     if (url.pathname === "/api/identity") {
       return secure(json({
         name: "Melyqra Jarvis",
@@ -42,9 +44,16 @@ export default {
         tagline: "Your personal AI. Local-first. Under your control."
       }));
     }
+
+    // Keep the existing Megan API, Google OAuth callback and data-backed endpoints
+    // alive while the Jarvis dashboard takes over the public hostname.
     if (url.pathname.startsWith("/api/")) {
-      return secure(json({ error: "Not found" }, 404));
+      if (!env.MEGAN_LEGACY) {
+        return secure(json({ error: "Legacy API service is unavailable" }, 503));
+      }
+      return secure(await env.MEGAN_LEGACY.fetch(request));
     }
+
     return secure(await env.ASSETS.fetch(request));
   }
 };
