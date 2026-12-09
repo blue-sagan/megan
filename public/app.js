@@ -4,6 +4,7 @@ let currentSession = null;
 let currentThreadId = null;
 let chatHistory = [];
 let providerCache = [];
+let pendingImage = null;
 
 function toast(message, isError = false) {
   const node = document.createElement("div");
@@ -326,10 +327,16 @@ $("chatForm").addEventListener("submit", async (event) => {
   const message = input.value.trim();
   if (!message) return;
   const button = $("sendButton");
-  const userMessage = { role: "user", content: message };
-  chatHistory.push(userMessage);
-  appendMessage("user", message);
+  const attachment = pendingImage;
+  const userContent = attachment
+    ? [{ type: "text", text: message }, { type: "image_url", image_url: { url: attachment.dataUrl } }]
+    : message;
+  chatHistory.push({ role: "user", content: userContent });
+  appendMessage("user", message + (attachment ? "\\n[Image attached: " + attachment.name + "]" : ""));
   input.value = "";
+  pendingImage = null;
+  $("imageInput").value = "";
+  $("imageAttachment").textContent = "";
   button.disabled = true;
   $("routeHint").textContent = "SELECTING MODEL…";
   try {
@@ -337,6 +344,7 @@ $("chatForm").addEventListener("submit", async (event) => {
       method: "POST",
       body: JSON.stringify({ messages: chatHistory, model: $("modelSelect").value || "auto", conversation_id: currentThreadId })
     });
+    chatHistory[chatHistory.length - 1] = { role: "user", content: message + (attachment ? " [Image attached: " + attachment.name + "]" : "") };
     currentThreadId = result.thread_id || currentThreadId;
     const assistant = result.choices?.[0]?.message?.content || "The provider returned an empty response.";
     chatHistory.push({ role: "assistant", content: assistant });
@@ -351,6 +359,24 @@ $("chatForm").addEventListener("submit", async (event) => {
     button.disabled = false;
     input.focus();
   }
+});
+$("imageInput").addEventListener("change", () => {
+  const file = $("imageInput").files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+    $("imageInput").value = "";
+    pendingImage = null;
+    $("imageAttachment").textContent = "";
+    toast("Choose an image smaller than 5 MB.", true);
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    pendingImage = { dataUrl: String(reader.result), name: file.name };
+    $("imageAttachment").textContent = "ATTACHED · " + file.name;
+  };
+  reader.onerror = () => toast("Megan could not read that image.", true);
+  reader.readAsDataURL(file);
 });
 $("chatInput").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
