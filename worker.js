@@ -582,6 +582,54 @@ async function mcpApi(request, env, url) {
   throw new ApiError(405, "MCP method not allowed.");
 }
 
+
+export function validateVoiceSettings(input) {
+  const base_url = validateProviderBaseUrl(input.base_url);
+  const model = String(input.model || "").trim();
+  const voice = String(input.voice || "").trim();
+  if (!model || model.length > 120 || !/^[a-zA-Z0-9_.:-]+$/.test(model)) throw new ApiError(400, "Enter a valid TTS model ID.");
+  if (!voice || voice.length > 120 || !/^[a-zA-Z0-9_.:-]+$/.test(voice)) throw new ApiError(400, "Enter a valid voice ID.");
+  return { base_url, model, voice };
+}
+async function voiceApi(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure voice-key encryption is not configured.");
+  if (url.pathname === "/api/voice/settings" && request.method === "GET") {
+    const rows = await dbRequest(env, auth, "megan_voice_settings?select=provider,base_url,model,voice,key_hint,updated_at&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+    return json({ settings: Array.isArray(rows) ? rows[0] || null : null });
+  }
+  if (url.pathname === "/api/voice/settings" && request.method === "POST") {
+    const body = await request.json();
+    const settings = validateVoiceSettings(body);
+    const apiKey = String(body.api_key || "").trim();
+    if (!apiKey || apiKey.length > 4000) throw new ApiError(400, "Enter a valid TTS provider API key.");
+    const encrypted = await encryptSecret(apiKey, env);
+    const saved = await dbRequest(env, auth, "megan_voice_settings?on_conflict=user_id", {
+      method: "POST", body: { user_id: auth.user.id, provider: String(body.provider || "kokoro").slice(0,40), ...settings, encrypted_secret: encrypted, key_hint: apiKey.slice(-4), updated_at: new Date().toISOString() },
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    const row = Array.isArray(saved) ? saved[0] : saved;
+    return json({ ok: true, settings: { provider: row.provider, ...settings, key_hint: row.key_hint } });
+  }
+  if (url.pathname === "/api/voice/speech" && request.method === "POST") {
+    const body = await request.json();
+    const input = String(body.input || "").trim();
+    if (!input || input.length > 6000) throw new ApiError(400, "Speech text must be between 1 and 6000 characters.");
+    const rows = await dbRequest(env, auth, "megan_voice_settings?select=base_url,model,voice,encrypted_secret&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+    const settings = Array.isArray(rows) ? rows[0] : null;
+    if (!settings) throw new ApiError(400, "Configure an open-source voice provider in Voice settings first.");
+    const key = await decryptSecret(settings.encrypted_secret, env);
+    let response;
+    try { response = await fetch(settings.base_url + "/audio/speech", { method:"POST", headers:{authorization:"Bearer "+key,"content-type":"application/json"}, body:JSON.stringify({model:settings.model,voice:settings.voice,input,response_format:"mp3"}), redirect:"error" }); }
+    catch { throw new ApiError(502, "Megan could not reach the configured TTS provider."); }
+    if (!response.ok) throw new ApiError(502, "The TTS provider could not generate speech (HTTP " + response.status + ").");
+    const type = response.headers.get("content-type") || "audio/mpeg";
+    if (!type.startsWith("audio/")) throw new ApiError(502, "The TTS provider did not return audio.");
+    return new Response(response.body, { status:200, headers:{"content-type":type,"cache-control":"no-store","x-content-type-options":"nosniff"} });
+  }
+  throw new ApiError(404, "Voice route not found.");
+}
+
 async function api(request, env, url) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, services: {
@@ -595,6 +643,7 @@ async function api(request, env, url) {
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) throw new ApiError(503, "Supabase public configuration is missing.");
     return json({ supabase_url: env.SUPABASE_URL, supabase_anon_key: env.SUPABASE_ANON_KEY });
   }
+  if (url.pathname.startsWith("/api/voice/")) return voiceApi(request, env, url);
   if (url.pathname.startsWith("/api/mcp/")) return mcpApi(request, env, url);
   if (url.pathname.startsWith("/api/providers")) return providerApi(request, env, url);
   if (url.pathname === "/api/models" && request.method === "GET") return modelsApi(request, env);
