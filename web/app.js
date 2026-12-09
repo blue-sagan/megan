@@ -106,4 +106,5 @@ $("voice").addEventListener("click", () => {
   recognition.start();
 });
 fetch("/api/health").catch(() => { $("hint").textContent = "Dashboard API is unavailable."; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 setStatus(false, "Checking local device");
