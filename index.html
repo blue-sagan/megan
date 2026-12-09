@@ -14,8 +14,8 @@
   <div class="ambient ambient-a"></div>
   <div class="ambient ambient-b"></div>
 
-  <a class="skip-link" href="#landingMain">Skip to content</a>
-  <main id="landingPage" class="landing-page">
+  <div id="landingPage" class="landing-page">
+    <a class="skip-link" href="#landingContent">Skip to content</a>
     <header class="site-header">
       <a class="site-brand" href="/" aria-label="Megan home">
         <img src="/megan-logo.webp" width="44" height="44" alt="">
@@ -29,7 +29,8 @@
       </nav>
     </header>
 
-    <section id="landingMain" class="hero-section" aria-labelledby="heroTitle">
+    <main id="landingContent" tabindex="-1">
+    <section class="hero-section" aria-labelledby="heroTitle">
       <div class="hero-copy">
         <p class="eyebrow hero-eyebrow"><span class="eyebrow-mark"></span> MELYQRA TECH / ADAPTIVE AI WORKSPACE</p>
         <h1 id="heroTitle">One workspace.<br><span>The right intelligence for every task.</span></h1>
@@ -46,7 +47,7 @@
         </div>
       </div>
 
-      <div class="hero-visual" aria-label="Preview of Megan's model routing">
+      <div class="hero-visual" role="img" aria-label="Megan routing preview: fast, reasoning, coding and vision model profiles">
         <div class="visual-frame">
           <div class="visual-frame-head"><span class="live-indicator"></span><span>MEGAN / ROUTING ENGINE</span><small>WORKSPACE PREVIEW</small></div>
           <div class="orb-stage">
@@ -115,13 +116,14 @@
       </div>
       <a class="button button-secondary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a>
     </section>
+    </main>
 
     <footer class="site-footer">
       <a class="footer-brand" href="/"><img src="/megan-logo.webp" width="28" height="28" alt=""><strong>MEGAN</strong></a>
       <span>Built by Melyqra Tech</span>
       <a href="/login">Sign in</a>
     </footer>
-  </main>
+  </div>
 
   <section id="authScreen" class="auth-screen" hidden>
     <a class="auth-back" href="/">← Back to Megan</a>
