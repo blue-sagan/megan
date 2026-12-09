@@ -22,10 +22,10 @@ function addMessage(role, content) {
   row.className = "message " + role;
   const icon = document.createElement("span");
   icon.className = "msg-icon";
-  icon.textContent = role === "assistant" ? "J" : "M";
+  icon.textContent = role === "assistant" ? "M" : "M";
   const body = document.createElement("div");
   const name = document.createElement("b");
-  name.textContent = role === "assistant" ? "Jarvis" : "You";
+  name.textContent = role === "assistant" ? "Megan" : "You";
   const p = document.createElement("p");
   p.textContent = content;
   body.append(name, p); row.append(icon, body);
@@ -121,7 +121,7 @@ function addApprovalCard(pending) {
   const heading = document.createElement("b");
   heading.textContent = "Approval required";
   const explanation = document.createElement("p");
-  explanation.textContent = pending.notice || "Jarvis wants permission to perform these actions. Nothing has run yet.";
+  explanation.textContent = pending.notice || "Megan wants permission to perform these actions. Nothing has run yet.";
   body.append(heading, explanation);
   (pending.actions || []).forEach((action) => {
     const item = document.createElement("div");
