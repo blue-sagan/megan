@@ -30,7 +30,7 @@
 - Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
 
 ## Setup
-1. Apply `supabase/migrations/20261210100000_megan_execution_engine.sql` to the Megan Supabase project.
+1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
 2. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
 3. Deploy the Worker with the cron trigger enabled (every minute).
 4. In Megan, enroll a Windows device and copy the one-time token into `device-agent/MeganDeviceAgent.ps1`.
