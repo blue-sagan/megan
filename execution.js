@@ -147,7 +147,7 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
     });
     return json({ server: Array.isArray(rows) ? rows[0] : rows }, 201);
   }
-  const mcpDelete = path.match(/^\\/api\\/mcp\\/servers\\/([0-9a-f-]+)$/i);
+  const mcpDelete = path.match(/^\/api\/mcp\/servers\/([0-9a-f-]+)$/i);
   if (mcpDelete && request.method === "DELETE") {
     if (!uuid(mcpDelete[1])) apiError(ApiError, 400, "Invalid MCP server ID.");
     await dbRequest(env, auth, "megan_mcp_servers?id=eq." + mcpDelete[1] + "&user_id=eq." + userId, { method: "DELETE" });
