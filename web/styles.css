@@ -90,3 +90,7 @@
 .provider-row small{font-size:9px;color:#7891a9;margin-top:4px;overflow-wrap:anywhere}
 .provider-row button{border:1px solid #66434b;border-radius:7px;background:#251922;color:#e8a9b5;padding:7px 10px;font-size:9px;cursor:pointer}
 @media(max-width:600px){.provider-form{grid-template-columns:1fr}.profile-grid{grid-template-columns:1fr}.provider-row{align-items:flex-start}.chat-tools .voice-output{font-size:7px}}
+
+#integrationsNav{cursor:pointer}#integrationsNav:hover{background:#122a40;color:#bce9ff}
+#composioKeyLabel{grid-column:1/-1}
+#composioPanel .panel-title>button{border:1px solid #294057;border-radius:7px;background:#10243a;color:#b6d8ea;padding:7px 10px;font-size:9px;cursor:pointer}
