@@ -9,6 +9,7 @@ const routeLoader = readFileSync(new URL("../public/route.js", import.meta.url),
 const serviceWorkerRetirement = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 const serviceWorkerUpdater = readFileSync(new URL("../public/retire-sw.js", import.meta.url), "utf8");
+const dashboardApp = readFileSync(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
 
 test("the root document contains a public landing page and keeps auth outside it", () => {
   const landingStart = html.indexOf('<div id="landingPage"');
@@ -111,7 +112,16 @@ test("authenticated workspace mounts the React command center and forwards only 
   assert.match(app, /MEGAN_SESSION/, "the parent auth session should be bridged into the dashboard iframe");
   assert.match(app, /MEGAN_DASHBOARD_READY/, "the dashboard should request its current session when it loads");
   assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
-  assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
   assert.match(wrangler, /directory="\.\/public"/, "the command center must be deployed as part of the existing Cloudflare assets");
   assert.match(wrangler, /run_worker_first=.*\/command-center/, "the command-center route should be served through the existing Worker asset pipeline");
+});
+
+test("the React command center reads and writes real account data instead of demo operations", () => {
+  for (const endpoint of ["/api/chat", "/api/models", "/api/providers", "/api/threads", "/api/memory", "/api/skills", "/api/composio/accounts", "/api/health"]) {
+    assert.ok(dashboardApp.includes(endpoint), "the dashboard should use " + endpoint);
+  }
+  assert.match(dashboardApp, /MEGAN_SESSION/, "the dashboard must wait for the authenticated parent session");
+  assert.match(dashboardApp, /MEGAN_SIGNOUT/, "sign-out should be delegated to the existing Supabase client");
+  assert.doesNotMatch(dashboardApp, /INITIAL_SUBAGENTS|INITIAL_GATES|INITIAL_TASKS|INITIAL_BROWSER_SESSION/,
+    "demo agent fleets, approval gates, tasks and browser sessions must not be shown as live account data");
 });
