@@ -71,3 +71,13 @@ def test_delete_provider_removes_metadata_and_secret(store):
     providers.delete_provider("openai")
     assert providers.list_providers() == []
     assert store.get_password(providers.SERVICE_NAME, "openai") is None
+
+
+def test_remote_provider_urls_require_https(store):
+    with pytest.raises(ValueError):
+        providers.save_provider("custom", "Custom", "http://example.com/v1", "key", {"fast": "model"})
+
+
+def test_provider_id_cannot_contain_path_characters(store):
+    with pytest.raises(ValueError):
+        providers.save_provider("../other", "Custom", "https://api.example.com/v1", "key", {"fast": "model"})
