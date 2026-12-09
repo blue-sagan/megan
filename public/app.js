@@ -255,14 +255,51 @@ async function loadProviders() {
     const select = $("modelSelect");
     const current = select.value || "auto";
     select.replaceChildren();
-    (models.data || []).forEach((model) => {
+    const autoOption = document.createElement("option");
+    autoOption.value = "auto";
+    autoOption.textContent = "Megan chooses automatically";
+    select.append(autoOption);
+    const groups = new Map();
+    (models.data || []).filter((model) => model.id !== "auto").forEach((model) => {
+      if (!groups.has(model.provider)) {
+        const group = document.createElement("optgroup");
+        group.label = model.label.split(" · ")[0] || model.provider;
+        groups.set(model.provider, group);
+        select.append(group);
+      }
       const option = document.createElement("option");
       option.value = model.id;
-      option.textContent = model.label;
-      select.append(option);
+      option.textContent = model.label.split(" · ").slice(1).join(" · ") || model.id;
+      groups.get(model.provider).append(option);
     });
     select.value = [...select.options].some((option) => option.value === current) ? current : "auto";
-    if (!providerCache.length) setStatus("providerStatus", "Connect a provider to activate Megan's chat.");
+    const catalog = $("modelCatalog");
+    if (catalog) {
+      catalog.replaceChildren();
+      const available = (models.data || []).filter((model) => model.id !== "auto");
+      if (!available.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty-small";
+        empty.textContent = "No models were returned by the connected providers yet.";
+        catalog.append(empty);
+      } else {
+        available.forEach((model) => {
+          const item = document.createElement("div");
+          item.className = "model-catalog-row";
+          const name = document.createElement("strong");
+          name.textContent = model.label;
+          const owner = document.createElement("small");
+          owner.textContent = model.owned_by ? "Provider: " + model.owned_by : model.provider;
+          item.append(name, owner);
+          catalog.append(item);
+        });
+      }
+    }
+    const discoveryErrors = models.errors || [];
+    if (discoveryErrors.length) {
+      setStatus("providerStatus", discoveryErrors.map((item) => item.display_name + ": " + item.message).join(" · "), true);
+    } else if (!providerCache.length) setStatus("providerStatus", "Connect a provider to activate Megan's chat.");
+    else setStatus("providerStatus", (models.data || []).length - 1 + " models available across your connected providers.");
   } catch (error) {
     renderProviderList([]);
     setStatus("providerStatus", error.message, true);
@@ -310,7 +347,9 @@ $("providerForm").addEventListener("submit", async (event) => {
       })
     });
     $("providerKey").value = "";
-    setStatus("providerStatus", "Connected. Megan discovered the models and configured automatic task routing.");
+    setStatus("providerStatus", result.discovery_warning
+      ? "Provider saved. Model discovery warning: " + result.discovery_warning + " Use Refresh to try again."
+      : "Provider connected. Loading its complete model catalogue…");
     toast(result.provider.display_name + " connected.");
     await loadProviders();
   } catch (error) {

@@ -156,14 +156,33 @@ async function discoverModels(body) {
   const headers = protocol === "anthropic"
     ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
     : { authorization: "Bearer " + apiKey };
-  let response;
-  try { response = await fetch(baseUrl + "/models", { headers, redirect: "error" }); }
-  catch { throw new ApiError(502, "Megan could not reach that model provider."); }
-  if (!response.ok) throw new ApiError(502, "Model discovery failed. Check the endpoint and API key.");
-  const payload = await response.json();
-  const models = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
-  return models.filter((item) => item && typeof item.id === "string").slice(0, 500)
-    .map((item) => ({ id: item.id, owned_by: item.owned_by || item.provider || "" }));
+  const models = [];
+  let cursor = "";
+  for (let page = 0; page < 20 && models.length < 2000; page++) {
+    const endpoint = new URL(baseUrl + "/models");
+    if (cursor) endpoint.searchParams.set(protocol === "anthropic" ? "after_id" : "after", cursor);
+    let response;
+    try { response = await fetch(endpoint.toString(), { headers, redirect: "error" }); }
+    catch { throw new ApiError(502, "Megan could not reach that model provider's model catalogue."); }
+    if (!response.ok) throw new ApiError(502, providerFailureMessage(response.status, await response.text()));
+    let payload;
+    try { payload = await response.json(); }
+    catch { throw new ApiError(502, "The provider returned an unreadable model catalogue."); }
+    const pageModels = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
+    for (const item of pageModels) {
+      if (item && typeof item.id === "string" && item.id.trim()) {
+        models.push({ id: item.id.trim(), owned_by: item.owned_by || item.provider || "" });
+      }
+    }
+    const hasMore = payload.has_more === true || Boolean(payload.next_page);
+    const nextCursor = typeof payload.next_page === "string" ? payload.next_page :
+      pageModels.length ? String(pageModels[pageModels.length - 1].id || "") : "";
+    if (!hasMore || !nextCursor || nextCursor === cursor) break;
+    cursor = nextCursor;
+  }
+  const unique = new Map();
+  for (const model of models) unique.set(model.id, model);
+  return [...unique.values()].slice(0, 2000);
 }
 async function saveProvider(request, env, auth) {
   if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure provider-key encryption is not configured.");
@@ -176,8 +195,11 @@ async function saveProvider(request, env, auth) {
   if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(provider)) throw new ApiError(400, "Provider ID must be 2–40 lowercase letters, digits, underscores, or hyphens.");
   if (!displayName || displayName.length > 80) throw new ApiError(400, "Provider name is required (80 characters maximum).");
   if (!apiKey) throw new ApiError(400, "Provider API key is required.");
-  const discoveredModels = await discoverModels({ base_url: baseUrl, api_key: apiKey, protocol });
-  const cleanProfiles = inferModelProfiles(discoveredModels);
+  let discoveredModels = [];
+  let discoveryWarning = "";
+  try { discoveredModels = await discoverModels({ base_url: baseUrl, api_key: apiKey, protocol }); }
+  catch (error) { discoveryWarning = error instanceof Error ? error.message : "Model discovery is temporarily unavailable."; }
+  const cleanProfiles = discoveredModels.length ? inferModelProfiles(discoveredModels) : {};
   const encrypted = await encryptSecret(apiKey, env);
   const row = {
     user_id: auth.user.id, provider, display_name: displayName, base_url: baseUrl, protocol,
@@ -188,7 +210,7 @@ async function saveProvider(request, env, auth) {
     method: "POST", body: row, prefer: "resolution=merge-duplicates,return=representation"
   });
   const saved = Array.isArray(result) ? result[0] : row;
-  return json({ ok: true, provider: safeProvider(saved) });
+  return json({ ok: true, provider: safeProvider(saved), discovery_warning: discoveryWarning || null });
 }
 async function providerApi(request, env, url) {
   const auth = await requireUser(request, env);
@@ -208,15 +230,33 @@ async function providerApi(request, env, url) {
 }
 async function modelsApi(request, env) {
   const auth = await requireUser(request, env);
-  const rows = await listProviderRows(env, auth);
+  const rows = await listProviderRows(env, auth, true);
   const data = [{ id: "auto", label: "Megan chooses automatically", provider: "auto", profile: "auto" }];
+  const errors = [];
+  const seen = new Set(["auto"]);
   for (const row of rows) {
-    for (const profile of ["fast", "reasoning", "coding", "vision"]) {
-      const model = row.model_profiles && row.model_profiles[profile];
-      if (model) data.push({ id: row.provider + ":" + model, label: row.display_name + " · " + profile + " · " + model, provider: row.provider, profile });
+    let available = [];
+    try {
+      const apiKey = await decryptSecret(row.encrypted_secret, env);
+      available = await discoverModels({ base_url: row.base_url, api_key: apiKey, protocol: row.protocol });
+    } catch (error) {
+      errors.push({ provider: row.provider, display_name: row.display_name,
+        message: error instanceof Error ? error.message : "Model discovery is unavailable." });
+    }
+    const profiles = row.model_profiles || {};
+    const profileFor = (modelId) => Object.keys(profiles).find((profile) => profiles[profile] === modelId) || "available";
+    for (const model of available) {
+      const id = row.provider + ":" + model.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const profile = profileFor(model.id);
+      data.push({
+        id, label: row.display_name + " · " + model.id, provider: row.provider,
+        profile, owned_by: model.owned_by || ""
+      });
     }
   }
-  return json({ data });
+  return json({ data, errors });
 }
 function contentText(content) {
   if (typeof content === "string") return content;

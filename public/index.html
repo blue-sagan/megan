@@ -195,8 +195,8 @@
           <div id="chatMessages" class="chat-messages">
             <div class="welcome-card">
               <div class="welcome-icon">✦</div>
-              <h3>One assistant. The right model for every task.</h3>
-              <p>Connect your AI providers in Model settings. Megan will use fast models for everyday questions, reasoning models for research and planning, coding models for software work, and vision models for image tasks.</p>
+              <h3>One assistant. Your choice of model for every task.</h3>
+              <p>Connect a provider, then choose any discovered model from the MODEL selector below. You can switch models whenever you need.</p>
             </div>
           </div>
           <form id="chatForm" class="composer">
@@ -236,7 +236,7 @@
         <div class="settings-grid">
           <form id="providerForm" class="panel form-panel">
             <div class="panel-heading"><div><span class="panel-kicker">QUICK SETUP</span><h3>Connect an AI provider</h3></div><span class="panel-number">01</span></div>
-            <p class="muted">Choose your provider, paste its API key and connect. Megan finds the available models and configures task routing automatically.</p>
+            <p class="muted">Choose your provider, paste its API key and connect. Megan loads the provider's live model catalogue so you can choose the exact model you want in the assistant.</p>
             <div class="form-grid">
               <label class="full-field">AI provider
                 <select id="providerChoice" required>
@@ -264,7 +264,7 @@
               <button id="saveProvider" class="button button-primary" type="submit">Connect provider</button>
             </div>
             <p id="providerStatus" class="status-line" aria-live="polite"></p>
-            <p class="fine-print">Megan securely saves your key, discovers models and assigns fast, reasoning and coding profiles. No model IDs or manual routing setup needed.</p>
+            <p class="fine-print">Your key is encrypted before storage. Browse the complete model list and select any model your provider makes available. If discovery is temporarily unavailable, your connection is still saved.</p>
           </form>
           <div class="panel routing-panel">
             <div class="panel-heading"><div><span class="panel-kicker">AUTOMATIC SELECTION</span><h3>How Megan routes work</h3></div><span class="panel-number">01</span></div>
@@ -275,7 +275,7 @@
             <div class="routing-note">You can override automatic selection from the model menu in the assistant.</div>
           </div>
         </div>
-        <div class="panel connected-panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PROVIDERS</span><h3>Connected model providers</h3></div><button id="refreshProviders" class="button button-quiet button-small" type="button">Refresh</button></div><div id="providerList" class="provider-list"><p class="empty-small">No providers connected yet.</p></div></div>
+        <div class="panel connected-panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR PROVIDERS</span><h3>Connected model providers</h3></div><button id="refreshProviders" class="button button-quiet button-small" type="button">Refresh models</button></div><div id="providerList" class="provider-list"><p class="empty-small">No providers connected yet.</p></div><div class="model-catalog-title">ALL AVAILABLE MODELS <span>LIVE PROVIDER CATALOGUE</span></div><div id="modelCatalog" class="model-catalog"><p class="empty-small">Connect a provider to load its models.</p></div></div>
       </section>
 
       <section id="memoryView" class="view settings-view" hidden>
