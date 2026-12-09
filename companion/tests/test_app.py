@@ -176,3 +176,42 @@ def test_companion_rejects_non_loopback_host_header():
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 403
+
+
+class FakeProviderAsyncClient:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def post(self, url, json, headers):
+        assert url == "https://api.example.com/v1/chat/completions"
+        assert headers["Authorization"] == "Bearer provider-secret"
+        assert json["model"] == "reasoning-model"
+        return FakeResponse({
+            "choices": [{"message": {"role": "assistant", "content": "Routed to the reasoning model"}}]
+        })
+
+
+def test_provider_listing_requires_companion_token():
+    assert client.get("/providers").status_code == 401
+
+
+def test_auto_chat_uses_task_selected_api_provider(monkeypatch):
+    monkeypatch.setattr("cassie_companion.app.providers.select_model", lambda task, has_image=False: ("custom", "reasoning-model", "reasoning"))
+    monkeypatch.setattr("cassie_companion.app.providers.get_provider", lambda provider_id: {
+        "id": "custom", "name": "Custom", "base_url": "https://api.example.com/v1", "models": {"reasoning": "reasoning-model"}
+    })
+    monkeypatch.setattr("cassie_companion.app.providers.get_api_key", lambda provider_id: "provider-secret")
+    monkeypatch.setattr("cassie_companion.app.httpx.AsyncClient", FakeProviderAsyncClient)
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "auto", "messages": [{"role": "user", "content": "Compare these architectures"}]},
+        headers={"Authorization": "Bearer test-secret"},
+    )
+    assert response.status_code == 200
+    assert response.json()["response"]["choices"][0]["message"]["content"] == "Routed to the reasoning model"
