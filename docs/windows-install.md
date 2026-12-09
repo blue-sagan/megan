@@ -38,7 +38,7 @@ Copy the one-time token printed in that window. Keep the window open while Jarvi
 Install Node.js 22.22+, npm 11.19+, Rust/MSVC, Visual Studio C++ Build Tools, and WebView2 Runtime. Then run:
 
 ```powershell
-.\\scripts\\build-desktop.ps1
+.\scripts\build-desktop.ps1
 ```
 
 Install the generated MSI or NSIS package from `upstream/OpenJarvis/frontend/src-tauri/target/release/bundle/`. The branding overlay changes the submodule working tree; do not commit those changes inside the upstream submodule.
@@ -65,5 +65,5 @@ File access is read/write-limited to Documents, Downloads, and Desktop by defaul
 
 - Keep the companion bound to `127.0.0.1`; never expose port 8766 to the internet or a LAN.
 - The token is generated for the current companion session and is not persisted by the dashboard.
-- The first release does not expose arbitrary shell commands or arbitrary code execution.
+- The Cassie companion does not expose arbitrary shell commands or arbitrary code execution. Review the upstream OpenJarvis agent/tool policy before enabling code-execution tools in the native app.
 - Code signing, background startup, device pairing, persistent audit history, and production Cloudflare deployment are not yet configured.
