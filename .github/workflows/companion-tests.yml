@@ -1,0 +1,21 @@
+name: Companion tests
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - name: Install companion and test dependencies
+        run: uv sync --project companion --extra dev
+      - name: Run tests
+        run: uv run --project companion pytest
