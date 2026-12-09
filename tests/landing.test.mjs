@@ -6,12 +6,16 @@ const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
 test("the root document contains a public landing page and keeps auth outside it", () => {
-  const landing = html.match(/<main id="landingPage"[\s\S]*?<\/main>/);
-  assert.ok(landing, "a public landing page should be present");
-  assert.match(landing[0], /href="\/login"/, "landing CTAs should navigate to the login route");
-  assert.doesNotMatch(landing[0], /googleSignIn|emailForm|emailInput/, "login controls must not appear on the landing page");
+  const landingStart = html.indexOf('<div id="landingPage"');
+  const authStart = html.indexOf('<section id="authScreen"');
+  assert.ok(landingStart >= 0 && authStart > landingStart, "a public landing page should be present before authentication");
+  const landing = html.slice(landingStart, authStart);
+  assert.match(landing, /<main id="landingContent"/, "the landing page should expose one semantic main landmark");
+  assert.match(landing, /href="\/login"/, "landing CTAs should navigate to the login route");
+  assert.doesNotMatch(landing, /googleSignIn|emailForm|emailInput/, "login controls must not appear on the landing page");
   assert.match(html, /<section id="authScreen"[^>]*hidden/, "the authentication screen should be hidden by default");
   assert.match(html, /<div id="appShell"[^>]*hidden/, "the private workspace should be hidden by default");
+  assert.doesNotMatch(html, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase/, "the public landing page should not load the auth client");
 });
 
 test("Google authentication explicitly offers account selection and returns to Megan", () => {
