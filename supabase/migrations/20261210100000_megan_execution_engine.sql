@@ -104,7 +104,7 @@ begin
   where j.id = picked.id
   returning j.*;
 end;
-$;
+$fn$;
 
 revoke all on function public.megan_claim_device_executions(uuid, integer) from public, anon, authenticated;
 revoke all on function public.megan_promote_scheduled_executions() from public, anon, authenticated;
