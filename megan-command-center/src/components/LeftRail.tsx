@@ -1,4 +1,4 @@
-import { Bot, Brain, MessageSquare, Plus, Sparkles, Workflow } from 'lucide-react';
+import { Bot, MessageSquare, Plus, Sparkles } from 'lucide-react';
 type Provider = {provider:string;display_name:string;protocol:string;key_hint?:string;model_profiles?:Record<string,string>};
 type Skill = {id:string;name:string;description?:string;enabled:boolean};
 type Thread = {id:string;title:string;updated_at:string};
