@@ -33,6 +33,16 @@ Open a second PowerShell window in the repository and run:
 
 Copy the one-time token printed in that window. Keep the window open while Jarvis is in use.
 
+## Build the native desktop installer
+
+Install Node.js 22.22+, npm 11.19+, Rust/MSVC, Visual Studio C++ Build Tools, and WebView2 Runtime. Then run:
+
+```powershell
+.\\scripts\\build-desktop.ps1
+```
+
+Install the generated MSI or NSIS package from `upstream/OpenJarvis/frontend/src-tauri/target/release/bundle/`. The branding overlay changes the submodule working tree; do not commit those changes inside the upstream submodule.
+
 ## Install the dashboard as a desktop app
 
 After the dashboard is deployed to its HTTPS Cloudflare address:
@@ -41,7 +51,7 @@ After the dashboard is deployed to its HTTPS Cloudflare address:
 2. Select **Settings and more (…) → Apps → Install this site as an app**.
 3. Pin Melyqra Jarvis to Start or the taskbar.
 4. Open the installed app and paste the companion token.
-6. Choose one of the models discovered from OpenJarvis.
+5. Choose one of the models discovered from OpenJarvis.
 
 The browser may ask permission to connect to the local companion and to use the microphone. Allow microphone access only if you want voice input.
 
