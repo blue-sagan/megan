@@ -66,7 +66,7 @@ function showWorkspace() {
   $("appShell").hidden = false;
 }
 function showView(view) {
-  const names = { chat: "Assistant", models: "Model settings", memory: "Memory", integrations: "App connections" };
+  const names = { chat: "Companion", skills: "Skills", models: "Model settings", memory: "Memory", integrations: "App connections" };
   for (const name of Object.keys(names)) {
     $(name + "View").hidden = name !== view;
     document.querySelector('[data-view="' + name + '"]')?.classList.toggle("active", name === view);
@@ -74,6 +74,7 @@ function showView(view) {
   $("viewTitle").textContent = names[view] || "Assistant";
   if (view === "models") { loadProviders(); loadVoiceSettings(); }
   if (view === "memory") loadMemory();
+  if (view === "skills") loadSkills();
   if (view === "integrations") { loadComposio(); }
 }
 function updateHealth(health) {
@@ -124,7 +125,7 @@ async function handleSession(session) {
   activeWorkspaceUserId = session.user?.id || null;
 
   await checkHealth();
-  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadComposio(), loadVoiceSettings()]);
+  await Promise.allSettled([loadProviders(), loadThreads(), loadMemory(), loadSkills(), loadComposio(), loadVoiceSettings()]);
   const params = new URLSearchParams(location.search);
   if (params.get("composio") === "connected") {
     toast("App connection verified and completed.");
@@ -375,7 +376,7 @@ function appendMessage(role, content, meta = "") {
   container.scrollTop = container.scrollHeight;
 }
 function renderWelcome() {
-  $("chatMessages").innerHTML = '<div class="welcome-card"><div class="welcome-icon">✦</div><h3>One assistant. The right model for every task.</h3><p>Connect your AI providers in Model settings. Megan will route each request to the most suitable model profile.</p></div>';
+  $("chatMessages").innerHTML = '<div class="welcome-card"><div class="welcome-icon">✦</div><h3>Your companion, ready to help.</h3><p>Megan remembers what matters, keeps your projects moving and brings in specialist skills when a task needs them. What is on your mind?</p></div>';
 }
 async function loadThreads() {
   try {
@@ -448,8 +449,9 @@ $("chatForm").addEventListener("submit", async (event) => {
     const assistant = result.choices?.[0]?.message?.content || "The provider returned an empty response.";
     chatHistory.push({ role: "assistant", content: assistant });
     const route = result.routed ? result.routed.provider + " · " + result.routed.profile + " · " + result.routed.model : "";
-    appendMessage("assistant", assistant, route + (result.history_saved ? " · saved" : ""));
-    $("routeHint").textContent = result.routed ? result.routed.profile.toUpperCase() : "AUTO ROUTING";
+    const applied = (result.applied_skills || []).map((skill) => skill.name).filter(Boolean);
+    appendMessage("assistant", assistant, route + (applied.length ? " · ✦ " + applied.join(", ") : "") + (result.history_saved ? " · saved" : ""));
+    $("routeHint").textContent = applied.length ? "SKILLS: " + applied.length : result.routed ? result.routed.profile.toUpperCase() : "AUTO ROUTING";
     await loadThreads();
   } catch (error) {
     chatHistory[chatHistory.length - 1] = { role: "user", content: textMessage + (attachment ? " [Image attached: " + attachment.name + "]" : "") };
@@ -578,6 +580,50 @@ $("previewVoice").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 
+async function importGithubSkill(repoUrl, path, branch = "main") {
+  return api("/api/skills/import", { method: "POST", body: JSON.stringify({ repo_url: repoUrl, path, branch }) });
+}
+async function loadSkills() {
+  const list = $("skillsList");
+  if (!list) return;
+  try {
+    const result = await api("/api/skills");
+    list.replaceChildren();
+    const skills = result.data || [];
+    if (!skills.length) { const empty = document.createElement("p"); empty.className = "empty-small"; empty.textContent = "No skills imported yet. Add a GitHub SKILL.md file to give Megan specialist playbooks."; list.append(empty); }
+    skills.forEach((skill) => {
+      const row = document.createElement("article"); row.className = "skill-item";
+      const info = document.createElement("div"); info.className = "skill-info";
+      const name = document.createElement("strong"); name.textContent = skill.name;
+      const description = document.createElement("p"); description.textContent = skill.description || "Imported GitHub skill";
+      const source = document.createElement("a"); source.href = skill.source_url; source.target = "_blank"; source.rel = "noopener noreferrer"; source.textContent = "View source on GitHub ↗";
+      info.append(name, description, source);
+      const controls = document.createElement("div"); controls.className = "skill-controls";
+      const toggleLabel = document.createElement("label"); toggleLabel.className = "skill-enabled";
+      const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = Boolean(skill.enabled); toggle.setAttribute("aria-label", "Enable " + skill.name);
+      toggle.addEventListener("change", async () => { toggle.disabled = true; try { await api("/api/skills/" + encodeURIComponent(skill.id), { method: "PATCH", body: JSON.stringify({ enabled: toggle.checked }) }); toast(toggle.checked ? "Skill enabled." : "Skill paused."); } catch (error) { toggle.checked = !toggle.checked; toast(error.message, true); } finally { toggle.disabled = false; } });
+      toggleLabel.append(toggle, document.createTextNode(" Use"));
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "button button-quiet button-small"; remove.textContent = "Remove";
+      remove.addEventListener("click", async () => { if (!window.confirm("Remove " + skill.name + " from your skill library?")) return; remove.disabled = true; try { await api("/api/skills/" + encodeURIComponent(skill.id), { method: "DELETE" }); await loadSkills(); toast("Skill removed."); } catch (error) { remove.disabled = false; toast(error.message, true); } });
+      controls.append(toggleLabel, remove); row.append(info, controls); list.append(row);
+    });
+    setStatus("skillsStatus", skills.length + " GitHub skills in your private library. Enabled skills are matched to relevant tasks.");
+  } catch (error) { list.textContent = error.message; setStatus("skillsStatus", error.message, true); }
+}
+const skillsForm = $("skillsForm");
+if (skillsForm) skillsForm.addEventListener("submit", async (event) => {
+  event.preventDefault(); const button = $("importSkillButton"); button.disabled = true; setStatus("skillsStatus", "Fetching the public GitHub SKILL.md file…");
+  try { const result = await importGithubSkill($("skillRepoUrl").value.trim(), $("skillFilePath").value.trim(), $("skillBranch").value.trim() || "main"); setStatus("skillsStatus", result.skill.name + " imported. Megan can now use it when relevant."); await loadSkills(); }
+  catch (error) { setStatus("skillsStatus", error.message, true); } finally { button.disabled = false; }
+});
+$("skillsRefresh")?.addEventListener("click", loadSkills);
+document.querySelectorAll("[data-skill-import]").forEach((button) => {
+  button.addEventListener("click", async () => { button.disabled = true; setStatus("skillsStatus", "Importing " + button.dataset.skillName + " from GitHub…");
+    try { const result = await importGithubSkill(button.dataset.repo, button.dataset.path, button.dataset.branch || "main"); setStatus("skillsStatus", result.skill.name + " imported and enabled."); await loadSkills(); }
+    catch (error) { setStatus("skillsStatus", error.message, true); } finally { button.disabled = false; }
+  });
+});
+document.querySelectorAll("[data-companion-prompt]").forEach((button) => { button.addEventListener("click", () => { $("chatInput").value = button.dataset.companionPrompt || ""; $("chatForm").requestSubmit(); }); });
 async function loadMemory() {
   try {
     const result = await api("/api/memory");
