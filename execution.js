@@ -229,14 +229,19 @@ async function executeMcpTool(env, job) {
   const endpoint = new URL(server.endpoint);
   if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.hostname === "localhost" || endpoint.hostname.endsWith(".local") || endpoint.hostname.endsWith(".internal") || /^(127\.|10\.|192\.168\.|169\.254\.)/.test(endpoint.hostname)) throw new Error("MCP endpoint must be a public HTTPS URL.");
   const secret = server.encrypted_secret ? await decryptStoredSecret(server.encrypted_secret, env) : "";
-  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26" };
   if (secret) headers.authorization = "Bearer " + secret;
   const call = async (method, params) => {
     const response = await fetch(endpoint.toString(), { method: "POST", headers, redirect: "error", body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, params }) });
+    const sessionId = response.headers.get("Mcp-Session-Id");
+    if (sessionId) headers["Mcp-Session-Id"] = sessionId;
     const payload = await readMcpResponse(response);
     if (payload.error) throw new Error(payload.error.message || "MCP tool call failed.");
     return payload.result;
   };
+  await call("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "Megan", version: "1.0.0" } });
+  const initialized = await fetch(endpoint.toString(), { method: "POST", headers, redirect: "error", body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+  if (!initialized.ok && initialized.status !== 202) throw new Error("MCP server rejected the initialization notification.");
   const catalogue = await call("tools/list", {});
   if (!(catalogue?.tools || []).some((item) => item.name === args.tool_name)) throw new Error("The requested tool is not exposed by the selected MCP server.");
   const result = await call("tools/call", { name: args.tool_name, arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} });
