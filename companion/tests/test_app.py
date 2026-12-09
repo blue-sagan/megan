@@ -40,6 +40,28 @@ class FakeAsyncClient:
         })
 
 
+class FakeToolAsyncClient(FakeAsyncClient):
+    async def post(self, url, json):
+        assert url.endswith("/v1/chat/completions")
+        if any(message.get("role") == "tool" for message in json["messages"]):
+            return FakeResponse({
+                "choices": [{"message": {"role": "assistant", "content": "The calculator is open."}}]
+            })
+        return FakeResponse({
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call-open-calculator",
+                        "type": "function",
+                        "function": {"name": "open_app", "arguments": "{\"app\":\"calculator\"}"},
+                    }],
+                }
+            }]
+        })
+
+
 def test_health_requires_bearer_token():
     assert client.get("/health").status_code == 401
 
@@ -92,7 +114,58 @@ def test_chat_forwards_to_openjarvis(monkeypatch):
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 200
-    assert response.json()["choices"][0]["message"]["content"] == "Hello from local AI"
+    assert response.json()["response"]["choices"][0]["message"]["content"] == "Hello from local AI"
+
+
+def test_tool_call_waits_for_user_approval_then_executes(monkeypatch):
+    executed = []
+    monkeypatch.setattr("cassie_companion.app.httpx.AsyncClient", FakeToolAsyncClient)
+    monkeypatch.setattr(
+        "cassie_companion.app.execute_tool",
+        lambda name, arguments: executed.append((name, arguments)) or {"status": "opened"},
+    )
+    headers = {"Authorization": "Bearer test-secret"}
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "local-test-model", "messages": [{"role": "user", "content": "Open calculator"}]},
+        headers=headers,
+    )
+    pending = response.json()
+    assert response.status_code == 200
+    assert pending["requires_approval"] is True
+    assert executed == []
+
+    result = client.post(
+        f"/v1/approvals/{pending['approval_id']}",
+        json={"decision": "approve"},
+        headers=headers,
+    )
+    assert result.status_code == 200
+    assert executed[0][0] == "open_app"
+    assert result.json()["response"]["choices"][0]["message"]["content"] == "The calculator is open."
+
+
+def test_denied_tool_call_is_not_executed(monkeypatch):
+    monkeypatch.setattr("cassie_companion.app.httpx.AsyncClient", FakeToolAsyncClient)
+
+    def should_not_execute(*args):
+        raise AssertionError("A denied action must never execute.")
+
+    monkeypatch.setattr("cassie_companion.app.execute_tool", should_not_execute)
+    headers = {"Authorization": "Bearer test-secret"}
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "local-test-model", "messages": [{"role": "user", "content": "Open calculator"}]},
+        headers=headers,
+    )
+    pending = response.json()
+    result = client.post(
+        f"/v1/approvals/{pending['approval_id']}",
+        json={"decision": "deny"},
+        headers=headers,
+    )
+    assert result.status_code == 200
+    assert result.json()["response"]["choices"][0]["message"]["content"] == "The calculator is open."
 
 
 def test_companion_rejects_non_loopback_host_header():
