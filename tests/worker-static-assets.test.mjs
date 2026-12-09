@@ -44,6 +44,6 @@ test("Worker retains the persistent execution engine module", () => {
 });
 
 test("Worker decodes base64 binary assets before returning embedded override files", () => {
-  assert.match(workerSource, /overrideAsset\\.encoding === ["']base64["']/);
-  assert.match(workerSource, /Uint8Array\\.from\\(atob\\(overrideAsset\\.body\\)/);
+  assert.ok(workerSource.includes('overrideAsset.encoding === "base64"'));
+  assert.ok(workerSource.includes("Uint8Array.from(atob(overrideAsset.body)"));
 });
