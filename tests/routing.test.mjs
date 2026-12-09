@@ -16,14 +16,14 @@ test("public, login, and workspace routes all serve the same SPA entry document"
     }
   };
 
-  for (const path of ["/", "/login", "/app", "/app/"]) {
+  for (const path of ["/", "/login", "/login/", "/app", "/app/"]) {
     const response = await worker.fetch(new Request("https://megan.test" + path), env);
     assert.equal(response.status, 200, path + " should resolve to the application shell");
     assert.match(response.headers.get("content-type") || "", /text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
 
-  assert.deepEqual(requestedPaths, ["/index.html", "/index.html", "/index.html", "/index.html"]);
+  assert.deepEqual(requestedPaths, ["/index.html", "/index.html", "/index.html", "/index.html", "/index.html"]);
 });
 
 test("static assets keep their own paths instead of being rewritten to the SPA shell", async () => {
