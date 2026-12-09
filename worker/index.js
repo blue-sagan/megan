@@ -19,14 +19,14 @@ async function proxySupabase(request, env, url) {
  if (url.pathname.startsWith("/api/auth/")) {
    const action=url.pathname.slice("/api/auth/".length);
    if (!["otp","verify","token","user","logout"].includes(action)) return secure(json({error:"Unsupported auth operation"},404));
-   target=env.SUPABASE_URL.replace(/\\/$/,"")+"/auth/v1/"+action+url.search;
+   target=env.SUPABASE_URL.replace(/\/$/,"")+"/auth/v1/"+action+url.search;
  } else {
    const restPath=url.pathname.slice("/api/rest/v1/".length);
    const allowed=["memory_items","conversation_threads","conversation_messages","rpc/search_user_memories"];
    if (!allowed.some((prefix)=>restPath===prefix || restPath.startsWith(prefix+"?") || restPath.startsWith(prefix+"/"))) return secure(json({error:"Unsupported memory resource"},404));
    const authorization=request.headers.get("authorization");
    if (!authorization || !authorization.startsWith("Bearer ")) return secure(json({error:"Sign-in required"},401));
-   target=env.SUPABASE_URL.replace(/\\/$/,"")+"/rest/v1/"+restPath+url.search;
+   target=env.SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/"+restPath+url.search;
  }
  const headers=new Headers();
  headers.set("apikey",env.SUPABASE_ANON_KEY);
