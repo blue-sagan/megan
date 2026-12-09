@@ -8,13 +8,123 @@
   <title>Megan AI — Melyqra Tech</title>
   <link rel="icon" href="/megan-logo.webp" type="image/webp">
   <link rel="stylesheet" href="/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <div class="ambient ambient-a"></div>
   <div class="ambient ambient-b"></div>
-  <section id="authScreen" class="auth-screen">
+
+  <a class="skip-link" href="#landingMain">Skip to content</a>
+  <main id="landingPage" class="landing-page">
+    <header class="site-header">
+      <a class="site-brand" href="/" aria-label="Megan home">
+        <img src="/megan-logo.webp" width="44" height="44" alt="">
+        <span class="site-brand-copy"><strong>MEGAN</strong><small>by Melyqra Tech</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="#capabilities">Capabilities</a>
+        <a href="#workflow">How it works</a>
+        <a href="#security">Privacy</a>
+        <a class="button button-quiet site-signin" href="/login">Sign in</a>
+      </nav>
+    </header>
+
+    <section id="landingMain" class="hero-section" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="eyebrow hero-eyebrow"><span class="eyebrow-mark"></span> MELYQRA TECH / ADAPTIVE AI WORKSPACE</p>
+        <h1 id="heroTitle">One workspace.<br><span>The right intelligence for every task.</span></h1>
+        <p class="hero-description">Bring your AI providers into one private workspace. Megan matches everyday questions, research, software work and visual tasks to the model profile built for the job.</p>
+        <div class="hero-actions">
+          <a class="button button-primary hero-primary" href="/login">Enter Megan <span aria-hidden="true">↗</span></a>
+          <a class="hero-secondary" href="#capabilities">Explore the workspace <span aria-hidden="true">↓</span></a>
+        </div>
+        <p id="landingStatus" class="landing-status" role="status" aria-live="polite"></p>
+        <div class="hero-assurances" aria-label="Workspace features">
+          <span><i aria-hidden="true">◆</i> Encrypted model credentials</span>
+          <span><i aria-hidden="true">◆</i> Private memory</span>
+          <span><i aria-hidden="true">◆</i> Composio app connections</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Preview of Megan's model routing">
+        <div class="visual-frame">
+          <div class="visual-frame-head"><span class="live-indicator"></span><span>MEGAN / ROUTING ENGINE</span><small>WORKSPACE PREVIEW</small></div>
+          <div class="orb-stage">
+            <div class="orb-halo"></div>
+            <div class="orb-orbit orb-orbit-one"></div>
+            <div class="orb-orbit orb-orbit-two"></div>
+            <div class="hero-orb"><img src="/megan-logo.webp" width="78" height="78" alt="Megan logo"></div>
+            <span class="orb-caption">TASK-AWARE MODEL SELECTION</span>
+          </div>
+          <div class="route-preview">
+            <div class="route-preview-row"><span class="route-symbol fast-symbol">✦</span><div><strong>Fast</strong><small>Everyday questions</small></div><span class="route-tag">QUICK</span></div>
+            <div class="route-preview-row"><span class="route-symbol reason-symbol">◈</span><div><strong>Reasoning</strong><small>Research and analysis</small></div><span class="route-tag">DEPTH</span></div>
+            <div class="route-preview-row"><span class="route-symbol code-symbol">⌘</span><div><strong>Coding</strong><small>Build and debug</small></div><span class="route-tag">BUILD</span></div>
+            <div class="route-preview-row"><span class="route-symbol vision-symbol">▧</span><div><strong>Vision</strong><small>Understand images</small></div><span class="route-tag">SEE</span></div>
+          </div>
+          <div class="visual-frame-foot"><span>ONE ASSISTANT</span><span>CONNECTED MODELS</span><span>YOUR WORKSPACE</span></div>
+        </div>
+        <div class="visual-note"><span aria-hidden="true">✧</span> Choose your providers. Megan handles the routing.</div>
+      </div>
+    </section>
+
+    <section id="capabilities" class="capability-section" aria-labelledby="capabilityTitle">
+      <div class="section-rule"></div>
+      <div class="section-heading">
+        <p class="eyebrow">A MORE USEFUL WAY TO WORK WITH AI</p>
+        <h2 id="capabilityTitle">You choose the models.<br><span>Megan connects the work.</span></h2>
+      </div>
+      <div class="capability-grid">
+        <article class="capability-item">
+          <span class="capability-glyph" aria-hidden="true">⌁</span>
+          <h3>Task-aware routing</h3>
+          <p>Assign fast, reasoning, coding and vision models. Megan selects the matching profile, with a manual override when you need it.</p>
+        </article>
+        <article class="capability-item">
+          <span class="capability-glyph" aria-hidden="true">✧</span>
+          <h3>Continuity that stays private</h3>
+          <p>Keep conversations and useful memories with your account, so important project context does not disappear between sessions.</p>
+        </article>
+        <article class="capability-item">
+          <span class="capability-glyph" aria-hidden="true">↗</span>
+          <h3>Your apps, one connection layer</h3>
+          <p>Connect supported apps through Composio. Your connected accounts stay tied to your signed-in Megan user.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="workflow" class="workflow-section" aria-labelledby="workflowTitle">
+      <div class="workflow-copy">
+        <p class="eyebrow">A CLEARER WORKFLOW</p>
+        <h2 id="workflowTitle">From provider setup<br>to useful work.</h2>
+        <p>Bring the models you already use. Set a profile for each kind of task, then work from one consistent assistant.</p>
+      </div>
+      <ol class="workflow-steps">
+        <li><span>01</span><div><strong>Connect a provider</strong><small>Add an API key and discover the models available to you.</small></div></li>
+        <li><span>02</span><div><strong>Set your model profiles</strong><small>Choose the models Megan can use for fast, reasoning, coding and vision tasks.</small></div></li>
+        <li><span>03</span><div><strong>Get on with the work</strong><small>Ask naturally. Megan routes the request and keeps your account context together.</small></div></li>
+      </ol>
+    </section>
+
+    <section id="security" class="security-section" aria-labelledby="securityTitle">
+      <div class="security-emblem" aria-hidden="true"><span>◆</span></div>
+      <div>
+        <p class="eyebrow">PRIVATE BY DESIGN</p>
+        <h2 id="securityTitle">Your workspace.<br><span>Your keys. Your context.</span></h2>
+        <p>Provider keys are encrypted by Megan's Cloudflare Worker before storage. Supabase authentication and row-level security keep private data scoped to the signed-in account.</p>
+      </div>
+      <a class="button button-secondary" href="/login">Open your workspace <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <footer class="site-footer">
+      <a class="footer-brand" href="/"><img src="/megan-logo.webp" width="28" height="28" alt=""><strong>MEGAN</strong></a>
+      <span>Built by Melyqra Tech</span>
+      <a href="/login">Sign in</a>
+    </footer>
+  </main>
+
+  <section id="authScreen" class="auth-screen" hidden>
+    <a class="auth-back" href="/">← Back to Megan</a>
     <div class="auth-card">
       <img class="brand-logo" src="/megan-logo.webp" alt="Megan">
       <div class="eyebrow">MELYQRA TECH · PERSONAL AI</div>
@@ -26,10 +136,10 @@
       <div class="or-divider"><span>or use email</span></div>
       <form id="emailForm" class="stack">
         <label for="emailInput">Email address</label>
-        <input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <input id="emailInput" name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="go" autocomplete="username" placeholder="you@example.com" required>
         <button class="button button-secondary button-wide" type="submit">Send secure sign-in link</button>
       </form>
-      <p id="authStatus" class="status-line" aria-live="polite"></p>
+      <p id="authStatus" class="status-line" role="status" aria-live="polite"></p>
       <p class="fine-print">Your provider keys are encrypted before storage. Megan never sends them to a model.</p>
     </div>
     <div class="auth-footer">MEGAN · BUILT BY MELYQRA TECH</div>
@@ -61,7 +171,7 @@
       </div>
     </aside>
 
-    <main class="main-panel">
+    <main id="mainContent" class="main-panel">
       <header class="topbar">
         <div>
           <div class="eyebrow">MEGAN WORKSPACE</div>
