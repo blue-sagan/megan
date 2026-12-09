@@ -5,6 +5,7 @@ import { buildMemoryContext, shouldAutoRemember, normalizeMemory } from "../web/
 test("normalizes and validates memory text", () => {
   assert.equal(normalizeMemory("  I prefer concise answers.  "), "I prefer concise answers.");
   assert.throws(() => normalizeMemory("   "), /Memory cannot be empty/);
+  assert.throws(() => normalizeMemory("My password is hidden"), /Do not store passwords/);
   assert.throws(() => normalizeMemory("x".repeat(4001)), /4000 characters/);
 });
 
