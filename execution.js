@@ -73,7 +73,7 @@ async function authenticateDevice(request, env) {
 }
 
 export async function handleExecutionApi(request, url, env, auth, deps) {
-  const { ApiError, dbRequest } = deps;
+  const { ApiError, dbRequest, encryptSecret } = deps;
   const path = url.pathname;
   if (path.startsWith("/api/agent/")) {
     let device;
@@ -124,6 +124,34 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
       prefer: "return=representation"
     });
     return json({ task: Array.isArray(row) ? row[0] : row }, 201);
+  }
+  if (path === "/api/mcp/servers" && request.method === "GET") {
+    const rows = await dbRequest(env, auth, "megan_mcp_servers?select=id,name,endpoint,key_hint,created_at&user_id=eq." + userId + "&order=created_at.desc");
+    return json({ data: rows || [] });
+  }
+  if (path === "/api/mcp/servers" && request.method === "POST") {
+    if (!env.MEGAN_ENCRYPTION_KEY) apiError(ApiError, 503, "Megan encryption is not configured.");
+    const body = await request.json();
+    const name = String(body.name || "").trim().slice(0, 80);
+    let endpoint;
+    try { endpoint = new URL(String(body.endpoint || "").trim()); } catch { apiError(ApiError, 400, "Enter a valid MCP endpoint URL."); }
+    const host = endpoint.hostname.toLowerCase();
+    const privateHost = host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host === "0.0.0.0" || host === "::1" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host) || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:");
+    if (!name || endpoint.protocol !== "https:" || privateHost || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) apiError(ApiError, 400, "MCP servers must use a public HTTPS endpoint without embedded credentials, query strings or fragments.");
+    const secret = String(body.api_key || "").trim();
+    if (secret.length > 4000) apiError(ApiError, 400, "MCP credential is too long.");
+    const encrypted = secret ? await encryptSecret(secret, env) : "";
+    const rows = await dbRequest(env, auth, "megan_mcp_servers?select=id,name,endpoint,key_hint,created_at", {
+      method: "POST", body: { user_id: auth.user.id, name, endpoint: endpoint.toString(), encrypted_secret: encrypted, key_hint: secret ? secret.slice(-4) : "" },
+      prefer: "return=representation"
+    });
+    return json({ server: Array.isArray(rows) ? rows[0] : rows }, 201);
+  }
+  const mcpDelete = path.match(/^\\/api\\/mcp\\/servers\\/([0-9a-f-]+)$/i);
+  if (mcpDelete && request.method === "DELETE") {
+    if (!uuid(mcpDelete[1])) apiError(ApiError, 400, "Invalid MCP server ID.");
+    await dbRequest(env, auth, "megan_mcp_servers?id=eq." + mcpDelete[1] + "&user_id=eq." + userId, { method: "DELETE" });
+    return json({ ok: true });
   }
   if (path === "/api/devices" && request.method === "GET") {
     const rows = await dbRequest(env, auth, "megan_execution_devices?select=id,name,platform,status,last_seen_at,created_at&user_id=eq." + userId + "&order=created_at.desc");
