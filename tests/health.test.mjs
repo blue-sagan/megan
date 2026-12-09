@@ -1,1 +1,130 @@
-import test from 'node:test';import assert from 'node:assert/strict';import worker from '../worker.js';test('health reports Megan online',async()=>{const r=await worker.fetch(new Request('https://megan.test/api/health'),{});const d=await r.json();assert.equal(r.status,200);assert.equal(d.app,'Megan');assert.equal(d.status,'ok')});test('unknown API routes fail closed',async()=>{const r=await worker.fetch(new Request('https://megan.test/api/chat',{method:'POST'}),{});assert.equal(r.status,503)})
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker, { chooseModelProfile, encryptSecret, decryptSecret, validateProviderBaseUrl } from "../worker.js";
+
+const KEY = "a".repeat(64);
+
+test("health reports the configured services without exposing secrets", async () => {
+  const response = await worker.fetch(new Request("https://megan.test/api/health"), {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: KEY,
+    COMPOSIO_API_KEY: ""
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.services.supabase, true);
+  assert.equal(data.services.encryption, true);
+  assert.equal(data.services.composio, false);
+  assert.equal(JSON.stringify(data).includes(KEY), false);
+});
+
+test("unknown API routes fail closed", async () => {
+  const response = await worker.fetch(new Request("https://megan.test/api/not-a-route"), {});
+  assert.equal(response.status, 404);
+});
+
+test("private API routes require a verified Supabase bearer session", async () => {
+  const response = await worker.fetch(new Request("https://megan.test/api/providers"), {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example"
+  });
+  assert.equal(response.status, 401);
+});
+
+test("Megan selects the correct model profile for each task", () => {
+  assert.equal(chooseModelProfile("Debug this JavaScript function"), "coding");
+  assert.equal(chooseModelProfile("Research and compare these architectures"), "reasoning");
+  assert.equal(chooseModelProfile("What is in this image?", true), "vision");
+  assert.equal(chooseModelProfile("What is the capital of Kenya?"), "fast");
+});
+
+test("provider endpoints must be public HTTPS URLs", () => {
+  assert.equal(validateProviderBaseUrl("https://api.openai.com/v1"), "https://api.openai.com/v1");
+  assert.throws(() => validateProviderBaseUrl("http://127.0.0.1:11434/v1"));
+  assert.throws(() => validateProviderBaseUrl("https://localhost/v1"));
+  assert.throws(() => validateProviderBaseUrl("https://user:pass@example.com/v1"));
+});
+
+test("provider credentials are encrypted and can only be decrypted with the Worker key", async () => {
+  const env = { MEGAN_ENCRYPTION_KEY: KEY };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  assert.notEqual(encrypted, "provider-secret-value");
+  assert.equal(encrypted.includes("provider-secret-value"), false);
+  assert.equal(await decryptSecret(encrypted, env), "provider-secret-value");
+  await assert.rejects(() => decryptSecret(encrypted, { MEGAN_ENCRYPTION_KEY: "b".repeat(64) }));
+});
+
+test("chat routes coding work to the coding model and never returns the provider key", async () => {
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: KEY
+  };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url: url.toString(), init });
+    if (url.pathname === "/auth/v1/user") {
+      return new Response(JSON.stringify({ id: "user-123", email: "user@example.com" }), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_model_credentials") {
+      return new Response(JSON.stringify([{
+        provider: "openai",
+        display_name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        protocol: "openai",
+        model_profiles: { fast: "fast-model", coding: "code-model" },
+        encrypted_secret: encrypted,
+        key_hint: "alue",
+        enabled: true
+      }]), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_memories") {
+      return new Response("[]", { status: 200 });
+    }
+    if (url.pathname === "/v1/chat/completions") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer provider-secret-value");
+      const payload = JSON.parse(init.body);
+      assert.equal(payload.model, "code-model");
+      return new Response(JSON.stringify({
+        id: "completion-1",
+        choices: [{ message: { role: "assistant", content: "The code is fixed." } }]
+      }), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/megan_conversations" && init.method === "POST") {
+      return new Response(JSON.stringify([{ id: "conversation-123" }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/megan_messages" && init.method === "POST") {
+      return new Response("", { status: 204 });
+    }
+    if (url.pathname === "/rest/v1/megan_conversations" && init.method === "PATCH") {
+      return new Response("", { status: 204 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/chat", {
+      method: "POST",
+      headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Debug this function and write a unit test." }],
+        model: "auto"
+      })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.routed.provider, "openai");
+    assert.equal(data.routed.profile, "coding");
+    assert.equal(data.routed.model, "code-model");
+    assert.equal(data.choices[0].message.content, "The code is fixed.");
+    assert.equal(data.thread_id, "conversation-123");
+    assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
+    assert.ok(calls.some((call) => call.url === "https://api.openai.com/v1/chat/completions"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
