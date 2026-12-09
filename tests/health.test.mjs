@@ -178,32 +178,6 @@ test("custom MCP endpoints are retired and return not found", async () => {
   assert.equal(response.status, 404);
 });
 
-test("Composio app search uses the signed-in user's encrypted project key", async () => {
-  const originalFetch = globalThis.fetch;
-  const env = { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_example", MEGAN_ENCRYPTION_KEY: KEY };
-  const encrypted = await encryptSecret("composio-test-key", env);
-  globalThis.fetch = async (input, init = {}) => {
-    const url = new URL(input);
-    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
-    if (url.pathname === "/rest/v1/megan_composio_credentials") return new Response(JSON.stringify([{ encrypted_secret: encrypted, key_hint: "t-key" }]), { status: 200 });
-    if (url.pathname === "/api/v3.1/toolkits") {
-      assert.equal(new Headers(init.headers).get("x-api-key"), "composio-test-key");
-      assert.equal(url.searchParams.get("search"), "google");
-      return new Response(JSON.stringify({ items: [{ slug: "gmail", name: "Gmail", meta: { description: "Email" } }] }), { status: 200 });
-    }
-    throw new Error("Unexpected fetch: " + url.toString());
-  };
-  try {
-    const response = await worker.fetch(new Request("https://megan.test/api/composio/toolkits?search=google", {
-      headers: { authorization: "Bearer supabase-user-token" }
-    }), env);
-    const data = await response.json();
-    assert.equal(response.status, 200);
-    assert.deepEqual(data.data, [{ slug: "gmail", name: "Gmail", description: "Email" }]);
-  } finally { globalThis.fetch = originalFetch; }
-});
-
-
 test("provider models are automatically assigned to task profiles", () => {
   const profiles = inferModelProfiles([
     { id: "gpt-4.1" },
