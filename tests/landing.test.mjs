@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
 const routeLoader = readFileSync(new URL("../public/route.js", import.meta.url), "utf8");
 const serviceWorkerRetirement = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
