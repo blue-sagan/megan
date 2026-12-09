@@ -1,14 +1,12 @@
 {
-  "id": "/",
+  "id": "/app/",
   "name": "Megan",
   "short_name": "Megan",
   "description": "Your personal local-first AI assistant from Melyqra Tech.",
-  "start_url": "/",
+  "start_url": "/app/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
-  "icons": [
-    { "src": "/assets/megan-logo.webp", "sizes": "640x640", "type": "image/webp", "purpose": "any" }
-  ]
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "icons": [{"src":"/assets/megan-logo.webp","sizes":"640x640","type":"image/webp","purpose":"any"}]
 }
