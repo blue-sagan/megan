@@ -60,13 +60,9 @@ Open **Skills** to import a public GitHub `SKILL.md` file by repository URL, bra
 
 ## Composio app connections
 
-Composio is the only app-connection provider. Add `COMPOSIO_API_KEY` as a Cloudflare Worker secret. Then set the Composio project's callback verifier URL to:
+Composio is the only app-connection provider. Each Megan client opens **App connections**, copies their own Composio project API key from the Composio dashboard, and pastes it into Megan. Megan validates the key against Composio, encrypts it with the Worker AES-256-GCM key, and stores it in that user's RLS-protected `megan_composio_credentials` row. The clear key is never returned to the browser or logged.
 
-```
-https://megan.melyqratech.site/api/composio/callback
-```
-
-Enable the callback verifier in your Composio project settings. Keep `COMPOSIO_VERIFIER_CONFIGURED=true` on the Worker after that setup. The verifier uses a short-lived, encrypted and signed HttpOnly state cookie, calls Composio's `complete_auth` endpoint with the verified Supabase user ID, and stores only connected-account metadata under that user's RLS policy. In Megan, open **App connections**, search for an app, select its toolkit, and authorize it. Megan lists the connected apps under your account.
+Each user's key is used for toolkit search, auth-config creation, Connect Link generation, and listing that user's connected accounts. Composio's hosted Connect Link completes OAuth and redirects back to Megan; callback identity verification is intentionally not enabled because Composio's default Connect Link flow completes the connection without a project-level verifier URL. The signed-in Supabase user ID is passed as Composio's `user_id`, so connected accounts remain scoped to that user within the client's Composio project.
 
 ## Worker configuration
 
@@ -77,10 +73,8 @@ Public variables in `wrangler.toml`:
 
 Cloudflare Worker secrets:
 - `MEGAN_ENCRYPTION_KEY` — 32-byte hexadecimal AES-GCM key.
-- `MEGAN_STATE_SECRET` — HMAC secret for Composio callback state.
-- `COMPOSIO_API_KEY` — Composio project API key; requires user configuration.
 
-The encryption and state secrets are already provisioned on the Megan Worker. Do not copy them into GitHub, Supabase, or browser code.
+The encryption secret is already provisioned on the Megan Worker. Do not copy it into GitHub, Supabase, or browser code. Composio API keys are supplied separately by each client and encrypted before storage.
 
 ## Application routes
 
