@@ -325,14 +325,15 @@ $("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("chatInput");
   const message = input.value.trim();
-  if (!message) return;
-  const button = $("sendButton");
   const attachment = pendingImage;
+  if (!message && !attachment) return;
+  const textMessage = message || "Please analyze this image.";
+  const button = $("sendButton");
   const userContent = attachment
-    ? [{ type: "text", text: message }, { type: "image_url", image_url: { url: attachment.dataUrl } }]
-    : message;
+    ? [{ type: "text", text: textMessage }, { type: "image_url", image_url: { url: attachment.dataUrl } }]
+    : textMessage;
   chatHistory.push({ role: "user", content: userContent });
-  appendMessage("user", message + (attachment ? "\n[Image attached: " + attachment.name + "]" : ""));
+  appendMessage("user", textMessage + (attachment ? "\n[Image attached: " + attachment.name + "]" : ""));
   input.value = "";
   pendingImage = null;
   $("imageInput").value = "";
@@ -344,7 +345,7 @@ $("chatForm").addEventListener("submit", async (event) => {
       method: "POST",
       body: JSON.stringify({ messages: chatHistory, model: $("modelSelect").value || "auto", conversation_id: currentThreadId })
     });
-    chatHistory[chatHistory.length - 1] = { role: "user", content: message + (attachment ? " [Image attached: " + attachment.name + "]" : "") };
+    chatHistory[chatHistory.length - 1] = { role: "user", content: textMessage + (attachment ? " [Image attached: " + attachment.name + "]" : "") };
     currentThreadId = result.thread_id || currentThreadId;
     const assistant = result.choices?.[0]?.message?.content || "The provider returned an empty response.";
     chatHistory.push({ role: "assistant", content: assistant });
@@ -353,7 +354,8 @@ $("chatForm").addEventListener("submit", async (event) => {
     $("routeHint").textContent = result.routed ? result.routed.profile.toUpperCase() : "AUTO ROUTING";
     await loadThreads();
   } catch (error) {
-    appendMessage("assistant", "I couldn't complete that request: " + error.message, "REQUEST FAILED");
+    chatHistory[chatHistory.length - 1] = { role: "user", content: textMessage + (attachment ? " [Image attached: " + attachment.name + "]" : "") };
+    appendMessage("assistant", "I could not complete that request: " + error.message, "REQUEST FAILED");
     $("routeHint").textContent = "CHECK MODEL SETTINGS";
   } finally {
     button.disabled = false;
