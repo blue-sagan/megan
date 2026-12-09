@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
@@ -61,4 +61,18 @@ test("authentication state changes never bounce between /app and /login", () => 
 test("workspace script load failures show a recoverable message without redirecting", () => {
   assert.doesNotMatch(routeLoader, /window\.location\.replace/,
     "the route loader must not redirect to another route when the app bundle fails to load");
+});
+
+
+test("Megan exposes a browser recovery page for stale service workers and shell caches", () => {
+  const recoveryPath = new URL("../public/recover.html", import.meta.url);
+  assert.ok(existsSync(recoveryPath), "the dedicated recovery page should be available outside the legacy app shell");
+  const recovery = readFileSync(recoveryPath, "utf8");
+  assert.match(recovery, /navigator\.serviceWorker\.getRegistrations\(\)/);
+  assert.match(recovery, /registration\.unregister\(\)/);
+  assert.match(recovery, /melyqra-jarvis-/);
+  assert.match(recovery, /megan-shell-/);
+  assert.match(recovery, /__megan_clean=37/, "the recovery link should bypass the old cache key");
+  assert.doesNotMatch(recovery, /document\.cookie|localStorage\.clear|sessionStorage\.clear/,
+    "browser repair must preserve authentication cookies and user data");
 });

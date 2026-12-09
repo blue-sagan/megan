@@ -663,7 +663,7 @@ async function serveAsset(request, env) {
       : request;
     const response = await env.ASSETS.fetch(assetRequest);
     const headers = secureHeaders(new Headers(response.headers));
-    if (isSpaRoute || pathname === "/sw.js") headers.set("cache-control", "no-store");
+    if (isSpaRoute || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 
