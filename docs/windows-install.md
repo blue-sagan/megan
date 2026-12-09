@@ -45,7 +45,7 @@ Install the generated MSI or NSIS package from `upstream/OpenJarvis/frontend/src
 
 ## Install the dashboard as a desktop app
 
-After the dashboard is deployed to its HTTPS Cloudflare address:
+After the dashboard is deployed to `https://jarvis.melyqratech.site`:
 
 1. Open the address in Microsoft Edge.
 2. Select **Settings and more (…) → Apps → Install this site as an app**.
