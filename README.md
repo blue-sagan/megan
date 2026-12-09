@@ -91,3 +91,7 @@ npx wrangler deploy
 ```
 
 Deploy only to Cloudflare Workers. Do not use Netlify.
+
+## Open-source voice engines
+
+Megan can connect to a self-hosted TTS engine that implements the OpenAI-compatible `POST /audio/speech` endpoint. Kokoro is the recommended default (Apache-2.0 model weights); Piper is supported through compatible wrappers, with individual voice licences checked separately; OpenVoice V2 is MIT-licensed and can be served behind a compatible adapter. Configure the HTTPS endpoint, model ID, voice ID and API key in Model settings. Keys are encrypted server-side. XTTS-v2 is not offered as a default commercial engine because its model weights use the non-commercial Coqui Public Model License.
