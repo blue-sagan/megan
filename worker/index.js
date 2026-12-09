@@ -31,27 +31,26 @@ export default {
     if (url.pathname === "/api/health") {
       return secure(json({
         ok: true,
-        service: "melyqra-jarvis",
-        version: "0.1.0",
+        service: "megan",
+        version: "0.2.0",
         runtime: "cloudflare-worker"
       }));
     }
 
     if (url.pathname === "/api/identity") {
       return secure(json({
-        name: "Melyqra Jarvis",
+        name: "Megan",
         company: "Melyqra Tech",
         tagline: "Your personal AI. Local-first. Under your control."
       }));
     }
 
-    // Keep the existing Megan API, Google OAuth callback and data-backed endpoints
-    // alive while the Jarvis dashboard takes over the public hostname.
+    // The previous backend and its data stores were intentionally removed
+    // after a security incident. Never proxy to, or silently recreate, them.
     if (url.pathname.startsWith("/api/")) {
-      if (!env.MEGAN_LEGACY) {
-        return secure(json({ error: "Legacy API service is unavailable" }, 503));
-      }
-      return secure(await env.MEGAN_LEGACY.fetch(request));
+      return secure(json({
+        error: "Megan backend is being rebuilt after a security incident"
+      }, 503));
     }
 
     return secure(await env.ASSETS.fetch(request));
