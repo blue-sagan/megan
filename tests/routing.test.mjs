@@ -2,12 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
 
-test("public, login, and workspace routes all serve the same SPA entry document", async () => {
+test("public, login, and workspace routes serve the SPA shell without an index.html redirect loop", async () => {
   const requestedPaths = [];
   const env = {
     ASSETS: {
       async fetch(request) {
-        requestedPaths.push(new URL(request.url).pathname);
+        const pathname = new URL(request.url).pathname;
+        requestedPaths.push(pathname);
+        // Cloudflare Static Assets canonicalizes /index.html to / with a 307.
+        if (pathname === "/index.html") {
+          return new Response(null, { status: 307, headers: { location: "/" } });
+        }
         return new Response("<!doctype html><title>Megan</title>", {
           status: 200,
           headers: { "content-type": "text/html; charset=utf-8" }
@@ -16,14 +21,16 @@ test("public, login, and workspace routes all serve the same SPA entry document"
     }
   };
 
-  for (const path of ["/", "/login", "/login/", "/app", "/app/"]) {
+  const routes = ["/", "/login", "/login/", "/app", "/app/"];
+  for (const path of routes) {
     const response = await worker.fetch(new Request("https://megan.test" + path), env);
-    assert.equal(response.status, 200, path + " should resolve to the application shell");
+    assert.equal(response.status, 200, path + " should resolve to the application shell without a redirect");
     assert.match(response.headers.get("content-type") || "", /text\/html/);
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("location"), null, path + " must not redirect back to itself");
   }
 
-  assert.deepEqual(requestedPaths, ["/index.html", "/index.html", "/index.html", "/index.html", "/index.html"]);
+  assert.deepEqual(requestedPaths, routes);
 });
 
 test("static assets keep their own paths instead of being rewritten to the SPA shell", async () => {

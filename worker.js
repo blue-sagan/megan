@@ -658,10 +658,10 @@ async function serveAsset(request, env) {
   const isSpaRoute = pathname === "/" || pathname === "/login" || pathname === "/login/" || pathname === "/app" || pathname === "/app/";
 
   if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
-    const assetRequest = isSpaRoute
-      ? new Request(new URL("/index.html", request.url), request)
-      : request;
-    const response = await env.ASSETS.fetch(assetRequest);
+    // Pass the original path to Cloudflare Assets. Requesting /index.html
+    // is canonicalized by the Assets layer to / (307), which loops when the
+    // root route is routed through this Worker again.
+    const response = await env.ASSETS.fetch(request);
     const headers = secureHeaders(new Headers(response.headers));
     if (isSpaRoute || pathname === "/sw.js" || pathname === "/recover.html") headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
