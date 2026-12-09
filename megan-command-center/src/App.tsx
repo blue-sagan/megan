@@ -140,6 +140,28 @@ function App() {
 
   useEffect(() => { if (tokenReady) void loadDashboard(); }, [tokenReady, sessionRevision, loadDashboard]);
   useEffect(() => {
+    if (!tokenReady || !executionOpen) return;
+    let active = true;
+    const revision = sessionRevisionRef.current;
+    const refresh = async () => {
+      try {
+        const [jobs, devices, servers] = await Promise.all([
+          api<{data:ExecutionJob[]}>('/api/executions'),
+          api<{data:ExecutionDevice[]}>('/api/devices'),
+          api<{data:McpServer[]}>('/api/mcp/servers')
+        ]);
+        if (!active || revision !== sessionRevisionRef.current) return;
+        setExecutionJobs(jobs.data || []);
+        setExecutionDevices(devices.data || []);
+        setMcpServers(servers.data || []);
+      } catch { /* Keep the last good task state visible during temporary network loss. */ }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    void refresh();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [tokenReady, executionOpen]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen(v=>!v); }
       if (event.key === 'Escape') setPaletteOpen(false);
