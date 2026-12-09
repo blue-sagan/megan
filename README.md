@@ -2,7 +2,7 @@
 
 A Windows-first personal AI assistant built around the OpenJarvis local-first AI runtime, with a Cloudflare-hosted dashboard and a loopback-only Windows companion.
 
-> **Status:** Early foundation. The dashboard and companion chat bridge are the first vertical slice. Desktop automation, pairing, and production deployment remain roadmap work.
+> **Status:** Working foundation with the pinned OpenJarvis Tauri desktop source, Melyqra branding overlay, Cloudflare PWA, and approval-gated Windows companion tools. Native Windows build, Cloudflare deployment, code signing, and device pairing still need target-environment verification.
 
 ## Product direction
 - **Local-first intelligence:** OpenJarvis supplies model engines, agents, memory, tools, traces, and learning primitives. Inference stays on the user's device by default.
@@ -20,11 +20,11 @@ Browser -> Cloudflare Worker + static dashboard
 ```
 
 ## Setup (Windows)
-1. Install Python 3.11–3.13 and uv.
-2. Run `scripts/setup-windows.ps1` to install the OpenJarvis server extra and companion dependencies.
-3. Configure your local inference engine, then run `scripts/run-openjarvis.ps1`.
-4. Run `scripts/run-companion.ps1`. Copy the generated token into the dashboard.
-5. Build the native Windows desktop installer with `scripts/build-desktop.ps1` (see `docs/desktop-build.md`).
+1. Install Git, Python 3.11–3.13, uv, and Visual Studio C++ Build Tools.
+2. Run `scripts/setup-windows.ps1` to initialize the pinned source and install OpenJarvis desktop/server dependencies plus the Cassie companion.
+3. Configure a local inference engine, then run `scripts/run-openjarvis.ps1`.
+4. Run `scripts/run-companion.ps1` if you want the Cloudflare dashboard's additional local tools. Copy its one-session token into the dashboard.
+5. Build the native Windows installer with `scripts/build-desktop.ps1` (Node 22.22+, npm 11.19+, Rust/MSVC and WebView2 are also required).
 6. Run the dashboard locally with `npm run dev`, or deploy it with `npm run deploy` after configuring Cloudflare.
 
 OpenJarvis upstream: https://github.com/open-jarvis/OpenJarvis (Apache-2.0). The full upstream source is pinned as a Git submodule at `upstream/OpenJarvis` rather than copied into Cassie. The Windows setup script installs the OpenJarvis runtime directly from that pinned source. Run `git submodule update --init --recursive` to inspect it.
@@ -46,7 +46,7 @@ Never commit real tokens or model API keys. Do not expose port 8766 to a LAN or 
 ## Roadmap
 1. Foundation: dashboard, secure local companion, OpenJarvis chat bridge, model selection and browser voice.
 2. Approval-gated Windows tools: allowlisted app launches, safe URL opening, folder listing, text-file reading and create-new-file.
-3. Windows desktop shell, pairing, token rotation, signed installer and local-device health checks.
+3. Signed native installer releases, background startup, device pairing, token rotation and local-device health checks.
 4. Voice output tuning, wake-word support and reliable hands-free sessions.
 5. Persistent local memory, scheduled tasks, research and integrations.
 6. Broader approved capabilities (screenshots, browser automation) with audit history, cancellation and kill switch.
