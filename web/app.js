@@ -140,6 +140,7 @@ function showWorkspace() {
   $("accountEmail").textContent = session?.user?.email || "Signed in";
   $("signOut").addEventListener("click", signOut);
   setupMemoryUI();
+  setupProviderUI();
 }
 async function signOut() {
   try {
@@ -397,6 +398,147 @@ async function loadMemories(query = "") {
       item.append(content,meta,remove); list.append(item);
     });
   } catch (error) { list.textContent = error.message; }
+}
+async function providerFetch(path, options = {}) {
+  if (!token) throw new Error("Connect your Windows companion first.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + token);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(COMPANION + path, { ...options, headers });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Provider request failed (" + response.status + ")");
+  return data;
+}
+async function refreshModelChoices() {
+  const data = await providerFetch("/v1/models");
+  const selector = $("model");
+  const selected = selector.value;
+  selector.replaceChildren();
+  (data.data || []).forEach((model) => {
+    if (!model.id) return;
+    const option = document.createElement("option");
+    option.value = model.id;
+    option.textContent = model.id === "auto" ? "Megan · Auto-select" : model.id;
+    selector.append(option);
+  });
+  if ([...selector.options].some((option) => option.value === selected)) selector.value = selected;
+  else selector.value = "auto";
+}
+async function loadProviderCards() {
+  const list = $("providerList");
+  if (!list) return;
+  try {
+    const data = await providerFetch("/providers");
+    list.replaceChildren();
+    if (!(data.data || []).length) {
+      list.textContent = "No AI providers connected yet. Add an OpenAI-compatible provider below.";
+      return;
+    }
+    data.data.forEach((provider) => {
+      const row = document.createElement("div");
+      row.className = "provider-row";
+      const info = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = provider.name;
+      const profiles = document.createElement("small");
+      profiles.textContent = Object.entries(provider.models || {}).map(([key, value]) => key + ": " + value).join(" · ");
+      info.append(name, profiles);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await providerFetch("/providers/" + encodeURIComponent(provider.id), { method: "DELETE" });
+          await loadProviderCards();
+          await refreshModelChoices();
+        } catch (error) {
+          profiles.textContent = error.message;
+          remove.disabled = false;
+        }
+      });
+      row.append(info, remove);
+      list.append(row);
+    });
+  } catch (error) {
+    list.textContent = error.message;
+  }
+}
+function setupProviderUI() {
+  if ($("providerSettings")) return;
+  const tools = document.querySelector(".chat-tools");
+  if (tools) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "voice-output";
+    button.textContent = "MODEL SETTINGS";
+    button.addEventListener("click", () => {
+      const panel = $("providerSettings");
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        loadProviderCards();
+      }
+    });
+    tools.prepend(button);
+  }
+  const panel = document.createElement("section");
+  panel.id = "providerSettings";
+  panel.className = "panel provider-settings";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="panel-title"><div><small>YOUR AI PROVIDERS</small><h3>Connect API-key models</h3></div><span class="tag online">LOCAL KEY STORAGE</span></div>
+    <p>Connect an OpenAI-compatible API provider. API keys are stored by your Windows Credential Manager through the local companion, never in Megan's cloud or browser storage. Set one model for each task type; Megan automatically chooses the matching profile.</p>
+    <div id="providerList" class="provider-list" aria-live="polite"></div>
+    <form id="providerForm" class="provider-form">
+      <label>Provider ID<input id="providerId" required pattern="[a-z0-9][a-z0-9_-]{1,39}" placeholder="openai"></label>
+      <label>Display name<input id="providerName" required maxlength="80" placeholder="OpenAI"></label>
+      <label>API base URL<input id="providerUrl" type="url" required placeholder="https://api.openai.com/v1"></label>
+      <label>API key<input id="providerKey" type="password" required autocomplete="off" placeholder="Paste API key"></label>
+      <div class="profile-grid">
+        <label>Fast / everyday model<input id="modelFast" placeholder="gpt-4.1-mini"></label>
+        <label>Reasoning / research model<input id="modelReasoning" placeholder="o3"></label>
+        <label>Coding model<input id="modelCoding" placeholder="gpt-4.1"></label>
+        <label>Vision model<input id="modelVision" placeholder="gpt-4.1"></label>
+      </div>
+      <button id="providerSave" type="submit">Save provider securely</button>
+      <small id="providerStatus" class="hint">Keys are kept on this Windows device. Use a unique provider ID for each provider.</small>
+    </form>
+  `;
+  document.querySelector("main").insertBefore(panel, document.querySelector(".chat"));
+  $("providerForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("providerSave");
+    button.disabled = true;
+    $("providerStatus").textContent = "Saving provider and securing its API key…";
+    const models = {
+      fast: $("modelFast").value,
+      reasoning: $("modelReasoning").value,
+      coding: $("modelCoding").value,
+      vision: $("modelVision").value
+    };
+    Object.keys(models).forEach((key) => { if (!models[key].trim()) delete models[key]; });
+    try {
+      await providerFetch("/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          id: $("providerId").value.trim().toLowerCase(),
+          name: $("providerName").value.trim(),
+          base_url: $("providerUrl").value.trim(),
+          api_key: $("providerKey").value,
+          models
+        })
+      });
+      $("providerKey").value = "";
+      $("providerStatus").textContent = "Provider saved securely. Megan can now select its models automatically.";
+      await loadProviderCards();
+      await refreshModelChoices();
+    } catch (error) {
+      $("providerStatus").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 async function initialize() {
   renderAuthShell();
