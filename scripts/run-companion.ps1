@@ -12,7 +12,7 @@ $token = [System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvaria
 $env:CASSIE_API_TOKEN = $token
 
 Write-Host ""
-Write-Host "CASSIE LOCAL ACCESS TOKEN (copy this into the Jarvis dashboard):" -ForegroundColor Yellow
+Write-Host "MEGAN LOCAL ACCESS TOKEN (copy this into the Megan dashboard):" -ForegroundColor Yellow
 Write-Host $token -ForegroundColor White
 Write-Host ""
 Write-Host "Starting local companion on 127.0.0.1:8766. Keep this window open." -ForegroundColor Cyan
