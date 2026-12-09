@@ -3,5 +3,5 @@
 <rect width="512" height="512" rx="112" fill="url(#g)"/>
 <circle cx="256" cy="256" r="158" fill="none" stroke="#59c7ed" stroke-width="8" opacity=".55"/>
 <circle cx="256" cy="256" r="112" fill="#0b2338" stroke="#8be1ff" stroke-width="5"/>
-<text x="256" y="292" text-anchor="middle" font-family="Arial,sans-serif" font-size="152" fill="#c5f3ff">J</text>
+<text x="256" y="292" text-anchor="middle" font-family="Arial,sans-serif" font-size="152" fill="#c5f3ff">M</text>
 </svg>
