@@ -110,6 +110,8 @@ test("authenticated workspace mounts the React command center and forwards only 
   assert.match(html, /data-src="\/command-center\//, "the dashboard should lazy-load only after authentication");
   assert.match(app, /dashboard-mode/, "the legacy workspace shell should not remain visible beside the new dashboard");
   assert.match(app, /MEGAN_SESSION/, "the parent auth session should be bridged into the dashboard iframe");
+  assert.match(app, /accessToken: currentSession\?\.access_token \|\| null/, "sign-out must revoke the dashboard session token");
+  assert.match(dashboardApp, /sessionRevisionRef/, "the dashboard must discard stale responses when the signed-in account changes");
   assert.match(app, /MEGAN_DASHBOARD_READY/, "the dashboard should request its current session when it loads");
   assert.match(app, /MEGAN_SIGNOUT/, "dashboard sign-out should use the existing Supabase auth session");
   assert.doesNotMatch(app, /Promise\.allSettled\(\[loadProviders\(\), loadThreads\(\), loadMemory\(\), loadSkills\(\), loadComposio\(\), loadVoiceSettings\(\)\]\)/, "the hidden legacy workspace must not duplicate dashboard API calls");
