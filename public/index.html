@@ -327,31 +327,24 @@
         <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Connect your apps securely through Composio. Search the app catalog, authorize once, and Megan keeps each connection private to your account.</p></div>
         <div class="settings-grid">
           <div class="panel composio-panel">
-            <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect your key</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
-            <p id="composioStatus" class="muted">Checking your Composio connection…</p>
-            <form id="composioKeyForm" class="stack">
-              <label>Composio project API key<input id="composioApiKey" type="password" required minlength="12" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="Paste your Composio API key"></label>
-              <div class="form-actions"><button id="saveComposioKey" class="button button-primary" type="submit">Verify and save key</button><button id="composioRemoveKey" class="button button-quiet" type="button" hidden>Remove key</button></div>
-            </form>
-            <p id="composioKeyHint" class="fine-print">No Composio key saved.</p>
-            <p id="composioKeyStatus" class="status-line" aria-live="polite"></p>
-            <p class="fine-print">Get your project key from <a href="https://app.composio.dev/" target="_blank" rel="noopener noreferrer">the Composio dashboard</a> → Project settings → API keys. Your key is encrypted before storage and never sent to the browser again after saving.</p>
-            <div class="divider"></div>
+            <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect your apps</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
+            <p id="composioStatus" class="muted">Checking Megan's app-connection service…</p>
             <form id="composioForm" class="stack">
               <label>Search for an app<input id="toolkitSlug" required list="composioToolkitOptions" autocomplete="off" placeholder="Search Gmail, Google Drive, Slack…"></label><datalist id="composioToolkitOptions"></datalist>
               <label>Connection label<input id="composioAlias" maxlength="120" placeholder="Work Gmail (optional)"></label>
               <button id="connectApp" class="button button-primary" type="submit" disabled>Connect app</button>
             </form>
             <p id="composioMessage" class="status-line" aria-live="polite"></p>
+            <p class="fine-print">Your connected accounts are tied to your signed-in Megan profile. Megan's Composio project credentials stay private on the server and are never requested from users.</p>
           </div>
           <div class="panel composio-steps">
-            <div class="panel-heading"><div><span class="panel-kicker">SIMPLE CONNECTION</span><h3>Three quick steps</h3></div><span class="panel-number">01</span></div>
+            <div class="panel-heading"><div><span class="panel-kicker">SIMPLE CONNECTION</span><h3>Connect securely</h3></div><span class="panel-number">01</span></div>
             <ol>
-              <li>Open your Composio dashboard and copy your project API key.</li>
-              <li>Paste it here and select <strong>Verify and save key</strong>.</li>
-              <li>Search for an app, sign in, and return to Megan.</li>
+              <li>Search for the app you want to connect.</li>
+              <li>Sign in to that service and approve the access you choose to grant.</li>
+              <li>Return to Megan. The connection is available only in your Megan account.</li>
             </ol>
-            <p class="fine-print">No Cloudflare dashboard, Worker secret, callback URL, or custom OAuth verifier setup is needed. Composio handles the hosted authorization flow.</p>
+            <p class="fine-print">Megan manages the Composio session on the server. Each user has a separate session and separate connected accounts.</p>
           </div>
         </div>
 
