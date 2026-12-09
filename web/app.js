@@ -201,7 +201,7 @@ async function connect() {
     const selector = $("model"); selector.replaceChildren();
     availableModels.forEach((model) => {
       if (!model.id) return;
-      const option = document.createElement("option"); option.value = model.id; option.textContent = model.id; selector.append(option);
+      const option = document.createElement("option"); option.value = model.id; option.textContent = model.id === "auto" ? "Megan · Auto-select" : model.id; selector.append(option);
     });
     if (!selector.options.length) throw new Error("OpenJarvis returned no usable model IDs.");
     token = value; $("token").value = ""; setStatus(true, "Device connected");
