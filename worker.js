@@ -1063,6 +1063,7 @@ async function api(request, env, url) {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
+      execution: Boolean(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY),
       composio: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.COMPOSIO_API_KEY),
       composio_verifier: false
     } });
