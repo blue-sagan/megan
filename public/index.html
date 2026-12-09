@@ -180,6 +180,24 @@
             <p class="fine-print">Megan signs a short-lived, HttpOnly state cookie before redirecting to Composio. The callback verifies the returning Supabase user before Composio activates the connection.</p>
           </div>
         </div>
+
+        <div class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">CUSTOM MCP</span><h3>Connect your own MCP server</h3></div><span class="status-badge">STREAMABLE HTTP</span></div>
+          <p class="muted">Connect any reachable Model Context Protocol server that supports Streamable HTTP. Megan will verify the server and display its available tools.</p>
+          <form id="mcpServerForm" class="form-grid">
+            <label>Connection name<input id="mcpServerName" required maxlength="80" placeholder="My project tools"></label>
+            <label>Server HTTPS endpoint<input id="mcpServerUrl" required type="url" placeholder="https://mcp.example.com/mcp"></label>
+            <label class="full-field">Bearer token (optional)<input id="mcpServerToken" type="password" autocomplete="off" placeholder="Paste server access token"></label>
+            <div class="form-actions full-field"><button id="saveMcpServer" class="button button-primary" type="submit">Connect MCP server</button></div>
+          </form>
+          <p id="mcpStatus" class="status-line" aria-live="polite"></p>
+          <p class="fine-print">Only public HTTPS endpoints are accepted. Tokens are encrypted before storage. Connect only servers you trust: their tools may access or change data in the connected service.</p>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><span class="panel-kicker">CUSTOM SERVERS</span><h3>Your MCP connections</h3></div><button id="refreshMcpServers" class="button button-quiet button-small" type="button">Refresh</button></div>
+          <div id="mcpServerList" class="provider-list"><div class="empty-state">Loading custom MCP servers…</div></div>
+        </div>
+
         <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">YOUR ACCOUNT</span><h3>Connected apps</h3></div><button id="refreshApps" class="button button-quiet button-small" type="button">Refresh</button></div><div id="connectedApps" class="provider-list"><p class="empty-small">No apps loaded.</p></div></div>
       </section>
 
