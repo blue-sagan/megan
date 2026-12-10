@@ -8,3 +8,14 @@ export declare function writeVoiceReplyPreference(
   enabled: boolean,
   storage?: Pick<Storage, "setItem"> | null
 ): void;
+
+export declare function readMicrophonePreference(
+  userId: string | null | undefined,
+  storage?: Pick<Storage, "getItem"> | null
+): boolean;
+
+export declare function writeMicrophonePreference(
+  userId: string | null | undefined,
+  enabled: boolean,
+  storage?: Pick<Storage, "setItem"> | null
+): void;
