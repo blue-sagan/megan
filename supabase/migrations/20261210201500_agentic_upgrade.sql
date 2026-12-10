@@ -276,7 +276,7 @@ create table if not exists public.usage_logs (
   latency_ms integer check (latency_ms is null or latency_ms >= 0),
   created_at timestamptz not null default now(),
   constraint usage_logs_run_user_fkey
-    foreign key (run_id, user_id) references public.agent_runs(id, user_id) on delete set null
+    foreign key (run_id, user_id) references public.agent_runs(id, user_id) on delete set null (run_id)
 );
 
 create index if not exists usage_logs_user_created_idx
@@ -337,6 +337,38 @@ create trigger scheduled_routines_project_owner
 before insert or update of project_id, user_id on public.scheduled_routines
 for each row execute function public.enforce_megan_project_owner();
 
+create or replace function public.enforce_agent_reference_ownership()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  if new.conversation_id is not null and not exists (
+    select 1 from public.megan_conversations c
+    where c.id = new.conversation_id and c.user_id = new.user_id
+  ) then
+    raise exception 'Conversation does not belong to this user.' using errcode = '23503';
+  end if;
+  if new.run_id is not null and not exists (
+    select 1 from public.agent_runs r
+    where r.id = new.run_id and r.user_id = new.user_id
+  ) then
+    raise exception 'Agent run does not belong to this user.' using errcode = '23503';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists pending_tool_calls_tenant_ownership on public.pending_tool_calls;
+create trigger pending_tool_calls_tenant_ownership
+before insert or update of conversation_id, user_id, run_id on public.pending_tool_calls
+for each row execute function public.enforce_agent_reference_ownership();
+
+drop trigger if exists usage_logs_tenant_ownership on public.usage_logs;
+create trigger usage_logs_tenant_ownership
+before insert or update of conversation_id, user_id, run_id on public.usage_logs
+for each row execute function public.enforce_agent_reference_ownership();
+
 -- All agent-facing tables use authenticated tenant-scoped policies. Provider keys expose metadata only.
 alter table public.provider_keys enable row level security;
 alter table public.projects enable row level security;
@@ -386,6 +418,10 @@ drop policy if exists usage_logs_read_own on public.usage_logs;
 create policy usage_logs_read_own on public.usage_logs
   for select to authenticated using ((select auth.uid()) = user_id);
 
+drop policy if exists usage_logs_insert_own on public.usage_logs;
+create policy usage_logs_insert_own on public.usage_logs
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+
 drop policy if exists video_jobs_manage_own on public.video_jobs;
 create policy video_jobs_manage_own on public.video_jobs
   for all to authenticated using ((select auth.uid()) = user_id)
@@ -398,7 +434,7 @@ revoke all on table public.provider_keys, public.projects, public.agent_runs, pu
 grant select on table public.provider_keys to authenticated;
 grant select, insert, update, delete on table public.projects, public.agent_runs, public.agent_steps,
   public.app_action_policies, public.pending_tool_calls, public.scheduled_routines, public.video_jobs to authenticated;
-grant select on table public.usage_logs to authenticated;
+grant select, insert on table public.usage_logs to authenticated;
 grant all on table public.provider_keys, public.projects, public.agent_runs, public.agent_steps,
   public.app_action_policies, public.pending_tool_calls, public.scheduled_routines,
   public.usage_logs, public.video_jobs to service_role;
@@ -442,3 +478,8 @@ alter table public.megan_skills
   check (char_length(skill_markdown) >= 1 and char_length(skill_markdown) <= 65536);
 
 -- Enforce tenant matching on routine, usage, and video references through their user-scoped foreign keys.
+
+revoke execute on function public.sync_provider_key_metadata() from public, anon, authenticated;
+revoke execute on function public.enforce_megan_project_owner() from public, anon, authenticated;
+revoke execute on function public.enforce_agent_run_ownership() from public, anon, authenticated;
+revoke execute on function public.enforce_agent_reference_ownership() from public, anon, authenticated;
