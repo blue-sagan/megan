@@ -2734,10 +2734,35 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
 
 async function startAgentRun(request, env, auth, ctx, resumeRunId = null) {
   const adapters = makeAgentRuntimeAdapters(env, auth, ctx);
+  const persistConversation = async ({ conversationId, goal, summary, routineId }) => {
+    if (routineId && conversationId) {
+      await dbRequest(env, auth, "megan_messages", {
+        method: "POST",
+        body: {
+          user_id: auth.user.id,
+          conversation_id: conversationId,
+          role: "assistant",
+          content: String(summary || "").slice(0, 12000),
+          model: "Megan Agent"
+        },
+        prefer: "return=minimal"
+      });
+      await dbRequest(env, auth, "megan_conversations?id=eq." + encodeURIComponent(conversationId) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH",
+          body: { updated_at: new Date().toISOString() },
+          prefer: "return=minimal"
+        });
+      return;
+    }
+    await saveConversation(env, auth, conversationId, String(goal || "Agent mission"),
+      String(summary || "The mission did not complete."), "Megan Agent");
+  };
   return createAgentRunSseResponse(request, env, auth, {
     ApiError,
     dbRequest,
     serviceDbRequest,
+    persistConversation,
     ...adapters
   }, { resumeRunId });
 }
