@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarClock, FolderKanban, Plus, RefreshCw, Trash2, Pause, Play, ShieldCheck } from "lucide-react";
+import { CalendarClock, FolderKanban, Plus, Trash2, Pause, Play, ShieldCheck } from "lucide-react";
 
 export type AgentProject = {
   id: string;
