@@ -864,6 +864,34 @@ export async function handleAgentApi(request, env, url, deps) {
   const auth = await deps.requireUser(request, env);
   if (url.pathname.startsWith("/api/projects")) return handleProjects(request, env, auth, deps, url);
   if (url.pathname.startsWith("/api/routines")) return handleRoutines(request, env, auth, deps, url);
+  if (url.pathname === "/api/tools/pending" && request.method === "GET") {
+    const rows = await deps.dbRequest(env, auth,
+      "pending_tool_calls?select=id,run_id,conversation_id,app_slug,action_name,arguments_json,risk_summary,status,expires_at,created_at&user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&status=eq.pending&expires_at=gt." + encodeURIComponent(new Date().toISOString()) +
+      "&order=created_at.desc&limit=100");
+    return deps.json({ data: rows || [] });
+  }
+  if (url.pathname === "/api/app-action-policies" && request.method === "GET") {
+    const rows = await deps.dbRequest(env, auth,
+      "app_action_policies?select=app_slug,policy_mode,updated_at&user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&order=app_slug.asc&limit=200");
+    return deps.json({ data: rows || [] });
+  }
+  if (url.pathname === "/api/app-action-policies" && request.method === "PUT") {
+    const body = await jsonBody(request);
+    const appSlug = String(body.app_slug || "").trim().toLowerCase();
+    const policyMode = String(body.policy_mode || "ask_write");
+    if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(appSlug) ||
+        !["ask_all", "ask_write", "auto"].includes(policyMode)) {
+      throw new deps.ApiError(400, "A valid app slug and execution policy are required.");
+    }
+    const rows = await deps.dbRequest(env, auth, "app_action_policies?on_conflict=user_id,app_slug", {
+      method: "POST",
+      body: { user_id: auth.user.id, app_slug: appSlug, policy_mode: policyMode, updated_at: new Date().toISOString() },
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    return deps.json({ policy: Array.isArray(rows) ? rows[0] : rows });
+  }
   if (url.pathname === "/api/tools/approve" || url.pathname === "/api/tools/reject") {
     const body = url.pathname.endsWith("/reject") ? { ...(await jsonBody(request)), decision: "reject" } : null;
     const approvalRequest = body
