@@ -479,7 +479,7 @@ test("an approved-action continuation stores only the assistant result in the ex
     const response = await worker.fetch(authRequest("/api/chat", {
       messages: [
         { role: "user", content: "Create a follow-up calendar event." },
-        { role: "assistant", content: "The event action was approved and completed. Verified result: {\\"event_id\\":\\"evt-123\\"}. Continue the original request." }
+        { role: "assistant", content: "The event action was approved and completed. Verified result: event_id=evt-123. Continue the original request." }
       ],
       model: "auto",
       conversation_id: "conversation-existing",
