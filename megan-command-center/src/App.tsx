@@ -198,6 +198,7 @@ function App() {
   const [executionError, setExecutionError] = useState('');
   const [agentMode, setAgentMode] = useState(false);
   const [agentStatus, setAgentStatus] = useState('');
+  const [agentRunId, setAgentRunId] = useState('');
   const [agentPlan, setAgentPlan] = useState<Array<{id:string;title:string;assignedProfile:string}>>([]);
   const [agentSteps, setAgentSteps] = useState<Array<{stepId:string;index:number;title:string;status:string;result?:string}>>([]);
   const [agentRouting, setAgentRouting] = useState<{provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null>(null);
@@ -559,6 +560,7 @@ function App() {
       if ((agentMode || shouldUseAgentMode(messageText)) && uploaded.length === 0) {
         agentRunUsed = true;
         setAgentStatus(agentMode ? "STARTING · PLANNING" : "TASK DETECTED · PLANNING");
+        setAgentRunId('');
         setAgentPlan([]);
         setAgentSteps([]);
         setAgentRouting(null);
@@ -617,6 +619,7 @@ function App() {
           if (event.type === "agent_error") setAgentStatus("FAILED");
         });
         if (requestRevision !== sessionRevisionRef.current) return;
+        setAgentRunId(String(result.runId || result.run_id || ''));
         if (result.status === "awaiting_approval") setAgentStatus("AWAITING YOUR APPROVAL");
         else if (result.status === "completed") setAgentStatus("COMPLETED");
         reply = String(result.summary || (result.status === "awaiting_approval"
@@ -1022,6 +1025,19 @@ function App() {
     await loadDashboard();
   },[tokenReady,accountId,selectedModel,loadDashboard]);
   useEffect(()=>{const update=()=>{setIsOffline(!navigator.onLine);if(navigator.onLine)void flushOfflineQueue();};window.addEventListener('online',update);window.addEventListener('offline',update);if(tokenReady&&accountId)void flushOfflineQueue();return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[tokenReady,accountId,flushOfflineQueue]);
+  const cancelAgentRun = useCallback(async (id:string) => {
+    const revision = sessionRevisionRef.current;
+    try {
+      await api('/api/agent/runs/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:JSON.stringify({})});
+      if(revision===sessionRevisionRef.current){
+        setAgentStatus('CANCELLED');
+        setAgentApproval(null);
+        setAgentLiveText('');
+      }
+    } catch(error) {
+      if(revision===sessionRevisionRef.current)setAgentStatus(error instanceof Error?error.message:'Could not stop the agent run.');
+    }
+  },[]);
   const decideAgentToolCall = useCallback(async (id:string, decision:'approve'|'reject') => {
     const revision = sessionRevisionRef.current;
     if (!id) return;
@@ -1264,6 +1280,8 @@ function App() {
             selectedProjectId={selectedProjectId}
             onSelectProject={setSelectedProjectId}
             agentStatus={agentStatus}
+            agentRunId={agentRunId}
+            onCancelAgentRun={(id)=>{void cancelAgentRun(id);}}
             agentPlan={agentPlan}
             agentSteps={agentSteps}
             agentRouting={agentRouting}
