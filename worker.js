@@ -182,7 +182,8 @@ const PLATFORM_SKILL_REPOSITORIES = new Set([
   "higgsfield-ai/skills",
   "elevenlabs/skills",
   "salikkhann/openmedskills",
-  "k-dense-ai/scientific-agent-skills"
+  "k-dense-ai/scientific-agent-skills",
+  "wrong-nebula/sculta"
 ]);
 
 export async function loadPlatformSkillContent(skill, fetcher = fetch) {
@@ -198,7 +199,7 @@ export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   let segments;
   try { segments = source.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
   catch { return ""; }
-  if (segments.length < 5 || !["main", "master"].includes(segments[2]) || segments[segments.length - 1] !== "SKILL.md") return "";
+  if (segments.length < 4 || !["main", "master"].includes(segments[2]) || segments[segments.length - 1] !== "SKILL.md") return "";
   const repository = segments[0].toLowerCase() + "/" + segments[1].toLowerCase();
   if (!PLATFORM_SKILL_REPOSITORIES.has(repository) ||
       segments.slice(0, 3).some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeConversationPatch, normalizeMemoryPayload, normalizeFallbackModels, scanSkillMarkdown, isReadOnlyComposioTool, normalizeVoicePreferences, summarizeOlderConversationTurns } from "../worker.js";
+import { normalizeConversationPatch, normalizeMemoryPayload, normalizeFallbackModels, scanSkillMarkdown, isReadOnlyComposioTool, normalizeVoicePreferences, summarizeOlderConversationTurns, loadPlatformSkillContent } from "../worker.js";
 
 test("memory input trims content and normalizes category and importance", () => {
   assert.deepEqual(normalizeMemoryPayload({ content: "  Ship the release  ", category: "Work", importance: "high" }), {
@@ -93,4 +93,32 @@ test("rolling context keeps pinned older messages even when they fall outside th
   const summary = summarizeOlderConversationTurns(messages);
   assert.match(summary, /Turn 0/);
   assert.match(summary, /Turn 79/);
+});
+
+
+test("Sculta root-level Agent Skill can be loaded from its allowlisted public repository", async () => {
+  const markdown = "---\\nname: sculta\\ndescription: 3D CAD modeling\\n---\\nCreate watertight 3D models.";
+  const requested = [];
+  const result = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/wrong-nebula/sculta/main/SKILL.md"
+  }, async (url, options) => {
+    requested.push({ url, options });
+    return new Response(markdown, { status: 200 });
+  });
+  assert.equal(result, markdown);
+  assert.equal(requested.length, 1);
+  assert.equal(requested[0].url, "https://raw.githubusercontent.com/wrong-nebula/sculta/main/SKILL.md");
+  assert.equal(requested[0].options.redirect, "error");
+});
+
+test("platform skill loader refuses repositories outside the explicit allowlist", async () => {
+  let requested = false;
+  const result = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/attacker/sculta/main/SKILL.md"
+  }, async () => {
+    requested = true;
+    return new Response("unsafe", { status: 200 });
+  });
+  assert.equal(result, "");
+  assert.equal(requested, false);
 });
