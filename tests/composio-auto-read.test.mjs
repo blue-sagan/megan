@@ -124,7 +124,8 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
           }]
         }), { status: 200 });
       }
-      assert.equal(payload.tools, undefined, "the final synthesis call should not be offered more tools");
+      assert.ok(payload.tools?.some(tool => tool.function?.name === "GMAIL_LIST_EMAILS"),
+        "the model should keep access to connected tools while it decides whether more steps are needed");
       assert.ok(JSON.stringify(payload.messages).includes("Quarterly invoice is ready"),
         "the read result must be passed back to the model before it writes its answer");
       return new Response(JSON.stringify({
