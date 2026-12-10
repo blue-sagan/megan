@@ -1647,8 +1647,10 @@ async function videoGenerationApi(request, env, url) {
   if (match && request.method === "GET") {
     let response;
     try {
+      const requestedModel = url.searchParams.get("model") || "agnes-video-2.5-flash";
+      if (isAgnes && !["agnes-video-2.5-flash", "agnes-video-2.5"].includes(requestedModel)) throw new ApiError(400, "Unsupported Agnes video model.");
       response = isAgnes
-        ? await fetch(endpoint + "/agnesapi?video_id=" + encodeURIComponent(match[1]) + "&model_name=agnes-video-2.5-flash", { headers: { authorization: "Bearer " + apiKey }, redirect: "error" })
+        ? await fetch(endpoint + "/agnesapi?video_id=" + encodeURIComponent(match[1]) + "&model_name=" + encodeURIComponent(requestedModel), { headers: { authorization: "Bearer " + apiKey }, redirect: "error" })
         : await fetch(endpoint + "/v1/tasks/" + encodeURIComponent(match[1]), { headers: { authorization: "Bearer " + apiKey, "x-modelscope-task-type": "video_generation" }, redirect: "error" });
     } catch { throw new ApiError(502, "Megan could not check the video generation task."); }
     if (!response.ok) throw new ApiError(502, providerFailureMessage(response.status, await response.text()));
