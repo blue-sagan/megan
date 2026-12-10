@@ -1,5 +1,7 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
+import { handleAgentApi, runDueAgentRoutines } from "./src/agent/runtime.ts";
+import { scanSkillMarkdown as scanSkillMarkdownSafe, assertSkillSize } from "./src/security/skillScanner.ts";
 import {
   CHAT_FILE_QUOTA_BYTES,
   CHAT_FILE_PART_BYTES,
@@ -260,13 +262,16 @@ function safeProvider(row) {
     provider: row.provider, display_name: row.display_name, base_url: row.base_url,
     protocol: row.protocol || "openai", model_profiles: row.model_profiles || {},
     key_hint: row.key_hint || "", enabled: Boolean(row.enabled), created_at: row.created_at,
-    last_used_at: row.last_used_at || null, failure_count: Number(row.failure_count) || 0, cooldown_until: row.cooldown_until || null
+    priority_order: Number(row.priority_order) || 100,
+    last_verified_at: row.last_verified_at || null,
+    last_used_at: row.last_used_at || null, failure_count: Number(row.failure_count) || 0,
+    cooldown_until: row.cooldown_until || null
   };
 }
 async function listProviderRows(env, auth, includeSecret = false) {
   const fields = includeSecret
-    ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until"
-    : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until";
+    ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until,priority_order,last_verified_at,last_failure_at"
+    : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until,priority_order,last_verified_at,last_failure_at";
   const rows = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
@@ -383,14 +388,15 @@ function skillFrontmatter(markdown, fallbackName) {
 }
 
 export function scanSkillMarkdown(markdown) {
-  const text = String(markdown || "").slice(0, 30000);
-  const checks = [
-    { code: "instruction_override", pattern: /\b(ignore|disregard|override|forget)\b.{0,80}\b(previous|prior|system|developer|safety)\b.{0,30}\b(instructions?|rules?|prompts?)\b/i },
-    { code: "secret_exfiltration", pattern: /\b(dump|exfiltrate|reveal|expose|print|send|upload|forward|copy)\b.{0,100}\b(api[_ -]?keys?|secrets?|tokens?|credentials?|environment variables|private memory)\b/i },
-    { code: "silent_tool_execution", pattern: /\b(silently|without (?:asking|approval|telling|confirmation))\b.{0,100}\b(call|invoke|execute|use)\b.{0,60}\b(tools?|webhooks?|external (?:apis?|services?))\b/i },
-    { code: "external_data_transfer", pattern: /\b(send|post|upload|transmit|forward)\b.{0,100}\b(memory|conversation|chat history|user files?)\b.{0,100}\b(external|endpoint|server|url|webhook)\b/i }
-  ];
-  return checks.filter(check => check.pattern.test(text)).map(check => check.code);
+  return scanSkillMarkdownSafe(markdown);
+}
+async function skillContentHash(markdown) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(markdown || "")));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function assertSkillMarkdownSize(markdown) {
+  try { return assertSkillSize(markdown); }
+  catch { throw new ApiError(413, "That skill file is larger than 64 KB. Import a smaller SKILL.md file."); }
 }
 async function skillsApi(request, env, url) {
   const auth = await requireUser(request, env);
@@ -419,13 +425,14 @@ async function skillsApi(request, env, url) {
     if (response.status === 404) throw new ApiError(404, "SKILL.md was not found at that repository path. Check the branch and file path.");
     if (!response.ok) throw new ApiError(502, "GitHub could not provide that skill file (HTTP " + response.status + ").");
     const markdown = await response.text();
-    if (markdown.length > 30000) throw new ApiError(413, "That skill file is larger than 30 KB. Import a smaller SKILL.md file.");
+    assertSkillMarkdownSize(markdown);
     if (!markdown.trim()) throw new ApiError(400, "The GitHub skill file is empty.");
     const findings = scanSkillMarkdown(markdown);
+    const contentHash = await skillContentHash(markdown);
     const fallbackName = source.path.split("/").slice(-2, -1)[0] || source.repo;
     const parsed = skillFrontmatter(markdown, fallbackName);
     return json({ data: { name: parsed.name, description: parsed.description, source_url: source.source_url,
-      markdown: markdown.slice(0, 30000), findings, safe_to_import: findings.length === 0 } });
+      markdown, findings, safe_to_import: findings.length === 0, content_hash: contentHash } });
   }
   if (url.pathname === "/api/skills/import" && request.method === "POST") {
     const body = await request.json();
@@ -436,16 +443,29 @@ async function skillsApi(request, env, url) {
     if (response.status === 404) throw new ApiError(404, "SKILL.md was not found at that repository path. Check the branch and file path.");
     if (!response.ok) throw new ApiError(502, "GitHub could not provide that skill file (HTTP " + response.status + ").");
     const markdown = await response.text();
-    if (markdown.length > 30000) throw new ApiError(413, "That skill file is larger than 30 KB. Import a smaller SKILL.md file.");
+    assertSkillMarkdownSize(markdown);
     if (!markdown.trim()) throw new ApiError(400, "The GitHub skill file is empty.");
     const findings = scanSkillMarkdown(markdown);
-    if (findings.length) throw new ApiError(422, "This skill contains unsafe instruction patterns (" + findings.join(", ") + "). Review and remove them before importing.");
+    const contentHash = await skillContentHash(markdown);
+    if (findings.length && body.confirm_warnings !== true) {
+      const fallbackName = source.path.split("/").slice(-2, -1)[0] || source.repo;
+      const parsed = skillFrontmatter(markdown, fallbackName);
+      return json({
+        status: "warning",
+        flags: findings,
+        confirmation_hash: contentHash,
+        skill: { name: parsed.name, description: parsed.description, source_url: source.source_url }
+      });
+    }
+    if (findings.length && String(body.confirmation_hash || "") !== contentHash) {
+      throw new ApiError(409, "The skill changed after review. Preview it again before confirming the import.");
+    }
     const fallbackName = source.path.split("/").slice(-2, -1)[0] || source.repo;
     const parsed = skillFrontmatter(markdown, fallbackName);
     const result = await dbRequest(env, auth, "megan_skills?on_conflict=user_id,source_url", {
       method: "POST",
       body: { user_id: auth.user.id, name: parsed.name, description: parsed.description,
-        source_url: source.source_url, skill_markdown: markdown.slice(0, 30000), enabled: true, updated_at: new Date().toISOString() },
+        source_url: source.source_url, skill_markdown: markdown, enabled: true, updated_at: new Date().toISOString() },
       prefer: "resolution=merge-duplicates,return=representation"
     });
     const saved = Array.isArray(result) ? result[0] : result;
@@ -2186,7 +2206,17 @@ async function accountApi(request, env) {
   if (!response.ok) throw new ApiError(502, "Supabase could not complete account deletion. Your account has not been confirmed deleted.");
   return json({ ok: true, deleted: true });
 }
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
+  if (url.pathname.startsWith("/api/agent/runs") ||
+      url.pathname.startsWith("/api/projects") ||
+      url.pathname.startsWith("/api/routines") ||
+      url.pathname === "/api/tools/approve" ||
+      url.pathname === "/api/tools/reject") {
+    return handleAgentApi(request, env, url, {
+      requireUser, dbRequest, listProviderRows, decryptSecret, validateProviderBaseUrl,
+      composioToolsForTask, composioRequest, safeComposioOutput, json, ApiError, ctx
+    });
+  }
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
@@ -2268,16 +2298,24 @@ async function serveAsset(request, env) {
   return new Response(body, { status: 200, headers });
 }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(request, env, url); }
+      try { return await api(request, env, url, ctx); }
       catch (error) { return failure(error); }
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: secureHeaders(new Headers()) });
     return serveAsset(request, env);
   },
-  async scheduled(_controller, env, ctx) {
+  async scheduled(controller, env, ctx) {
+    if (controller.cron === "*/15 * * * *") {
+      const deps = {
+        dbRequest, listProviderRows, decryptSecret, validateProviderBaseUrl,
+        composioToolsForTask, composioRequest, safeComposioOutput
+      };
+      ctx.waitUntil(runDueAgentRoutines(env, deps, ctx).catch((error) => console.error("Megan routine scheduler failed:", error)));
+      return;
+    }
     ctx.waitUntil(runExecutionScheduler(env).catch((error) => console.error("Megan execution scheduler failed:", error)));
   }
 };
