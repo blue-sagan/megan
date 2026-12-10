@@ -722,10 +722,24 @@ export async function runDueAgentRoutines(env, deps, ctx) {
     "content-type": "application/json"
   };
   const callService = async (path, init = {}) => {
-    const response = await fetch(env.SUPABASE_URL + "/rest/v1/" + path, { ...init, headers: { ...serviceHeaders, ...(init.headers || {}) }, redirect: "error" });
+    const response = await fetch(env.SUPABASE_URL + "/rest/v1/" + path, {
+      ...init,
+      headers: { ...serviceHeaders, ...(init.headers || {}) },
+      redirect: "error"
+    });
     const raw = await response.text();
     if (!response.ok) throw new Error("Routine scheduler storage rejected the operation (" + response.status + ").");
     return raw ? JSON.parse(raw) : null;
+  };
+  const dbRequest = async (_env, _auth, path, options = {}) => {
+    const headers = {};
+    if (options.prefer) headers.prefer = options.prefer;
+    if (options.body !== undefined) headers["content-type"] = "application/json";
+    return callService(path, {
+      method: options.method || "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    });
   };
   const routines = await callService("rpc/megan_claim_due_scheduled_routines", {
     method: "POST",
@@ -734,98 +748,118 @@ export async function runDueAgentRoutines(env, deps, ctx) {
   const outcomes = [];
   for (const routine of Array.isArray(routines) ? routines : []) {
     try {
-      const userAuth = { user: { id: routine.user_id } };
+      const auth = { user: { id: routine.user_id }, token: env.MEGAN_SUPABASE_SERVICE_ROLE_KEY };
       const projectRows = routine.project_id
-        ? await callService("projects?select=*&id=eq." + encodeURIComponent(routine.project_id) + "&user_id=eq." + encodeURIComponent(routine.user_id) + "&limit=1")
+        ? await dbRequest(env, auth, "projects?select=*&id=eq." + encodeURIComponent(routine.project_id) +
+          "&user_id=eq." + encodeURIComponent(routine.user_id) + "&limit=1")
         : [];
       const project = Array.isArray(projectRows) ? projectRows[0] || null : null;
-      const providers = await loadAgentProviders(env, userAuth, {
-        ...deps,
-        dbRequest: async (_env, _auth, path, options = {}) => {
-          const headers = { ...serviceHeaders };
-          if (options.prefer) headers.prefer = options.prefer;
-          if (options.body !== undefined) headers["content-type"] = "application/json";
-          const response = await fetch(env.SUPABASE_URL + "/rest/v1/" + path, {
-            method: options.method || "GET", headers,
-            body: options.body === undefined ? undefined : JSON.stringify(options.body),
-            redirect: "error"
-          });
-          const raw = await response.text();
-          if (!response.ok) throw new Error("Routine query failed (" + response.status + ").");
-          return raw ? JSON.parse(raw) : null;
+      const conversationRows = await dbRequest(env, auth, "megan_conversations?select=id", {
+        method: "POST",
+        body: {
+          user_id: routine.user_id,
+          title: ("Routine: " + routine.name).slice(0, 90),
+          project_id: routine.project_id || null
         },
+        prefer: "return=representation"
+      });
+      const conversationId = Array.isArray(conversationRows) ? conversationRows[0]?.id : null;
+      if (!conversationId) throw new Error("Routine conversation could not be created.");
+      await dbRequest(env, auth, "megan_messages", {
+        method: "POST",
+        body: [{
+          user_id: routine.user_id,
+          conversation_id: conversationId,
+          role: "user",
+          content: routine.prompt
+        }],
+        prefer: "return=minimal"
+      });
+
+      const serviceDeps = {
+        ...deps,
+        dbRequest,
         listProviderRows: async (_env, _auth, includeSecret) => {
           const fields = includeSecret
             ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until,last_verified_at,last_failure_at,priority_order"
             : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled";
-          return callService("megan_model_credentials?select=" + fields + "&user_id=eq." + encodeURIComponent(routine.user_id) + "&enabled=eq.true&order=created_at.asc&limit=500");
+          return callService("megan_model_credentials?select=" + fields +
+            "&user_id=eq." + encodeURIComponent(routine.user_id) + "&enabled=eq.true&order=created_at.asc&limit=500");
         }
-      });
-      const dbRequest = async (_env, _auth, path, options = {}) => {
-        const headers = { ...serviceHeaders };
-        if (options.prefer) headers.prefer = options.prefer;
-        if (options.body !== undefined) headers["content-type"] = "application/json";
-        const response = await fetch(env.SUPABASE_URL + "/rest/v1/" + path, {
-          method: options.method || "GET", headers,
-          body: options.body === undefined ? undefined : JSON.stringify(options.body),
-          redirect: "error"
-        });
-        const raw = await response.text();
-        if (!response.ok) throw new Error("Routine query failed (" + response.status + ").");
-        return raw ? JSON.parse(raw) : null;
       };
-      const auth = { user: { id: routine.user_id } };
+      const providers = await loadAgentProviders(env, auth, serviceDeps);
       const ctxProxy = { waitUntil: promise => ctx?.waitUntil?.(promise) };
       const adapter = createAgentAdapter({
-        env, auth, deps: { ...deps, dbRequest, listProviderRows: async () => providers },
-        ctx: ctxProxy, providers, project,
+        env,
+        auth,
+        deps: serviceDeps,
+        ctx: ctxProxy,
+        providers,
+        project,
         conversationId,
         goal: routine.prompt
       });
       const result = await runAgent({
         goal: routine.prompt,
         userId: routine.user_id,
+        conversationId,
         project,
         projectId: routine.project_id,
         adapter,
         onEvent: () => {}
       });
-      const conversation = await dbRequest(env, auth, "megan_conversations?select=id", {
+      const assistantText = result.status === "completed"
+        ? String(result.summary || "Routine completed.")
+        : result.status === "awaiting_approval"
+          ? "This routine is waiting for your approval before making a change."
+          : "This routine did not complete.";
+      await dbRequest(env, auth, "megan_messages", {
         method: "POST",
-        body: { user_id: routine.user_id, title: ("Routine: " + routine.name).slice(0, 90) },
-        prefer: "return=representation"
+        body: [{
+          user_id: routine.user_id,
+          conversation_id: conversationId,
+          role: "assistant",
+          content: assistantText,
+          model: "agentic-routine"
+        }],
+        prefer: "return=minimal"
       });
-      const conversationId = Array.isArray(conversation) ? conversation[0]?.id : null;
-      if (conversationId) {
-        await dbRequest(env, auth, "megan_messages", {
-          method: "POST",
-          body: [
-            { user_id: routine.user_id, conversation_id: conversationId, role: "user", content: routine.prompt },
-            { user_id: routine.user_id, conversation_id: conversationId, role: "assistant", content: String(result.summary || "Routine completed."), model: "agentic-routine" }
-          ],
-          prefer: "return=minimal"
-        });
+      if (result.status === "completed") {
+        await extractAndSaveMemories(env, auth, serviceDeps, { id: result.runId }, routine.prompt, result.summary, adapter, project?.id || null);
       }
       const next = getNextCronOccurrence(routine.cron_expr, routine.timezone || "UTC", new Date());
-      await callService("scheduled_routines?id=eq." + encodeURIComponent(routine.id) + "&user_id=eq." + encodeURIComponent(routine.user_id), {
-        method: "PATCH",
-        body: JSON.stringify({ last_run_at: new Date().toISOString(), last_status: result.status, next_run_at: next.toISOString(), locked_until: null, updated_at: new Date().toISOString() })
-      });
-      outcomes.push({ routineId: routine.id, status: result.status });
+      await callService("scheduled_routines?id=eq." + encodeURIComponent(routine.id) +
+        "&user_id=eq." + encodeURIComponent(routine.user_id), {
+          method: "PATCH",
+          body: JSON.stringify({
+            last_run_at: new Date().toISOString(),
+            last_status: result.status,
+            next_run_at: next.toISOString(),
+            locked_until: null,
+            updated_at: new Date().toISOString()
+          })
+        });
+      outcomes.push({ routineId: routine.id, status: result.status, conversationId });
     } catch (error) {
       try {
         const next = getNextCronOccurrence(routine.cron_expr, routine.timezone || "UTC", new Date());
-        await callService("scheduled_routines?id=eq." + encodeURIComponent(routine.id) + "&user_id=eq." + encodeURIComponent(routine.user_id), {
-          method: "PATCH",
-          body: JSON.stringify({ last_run_at: new Date().toISOString(), last_status: "failed", next_run_at: next.toISOString(), locked_until: null, updated_at: new Date().toISOString() })
-        });
+        await callService("scheduled_routines?id=eq." + encodeURIComponent(routine.id) +
+          "&user_id=eq." + encodeURIComponent(routine.user_id), {
+            method: "PATCH",
+            body: JSON.stringify({
+              last_run_at: new Date().toISOString(),
+              last_status: "failed",
+              next_run_at: next.toISOString(),
+              locked_until: null,
+              updated_at: new Date().toISOString()
+            })
+          });
       } catch { /* Keep the failure isolated to this routine. */ }
       outcomes.push({ routineId: routine.id, status: "failed", error: String(error?.message || "Routine failed.").slice(0, 1000) });
     }
   }
   return { skipped: false, processed: outcomes.length, outcomes };
 }
-
 export async function handleAgentApi(request, env, url, deps) {
   const auth = await deps.requireUser(request, env);
   if (url.pathname.startsWith("/api/projects")) return handleProjects(request, env, auth, deps, url);
