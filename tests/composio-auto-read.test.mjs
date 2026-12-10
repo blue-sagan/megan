@@ -292,6 +292,14 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
       if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session" && method === "GET") {
         return new Response(JSON.stringify({ session_id: "trs_existing_session", config: { user_id: USER_ID } }), { status: 200 });
       }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/toolkits" && method === "GET") {
+        assert.equal(url.searchParams.get("is_connected"), "true");
+        return new Response(JSON.stringify({ items: [{
+          slug: "googlecalendar",
+          name: "Google Calendar",
+          connected_account: { id: "ca_team_calendar", alias: "Team Calendar", is_default: true }
+        }] }), { status: 200 });
+      }
       if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/search" && method === "POST") {
         const payload = JSON.parse(init.body);
         const query = String(payload.queries?.[0]?.use_case || "");
