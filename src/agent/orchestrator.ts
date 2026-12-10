@@ -28,7 +28,7 @@ function safeTelemetry(value, depth = 0) {
 
 export function classifyToolMutability(actionName, description = "") {
   const action = String(actionName || "").toUpperCase();
-  const text = action + " " + String(description || "").toUpperCase();
+  const text = (action + " " + String(description || "").toUpperCase()).replace(/[^A-Z0-9]+/g, " ");
   if (/\b(SEND|CREATE|UPDATE|DELETE|POST|PATCH|PUT|WRITE|MODIFY|EXECUTE|UPLOAD|MOVE|REMOVE|INVITE|SHARE|PUBLISH|ARCHIVE|TRASH|REPLY|FORWARD|DRAFT|LABEL|MARK|CLOSE|RESOLVE|CANCEL|APPROVE|SUBMIT|SCHEDULE|WEBHOOK)\b/.test(text)) return "write";
   if (/\b(GET|LIST|SEARCH|FIND|FETCH|READ|RETRIEVE|LOOKUP|QUERY|CHECK|VIEW|DESCRIBE|DOWNLOAD|WHOAMI)\b/.test(text)) return "read";
   return "write";
