@@ -31,8 +31,8 @@ async function consumeSse(response, onEvent, signal) {
   const abortPromise = signal ? new Promise((_, reject) => {
     abortHandler = () => {
       const reason = signal.reason || new DOMException("Aborted", "AbortError");
-      Promise.resolve(reader.cancel(reason)).catch(() => {});
       reject(reason);
+      Promise.resolve(reader.cancel(reason)).catch(() => {});
     };
     if (signal.aborted) abortHandler();
     else signal.addEventListener("abort", abortHandler, { once: true });
