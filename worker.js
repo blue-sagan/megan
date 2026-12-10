@@ -909,12 +909,6 @@ async function hydrateComposioToolSchema(env, session, schema) {
 
 async function loadComposioConnectedAccounts(env, context) {
   if (!context.includeAccountSelection || context.accountsLoaded) return;
-  const missingAccounts = [...context.connectedToolkits].some((toolkit) =>
-    !(context.accountsByToolkit.get(toolkit) || []).length);
-  if (!missingAccounts) {
-    context.accountsLoaded = true;
-    return;
-  }
   context.accountsLoaded = true;
   try {
     const result = await composioRequest(env, "GET",
