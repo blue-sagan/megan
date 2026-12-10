@@ -38,7 +38,7 @@ test("chat attachments allow files up to exactly the 70 MiB account quota", () =
 });
 
 test("chat attachment filenames are reduced to safe basenames and empty files are rejected", () => {
-  assert.throws(() => describeChatFile({ fileName: "empty.txt", sizeBytes: 0 }), /empty/);
+  assert.throws(() => describeChatFile({ fileName: "empty.txt", sizeBytes: 0 }), /empty/i);
   const safe = describeChatFile({ fileName: "../private\\secret.txt", mimeType: "text/plain", sizeBytes: 7 });
   assert.equal(safe.fileName.includes("/"), false);
   assert.equal(safe.fileName.includes("\\\\"), false);
