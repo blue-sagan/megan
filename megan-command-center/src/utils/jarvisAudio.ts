@@ -1,4 +1,4 @@
-import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice } from "./jarvisVoiceProfile.js";
+import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from "./jarvisVoiceProfile.js";
 
 export type VoiceEngineStatus = "idle" | "loading" | "ready" | "fallback" | "error";
 
@@ -206,7 +206,7 @@ class JarvisAudioEngine {
     this.setStatus("idle");
   }
 
-  public speak(text: string, onDone?: () => void, voice = DEFAULT_JARVIS_VOICE) {
+  public speak(text: string, onDone?: () => void, voice: KokoroBritishVoiceId = DEFAULT_JARVIS_VOICE) {
     if (this.muted || typeof window === "undefined") {
       onDone?.();
       return;
