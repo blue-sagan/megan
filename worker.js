@@ -3,6 +3,7 @@ import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { createAgentRunSseResponse } from "./src/agent/runApi.js";
 import { resolveProviderCandidates, executeWithFallback, scheduleUsageLog } from "./src/routing/executor.js";
 import { validateExecutionPlan, requiresToolApproval, classifyToolMutability, runPlanActObserveVerify } from "./src/agent/orchestrator.js";
+import { mapComposioPolicyToAgentPolicy } from "./src/agent/policies.js";
 import { runDueRoutines } from "./src/cron/scheduler.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
@@ -1902,6 +1903,16 @@ async function composioApi(request, env, url) {
     const rows = await dbRequest(env, auth, "megan_composio_policies?on_conflict=user_id,toolkit_slug", {
       method: "POST", body: { user_id: auth.user.id, toolkit_slug: toolkit, policy, updated_at: new Date().toISOString() },
       prefer: "resolution=merge-duplicates,return=representation"
+    });
+    await dbRequest(env, auth, "app_action_policies?on_conflict=user_id,app_slug", {
+      method: "POST",
+      body: {
+        user_id: auth.user.id,
+        app_slug: toolkit,
+        policy_mode: mapComposioPolicyToAgentPolicy(policy),
+        updated_at: new Date().toISOString()
+      },
+      prefer: "resolution=merge-duplicates,return=minimal"
     });
     return json({ ok: true, data: Array.isArray(rows) ? rows[0] : { toolkit_slug: toolkit, policy } });
   }
