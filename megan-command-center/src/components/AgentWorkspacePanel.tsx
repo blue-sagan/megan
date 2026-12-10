@@ -27,11 +27,12 @@ type WorkspaceProps = {
   view: "projects" | "routines";
   projects: AgentProject[];
   routines: AgentRoutine[];
+  skills: Array<{id:string;name:string;enabled:boolean}>;
   busy: boolean;
   selectedProjectId?: string | null;
   onSelectProject?: (id:string|null)=>void;
-  onCreateProject: (input: {name:string;goal_summary:string;autonomy_mode:AgentProject["autonomy_mode"]}) => Promise<void>;
-  onUpdateProject: (id:string, patch:Partial<Pick<AgentProject,"name"|"goal_summary"|"autonomy_mode">>) => Promise<void>;
+  onCreateProject: (input: {name:string;goal_summary:string;autonomy_mode:AgentProject["autonomy_mode"];active_skill_ids:string[]}) => Promise<void>;
+  onUpdateProject: (id:string, patch:Partial<Pick<AgentProject,"name"|"goal_summary"|"autonomy_mode"|"active_skill_ids">>) => Promise<void>;
   onDeleteProject: (id:string) => Promise<void>;
   onCreateRoutine: (input: {name:string;project_id:string|null;cron_expr:string;timezone:string;prompt:string}) => Promise<void>;
   onUpdateRoutine: (id:string, patch:Partial<Pick<AgentRoutine,"is_enabled"|"cron_expr"|"timezone"|"prompt"|"name">>) => Promise<void>;
@@ -42,10 +43,11 @@ const field = "w-full rounded-lg border border-sky-400/20 bg-slate-950/70 px-3 p
 const label = "block space-y-1.5 text-[10px] font-mono text-slate-400";
 
 export function AgentWorkspacePanel(props: WorkspaceProps) {
-  const { view, projects, routines, busy, selectedProjectId = null, onSelectProject = () => {}, onCreateProject, onUpdateProject, onDeleteProject, onCreateRoutine, onUpdateRoutine, onDeleteRoutine } = props;
+  const { view, projects, routines, skills, busy, selectedProjectId = null, onSelectProject = () => {}, onCreateProject, onUpdateProject, onDeleteProject, onCreateRoutine, onUpdateRoutine, onDeleteRoutine } = props;
   const [projectName, setProjectName] = useState("");
   const [projectGoal, setProjectGoal] = useState("");
   const [projectMode, setProjectMode] = useState<AgentProject["autonomy_mode"]>("copilot");
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   const [routineName, setRoutineName] = useState("");
   const [routinePrompt, setRoutinePrompt] = useState("");
   const [routineCron, setRoutineCron] = useState("0 9 * * 1-5");
@@ -58,10 +60,11 @@ export function AgentWorkspacePanel(props: WorkspaceProps) {
     if (!projectName.trim()) return;
     setNotice("");
     try {
-      await onCreateProject({ name: projectName.trim(), goal_summary: projectGoal.trim(), autonomy_mode: projectMode });
+      await onCreateProject({ name: projectName.trim(), goal_summary: projectGoal.trim(), autonomy_mode: projectMode, active_skill_ids: selectedSkillIds });
       setProjectName("");
       setProjectGoal("");
       setProjectMode("copilot");
+      setSelectedSkillIds([]);
       setNotice("Project workspace created.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Project could not be created.");
@@ -108,6 +111,15 @@ export function AgentWorkspacePanel(props: WorkspaceProps) {
               <label className={label}>PROJECT NAME<input className={field} value={projectName} onChange={event=>setProjectName(event.target.value)} maxLength={160} required placeholder="e.g. Megan mobile companion"/></label>
               <label className={label}>MISSION / GOAL<textarea className={field} value={projectGoal} onChange={event=>setProjectGoal(event.target.value)} maxLength={12000} rows={4} placeholder="What outcome should this project achieve?"/></label>
               <label className={label}>AUTONOMY MODE<select className={field} value={projectMode} onChange={event=>setProjectMode(event.target.value as AgentProject["autonomy_mode"])}><option value="advisor">Advisor · recommendations only</option><option value="copilot">Copilot · approval before changes</option><option value="autopilot">Autopilot · follows app policies</option></select></label>
+              {skills.filter(skill=>skill.enabled).length>0&&<fieldset className="space-y-1.5 rounded-lg border border-sky-400/15 bg-slate-950/45 p-2.5">
+                <legend className="px-1 font-mono text-[9px] text-cyan-200">PROJECT SKILLS · OPTIONAL</legend>
+                <div className="max-h-32 space-y-1 overflow-y-auto hud-scroll">
+                  {skills.filter(skill=>skill.enabled).map(skill=><label key={skill.id} className="flex items-center gap-2 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={selectedSkillIds.includes(skill.id)} onChange={event=>setSelectedSkillIds(current=>event.target.checked?[...current,skill.id].slice(0,100):current.filter(id=>id!==skill.id))}/>
+                    <span className="truncate">{skill.name}</span>
+                  </label>)}
+                </div>
+              </fieldset>}
               <p className="flex items-start gap-2 text-[9px] leading-relaxed text-slate-500"><ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-cyan-300"/>Autopilot still obeys each connected app policy. Write actions stay approval-gated unless that app is explicitly set to automatic.</p>
               <button disabled={busy||!projectName.trim()} className="w-full rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-3 py-2 text-[10px] font-semibold text-cyan-100 disabled:opacity-40">{busy?"SAVING…":"CREATE PROJECT"}</button>
             </form>
@@ -121,10 +133,22 @@ export function AgentWorkspacePanel(props: WorkspaceProps) {
                       <button type="button" onClick={()=>{if(window.confirm("Delete this project? Conversations and memories will be kept but detached from it."))void onDeleteProject(project.id).catch(error=>setNotice(error instanceof Error?error.message:"Project deletion failed."));}} title="Delete project" className="rounded border border-rose-400/20 p-1.5 text-rose-300"><Trash2 className="h-3.5 w-3.5"/></button>
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sky-400/10 pt-2">
-                    <span className="font-mono text-[9px] text-slate-500">UPDATED {new Date(project.updated_at).toLocaleDateString()}</span>
-                    <label className="flex items-center gap-2 font-mono text-[9px] text-slate-400">AUTONOMY<select aria-label={"Autonomy mode for "+project.name} className="rounded border border-sky-400/20 bg-slate-900 px-2 py-1 text-[10px] text-cyan-100" value={project.autonomy_mode} onChange={event=>void onUpdateProject(project.id,{autonomy_mode:event.target.value as AgentProject["autonomy_mode"]}).catch(error=>setNotice(error instanceof Error?error.message:"Could not update project."))}><option value="advisor">Advisor</option><option value="copilot">Copilot</option><option value="autopilot">Autopilot</option></select></label>
-                  </div>
+                  <details className="mt-3 border-t border-sky-400/10 pt-2">
+                    <summary className="cursor-pointer font-mono text-[9px] text-cyan-200">PROJECT SETTINGS · {(project.active_skill_ids||[]).length} SKILLS</summary>
+                    <div className="mt-2 grid gap-1 sm:grid-cols-2">
+                      {skills.filter(skill=>skill.enabled).map(skill=><label key={skill.id} className="flex items-center gap-2 text-[10px] text-slate-300">
+                        <input type="checkbox" checked={(project.active_skill_ids||[]).includes(skill.id)} onChange={event=>{
+                          const nextIds=event.target.checked?[...(project.active_skill_ids||[]),skill.id].slice(0,100):(project.active_skill_ids||[]).filter(id=>id!==skill.id);
+                          void onUpdateProject(project.id,{active_skill_ids:nextIds}).catch(error=>setNotice(error instanceof Error?error.message:"Could not update project skills."));
+                        }}/>
+                        <span className="truncate">{skill.name}</span>
+                      </label>)}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] text-slate-500">UPDATED {new Date(project.updated_at).toLocaleDateString()}</span>
+                      <label className="flex items-center gap-2 font-mono text-[9px] text-slate-400">AUTONOMY<select aria-label={"Autonomy mode for "+project.name} className="rounded border border-sky-400/20 bg-slate-900 px-2 py-1 text-[10px] text-cyan-100" value={project.autonomy_mode} onChange={event=>void onUpdateProject(project.id,{autonomy_mode:event.target.value as AgentProject["autonomy_mode"]}).catch(error=>setNotice(error instanceof Error?error.message:"Could not update project."))}><option value="advisor">Advisor</option><option value="copilot">Copilot</option><option value="autopilot">Autopilot</option></select></label>
+                    </div>
+                  </details>
                 </article>
               )) : <div className="rounded-xl border border-dashed border-sky-400/20 p-8 text-center"><FolderKanban className="mx-auto h-7 w-7 text-slate-600"/><p className="mt-2 text-xs text-slate-300">No projects yet.</p><p className="mt-1 text-[10px] text-slate-500">Create a project to group conversations, memories and agent runs under one mission.</p></div>}
             </div>
