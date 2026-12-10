@@ -757,18 +757,20 @@ async function chatApi(request, env) {
       model = preferred.model;
       profile = preferred.profile;
     }
-    if (!selected) selected = rows.find((row) => row.model_profiles && row.model_profiles[desiredProfile]);
-    if (!selected && desiredProfile === "vision") {
-      throw new ApiError(400, "Connect a vision-capable model in Model settings before sending image tasks.");
+    if (!selected) {
+      selected = rows.find((row) => row.model_profiles && row.model_profiles[desiredProfile]);
+      if (!selected && desiredProfile === "vision") {
+        throw new ApiError(400, "Connect a vision-capable model in Model settings before sending image tasks.");
+      }
+      if (!selected) selected = rows.find((row) => row.model_profiles && row.model_profiles.fast) ||
+        rows.find((row) => row.model_profiles && Object.keys(row.model_profiles).length);
+      profile = selected && selected.model_profiles && selected.model_profiles[desiredProfile]
+        ? desiredProfile
+        : selected && selected.model_profiles && selected.model_profiles.fast
+          ? "fast"
+          : selected ? Object.keys(selected.model_profiles || {})[0] : desiredProfile;
+      model = selected && (selected.model_profiles || {})[profile];
     }
-    if (!selected) selected = rows.find((row) => row.model_profiles && row.model_profiles.fast) ||
-      rows.find((row) => row.model_profiles && Object.keys(row.model_profiles).length);
-    profile = selected && selected.model_profiles && selected.model_profiles[desiredProfile]
-      ? desiredProfile
-      : selected && selected.model_profiles && selected.model_profiles.fast
-        ? "fast"
-        : selected ? Object.keys(selected.model_profiles || {})[0] : desiredProfile;
-    model = selected && (selected.model_profiles || {})[profile];
   }
   if (!selected || !model) throw new ApiError(400, "No connected provider has a model assigned for this task. Configure its model profile in Model settings.");
   const apiKey = await decryptSecret(selected.encrypted_secret, env);
