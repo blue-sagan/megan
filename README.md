@@ -96,6 +96,10 @@ npx wrangler deploy
 
 Deploy only to Cloudflare Workers. Do not use Netlify.
 
-## Open-source voice engines
+## Megan's neural JARVIS-style voice
 
-Megan can connect to a self-hosted TTS engine that implements the OpenAI-compatible `POST /audio/speech` endpoint. Kokoro is the recommended default (Apache-2.0 model weights); Piper is supported through compatible wrappers, with individual voice licences checked separately; OpenVoice V2 is MIT-licensed and can be served behind a compatible adapter. Configure the HTTPS endpoint, model ID, voice ID and API key in Model settings. Keys are encrypted server-side. XTTS-v2 is not offered as a default commercial engine because its model weights use the non-commercial Coqui Public Model License.
+The command centre uses **Kokoro 82M** through the Apache-2.0 `kokoro-js` runtime. Its default profile is **George (British English, `bm_george`)**, delivered at a measured pace. Users can switch among the supported British English voices from the command bar; each signed-in account's choice is saved separately on that device.
+
+Speech synthesis runs in a dedicated browser worker, not on the UI thread. The quantized model is downloaded on first use and then reused from the browser's model cache. No speech-provider API key is required and Megan does not upload chat text to a separate TTS vendor for this voice. If the model cannot load or browser audio is blocked, Megan falls back to an installed British English browser voice. The voice is an original synthetic assistant profile inspired by a composed, precise, cinematic computer-assistant style; it is not a copy of a film actor's voice performance.
+
+For deployments that need a centrally hosted alternative, Megan can also connect to a self-hosted OpenAI-compatible `POST /audio/speech` engine. Piper can be served through compatible wrappers, with individual voice licences checked separately; OpenVoice V2 can be served behind a compatible adapter. XTTS-v2 is not offered as a default commercial engine because its model weights use the non-commercial Coqui Public Model License.
