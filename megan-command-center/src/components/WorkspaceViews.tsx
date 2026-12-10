@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CalendarClock, Check, Clock3, FolderKanban, Play, Plus, Trash2, Video } from "lucide-react";
-import type { AgentRunSummary, Project, ScheduledRoutine } from "../types/workspace";
+import { CalendarClock, Clock3, FolderKanban, Play, Plus, Trash2, Video } from "lucide-react";
+import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine } from "../types/workspace";
 
 type ProjectDraft = { name: string; goal_summary: string; autonomy_mode: Project["autonomy_mode"] };
 type RoutineDraft = { name: string; cron_expr: string; timezone: string; prompt: string; project_id: string | null };
@@ -86,7 +86,7 @@ export function ProjectsWorkspace({
     setApprovalBusy(true);
     setRunError("");
     try {
-      const result = await onResolveApproval(id, decision);
+      await onResolveApproval(id, decision);
       setPendingApproval(null);
       if (decision === "approve" && runId) {
         setRunStatus("resuming");
