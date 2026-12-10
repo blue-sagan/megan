@@ -311,7 +311,7 @@ function safeProvider(row) {
     cooldown_until: row.cooldown_until || null
   };
 }
-async function listProviderRows(env, auth, includeSecret = false) {
+async function listProviderRows(env, auth, includeSecret = false, includeDisabled = false) {
   const fields = includeSecret
     ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,is_enabled,priority_order,last_verified_at,last_used_at,failure_count,failure_window_started_at,cooldown_until,created_at"
     : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,is_enabled,priority_order,last_verified_at,last_used_at,failure_count,failure_window_started_at,cooldown_until,created_at";
@@ -319,7 +319,8 @@ async function listProviderRows(env, auth, includeSecret = false) {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const path = "megan_model_credentials?select=" + fields + "&user_id=eq." + encodeURIComponent(auth.user.id) +
-      "&enabled=eq.true&order=created_at.asc&limit=" + pageSize + "&offset=" + offset;
+      (includeDisabled ? "" : "&enabled=eq.true") +
+      "&order=priority_order.asc,created_at.asc&limit=" + pageSize + "&offset=" + offset;
     const page = await dbRequest(env, auth, path);
     if (!Array.isArray(page) || page.length === 0) break;
     rows.push(...page);
@@ -594,7 +595,7 @@ async function providerApi(request, env, url) {
   if (lifecycleMatch && request.method === "POST") {
     const providerId = lifecycleMatch[1];
     const action = lifecycleMatch[2];
-    const rows = await listProviderRows(env, auth, true);
+    const rows = await listProviderRows(env, auth, true, true);
     const row = rows.find(item => item.provider === providerId);
     if (!row) throw new ApiError(404, "AI provider not found in this account.");
     if (action === "test") {
@@ -656,7 +657,7 @@ async function providerApi(request, env, url) {
     return json({ ok: true, provider: safeProvider(rows[0]) });
   }
   if (url.pathname === "/api/providers" && request.method === "GET") {
-    const rows = await listProviderRows(env, auth);
+    const rows = await listProviderRows(env, auth, false, true);
     return json({ data: rows.map(safeProvider) });
   }
   if (url.pathname === "/api/providers/discover" && request.method === "POST") return json({ data: await discoverModels(await request.json()) });
