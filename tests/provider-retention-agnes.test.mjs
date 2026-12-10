@@ -30,7 +30,7 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
       assert.equal(saved.external_job_id, "agnes-123");
       return new Response(JSON.stringify([{ id: "agnes-job-123" }]), { status: 201 });
     }
-    if (url.pathname === "/rest/v1/video_jobs" && !init.method) {
+    if (url.pathname === "/rest/v1/video_jobs" && (init.method || "GET") === "GET") {
       assert.match(url.search, /user_id=eq\.user-123/);
       assert.match(url.search, /external_job_id=eq\.agnes-123/);
       return new Response(JSON.stringify([{
