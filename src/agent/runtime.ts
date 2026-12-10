@@ -155,14 +155,14 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     ? Math.max(0, tokenBudget.remainingAtStart - tokenBudget.usedInRun)
     : null;
   const promptEstimate = Math.max(1, Math.ceil(new TextEncoder().encode(JSON.stringify(messages)).byteLength / 3.2));
-  if (tokenBudgetRemaining !== null && tokenBudgetRemaining <= promptEstimate) {
+  if (tokenBudgetRemaining !== null && tokenBudgetRemaining <= promptEstimate + 64) {
     const message = "Your monthly token budget has been reached. Increase or clear the budget in Model settings before continuing this autonomous run.";
     if (deps.ApiError) throw new deps.ApiError(429, message);
     throw new Error(message);
   }
   const maxOutputTokens = tokenBudgetRemaining === null
     ? 2048
-    : Math.max(1, Math.min(2048, tokenBudgetRemaining - promptEstimate));
+    : Math.max(64, Math.min(2048, tokenBudgetRemaining - promptEstimate));
   const allProviders = context.providers || (context.providers = await loadAgentProviders(env, auth, deps));
   let candidates = eligibleProviderCandidates(allProviders, profile);
   let fallbackReason = null;
