@@ -1107,8 +1107,40 @@ function App() {
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
+      <nav aria-label="Megan workspace views" className="flex items-center gap-1 overflow-x-auto rounded-xl border border-sky-400/10 bg-slate-950/55 p-1.5 hud-scroll">
+        {([
+          {id:'companion',label:'COMPANION'},
+          {id:'projects',label:'PROJECTS'},
+          {id:'routines',label:'ROUTINES'},
+          {id:'skills',label:'SKILLS'},
+          {id:'video',label:'VIDEO STUDIO'},
+          {id:'models',label:'MODEL SETTINGS'},
+          {id:'memory',label:'MEMORY'},
+          {id:'apps',label:'APP CONNECTIONS'}
+        ] as const).map(item=><button key={item.id} type="button" onClick={()=>{
+          setWorkspaceView(item.id);
+          if(item.id==='skills')setRightRailTab('SETUP');
+          if(item.id==='models')setRightRailTab('MODELS');
+          if(item.id==='memory')setRightRailTab('MEMORY');
+          if(item.id==='apps')setRightRailTab('OPS');
+        }} aria-current={workspaceView===item.id?'page':undefined} className={`shrink-0 rounded-lg border px-3 py-2 font-mono text-[9px] font-semibold tracking-wide transition ${workspaceView===item.id?'border-cyan-300/40 bg-cyan-500/15 text-cyan-100':'border-transparent text-slate-400 hover:border-sky-400/20 hover:text-sky-100'}`}>{item.label}</button>)}
+      </nav>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+        {(workspaceView === 'projects' || workspaceView === 'routines') ? (
+          <AgentWorkspacePanel
+            view={workspaceView}
+            projects={projects}
+            routines={routines}
+            busy={workspaceBusy}
+            onCreateProject={createProject}
+            onUpdateProject={updateProject}
+            onDeleteProject={deleteProject}
+            onCreateRoutine={createRoutine}
+            onUpdateRoutine={updateRoutine}
+            onDeleteRoutine={deleteRoutine}
+          />
+        ) : (
         <div className="flex flex-col gap-3 min-h-0">
           {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
           {(isOffline||offlineQueue.length>0)&&<div role="status" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">{isOffline?'Offline mode · cached conversations and memories are available locally. Avoid shared devices; sign-out clears this browser cache.':'Connection restored · '+offlineQueue.length+' queued message(s) waiting to send.'}</div>}
@@ -1150,6 +1182,7 @@ function App() {
             </label>
           </div>
         </div>
+        )}
         <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
