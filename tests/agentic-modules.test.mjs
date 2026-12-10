@@ -120,6 +120,34 @@ test("orchestrator reflects once and retries a failed step with a repaired step"
   assert.equal(result.status, "completed");
 });
 
+test("self-repaired tool actions pass through HITL approval before execution", async () => {
+  const attempts = [];
+  const persistedRuns = [];
+  const events = [];
+  const result = await runPlanActObserveVerify({
+    goal: "Send a client update",
+    plan: { steps: [{ id: "step-1", title: "Prepare a draft", assignedProfile: "fast" }] },
+    executeStep: async (step) => {
+      attempts.push(step.id);
+      return attempts.length === 1 ? { ok: false, error: "The draft needs a connected-app action." } : { ok: true, data: "sent" };
+    },
+    reflectStep: async () => ({
+      action: "retry",
+      step: { id: "repaired-send", title: "Send the update", assignedProfile: "fast",
+        toolHint: "gmail_send_email", toolArguments: { to: "client@example.com" } }
+    }),
+    approvalForStep: async (step) => step.toolHint
+      ? { required: true, pendingCall: { id: "pending-send", action_name: step.toolHint } }
+      : { required: false },
+    persistRun: async (patch) => persistedRuns.push(patch),
+    emit: (event) => events.push(event)
+  });
+  assert.equal(result.status, "awaiting_approval");
+  assert.deepEqual(attempts, ["step-1"]);
+  assert.ok(persistedRuns.some(patch => patch.plan_json?.steps?.[0]?.toolHint === "gmail_send_email"));
+  assert.ok(events.some(event => event.type === "tool_approval_required" && event.repaired === true));
+});
+
 test("orchestrator emits a durable event for every step and returns an eight-step bounded summary", async () => {
   const emitted = [];
   const result = await runPlanActObserveVerify({
