@@ -508,7 +508,17 @@ function App() {
   },[isListening,startListening]);
 
   const selectFiles = useCallback(async (fileList: FileList) => {
-    const incoming = Array.from(fileList);
+    const requested = Array.from(fileList);
+    const remainingSlots = Math.max(0, 20 - pendingFiles.length);
+    const incoming = requested.slice(0, remainingSlots);
+    if (incoming.length < requested.length) {
+      setMessages(previous => [...previous, {
+        id: 'file-count-' + Date.now(),
+        sender: 'SYSTEM',
+        timestamp: nowTime(),
+        content: 'A chat message can include up to 20 files. Remove a pending file to add another.'
+      }]);
+    }
     const pendingBytes = pendingFiles.reduce((total, item) => total + item.file.size, 0);
     let remaining = Math.max(0, storageUsage.available_bytes - pendingBytes);
     const accepted: PendingChatFile[] = [];
