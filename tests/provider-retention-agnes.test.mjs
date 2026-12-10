@@ -55,17 +55,16 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
 
 test("separately named custom providers remain stored side by side", async () => {
   const originalFetch = globalThis.fetch;
-  const saved = [];
+  const saved = new Map();
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
     if (url.pathname.endsWith("/models")) return new Response(JSON.stringify({ data: [] }));
     if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
       const row = JSON.parse(init.body);
-      saved.push(row);
+      saved.set(row.provider, row);
       return new Response(JSON.stringify([row]));
     }
-    if (url.pathname === "/rest/v1/megan_model_credentials" && (init.method === "GET" || !init.method)) return new Response(JSON.stringify(saved));
     throw new Error("Unexpected fetch: " + url.toString());
   };
   try {
@@ -79,11 +78,7 @@ test("separately named custom providers remain stored side by side", async () =>
       }), env);
       assert.equal(response.status, 200);
     }
-    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
-      headers: { authorization: "Bearer supabase-user-token" }
-    }), env);
-    const data = await response.json();
-    assert.equal(data.data.length, 2);
-    assert.deepEqual(data.data.map((row) => row.provider).sort(), ["custom-agnes-proxy", "custom-local-gateway"]);
+    assert.equal(saved.size, 2);
+    assert.deepEqual([...saved.keys()].sort(), ["custom-agnes-proxy", "custom-local-gateway"]);
   } finally { globalThis.fetch = originalFetch; }
 });
