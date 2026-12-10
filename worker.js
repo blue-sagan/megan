@@ -971,25 +971,40 @@ async function threadsApi(request, env, url) {
     const [rows, files] = await Promise.all([
       dbRequest(env, auth, "megan_messages?select=id,role,content,model,created_at&conversation_id=eq." +
         encodeURIComponent(conversationId) + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&order=created_at.asc&limit=200"),
-      dbRequest(env, auth, "megan_chat_files?select=id,file_name,mime_type,size_bytes,message_id&conversation_id=eq." +
+      dbRequest(env, auth, "megan_chat_files?select=id,file_name,mime_type,size_bytes,message_id,created_at&conversation_id=eq." +
         encodeURIComponent(conversationId) + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.ready&order=created_at.asc&limit=100")
     ]);
     const byMessage = new Map();
+    const unlinkedMessages = [];
     for (const file of files || []) {
-      if (!file.message_id) continue;
-      const list = byMessage.get(file.message_id) || [];
-      list.push({
+      const attachment = {
         id: file.id,
         fileName: file.file_name,
         mimeType: file.mime_type,
         sizeBytes: Number(file.size_bytes)
-      });
+      };
+      if (!file.message_id) {
+        unlinkedMessages.push({
+          id: "attachment-" + file.id,
+          role: "user",
+          content: "File uploaded: " + file.file_name,
+          model: null,
+          created_at: file.created_at,
+          attachments: [attachment]
+        });
+        continue;
+      }
+      const list = byMessage.get(file.message_id) || [];
+      list.push(attachment);
       byMessage.set(file.message_id, list);
     }
-    return json({ data: (rows || []).map((message) => ({
+    const messages = (rows || []).map((message) => ({
       ...message,
       attachments: byMessage.get(message.id) || []
-    })) });
+    })).concat(unlinkedMessages).sort((left, right) =>
+      new Date(left.created_at).getTime() - new Date(right.created_at).getTime()
+    );
+    return json({ data: messages });
   }
   throw new ApiError(404, "Conversation route not found.");
 }
