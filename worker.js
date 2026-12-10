@@ -2769,10 +2769,13 @@ async function approveAgentToolCall(request, env, auth) {
   }
 
   if (decision === "reject") {
-    await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
-      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending", {
-        method: "PATCH", body: { status: "rejected", updated_at: new Date().toISOString() }, prefer: "return=minimal"
+    const rejected = await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending&select=id", {
+        method: "PATCH", body: { status: "rejected", updated_at: new Date().toISOString() }, prefer: "return=representation"
       });
+    if (!Array.isArray(rejected) || rejected.length !== 1) {
+      throw new ApiError(409, "This tool approval was already claimed by another request.");
+    }
     if (pending.run_id) {
       await serviceDbRequest(env, "agent_runs?id=eq." + encodeURIComponent(pending.run_id) +
         "&user_id=eq." + encodeURIComponent(auth.user.id), {
@@ -2794,6 +2797,18 @@ async function approveAgentToolCall(request, env, auth) {
     throw new ApiError(409, "The approved action is no longer available on an active connected account. Reconnect the app and create a new request.");
   }
 
+  // Atomically claim the pending call before performing the external side effect.
+  // Only one request can transition pending -> approved.
+  const claimed = await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+    "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending&select=id", {
+      method: "PATCH",
+      body: { status: "approved", updated_at: new Date().toISOString() },
+      prefer: "return=representation"
+    });
+  if (!Array.isArray(claimed) || claimed.length !== 1) {
+    throw new ApiError(409, "This tool approval was already claimed by another request.");
+  }
+
   let execution;
   try {
     execution = await composioRequest(env, "POST",
@@ -2801,6 +2816,7 @@ async function approveAgentToolCall(request, env, auth) {
         tool_slug: pending.action_name,
         arguments: pending.arguments_json || {}
       });
+    if (execution?.error) throw new Error("Composio reported a failed action.");
   } catch {
     // Do not automatically replay a write after an uncertain remote response.
     await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
@@ -2811,15 +2827,10 @@ async function approveAgentToolCall(request, env, auth) {
       }).catch(() => {});
     throw new ApiError(502, "The connected-app action failed or returned an uncertain result. Megan will not replay it automatically.");
   }
-  if (execution?.error) throw new ApiError(502, "Composio reported that the approved action failed.");
 
   const safeOutput = safeComposioOutput(
     execution && Object.prototype.hasOwnProperty.call(execution, "data") ? execution.data : execution
   );
-  await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
-    "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending", {
-      method: "PATCH", body: { status: "approved", updated_at: new Date().toISOString() }, prefer: "return=minimal"
-    });
 
   if (pending.run_id) {
     const stepRows = await serviceDbRequest(env,
