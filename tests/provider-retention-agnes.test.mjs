@@ -79,6 +79,78 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("provider verification stamps last_verified_at and resets circuit-breaker failures", async () => {
+  const originalFetch = globalThis.fetch;
+  const encrypted = await encryptSecret("verified-provider-secret", env);
+  const writes = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "GET") {
+      return new Response(JSON.stringify([{
+        provider: "openai-work", display_name: "Work key", base_url: "https://api.openai.com/v1",
+        protocol: "openai", encrypted_secret: encrypted, enabled: true, is_enabled: true,
+        failure_count: 3, cooldown_until: "2026-12-11T00:00:00.000Z"
+      }]));
+    }
+    if (url.pathname.endsWith("/models")) {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer verified-provider-secret");
+      return new Response(JSON.stringify({ data: [{ id: "gpt-compatible-model" }] }));
+    }
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "PATCH") {
+      writes.push(JSON.parse(init.body));
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers/openai-work/test", {
+      method: "POST", headers: authHeaders, body: "{}"
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.model_count, 1);
+    assert.ok(data.checked_at);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].failure_count, 0);
+    assert.equal(writes[0].failure_window_started_at, null);
+    assert.equal(writes[0].cooldown_until, null);
+    assert.equal(writes[0].last_verified_at, data.checked_at);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("provider lifecycle updates enable state and priority only for the owning account", async () => {
+  const originalFetch = globalThis.fetch;
+  const writes = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "PATCH") {
+      assert.match(url.search, /provider=eq\.openai-work/);
+      assert.match(url.search, /user_id=eq\.user-123/);
+      const body = JSON.parse(init.body);
+      writes.push(body);
+      return new Response(JSON.stringify([{
+        provider: "openai-work", display_name: "Work key", enabled: false, is_enabled: false,
+        priority_order: 10, ...body
+      }]));
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers/openai-work", {
+      method: "PATCH", headers: authHeaders,
+      body: JSON.stringify({ is_enabled: false, priority_order: 10 })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.provider.is_enabled, false);
+    assert.equal(data.provider.priority_order, 10);
+    assert.deepEqual(writes[0] && { enabled: writes[0].enabled, is_enabled: writes[0].is_enabled, priority_order: writes[0].priority_order },
+      { enabled: false, is_enabled: false, priority_order: 10 });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("separately named custom providers remain stored side by side", async () => {
   const originalFetch = globalThis.fetch;
   const saved = new Map();
