@@ -215,6 +215,7 @@ function App() {
     const requestRevision = sessionRevisionRef.current;
     const text = rawText.trim();
     if (!text || coreState === 'REASONING' || coreState === 'EXECUTING') return;
+    if (voiceEnabled && !muted) jarvisAudio.unlock();
     setInputValue('');
     const displayText = text + (pendingImage ? `\n[Image attached: ${pendingImage.name}]` : '');
     const userMessage: ChatMessage = { id: `user-${Date.now()}`, sender:'USER', timestamp:nowTime(), content:displayText };
@@ -305,6 +306,7 @@ function App() {
 
   const toggleListen = useCallback(() => {
     if (micEnabledRef.current && !isListening) {
+      jarvisAudio.unlock();
       micBlockedRef.current = false;
       startListening();
       return;
@@ -323,6 +325,7 @@ function App() {
       setCoreState('IDLE');
       return;
     }
+    jarvisAudio.unlock();
     micBlockedRef.current = false;
     startListening();
   },[isListening,startListening]);
@@ -439,6 +442,7 @@ function App() {
     const next = !voiceEnabled;
     writeVoiceReplyPreference(voicePreferenceUserIdRef.current, next);
     setVoiceEnabled(next);
+    if (next) jarvisAudio.unlock();
   }, [voiceEnabled]);
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
