@@ -305,14 +305,14 @@ function App() {
     } finally { setWorkspaceBusy(false); }
   },[refreshVideoJobs]);
 
-  const createProject = useCallback(async (input:{name:string;goal_summary:string;autonomy_mode:AgentProject['autonomy_mode']}) => {
+  const createProject = useCallback(async (input:{name:string;goal_summary:string;autonomy_mode:AgentProject['autonomy_mode'];active_skill_ids:string[]}) => {
     setWorkspaceBusy(true);
     try {
       await api('/api/projects',{method:'POST',body:JSON.stringify(input)});
       await loadDashboard();
     } finally { setWorkspaceBusy(false); }
   },[loadDashboard]);
-  const updateProject = useCallback(async (id:string,patch:Partial<Pick<AgentProject,'name'|'goal_summary'|'autonomy_mode'>>) => {
+  const updateProject = useCallback(async (id:string,patch:Partial<Pick<AgentProject,'name'|'goal_summary'|'autonomy_mode'|'active_skill_ids'>>) => {
     setWorkspaceBusy(true);
     try {
       await api('/api/projects/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
@@ -1187,6 +1187,7 @@ function App() {
             view={workspaceView}
             projects={projects}
             routines={routines}
+            skills={skills.map(skill=>({id:skill.id,name:skill.name,enabled:skill.enabled}))}
             busy={workspaceBusy}
             selectedProjectId={selectedProjectId}
             onSelectProject={setSelectedProjectId}
