@@ -792,6 +792,13 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
     await deps.dbRequest(env, auth, "agent_runs?id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
       method: "PATCH", body: { status: "cancelled", final_summary: "The connected-app action was rejected by the user.", completed_at: new Date().toISOString() }, prefer: "return=minimal"
     });
+    if (pending.conversation_id) {
+      await deps.dbRequest(env, auth, "megan_messages", {
+        method: "POST",
+        body: [{ user_id: auth.user.id, conversation_id: pending.conversation_id, role: "assistant", content: "The connected-app action was rejected. Megan stopped this run without executing it.", model: "megan-agent" }],
+        prefer: "return=minimal"
+      });
+    }
     return deps.json({ ok: true, status: "rejected", run_id: run.id });
   }
 
@@ -879,10 +886,24 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
     initialResults: [{ step: "Approved action " + pending.action_name, profile: "tool", result: safeResult }],
     adapter
   });
-  if (remaining.status === "completed") {
-    await extractAndSaveMemories(env, auth, deps, run, run.goal, remaining.summary, adapter);
+  const resumeMessage = remaining.status === "completed"
+    ? String(remaining.summary || "The agent run completed after the approved action.")
+    : remaining.status === "awaiting_approval"
+      ? "The approved action completed. Megan has prepared another connected-app action that needs your approval."
+      : remaining.status === "failed"
+        ? "The approved action completed, but a later agent step failed. Review the run details before retrying."
+        : "Megan resumed the agent run. Current status: " + String(remaining.status || "unknown") + ".";
+  if (pending.conversation_id) {
+    await deps.dbRequest(env, auth, "megan_messages", {
+      method: "POST",
+      body: [{ user_id: auth.user.id, conversation_id: pending.conversation_id, role: "assistant", content: resumeMessage, model: "megan-agent" }],
+      prefer: "return=minimal"
+    });
   }
-  return deps.json({ ok: true, status: remaining.status, run_id: run.id, summary: remaining.summary || null });
+  if (remaining.status === "completed") {
+    await extractAndSaveMemories(env, auth, deps, run, run.goal, remaining.summary, adapter, project?.id || null);
+  }
+  return deps.json({ ok: true, status: remaining.status, run_id: run.id, summary: remaining.summary || resumeMessage });
 }
 
 export async function runDueAgentRoutines(env, deps, ctx) {
