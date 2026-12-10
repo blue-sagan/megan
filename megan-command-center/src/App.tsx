@@ -777,6 +777,44 @@ function App() {
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const createProject = useCallback(async (draft:{name:string;goal_summary:string;autonomy_mode:Project['autonomy_mode']}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/projects',{method:'POST',body:JSON.stringify(draft)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const deleteProject = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/projects/'+encodeURIComponent(id),{method:'DELETE'});
+    if(revision===sessionRevisionRef.current) {
+      setActiveProjectId(current=>current===id?null:current);
+      await loadDashboard();
+    }
+  },[loadDashboard]);
+  const createRoutine = useCallback(async (draft:{name:string;cron_expr:string;timezone:string;prompt:string;project_id:string|null}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines',{method:'POST',body:JSON.stringify(draft)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const updateRoutine = useCallback(async (id:string,patch:Partial<ScheduledRoutine>) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const deleteRoutine = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines/'+encodeURIComponent(id),{method:'DELETE'});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const generateVideo = useCallback(async (input:{provider:'agnes'|'modelscope';model:string;prompt:string;duration:number;size:string}) => {
+    return api<{provider:'agnes'|'modelscope';task_id:string;status:string;model:string}>('/api/video/generations',{
+      method:'POST',body:JSON.stringify(input)
+    });
+  },[]);
+  const checkVideo = useCallback(async (input:{provider:'agnes'|'modelscope';task_id:string;model:string}) => {
+    return api<{task_status:string;video_url?:string|null;error?:string|null}>(
+      '/api/video/tasks/'+encodeURIComponent(input.task_id)+'?provider='+encodeURIComponent(input.provider)+'&model='+encodeURIComponent(input.model)
+    );
+  },[]);
   const flushOfflineQueue = useCallback(async () => {
     if(!tokenReady||!accountId||!navigator.onLine)return;
     for(const item of readOfflineSnapshot(accountId).queue){
