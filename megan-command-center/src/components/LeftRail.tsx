@@ -1,6 +1,5 @@
 import { Bot, ChevronDown, ChevronUp, MessageSquare, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { getFeaturedSkills } from '../utils/featuredSkills.js';
 type Provider = {provider:string;display_name:string;protocol:string;key_hint?:string;model_profiles?:Record<string,string>};
 type Skill = {id:string;name:string;description?:string;enabled:boolean};
 type Thread = {id:string;title:string;updated_at:string};
