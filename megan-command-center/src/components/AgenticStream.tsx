@@ -37,6 +37,15 @@ interface AgenticStreamProps {
   onCancelAction: (id:string) => void;
   currentThreadId: string | null;
   onTogglePin: (id:string,isPinned:boolean) => void;
+  agentMode?: boolean;
+  onToggleAgentMode?: () => void;
+  agentStatus?: string;
+  agentPlan?: Array<{id:string;title:string;assignedProfile:string}>;
+  agentSteps?: Array<{stepId:string;index:number;title:string;status:string;result?:string}>;
+  agentRouting?: {provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null;
+  agentApproval?: {id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}|null;
+  onApproveAgentAction?: (id:string) => void;
+  onRejectAgentAction?: (id:string) => void;
 }
 
 export function AgenticStream({
@@ -58,6 +67,15 @@ export function AgenticStream({
   onCancelAction,
   currentThreadId,
   onTogglePin,
+  agentMode = false,
+  onToggleAgentMode = () => {},
+  agentStatus = "",
+  agentPlan = [],
+  agentSteps = [],
+  agentRouting = null,
+  agentApproval = null,
+  onApproveAgentAction = () => {},
+  onRejectAgentAction = () => {},
 }: AgenticStreamProps) {
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
@@ -95,6 +113,38 @@ export function AgenticStream({
           {messages.length} EVENTS LOGGED
         </span>
       </div>
+      {(agentMode || agentStatus || agentPlan.length > 0 || agentSteps.length > 0 || agentApproval) && (
+        <section className="border-b border-cyan-400/15 bg-cyan-500/[0.035] px-4 py-2.5 space-y-2" aria-live="polite">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="h-3.5 w-3.5 text-cyan-300 shrink-0"/>
+              <span className="font-mono text-[9px] tracking-wider text-cyan-200">AGENT TELEMETRY</span>
+              <span className="font-mono text-[9px] text-slate-400 truncate">{agentStatus || (agentMode ? "AGENT MODE READY" : "IDLE")}</span>
+            </div>
+            {agentRouting && <span className="font-mono text-[8px] text-sky-300 truncate">{agentRouting.taskProfile.toUpperCase()} · {agentRouting.provider} · {agentRouting.modelId}{agentRouting.isFallback?" · FALLBACK":""}</span>}
+          </div>
+          {agentPlan.length>0&&<ol className="grid gap-1 sm:grid-cols-2">
+            {agentPlan.map((step,index)=>{
+              const live=agentSteps.find(item=>item.index===index);
+              return <li key={step.id} className="flex min-w-0 items-center gap-2 rounded border border-sky-400/10 bg-slate-950/40 px-2 py-1">
+                <span className="font-mono text-[8px] text-cyan-400">{String(index+1).padStart(2,"0")}</span>
+                <span className="min-w-0 flex-1 truncate text-[10px] text-slate-200">{step.title}</span>
+                <span className="font-mono text-[8px] text-slate-500">{(live?.status||"queued").toUpperCase()}</span>
+                {live?.status==="running"&&<span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-pulse"/>}
+              </li>;
+            })}
+          </ol>}
+          {agentApproval&&<div className="rounded-lg border border-amber-400/30 bg-amber-500/5 p-2.5">
+            <div className="font-mono text-[9px] text-amber-200">APPROVAL REQUIRED · {agentApproval.app_slug} · {agentApproval.action_name}</div>
+            <p className="mt-1 text-[10px] text-slate-200">{agentApproval.risk_summary}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={()=>onApproveAgentAction(agentApproval.id)} className="rounded border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[9px] text-emerald-100">APPROVE & RESUME</button>
+              <button type="button" onClick={()=>onRejectAgentAction(agentApproval.id)} className="rounded border border-rose-400/30 px-2.5 py-1 font-mono text-[9px] text-rose-200">REJECT</button>
+              <span className="self-center font-mono text-[8px] text-slate-500">Expires {new Date(agentApproval.expires_at).toLocaleTimeString()}</span>
+            </div>
+          </div>}
+        </section>
+      )}
       <div className="border-b border-sky-400/10 bg-slate-950/30 px-4 py-2">
         <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[9px] text-slate-400">
           <span>CHAT ATTACHMENT STORAGE</span>
@@ -328,6 +378,15 @@ export function AgenticStream({
             />
           </div>
 
+          <button
+            type="button"
+            onClick={onToggleAgentMode}
+            title={agentMode ? "Agent mode enabled: plan, execute, verify" : "Enable agent mode"}
+            aria-pressed={agentMode}
+            className={`hidden sm:flex h-10 items-center gap-1.5 rounded-xl border px-2.5 font-mono text-[9px] transition ${agentMode ? 'border-cyan-300/50 bg-cyan-400/15 text-cyan-100' : 'border-sky-400/20 bg-slate-900/70 text-slate-400 hover:text-cyan-200'}`}
+          >
+            <Sparkles className="h-3 w-3"/>{agentMode ? 'AGENT ON' : 'AGENT'}
+          </button>
           <button
             type="button"
             onClick={onToggleListen}
