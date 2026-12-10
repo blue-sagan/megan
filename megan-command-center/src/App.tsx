@@ -427,6 +427,12 @@ function App() {
     finally{setExecutionBusy(false);}
   },[]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
+  const previewVoice = useCallback(() => {
+    if (!voiceEnabled || muted) return;
+    jarvisAudio.unlock();
+    jarvisAudio.speak("Good evening. All systems are online. I am ready when you are.", undefined, voiceProfile);
+  }, [voiceEnabled,muted,voiceProfile]);
+
   const updateVoiceProfile = useCallback((voice: string) => {
     const next = normalizeJarvisVoice(voice);
     setVoiceProfile(next);
@@ -449,7 +455,7 @@ function App() {
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
