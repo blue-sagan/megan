@@ -1,5 +1,8 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
 import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
+import { createAgentRunSseResponse } from "./src/agent/runApi.js";
+import { resolveProviderCandidates, executeWithFallback, scheduleUsageLog } from "./src/routing/executor.js";
+import { validateExecutionPlan, requiresToolApproval, classifyToolMutability } from "./src/agent/orchestrator.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
 import {
@@ -2288,6 +2291,266 @@ async function accountApi(request, env) {
   if (!response.ok) throw new ApiError(502, "Supabase could not complete account deletion. Your account has not been confirmed deleted.");
   return json({ ok: true, deleted: true });
 }
+
+function parseAgentJson(value) {
+  const fence = String.fromCharCode(96).repeat(3);
+  const text = String(value || "").trim()
+    .replace(new RegExp("^" + fence + "(?:json)?\\s*", "i"), "")
+    .replace(new RegExp("\\s*" + fence + "$"), "");
+  try { return JSON.parse(text); } catch {}
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(text.slice(start, end + 1)); } catch {}
+  }
+  throw new ApiError(502, "The reasoning model did not return valid structured JSON.");
+}
+
+function agentResponseText(payload, protocol) {
+  if (protocol === "anthropic") {
+    return Array.isArray(payload.content)
+      ? payload.content.filter(part => part && part.type === "text").map(part => part.text || "").join("\n").trim()
+      : "";
+  }
+  const message = payload && payload.choices && payload.choices[0] && payload.choices[0].message;
+  return contentText(message && message.content).trim();
+}
+
+function makeAgentRuntimeAdapters(env, auth, ctx) {
+  let toolContextPromise = null;
+  const getToolContext = (taskText) => {
+    if (!toolContextPromise) {
+      toolContextPromise = String(env.COMPOSIO_API_KEY || "").trim()
+        ? composioToolsForTask(env, auth, taskText)
+        : Promise.resolve({ session: null, tools: [], toolMap: new Map() });
+    }
+    return toolContextPromise;
+  };
+
+  async function invokeProfile(profile, prompt, runContext = {}) {
+    if (!["fast", "reasoning", "coding", "vision"].includes(profile)) {
+      throw new ApiError(400, "Unsupported agent model profile.");
+    }
+    const providers = await listProviderRows(env, auth, true);
+    const candidates = resolveProviderCandidates(providers, profile, { now: new Date() });
+    if (!candidates.length) throw new ApiError(400, "Connect an enabled model for the " + profile + " profile before running this mission.");
+
+    const startTime = Date.now();
+    const routed = await executeWithFallback({
+      candidates,
+      now: () => new Date(),
+      parentSignal: runContext.signal,
+      emit: (event) => runContext.emit?.(event),
+      updateProviderState: async (providerId, state) => {
+        const row = { ...state };
+        if (Object.prototype.hasOwnProperty.call(row, "is_enabled")) row.enabled = row.is_enabled;
+        await serviceDbRequest(env,
+          "megan_model_credentials?provider=eq." + encodeURIComponent(providerId) +
+          "&user_id=eq." + encodeURIComponent(auth.user.id), {
+            method: "PATCH", body: row, prefer: "return=minimal"
+          });
+      },
+      attempt: async (candidate, signal) => {
+        const provider = providers.find(row => row.provider === candidate.provider);
+        if (!provider || !provider.encrypted_secret) throw new Error("The selected provider credential is unavailable.");
+        const key = await decryptSecret(provider.encrypted_secret, env);
+        const endpoint = validateProviderBaseUrl(provider.base_url);
+        if ((provider.protocol || "openai") === "anthropic") {
+          return fetch(endpoint + "/messages", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-api-key": key,
+              "anthropic-version": "2023-06-01"
+            },
+            body: JSON.stringify({
+              model: candidate.model,
+              max_tokens: 4096,
+              system: "You are Megan's " + profile + " specialist. Follow the user's task and return only the requested result. Never ask for or reveal provider credentials.",
+              messages: [{ role: "user", content: String(prompt).slice(0, 24000) }]
+            }),
+            redirect: "error",
+            signal
+          });
+        }
+        return fetch(endpoint + "/chat/completions", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + key },
+          body: JSON.stringify({
+            model: candidate.model,
+            temperature: 0.2,
+            max_tokens: 4096,
+            messages: [
+              { role: "system", content: "You are Megan's " + profile + " specialist. Follow the user's task and return only the requested result. Never ask for or reveal provider credentials." },
+              { role: "user", content: String(prompt).slice(0, 24000) }
+            ]
+          }),
+          redirect: "error",
+          signal
+        });
+      }
+    });
+
+    const responseData = await routed.response.json().catch(() => null);
+    if (!responseData || typeof responseData !== "object") throw new ApiError(502, "The selected model returned an unreadable response.");
+    const selectedProvider = providers.find(item => item.provider === routed.provider);
+    const text = agentResponseText(responseData, selectedProvider?.protocol || "openai");
+    if (!text.trim()) throw new ApiError(502, "The selected model returned an empty response.");
+
+    const usage = responseData.usage && typeof responseData.usage === "object" ? responseData.usage : {};
+    const promptTokens = Math.max(0, Math.floor(Number(usage.prompt_tokens ?? usage.input_tokens) || 0));
+    const completionTokens = Math.max(0, Math.floor(Number(usage.completion_tokens ?? usage.output_tokens) || 0));
+    const latency = Math.max(0, Date.now() - startTime);
+    if (promptTokens || completionTokens) {
+      scheduleUsageLog(ctx, async () => {
+        await serviceDbRequest(env, "usage_logs", {
+          method: "POST",
+          body: {
+            user_id: auth.user.id,
+            conversation_id: runContext.conversationId || null,
+            run_id: runContext.runId || null,
+            task_profile: profile,
+            provider: routed.provider,
+            model_id: routed.modelId,
+            is_fallback: Boolean(routed.isFallback),
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            latency_ms: latency
+          },
+          prefer: "return=minimal"
+        });
+      }, { profile, provider: routed.provider });
+    }
+
+    return { text, provider: routed.provider, modelId: routed.modelId, isFallback: routed.isFallback };
+  }
+
+  async function createPlan(goal, context) {
+    const tools = await getToolContext(goal);
+    const toolDescriptions = tools.tools.map(tool => ({
+      name: tool.function.name,
+      description: tool.function.description
+    })).slice(0, 12);
+    const prompt = [
+      "Create a safe, concise execution plan for the user's mission.",
+      "Return JSON only in this exact shape: {\"steps\":[{\"id\":\"step-1\",\"title\":\"...\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact connected tool name\",\"toolArguments\":{}}]}.",
+      "Use 1 to 8 steps. Use a connected tool only when it is listed below and genuinely required. Never invent a tool name.",
+      "For any mutating or external action, include the exact arguments to review; the runtime may pause for approval. Do not claim that an action has been completed during planning.",
+      "Keep each step independently verifiable. Prefer the fast profile for concise formatting, reasoning for research/synthesis, coding for code/data work, and vision for image understanding.",
+      "AVAILABLE CONNECTED TOOLS:",
+      JSON.stringify(toolDescriptions),
+      "USER MISSION:",
+      goal
+    ].join("\n\n");
+    const result = await invokeProfile("reasoning", prompt, context);
+    return validateExecutionPlan(parseAgentJson(result.text), 8);
+  }
+
+  async function approvalForStep(step, context) {
+    if (!step.toolHint) return { required: false };
+    const tools = await getToolContext(context.goal || step.title);
+    const allowed = tools.toolMap.get(step.toolHint);
+    if (!allowed || !tools.session?.session_id) {
+      throw new ApiError(403, "Megan refused an unrecognized or disconnected Composio action: " + step.toolHint);
+    }
+    let policies = [];
+    try {
+      policies = await dbRequest(env, auth,
+        "app_action_policies?select=policy_mode&user_id=eq." + encodeURIComponent(auth.user.id) +
+        "&app_slug=eq." + encodeURIComponent(String(allowed.toolkit)) + "&limit=1");
+    } catch { policies = []; }
+    const policyMode = Array.isArray(policies) && policies[0]?.policy_mode
+      ? policies[0].policy_mode : "ask_write";
+    const legacyAuto = allowed.policy === "full_auto" ||
+      (allowed.policy === "read_only_auto" && allowed.readOnly === true);
+    const requiresPolicyApproval = requiresToolApproval({
+      autonomyMode: context.autonomyMode || "copilot",
+      policyMode,
+      actionName: step.toolHint
+    });
+    const required = requiresPolicyApproval || !legacyAuto;
+    if (!required) return { required: false, allowed, session: tools.session };
+
+    const mutability = classifyToolMutability(step.toolHint);
+    const created = await serviceDbRequest(env, "pending_tool_calls?select=id,run_id,conversation_id,app_slug,action_name,arguments_json,risk_summary,status,expires_at", {
+      method: "POST",
+      body: {
+        user_id: auth.user.id,
+        run_id: context.runId,
+        conversation_id: context.conversationId || null,
+        app_slug: String(allowed.toolkit),
+        action_name: step.toolHint,
+        arguments_json: step.toolArguments || {},
+        risk_summary: (mutability === "write" ? "Potentially mutating action" : "Read-only action") +
+          " · project mode " + (context.autonomyMode || "copilot") + " · policy " + policyMode,
+        status: "pending",
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+      },
+      prefer: "return=representation"
+    });
+    const pendingCall = Array.isArray(created) ? created[0] : created;
+    if (!pendingCall?.id) throw new ApiError(502, "Megan could not create the tool approval request.");
+    return { required: true, pendingCall };
+  }
+
+  async function executeStep(step, context) {
+    if (step.toolHint) {
+      const tools = await getToolContext(context.goal || step.title);
+      const allowed = tools.toolMap.get(step.toolHint);
+      if (!allowed || !tools.session?.session_id) {
+        return { ok: false, error: "The requested connected-app action is not in the active allowlist." };
+      }
+      const result = await composioRequest(env, "POST",
+        "/tool_router/session/" + encodeURIComponent(tools.session.session_id) + "/execute", {
+          tool_slug: step.toolHint,
+          arguments: step.toolArguments || {}
+        });
+      if (result?.error) return { ok: false, error: "Composio reported that the connected-app action failed." };
+      const output = safeComposioOutput(result && Object.prototype.hasOwnProperty.call(result, "data") ? result.data : result);
+      if (output === null || output === undefined || output === "") return { ok: false, error: "The connected-app action returned no verifiable result." };
+      return { ok: true, data: output, provider: "composio", modelId: step.toolHint };
+    }
+
+    const earlier = Array.isArray(context.completedSteps) ? context.completedSteps : [];
+    const prompt = [
+      "MISSION:",
+      context.goal,
+      "CURRENT STEP:",
+      step.title,
+      "Return the result needed for this step. State uncertainty. Do not claim external actions were completed unless a verified tool result is included.",
+      "COMPLETED STEP CONTEXT:",
+      JSON.stringify(earlier.map(item => ({ title: item.title, output: item.output })).slice(-8))
+    ].join("\n\n");
+    const result = await invokeProfile(step.assignedProfile || "reasoning", prompt, context);
+    return { ok: true, data: result.text, provider: result.provider, modelId: result.modelId };
+  }
+
+  async function reflectStep(step, result, context) {
+    const prompt = [
+      "A step in an autonomous workflow failed or returned an empty result.",
+      "Return JSON only: {\"action\":\"retry\",\"step\":{\"id\":\"repair-1\",\"title\":\"...\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact tool slug\",\"toolArguments\":{}}} or {\"action\":\"stop\"}.",
+      "You may repair arguments once or choose a different safe approach. Do not invent tools or bypass approval.",
+      "MISSION:", context.goal,
+      "FAILED STEP:", JSON.stringify(step),
+      "ERROR:", JSON.stringify(result)
+    ].join("\n\n");
+    const repaired = await invokeProfile("reasoning", prompt, context);
+    return parseAgentJson(repaired.text);
+  }
+
+  return { createPlan, executeStep, reflectStep, approvalForStep };
+}
+
+async function startAgentRun(request, env, auth, ctx) {
+  const adapters = makeAgentRuntimeAdapters(env, auth, ctx);
+  return createAgentRunSseResponse(request, env, auth, {
+    ApiError,
+    dbRequest,
+    serviceDbRequest,
+    ...adapters
+  });
+}
+
 async function api(request, env, url) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
