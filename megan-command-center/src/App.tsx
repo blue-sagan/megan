@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
+import { AgentWorkspacePanel, type AgentProject, type AgentRoutine } from './components/AgentWorkspacePanel';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 import { JarvisOrb } from './components/JarvisOrb';
@@ -13,6 +14,7 @@ import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, remov
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
+type WorkspaceView = 'companion'|'projects'|'routines'|'skills'|'video'|'models'|'memory'|'apps';
 type ModelOption = { id: string; label: string; provider: string; profile: string };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
@@ -160,6 +162,10 @@ function App() {
   const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:any;id?:string;is_pinned?:boolean}>>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('companion');
+  const [projects, setProjects] = useState<AgentProject[]>([]);
+  const [routines, setRoutines] = useState<AgentRoutine[]>([]);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
   const [selectedModel, setSelectedModel] = useState('auto');
   const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(EMPTY_MODEL_PREFERENCES);
@@ -216,7 +222,9 @@ function App() {
       api<{data:McpServer[]}>('/api/mcp/servers'),
       api<{data:ModelPreferences}>('/api/model-preferences'),
       api<{data:UsageSummary}>('/api/usage/summary'),
-      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences')
+      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
+      api<{data:AgentProject[]}>('/api/projects'),
+      api<{data:AgentRoutine[]}>('/api/routines')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -241,6 +249,8 @@ function App() {
     if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
     if (results[10].status === 'fulfilled') setModelPreferences(results[10].value.data || EMPTY_MODEL_PREFERENCES);
     if (results[11].status === 'fulfilled') setUsageSummary(results[11].value.data || EMPTY_USAGE_SUMMARY);
+    if (results[13].status === 'fulfilled') setProjects(results[13].value.data || []);
+    if (results[14].status === 'fulfilled') setRoutines(results[14].value.data || []);
     if (results[12].status === 'fulfilled') {
       const voice=results[12].value.data;
       setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
