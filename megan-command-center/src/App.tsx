@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
@@ -6,13 +6,15 @@ import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
 import { TopBar } from './components/TopBar';
+import { ProjectsWorkspace, RoutinesWorkspace, VideoStudioWorkspace } from './components/WorkspaceViews';
+import type { AgentRunSummary, Project, ScheduledRoutine, WorkspaceView } from './types/workspace';
 import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
-type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
+type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
@@ -106,6 +108,11 @@ function App() {
   const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<RightRailTab>('SETUP');
+  const [activeWorkspaceView, setActiveWorkspaceView] = useState<WorkspaceView>('companion');
+  const [activeProjectId, setActiveProjectId] = useState<string|null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
+  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
@@ -167,7 +174,10 @@ function App() {
       api<{data:McpServer[]}>('/api/mcp/servers'),
       api<{data:ModelPreferences}>('/api/model-preferences'),
       api<{data:UsageSummary}>('/api/usage/summary'),
-      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences')
+      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
+      api<{data:Project[]}>('/api/projects'),
+      api<{data:ScheduledRoutine[]}>('/api/routines'),
+      api<{data:AgentRunSummary[]}>('/api/agentic/runs')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -197,6 +207,13 @@ function App() {
       setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
       writeVoiceReplyPreference(voicePreferenceUserIdRef.current,voice.auto_speak);
     }
+    if (results[13].status === 'fulfilled') {
+      const nextProjects=results[13].value.data||[];
+      setProjects(nextProjects);
+      setActiveProjectId(current=>current&&nextProjects.some(project=>project.id===current)?current:null);
+    }
+    if (results[14].status === 'fulfilled') setRoutines(results[14].value.data||[]);
+    if (results[15].status === 'fulfilled') setAgentRuns(results[15].value.data||[]);
     setLoading(false);
   }, []);
 
@@ -231,7 +248,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
-          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
+          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
