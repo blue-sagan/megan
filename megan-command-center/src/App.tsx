@@ -52,7 +52,8 @@ interface SpeechRecognitionLike {
   onerror: ((event?: { error?: string }) => void) | null; onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
-let sessionToken = '';\nasync function streamAgentRun(payload: {goal:string;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
+let sessionToken = '';
+async function streamAgentRun(payload: {goal:string;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
   if (!sessionToken) throw new Error("Your Megan session is not ready. Refresh the workspace.");
   const response = await fetch("/api/agent/runs", {
     method: "POST",
