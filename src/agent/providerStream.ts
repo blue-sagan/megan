@@ -27,17 +27,35 @@ async function consumeSse(response, onEvent, signal) {
     onEvent(event.event, payload);
   };
 
-  while (true) {
-    if (signal?.aborted) throw signal.reason || new DOMException("Aborted", "AbortError");
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split(/\r?\n\r?\n/);
-    buffer = blocks.pop() || "";
-    for (const block of blocks) dispatch(block);
+  let abortHandler = null;
+  const abortPromise = signal ? new Promise((_, reject) => {
+    abortHandler = () => {
+      const reason = signal.reason || new DOMException("Aborted", "AbortError");
+      Promise.resolve(reader.cancel(reason)).catch(() => {});
+      reject(reason);
+    };
+    if (signal.aborted) abortHandler();
+    else signal.addEventListener("abort", abortHandler, { once: true });
+  }) : null;
+
+  try {
+    while (true) {
+      if (signal?.aborted) throw signal.reason || new DOMException("Aborted", "AbortError");
+      const readPromise = reader.read();
+      const result = abortPromise ? await Promise.race([readPromise, abortPromise]) : await readPromise;
+      const { value, done } = result;
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() || "";
+      for (const block of blocks) dispatch(block);
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) dispatch(buffer);
+  } finally {
+    if (abortHandler) signal?.removeEventListener("abort", abortHandler);
+    try { reader.releaseLock(); } catch {}
   }
-  buffer += decoder.decode();
-  if (buffer.trim()) dispatch(buffer);
 }
 
 export async function consumeProviderStream(response, options = {}) {
