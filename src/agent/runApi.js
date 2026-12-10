@@ -27,7 +27,9 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     createPlan,
     executeStep,
     reflectStep,
-    approvalForStep
+    approvalForStep,
+    extractMemories,
+    persistConversation
   } = dependencies;
   const body = await request.json().catch(() => ({}));
   const resumeRunId = options.resumeRunId || body.run_id || null;
@@ -112,6 +114,20 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
           prefer: "return=minimal"
         });
     }
+  }
+
+  if (!conversationId) {
+    const createdConversation = await dbRequest(env, auth, "megan_conversations?select=id", {
+      method: "POST",
+      body: {
+        user_id: auth.user.id,
+        title: ("Mission · " + goal).slice(0, 90),
+        ...(projectId ? { project_id: projectId } : {})
+      },
+      prefer: "return=representation"
+    });
+    conversationId = Array.isArray(createdConversation) ? createdConversation[0]?.id || null : null;
+    if (!conversationId) throw new ApiError(502, "Megan could not create a mission conversation.");
   }
 
   if (!run) {
@@ -216,7 +232,38 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
           emit,
           maxIterations: 8
         });
-        emit({ type: "agent_run_status", status: result.status, summary: result.finalSummary || null });
+        if (result.status === "completed" && typeof extractMemories === "function") {
+          emit({ type: "memory_extraction_started" });
+          try {
+            const saved = await extractMemories(result, runContext);
+            if (Array.isArray(saved) && saved.length) {
+              await persistStep({
+                step_index: Math.min(7, Math.max(0, result.steps.length - 1)),
+                step_type: "memory_write",
+                title: "Saved " + saved.length + " durable memory item(s)",
+                input_json: { count: saved.length },
+                output_json: { saved: saved.map(item => ({ id: item.id, category: item.category })) },
+                status: "completed"
+              });
+              emit({ type: "memory_write", saved: saved.length, categories: saved.map(item => item.category) });
+            } else {
+              emit({ type: "memory_write", saved: 0 });
+            }
+          } catch (error) {
+            emit({ type: "memory_extraction_skipped", reason: error instanceof Error ? error.message.slice(0, 240) : "unavailable" });
+          }
+        }
+        if (result.status === "completed" || result.status === "failed") {
+          const summary = result.finalSummary || result.error || "The mission did not complete.";
+          if (typeof persistConversation === "function") {
+            try {
+              await persistConversation({ conversationId, goal, summary, routineId: run.routine_id || null });
+            } catch {
+              emit({ type: "conversation_save_warning", message: "The mission finished, but Megan could not save its summary to conversation history." });
+            }
+          }
+        }
+        emit({ type: "agent_run_status", status: result.status, summary: result.finalSummary || result.error || null });
       } catch (error) {
         const message = error instanceof Error ? error.message : "Agent execution failed.";
         await persistRun({ status: "failed", final_summary: message }).catch(() => {});
