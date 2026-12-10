@@ -302,14 +302,14 @@ export function AgenticStream({
         )}
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
           <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => { if(event.currentTarget.files?.length) onSelectFiles(event.currentTarget.files); event.currentTarget.value=''; }} />
-          <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach any file" className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><Paperclip className="h-4 w-4"/></button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach any file, including images. Image understanding requires a vision-capable model to be selected or automatically routed." className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><Paperclip className="h-4 w-4"/></button>
           <div className="relative flex-1 flex items-center rounded-xl border border-sky-400/25 bg-slate-900/80 px-3 focus-within:border-cyan-400/70 focus-within:shadow-[0_0_16px_rgba(34,211,238,0.16)] transition">
             <Slash className="h-3.5 w-3.5 text-cyan-400 mr-2 shrink-0" />
             <input
               type="text"
               value={inputValue}
               onChange={(e) => onInputChange(e.target.value)}
-              placeholder="Message Megan…"
+              placeholder="Message Megan…" data-megan-composer
               className="w-full bg-transparent py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
             />
           </div>
