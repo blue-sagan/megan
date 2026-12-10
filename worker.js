@@ -148,6 +148,45 @@ async function dbRequest(env, auth, path, options = {}) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
+/**
+ * Worker-only privileged PostgREST access for run telemetry and pending approvals.
+ * Never return or log this credential. User ownership is still explicitly included
+ * in every query even when the service role bypasses RLS.
+ */
+async function serviceDbRequest(env, path, options = {}) {
+  const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!env.SUPABASE_URL || !serviceKey) {
+    throw new ApiError(503, "Megan's secure agent storage is not configured.");
+  }
+  const headers = {
+    apikey: serviceKey,
+    authorization: "Bearer " + serviceKey,
+    accept: "application/json"
+  };
+  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.prefer) headers.prefer = options.prefer;
+  let response;
+  try {
+    response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + "/rest/v1/" + path, {
+      method: options.method || "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      redirect: "error",
+      signal: options.signal
+    });
+  } catch {
+    throw new ApiError(502, "Megan could not reach its secure agent storage.");
+  }
+  const responseText = await response.text();
+  if (!response.ok) {
+    // Do not relay raw database errors; they can contain schema details or user data.
+    throw new ApiError(502, "Megan could not complete a secure agent storage operation.");
+  }
+  if (!responseText) return null;
+  try { return JSON.parse(responseText); }
+  catch { throw new ApiError(502, "Megan's secure agent storage returned an unreadable response."); }
+}
+
 async function fetchAllPlatformSkills(env, auth, columns) {
   const rows = [];
   const pageSize = 1000;
@@ -260,14 +299,17 @@ function safeProvider(row) {
   return {
     provider: row.provider, display_name: row.display_name, base_url: row.base_url,
     protocol: row.protocol || "openai", model_profiles: row.model_profiles || {},
-    key_hint: row.key_hint || "", enabled: Boolean(row.enabled), created_at: row.created_at,
-    last_used_at: row.last_used_at || null, failure_count: Number(row.failure_count) || 0, cooldown_until: row.cooldown_until || null
+    key_hint: row.key_hint || "", enabled: Boolean(row.enabled && row.is_enabled !== false), is_enabled: Boolean(row.enabled && row.is_enabled !== false),
+    priority_order: Number(row.priority_order) || 100, last_verified_at: row.last_verified_at || null,
+    created_at: row.created_at, last_used_at: row.last_used_at || null,
+    failure_count: Number(row.failure_count) || 0, failure_window_started_at: row.failure_window_started_at || null,
+    cooldown_until: row.cooldown_until || null
   };
 }
 async function listProviderRows(env, auth, includeSecret = false) {
   const fields = includeSecret
-    ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until"
-    : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until";
+    ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,is_enabled,priority_order,last_verified_at,last_used_at,failure_count,failure_window_started_at,cooldown_until,created_at"
+    : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,is_enabled,priority_order,last_verified_at,last_used_at,failure_count,failure_window_started_at,cooldown_until,created_at";
   const rows = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
