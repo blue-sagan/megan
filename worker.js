@@ -1315,7 +1315,7 @@ async function chatApi(request, env) {
             tool_slug: toolSlug,
             description: policy === "full_auto"
               ? "Automatically executed under this project's Autopilot and Full auto app policy."
-              : "Read-only action automatically executed under this app's policy."
+              : "Read-only action automatically executed under this app's policy.",
             arguments: argumentsObject,
             expires_at: "",
             status: "completed",
