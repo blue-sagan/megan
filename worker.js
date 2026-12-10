@@ -2723,6 +2723,22 @@ async function runRoutineScheduler(env, ctx) {
   return result;
 }
 
+async function syncRoutineStatusForRun(env, userId, runId, status) {
+  if (!runId) return;
+  const runs = await serviceDbRequest(env,
+    "agent_runs?select=routine_id&id=eq." + encodeURIComponent(runId) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&limit=1");
+  const routineId = Array.isArray(runs) ? runs[0]?.routine_id : null;
+  if (!routineId) return;
+  await serviceDbRequest(env,
+    "scheduled_routines?id=eq." + encodeURIComponent(routineId) +
+    "&user_id=eq." + encodeURIComponent(userId), {
+      method: "PATCH",
+      body: { last_status: status, updated_at: new Date().toISOString() },
+      prefer: "return=minimal"
+    });
+}
+
 async function approveAgentToolCall(request, env, auth) {
   const body = await request.json();
   const id = String(body.id || "").trim();
@@ -2747,6 +2763,7 @@ async function approveAgentToolCall(request, env, auth) {
           method: "PATCH", body: { status: "failed", final_summary: "The requested tool approval expired.", completed_at: new Date().toISOString() },
           prefer: "return=minimal"
         });
+      await syncRoutineStatusForRun(env, auth.user.id, pending.run_id, "failed");
     }
     throw new ApiError(410, "This tool approval has expired. Start the mission again to request a new approval.");
   }
@@ -2762,6 +2779,7 @@ async function approveAgentToolCall(request, env, auth) {
           method: "PATCH", body: { status: "cancelled", final_summary: "The user rejected the pending connected-app action.", completed_at: new Date().toISOString() },
           prefer: "return=minimal"
         });
+      await syncRoutineStatusForRun(env, auth.user.id, pending.run_id, "cancelled");
     }
     return json({ ok: true, status: "rejected", run_id: pending.run_id || null });
   }
@@ -2938,7 +2956,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: secureHeaders(new Headers()) });
     return serveAsset(request, env);
   },
-  async scheduled(_controller, env, ctx) {
+  async scheduled(controller, env, ctx) {
     ctx.waitUntil(runExecutionScheduler(env).catch((error) => console.error("Megan execution scheduler failed:", error)));
+    if (controller && controller.cron === "*/15 * * * *") {
+      ctx.waitUntil(runRoutineScheduler(env, ctx).catch((error) => console.error("Megan scheduled routine worker failed:", error)));
+    }
   }
 };
