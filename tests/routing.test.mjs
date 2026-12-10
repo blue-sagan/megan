@@ -71,7 +71,7 @@ test("legacy service worker bootstrap is served without cache so old dashboard s
   });
 
   assert.equal(response.status, 200);
-  assert.equal(requestedPath, "/sw.js");
+  assert.equal(requestedPath, "", "the root service-worker retirement file is embedded in the Worker");
   assert.match(response.headers.get("content-type") || "", /javascript/);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.match(await response.text(), /MEGAN_LEGACY_SW_RETIREMENT/);
@@ -92,7 +92,8 @@ test("the dedicated browser recovery page is served directly and never cached", 
   });
 
   assert.equal(response.status, 200);
-  assert.equal(requestedPath, "/recover.html");
+  assert.equal(requestedPath, "", "the root recovery page is embedded in the Worker");
   assert.match(response.headers.get("content-type") || "", /text\/html/);
   assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(await response.text(), /Repairing Megan in this browser/);
 });

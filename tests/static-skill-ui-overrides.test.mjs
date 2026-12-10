@@ -33,19 +33,24 @@ test("the latest shared-skills workspace HTML, JS, and CSS bypass stale deployed
   assert.deepEqual(forwarded, [], "the three updated UI assets should be served by the Worker overrides");
 });
 
-test("unchanged static files continue to use the existing ASSETS binding", async () => {
+test("the Megan logo is served as an embedded binary WebP independently of the ASSETS manifest", async () => {
   const forwarded = [];
   const env = {
     ASSETS: {
       fetch: async (request) => {
         forwarded.push(new URL(request.url).pathname);
-        return new Response("EXISTING_STATIC_ASSET", { headers: { "content-type": "image/webp" } });
+        return new Response("STALE_ASSET_CONTENT");
       }
     }
   };
 
   const response = await worker.fetch(new Request("https://megan.test/megan-logo.webp"), env);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), "EXISTING_STATIC_ASSET");
-  assert.deepEqual(forwarded, ["/megan-logo.webp"]);
+  assert.equal(response.headers.get("content-type"), "image/webp");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 4)), "RIFF");
+  assert.equal(new TextDecoder().decode(bytes.slice(8, 12)), "WEBP");
+  assert.deepEqual(forwarded, [], "the logo must not depend on the replaceable command-center asset manifest");
 });
