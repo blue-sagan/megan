@@ -1296,8 +1296,14 @@ async function chatApi(request, env) {
       let argumentsObject;
       try { argumentsObject = parseComposioToolArguments(call.function.arguments); }
       catch { continue; }
+      if (projectAutonomyMode === "advisor") {
+        assistantContent = String(assistantContent || "").trim() +
+          "\n\nAdvisor mode is suggestion-only. I did not execute the " + toolSlug +
+          " action. Switch this project to Copilot to review connected-app actions before they run.";
+        continue;
+      }
       const policy = allowed.policy || "ask";
-      const autoApprove = projectAutonomyMode !== "advisor" && (
+      const autoApprove = (
         (policy === "read_only_auto" && allowed.readOnly === true) ||
         (policy === "full_auto" && projectAutonomyMode === "autopilot")
       );
@@ -2703,6 +2709,9 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
 
   async function approvalForStep(step, context) {
     if (!step.toolHint) return { required: false };
+    if (context.autonomyMode === "advisor") {
+      return { required: false, blocked: true, reason: "Advisor mode is suggestion-only; Megan did not execute this connected-app action. Switch the project to Copilot to request approval." };
+    }
     const tools = await getToolContext(context.goal || step.title);
     const allowed = tools.toolMap.get(step.toolHint);
     if (!allowed || !tools.session?.session_id) {
