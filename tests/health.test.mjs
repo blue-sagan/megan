@@ -213,6 +213,7 @@ test("connecting a provider discovers its models and saves automatic task profil
     const url = new URL(input);
     calls.push(url.toString());
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "GET") return new Response("[]", { status: 200 });
     if (url.pathname === "/v1/models") return new Response(JSON.stringify({ data: [
       { id: "gpt-4.1" }, { id: "gpt-4.1-mini" }, { id: "o3" }, { id: "gpt-4.1-codex" }, { id: "gpt-4o" }
     ] }), { status: 200 });
