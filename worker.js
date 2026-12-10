@@ -936,7 +936,7 @@ async function appendComposioToolSchemas(env, context, searchResult) {
       !Array.isArray(schema.input_schema) ? schema.input_schema : null;
     if (!parameters || parameters.type !== "object" || JSON.stringify(parameters).length > 12000) continue;
     const description = String(schema.description || "Connected app action")
-      .replace(/[\\r\\n]+/g, " ").slice(0, 1000);
+      .replace(/[\r\n]+/g, " ").slice(0, 1000);
     const toolkitKey = normalizedToolkit(schema.toolkit);
     const policy = context.policyMap.get(toolkitKey) || "read_only_auto";
     const readOnly = isComposioSchemaReadOnly({ ...schema, description });
