@@ -56,6 +56,7 @@ function App() {
   const [micEnabled, setMicEnabled] = useState(true);
   const micEnabledRef = useRef(true);
   const micBlockedRef = useRef(false);
+  const pauseForSpeechRef = useRef(false);
   const micRestartTimerRef = useRef<number | null>(null);
   const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -229,7 +230,18 @@ function App() {
       const finalHistory = [...nextHistory,{role:'assistant' as const,content:String(reply)}];
       setHistory(finalHistory); setMessages(prev=>[...prev,assistantMessage]);
       if (result.thread_id) setCurrentThreadId(result.thread_id);
-      if (voiceEnabled && !muted) jarvisAudio.speak(String(reply));
+      if (voiceEnabled && !muted) {
+        if (micEnabledRef.current) {
+          pauseForSpeechRef.current = true;
+          recognitionRef.current?.stop();
+          recognitionRef.current = null;
+          setIsListening(false);
+          jarvisAudio.speak(String(reply), () => {
+            pauseForSpeechRef.current = false;
+            if (micEnabledRef.current) startListeningRef.current();
+          });
+        } else jarvisAudio.speak(String(reply));
+      }
       const threadList = await api<{data:Thread[]}>('/api/threads');
       if (requestRevision === sessionRevisionRef.current) setThreads(threadList.data || []);
     } catch (error) {
@@ -239,6 +251,7 @@ function App() {
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
+    const recognitionRevision = sessionRevisionRef.current;
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Ctor) {
       setMessages(prev=>prev.some(message=>message.id==='voice-unavailable')?prev:[...prev,{id:'voice-unavailable',sender:'SYSTEM',timestamp:nowTime(),content:'Voice input is not supported in this browser. Use the message field instead.'}]);
@@ -263,7 +276,7 @@ function App() {
       recognition.onend = () => {
         if (recognitionRef.current === recognition) recognitionRef.current = null;
         setIsListening(false);
-        if (micEnabledRef.current && !micBlockedRef.current) {
+        if (recognitionRevision === sessionRevisionRef.current && micEnabledRef.current && !micBlockedRef.current && !pauseForSpeechRef.current) {
           if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
           micRestartTimerRef.current = window.setTimeout(() => startListeningRef.current(), 900);
         }
@@ -287,6 +300,11 @@ function App() {
   },[tokenReady,micEnabled,startListening]);
 
   const toggleListen = useCallback(() => {
+    if (micEnabledRef.current && !isListening) {
+      micBlockedRef.current = false;
+      startListening();
+      return;
+    }
     const next = !micEnabledRef.current;
     micEnabledRef.current = next;
     writeMicrophonePreference(voicePreferenceUserIdRef.current, next);
@@ -294,6 +312,7 @@ function App() {
     if (!next) {
       if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
       micRestartTimerRef.current = null;
+      pauseForSpeechRef.current = false;
       recognitionRef.current?.stop();
       recognitionRef.current = null;
       setIsListening(false);
@@ -302,7 +321,7 @@ function App() {
     }
     micBlockedRef.current = false;
     startListening();
-  },[startListening]);
+  },[isListening,startListening]);
 
   const selectImage = useCallback((file:File) => {
     if (!file.type.startsWith('image/')) { setMessages(prev=>[...prev,{id:'image-type-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Choose an image file.'}]); return; }
