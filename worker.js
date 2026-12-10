@@ -2210,6 +2210,8 @@ async function api(request, env, url, ctx) {
   if (url.pathname.startsWith("/api/agent/runs") ||
       url.pathname.startsWith("/api/projects") ||
       url.pathname.startsWith("/api/routines") ||
+      url.pathname === "/api/tools/pending" ||
+      url.pathname === "/api/app-action-policies" ||
       url.pathname === "/api/tools/approve" ||
       url.pathname === "/api/tools/reject") {
     return handleAgentApi(request, env, url, {
