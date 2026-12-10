@@ -253,7 +253,7 @@ function App() {
           results[16].status === 'fulfilled' ? Promise.resolve(results[16].value) : api<{data:Array<{app_slug:string;policy_mode:'ask_all'|'ask_write'|'auto'}>}>('/api/app-action-policies')
         ]);
         if (requestRevision !== sessionRevisionRef.current) return;
-        const policyByApp = new Map((policies.data || []).map(item=>[item.app_slug.toLowerCase(),item.policy_mode]));
+        const policyByApp = new Map<string,'ask_all'|'ask_write'|'auto'>((policies.data || []).map(item=>[item.app_slug.toLowerCase(),item.policy_mode] as const));
         setApps((linked.data || []).map(item=>({...item,policy:policyByApp.get(item.toolkit.toLowerCase())||'ask_write'})));
       } catch { if (requestRevision === sessionRevisionRef.current) setApps([]); }
     } else setApps([]);
