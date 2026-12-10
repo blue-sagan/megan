@@ -361,8 +361,9 @@ $("providerForm").addEventListener("submit", async (event) => {
       protocol: "openai",
       base_url: $("customProviderUrl").value.trim()
     };
-    const customSlug = config.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "provider";
-    const provider = preset ? choice : "custom-" + customSlug;
+    const customSlug = config.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 23) || "provider";
+    const endpointFingerprint = config.base_url.trim().toLowerCase().split("").reduce((hash, character) => Math.imul(hash ^ character.charCodeAt(0), 16777619), 2166136261) >>> 0;
+    const provider = preset ? choice : "custom-" + customSlug + "-" + endpointFingerprint.toString(16).padStart(8, "0");
     const result = await api("/api/providers", {
       method: "POST",
       body: JSON.stringify({
