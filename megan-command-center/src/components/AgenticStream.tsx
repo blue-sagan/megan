@@ -43,6 +43,7 @@ interface AgenticStreamProps {
   agentPlan?: Array<{id:string;title:string;assignedProfile:string}>;
   agentSteps?: Array<{stepId:string;index:number;title:string;status:string;result?:string}>;
   agentRouting?: {provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null;
+  agentLiveText?: string;
   agentApproval?: {id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}|null;
   onApproveAgentAction?: (id:string) => void;
   onRejectAgentAction?: (id:string) => void;
@@ -73,6 +74,7 @@ export function AgenticStream({
   agentPlan = [],
   agentSteps = [],
   agentRouting = null,
+  agentLiveText = "",
   agentApproval = null,
   onApproveAgentAction = () => {},
   onRejectAgentAction = () => {},
@@ -113,7 +115,7 @@ export function AgenticStream({
           {messages.length} EVENTS LOGGED
         </span>
       </div>
-      {(agentMode || agentStatus || agentPlan.length > 0 || agentSteps.length > 0 || agentApproval) && (
+      {(agentMode || agentStatus || agentPlan.length > 0 || agentSteps.length > 0 || agentLiveText || agentApproval) && (
         <section className="border-b border-cyan-400/15 bg-cyan-500/[0.035] px-4 py-2.5 space-y-2" aria-live="polite">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -134,6 +136,7 @@ export function AgenticStream({
               </li>;
             })}
           </ol>}
+          {agentLiveText&&<div className="max-h-32 overflow-y-auto rounded-lg border border-cyan-400/15 bg-slate-950/50 px-3 py-2 text-[11px] leading-relaxed text-slate-200 whitespace-pre-wrap">{agentLiveText}</div>}
           {agentApproval&&<div className="rounded-lg border border-amber-400/30 bg-amber-500/5 p-2.5">
             <div className="font-mono text-[9px] text-amber-200">APPROVAL REQUIRED · {agentApproval.app_slug} · {agentApproval.action_name}</div>
             <p className="mt-1 text-[10px] text-slate-200">{agentApproval.risk_summary}</p>
