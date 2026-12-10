@@ -39,6 +39,9 @@ interface AgenticStreamProps {
   onTogglePin: (id:string,isPinned:boolean) => void;
   agentMode?: boolean;
   onToggleAgentMode?: () => void;
+  projects?: Array<{id:string;name:string}>;
+  selectedProjectId?: string | null;
+  onSelectProject?: (id:string|null)=>void;
   agentStatus?: string;
   agentPlan?: Array<{id:string;title:string;assignedProfile:string}>;
   agentSteps?: Array<{stepId:string;index:number;title:string;status:string;result?:string}>;
@@ -70,6 +73,9 @@ export function AgenticStream({
   onTogglePin,
   agentMode = false,
   onToggleAgentMode = () => {},
+  projects = [],
+  selectedProjectId = null,
+  onSelectProject = () => {},
   agentStatus = "",
   agentPlan = [],
   agentSteps = [],
@@ -111,9 +117,15 @@ export function AgenticStream({
             MEGAN // COMPANION STREAM
           </h2>
         </div>
-        <span className="font-mono text-[10px] text-slate-400">
-          {messages.length} EVENTS LOGGED
-        </span>
+        <div className="flex items-center gap-2">
+          {projects.length>0&&<label className="flex items-center gap-1 font-mono text-[8px] text-slate-500">PROJECT
+            <select aria-label="Project context for agent runs" value={selectedProjectId||""} onChange={event=>onSelectProject(event.target.value||null)} className="max-w-[150px] rounded border border-sky-400/20 bg-slate-950 px-2 py-1 text-[9px] text-cyan-100">
+              <option value="">Personal workspace</option>
+              {projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+          </label>}
+          <span className="font-mono text-[10px] text-slate-400">{messages.length} EVENTS LOGGED</span>
+        </div>
       </div>
       {(agentMode || agentStatus || agentPlan.length > 0 || agentSteps.length > 0 || agentLiveText || agentApproval) && (
         <section className="border-b border-cyan-400/15 bg-cyan-500/[0.035] px-4 py-2.5 space-y-2" aria-live="polite">
