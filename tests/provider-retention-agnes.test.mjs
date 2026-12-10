@@ -73,6 +73,7 @@ test("separately named custom providers remain stored side by side", async () =>
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && (!init.method || init.method === "GET")) return new Response("[]");
     if (url.pathname.endsWith("/models")) return new Response(JSON.stringify({ data: [] }));
     if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
       const row = JSON.parse(init.body);
