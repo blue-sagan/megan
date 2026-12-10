@@ -165,6 +165,7 @@ function App() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('companion');
   const [projects, setProjects] = useState<AgentProject[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string|null>(null);
   const [routines, setRoutines] = useState<AgentRoutine[]>([]);
   const [videoJobs, setVideoJobs] = useState<VideoJob[]>([]);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
@@ -263,7 +264,11 @@ function App() {
     if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
     if (results[10].status === 'fulfilled') setModelPreferences(results[10].value.data || EMPTY_MODEL_PREFERENCES);
     if (results[11].status === 'fulfilled') setUsageSummary(results[11].value.data || EMPTY_USAGE_SUMMARY);
-    if (results[13].status === 'fulfilled') setProjects(results[13].value.data || []);
+    if (results[13].status === 'fulfilled') {
+      const nextProjects = results[13].value.data || [];
+      setProjects(nextProjects);
+      setSelectedProjectId(current => current && nextProjects.some(project=>project.id===current) ? current : null);
+    }
     if (results[14].status === 'fulfilled') setRoutines(results[14].value.data || []);
     if (results[15].status === 'fulfilled') setVideoJobs(results[15].value.data || []);
     if (results[17].status === 'fulfilled') {
@@ -318,9 +323,10 @@ function App() {
     setWorkspaceBusy(true);
     try {
       await api('/api/projects/'+encodeURIComponent(id),{method:'DELETE'});
+      if(selectedProjectId===id)setSelectedProjectId(null);
       await loadDashboard();
     } finally { setWorkspaceBusy(false); }
-  },[loadDashboard]);
+  },[loadDashboard,selectedProjectId]);
   const createRoutine = useCallback(async (input:{name:string;project_id:string|null;cron_expr:string;timezone:string;prompt:string}) => {
     setWorkspaceBusy(true);
     try {
@@ -551,6 +557,7 @@ function App() {
         setAgentApproval(null);
         result = await streamAgentRun({
           goal: messageText,
+          project_id: selectedProjectId,
           conversation_id: conversationId,
           messages: nextHistory.map(item => ({ role: item.role, content: typeof item.content === "string" ? item.content : item.content }))
         }, event => {
@@ -1176,6 +1183,8 @@ function App() {
             projects={projects}
             routines={routines}
             busy={workspaceBusy}
+            selectedProjectId={selectedProjectId}
+            onSelectProject={setSelectedProjectId}
             onCreateProject={createProject}
             onUpdateProject={updateProject}
             onDeleteProject={deleteProject}
@@ -1210,6 +1219,9 @@ function App() {
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
             agentMode={agentMode}
             onToggleAgentMode={()=>setAgentMode(value=>!value)}
+            projects={projects.map(project=>({id:project.id,name:project.name}))}
+            selectedProjectId={selectedProjectId}
+            onSelectProject={setSelectedProjectId}
             agentStatus={agentStatus}
             agentPlan={agentPlan}
             agentSteps={agentSteps}
