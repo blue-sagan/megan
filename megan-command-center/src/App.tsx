@@ -853,6 +853,24 @@ function App() {
     await api('/api/routines/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const runMission = useCallback(async (goal:string, projectId:string|null, onEvent:(event:Record<string,any>)=>void) => {
+    const revision=sessionRevisionRef.current;
+    await consumeAgentStream('/api/agentic/runs',{goal,project_id:projectId,conversation_id:currentThreadId},onEvent);
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[currentThreadId,loadDashboard]);
+  const resumeMission = useCallback(async (runId:string, onEvent:(event:Record<string,any>)=>void) => {
+    const revision=sessionRevisionRef.current;
+    await consumeAgentStream('/api/agentic/runs/'+encodeURIComponent(runId)+'/resume',{},onEvent);
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const resolveToolApproval = useCallback(async (id:string,decision:'approve'|'reject') => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{ok:boolean;status:string;run_id:string|null}>('/api/tools/approve',{
+      method:'POST',body:JSON.stringify({id,decision})
+    });
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+    return result;
+  },[loadDashboard]);
   const generateVideo = useCallback(async (input:{provider:'agnes'|'modelscope';model:string;prompt:string;duration:number;size:string}) => {
     return api<{provider:'agnes'|'modelscope';task_id:string;status:string;model:string}>('/api/video/generations',{
       method:'POST',body:JSON.stringify(input)
@@ -1058,7 +1076,7 @@ function App() {
         </div>
 
         ) : activeWorkspaceView === 'projects' ? (
-          <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject}/>
+          <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} pendingToolCalls={pendingToolCalls} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject} onRunMission={runMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission}/>
         ) : activeWorkspaceView === 'routines' ? (
           <RoutinesWorkspace routines={routines} projects={projects} onCreate={createRoutine} onUpdate={updateRoutine} onDelete={deleteRoutine}/>
         ) : activeWorkspaceView === 'video' ? (
