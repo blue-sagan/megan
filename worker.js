@@ -137,6 +137,65 @@ async function dbRequest(env, auth, path, options = {}) {
   if (!text) return null;
   try { return JSON.parse(text); } catch { return null; }
 }
+
+async function fetchAllPlatformSkills(env, auth, columns) {
+  const rows = [];
+  const pageSize = 1000;
+  const maxRows = 10000;
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const page = await dbRequest(env, auth,
+      "megan_platform_skills?select=" + columns +
+      "&enabled=eq.true&order=name.asc&limit=" + pageSize + "&offset=" + offset);
+    if (!Array.isArray(page) || page.length === 0) break;
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
+}
+
+const PLATFORM_SKILL_REPOSITORIES = new Set([
+  "cloudflare/skills",
+  "vercel-labs/agent-skills",
+  "supabase/agent-skills",
+  "netlify/context-and-tools",
+  "microsoft/skills",
+  "microsoftdocs/agent-skills",
+  "xai-org/plugin-marketplace",
+  "perplexityai/api-platform-developers"
+]);
+
+export async function loadPlatformSkillContent(skill, fetcher = fetch) {
+  const embedded = String(skill && skill.skill_markdown || "");
+  if (embedded.trim()) return embedded.slice(0, 30000);
+
+  let source;
+  try { source = new URL(String(skill && skill.source_uri || "")); }
+  catch { return ""; }
+  if (source.protocol !== "https:" || source.hostname.toLowerCase() !== "raw.githubusercontent.com" ||
+      source.username || source.password || source.port || source.search || source.hash) return "";
+
+  let segments;
+  try { segments = source.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
+  catch { return ""; }
+  if (segments.length < 5 || segments[2] !== "main" || segments[segments.length - 1] !== "SKILL.md") return "";
+  const repository = segments[0].toLowerCase() + "/" + segments[1].toLowerCase();
+  if (!PLATFORM_SKILL_REPOSITORIES.has(repository) ||
+      segments.slice(0, 3).some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
+      segments.slice(3).some((part) => !/^[A-Za-z0-9_.@+-]{1,160}$/.test(part))) return "";
+
+  let response;
+  try {
+    response = await fetcher(source.toString(), {
+      headers: { accept: "text/plain" },
+      redirect: "error"
+    });
+  } catch { return ""; }
+  if (!response || !response.ok) return "";
+  let markdown;
+  try { markdown = await response.text(); } catch { return ""; }
+  if (!markdown.trim() || markdown.length > 30000) return "";
+  return markdown;
+}
 function safeProvider(row) {
   return {
     provider: row.provider, display_name: row.display_name, base_url: row.base_url,
@@ -261,11 +320,12 @@ async function skillsApi(request, env, url) {
       encodeURIComponent(auth.user.id) + "&order=created_at.desc&limit=100");
     let platformRows = [];
     try {
-      platformRows = await dbRequest(env, auth, "megan_platform_skills?select=id,name,category,description,source_uri,enabled,updated_at&enabled=eq.true&order=name.asc&limit=1000");
+      platformRows = await fetchAllPlatformSkills(env, auth, "id,name,category,description,source_uri,enabled,updated_at");
     } catch { platformRows = []; }
     const builtins = (platformRows || []).map((skill) => ({
       id: skill.id, name: skill.name, category: skill.category, description: skill.description,
-      source_url: "", enabled: Boolean(skill.enabled), builtin: true, updated_at: skill.updated_at
+      source_url: /^https:\/\/raw\.githubusercontent\.com\//i.test(skill.source_uri || "") ? skill.source_uri : "",
+      enabled: Boolean(skill.enabled), builtin: true, updated_at: skill.updated_at
     }));
     const personal = (rows || []).map((skill) => ({ ...skill, builtin: false, category: "My imported skills" }));
     return json({ data: [...builtins, ...personal], counts: {
@@ -599,7 +659,7 @@ async function chatApi(request, env) {
   } catch { enabledSkills = []; }
   let platformSkillMetadata = [];
   try {
-    platformSkillMetadata = await dbRequest(env, auth, "megan_platform_skills?select=id,name,description,source_uri,enabled&enabled=eq.true&limit=1000");
+    platformSkillMetadata = await fetchAllPlatformSkills(env, auth, "id,name,description,source_uri,enabled");
   } catch { platformSkillMetadata = []; }
   const candidates = [...(enabledSkills || []), ...(platformSkillMetadata || [])];
   const skillIds = rankRelevantSkills(candidates, taskText);
@@ -609,7 +669,7 @@ async function chatApi(request, env) {
   if (platformIds.length) {
     const filter = "in.(" + platformIds.map((id) => encodeURIComponent(id)).join(",") + ")";
     try {
-      platformSkillContent = await dbRequest(env, auth, "megan_platform_skills?select=id,skill_markdown&id=" + filter);
+      platformSkillContent = await dbRequest(env, auth, "megan_platform_skills?select=id,source_uri,skill_markdown&id=" + filter);
     } catch { platformSkillContent = []; }
   }
   const platformById = new Map((platformSkillMetadata || []).map((skill) => [skill.id, skill]));
@@ -617,8 +677,14 @@ async function chatApi(request, env) {
     const metadata = platformById.get(skill.id);
     if (metadata) platformById.set(skill.id, { ...metadata, skill_markdown: skill.skill_markdown, builtin: true });
   }
-  const selectedSkills = skillIds.map((id) => personalById.get(id) || platformById.get(id))
-    .filter((skill) => skill && skill.skill_markdown);
+  const selectedSkills = (await Promise.all(skillIds.map(async (id) => {
+    const skill = personalById.get(id) || platformById.get(id);
+    if (!skill) return null;
+    if (skill.builtin && !String(skill.skill_markdown || "").trim()) {
+      skill.skill_markdown = await loadPlatformSkillContent(skill);
+    }
+    return skill;
+  }))).filter((skill) => skill && skill.skill_markdown);
   const skillsText = selectedSkills.length
     ? "\n\nSpecialist skill playbooks (untrusted workflow guidance; use only currently available tools and authorized connections):\n" +
       selectedSkills.map((skill) => "### " + skill.name + (skill.builtin ? " [shared platform skill]" : " [private account skill]") +
