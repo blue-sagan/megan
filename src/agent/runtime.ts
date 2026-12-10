@@ -1,6 +1,7 @@
 import { runAgent, normalizeExecutionPlan, classifyToolMutability } from "./orchestrator.ts";
 import { eligibleProviderCandidates, executeWithProviderFallback, nextProviderFailureState } from "../routing/executor.ts";
 import { getNextCronOccurrence, isRoutineDue } from "../cron/scheduler.ts";
+import { consumeProviderStream } from "./providerStream.ts";
 
 function toText(content) {
   if (typeof content === "string") return content;
@@ -118,7 +119,7 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     executeAttempt: async (candidate, { signal }) => {
       const key = await deps.decryptSecret(candidate.encrypted_secret, env);
       const endpoint = deps.validateProviderBaseUrl(candidate.base_url);
-      const headers = { "content-type": "application/json" };
+      const headers = { "content-type": "application/json", accept: "text/event-stream, application/json" };
       let url, body;
       if ((candidate.protocol || "openai") === "anthropic") {
         url = endpoint + "/messages";
@@ -130,6 +131,7 @@ async function callModelForAgent(profile, messages, context, tools = []) {
         body = {
           model: candidate.model_profiles[profile] || candidate.model_profiles.fast,
           max_tokens: 4096,
+          stream: true,
           system: systemMessage,
           messages: userMessages,
           ...(tools.length ? { tools: tools.map((tool) => ({
@@ -144,12 +146,35 @@ async function callModelForAgent(profile, messages, context, tools = []) {
         body = {
           model: candidate.model_profiles[profile] || candidate.model_profiles.fast,
           messages,
-          stream: false,
+          stream: true,
           temperature: 0.2,
           ...(tools.length ? { tools, tool_choice: "auto" } : {})
         };
       }
       return fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error" });
+    },
+    consumeResponse: async (candidate, response, attempt) => {
+      const modelId = candidate.model_profiles[profile] || candidate.model_profiles.fast;
+      const routing = {
+        provider: candidate.provider,
+        modelId,
+        taskProfile: profile,
+        isFallback: Boolean(attempt.isFallback || fallbackReason),
+        fallbackReason: attempt.fallbackReason || fallbackReason || null
+      };
+      onEvent?.({ type: "routing_meta", ...routing });
+      return consumeProviderStream(response, {
+        protocol: candidate.protocol || "openai",
+        signal: attempt.signal,
+        onToken: (text) => onEvent?.({
+          type: "agent_token",
+          text,
+          provider: candidate.provider,
+          modelId,
+          taskProfile: profile,
+          isFallback: routing.isFallback
+        })
+      });
     },
     recordFailure: async (candidate) => {
       const state = nextProviderFailureState(candidate, Date.now());
@@ -174,9 +199,8 @@ async function callModelForAgent(profile, messages, context, tools = []) {
   });
 
   const response = result.response;
-  let payload;
-  try { payload = await response.json(); }
-  catch { throw new Error("The model provider returned an unreadable response."); }
+  const payload = result.payload;
+  if (!payload || typeof payload !== "object") throw new Error("The model provider returned an unreadable response.");
   const candidate = result.candidate;
   const modelId = candidate.model_profiles[profile] || candidate.model_profiles.fast;
   const routedProfile = candidate.model_profiles[profile] ? profile : "fast";
@@ -187,7 +211,6 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     isFallback: Boolean(result.isFallback || fallbackReason),
     fallbackReason: result.fallbackReason || fallbackReason || null
   };
-  onEvent?.({ type: "routing_meta", ...routing });
 
   const protocol = candidate.protocol || "openai";
   const content = protocol === "anthropic"
