@@ -72,6 +72,7 @@ export async function executeWithProviderFallback(options = {}) {
         const payload = typeof options.consumeResponse === "function"
           ? await options.consumeResponse(candidate, response, {
               attempt: index + 1,
+              signal: controller.signal,
               isFallback: index > 0,
               fallbackReason: attemptFallbackReason
             })
