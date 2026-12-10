@@ -57,3 +57,18 @@ export type PendingToolCall = {
   expires_at: string;
   created_at?: string;
 };
+
+export type VideoJob = {
+  id: string;
+  provider: "agnes" | "modelscope";
+  model_id: string;
+  prompt: string;
+  duration_sec: number | null;
+  resolution: string | null;
+  external_job_id: string | null;
+  status: string;
+  video_url: string | null;
+  thumbnail_url: string | null;
+  created_at: string;
+  updated_at: string;
+};
