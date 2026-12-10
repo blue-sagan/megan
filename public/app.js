@@ -459,18 +459,22 @@ function appendComposioAction(action) {
   card.style.borderRadius = "14px";
 
   const heading = document.createElement("strong");
-  const completedRead = action.status === "completed";
-  heading.textContent = (completedRead ? "Connected-app data read · " : "Approval required · ") +
+  const completedAction = action.status === "completed";
+  const completedRead = completedAction && action.read_only === true;
+  heading.textContent = (completedRead ? "Connected-app data read · " :
+    completedAction ? "Automatically completed · " : "Approval required · ") +
     String(action.tool_slug || "Connected app action");
   card.append(heading);
 
   const description = document.createElement("p");
   description.textContent = String(action.description || (completedRead
     ? "Megan automatically retrieved relevant information using this read-only connection."
-    : "Review the details before allowing Megan to run this action."));
+    : completedAction
+      ? "Megan completed this action under the app's existing Full auto policy."
+      : "Review the details before allowing Megan to run this action."));
   card.append(description);
 
-  if (completedRead) {
+  if (completedAction) {
     const output = document.createElement("pre");
     output.textContent = JSON.stringify(action.result ?? {}, null, 2).slice(0, 7000);
     output.style.whiteSpace = "pre-wrap";
