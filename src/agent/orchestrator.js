@@ -2,6 +2,26 @@ const PROFILES = new Set(["fast", "reasoning", "coding", "vision"]);
 const READ_ACTIONS = /(?:^|[_-])(get|list|search|fetch|read|find|lookup|retrieve|check|describe|view)(?:$|[_-])/i;
 const WRITE_ACTIONS = /(?:^|[_-])(send|create|update|delete|post|put|patch|execute|run|upload|publish|invite|schedule|cancel|remove|modify)(?:$|[_-])/i;
 
+function validateToolArguments(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Tool arguments must be a JSON object.");
+  const raw = JSON.stringify(value);
+  if (raw.length > 12000) throw new Error("Tool arguments exceed the 12 KB review limit.");
+  const inspect = (item, depth = 0) => {
+    if (depth > 8) throw new Error("Tool arguments are too deeply nested.");
+    if (Array.isArray(item)) {
+      if (item.length > 100) throw new Error("Tool arguments contain too many values.");
+      item.forEach(value => inspect(value, depth + 1));
+    } else if (item && typeof item === "object") {
+      for (const [key, child] of Object.entries(item)) {
+        if (["__proto__", "prototype", "constructor"].includes(key)) throw new Error("Tool arguments contain a forbidden key.");
+        inspect(child, depth + 1);
+      }
+    }
+  };
+  inspect(value);
+  return value;
+}
+
 export function validateExecutionPlan(value, maxSteps = 8) {
   const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   if (!Array.isArray(input.steps) || input.steps.length < 1) {
@@ -101,7 +121,7 @@ export async function runPlanActObserveVerify({
     const startedAt = Date.now();
     await persistStep({
       step_index: index, step_type: step.stepType, title: step.title,
-      input_json: { assignedProfile: step.assignedProfile, toolHint: step.toolHint },
+      input_json: { assignedProfile: step.assignedProfile, toolHint: step.toolHint, toolArguments: step.toolArguments },
       status: "running"
     });
     emit({ type: "agent_step", stepId: step.id, stepIndex: index, title: step.title, status: "running" });
@@ -111,7 +131,7 @@ export async function runPlanActObserveVerify({
       const pendingCall = approval.pendingCall || null;
       await persistStep({
         step_index: index, step_type: "tool_call", title: step.title,
-        input_json: { action: step.toolHint }, output_json: { pendingCallId: pendingCall?.id || null },
+        input_json: { action: step.toolHint, arguments: step.toolArguments }, output_json: { pendingCallId: pendingCall?.id || null },
         status: "awaiting_approval", latency_ms: Date.now() - startedAt
       });
       await persistRun({ status: "awaiting_approval", pending_call_id: pendingCall?.id || null });
