@@ -1095,6 +1095,28 @@ async function saveConversation(env, auth, conversationId, userContent, assistan
   });
   return id;
 }
+
+async function saveAssistantContinuation(env, auth, conversationId, assistantContent, model) {
+  const id = String(conversationId || "");
+  if (!id) throw new ApiError(400, "A chat continuation requires an existing conversation.");
+  const existing = await dbRequest(env, auth,
+    "megan_conversations?select=id&id=eq." + encodeURIComponent(id) +
+    "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+  if (!Array.isArray(existing) || !existing.length) throw new ApiError(404, "Conversation not found.");
+  await dbRequest(env, auth, "megan_messages", {
+    method: "POST",
+    body: [{ user_id: auth.user.id, conversation_id: id, role: "assistant", content: assistantContent, model }],
+    prefer: "return=minimal"
+  });
+  await dbRequest(env, auth, "megan_conversations?id=eq." + encodeURIComponent(id) +
+    "&user_id=eq." + encodeURIComponent(auth.user.id), {
+      method: "PATCH",
+      body: { updated_at: new Date().toISOString() },
+      prefer: "return=minimal"
+    });
+  return id;
+}
+
 export function providerFailureMessage(status, responseText) {
   let detail = "";
   try {
