@@ -79,7 +79,10 @@ async function loadProject(env, auth, projectId) {
 
 async function loadAgentProviders(env, auth, deps) {
   const rows = await deps.listProviderRows(env, auth, true);
-  if (!Array.isArray(rows) || !rows.length) throw new deps.ApiError(400, "Connect an AI provider in Model settings before starting an agent run.");
+  if (!Array.isArray(rows) || !rows.length) {
+    if (deps.ApiError) throw new deps.ApiError(400, "Connect an AI provider in Model settings before starting an agent run.");
+    throw new Error("Connect an AI provider in Model settings before starting an agent run.");
+  }
   const metadata = await deps.dbRequest(env, auth,
     "provider_keys?select=provider,priority_order,is_enabled,last_verified_at,last_used_at,failure_count,cooldown_until,last_failure_at&user_id=eq." +
     encodeURIComponent(auth.user.id));
