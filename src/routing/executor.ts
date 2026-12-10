@@ -68,11 +68,20 @@ export async function executeWithProviderFallback(options = {}) {
     try {
       const response = await executeAttempt(candidate, { signal: controller.signal, attempt: index + 1 });
       if (response && response.ok) {
+        const attemptFallbackReason = lastFallbackReason || null;
+        const payload = typeof options.consumeResponse === "function"
+          ? await options.consumeResponse(candidate, response, {
+              attempt: index + 1,
+              isFallback: index > 0,
+              fallbackReason: attemptFallbackReason
+            })
+          : undefined;
         return {
           candidate,
           response,
+          payload,
           isFallback: index > 0,
-          fallbackReason: index > 0 ? lastFallbackReason : null
+          fallbackReason: attemptFallbackReason
         };
       }
       const status = Number(response?.status) || 0;
