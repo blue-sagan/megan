@@ -13,6 +13,7 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
   const originalFetch = globalThis.fetch;
   const encrypted = await encryptSecret("agnes-secret", env);
   const calls = [];
+  let savedJob = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     calls.push({ url, init });
@@ -21,6 +22,19 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
       provider: "agnes", display_name: "Agnes AI", base_url: "https://apihub.agnes-ai.com/v1",
       encrypted_secret: encrypted, enabled: true
     }]));
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "POST") {
+      const row = JSON.parse(init.body);
+      savedJob = { id: "job-agnes-123", ...row };
+      return new Response(JSON.stringify([{ id: savedJob.id }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && (!init.method || init.method === "GET")) {
+      return new Response(JSON.stringify(savedJob ? [savedJob] : []), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "PATCH") {
+      const patch = JSON.parse(init.body);
+      savedJob = savedJob ? { ...savedJob, ...patch } : null;
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/v1/videos") {
       assert.equal(new Headers(init.headers).get("authorization"), "Bearer agnes-secret");
       const body = JSON.parse(init.body);
