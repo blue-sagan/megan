@@ -255,6 +255,9 @@ function App() {
     setInputValue('');
     setCoreState('REASONING');
     const reservedFileIds: string[] = [];
+    const uploadedPendingIds: string[] = [];
+    const uploaded: ChatAttachment[] = [];
+    let draftMessage: ChatMessage | null = null;
     let conversationId = currentThreadId;
     try {
       if (!conversationId) {
@@ -268,7 +271,6 @@ function App() {
         setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 50));
       }
 
-      const uploaded: ChatAttachment[] = [];
       if (filesToUpload.length) setUploadingFiles(true);
       for (const pending of filesToUpload) {
         if (requestRevision !== sessionRevisionRef.current) throw new Error('Your account session changed. Please retry in the active account.');
@@ -302,6 +304,7 @@ function App() {
           mimeType: file.type || 'application/octet-stream',
           sizeBytes: file.size
         });
+        uploadedPendingIds.push(pending.id);
         if (requestRevision !== sessionRevisionRef.current) throw new Error('Your account session changed. Please retry in the active account.');
       }
 
@@ -314,14 +317,14 @@ function App() {
         ? [{ type: 'text', text: displayText }, ...imagePreviews.map(file => ({ type: 'image_url', image_url: { url: file.previewDataUrl } }))]
         : displayText;
       const nextHistory = [...history, { role: 'user' as const, content: userContent }];
-      const userMessage: ChatMessage = {
+      draftMessage = {
         id: 'user-' + Date.now(),
         sender: 'USER',
         timestamp: nowTime(),
         content: displayText,
         attachments: uploaded
       };
-      setMessages(previous => [...previous, userMessage]);
+      setMessages(previous => [...previous, draftMessage as ChatMessage]);
       const result = await api<any>('/api/chat', {
         method: 'POST',
         body: JSON.stringify({ messages: nextHistory, conversation_id: conversationId, model: selectedModel, file_ids: uploaded.map(file => file.id) })
@@ -346,15 +349,31 @@ function App() {
       if (requestRevision === sessionRevisionRef.current) await refreshStorageUsage();
     } catch (error) {
       if (requestRevision === sessionRevisionRef.current) {
+        const completedIds = new Set(uploaded.map(file => file.id));
         for (const id of reservedFileIds) {
+          if (completedIds.has(id)) continue;
           try { await api('/api/chat-files/' + encodeURIComponent(id), { method: 'DELETE' }); } catch { /* Expiry cleanup handles any incomplete reservations. */ }
         }
-        setMessages(previous => previous.filter(message => !(message.sender === 'USER' && message.id.startsWith('user-') && message.attachments?.some(file => reservedFileIds.includes(file.id)))));
+        if (uploaded.length && !draftMessage) {
+          const summary = '\\n\\n[Files kept in this chat: ' + uploaded.map(file => file.fileName).join(', ') + ']';
+          draftMessage = {
+            id: 'user-upload-' + Date.now(),
+            sender: 'USER',
+            timestamp: nowTime(),
+            content: messageText + summary,
+            attachments: uploaded
+          };
+          setMessages(previous => [...previous, draftMessage as ChatMessage]);
+        }
+        if (uploadedPendingIds.length) {
+          setPendingFiles(previous => previous.filter(file => !uploadedPendingIds.includes(file.id)));
+        }
+        const baseError = error instanceof Error ? error.message : 'Megan could not complete this request.';
         setMessages(previous => [...previous, {
           id: 'error-' + Date.now(),
           sender: 'SYSTEM',
           timestamp: nowTime(),
-          content: error instanceof Error ? error.message : 'Megan could not complete this request.'
+          content: uploaded.length ? baseError + ' Your uploaded files have been kept in this chat.' : baseError
         }]);
         await refreshStorageUsage();
       }
