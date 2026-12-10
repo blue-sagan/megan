@@ -161,6 +161,57 @@ begin
 end;
 $$;
 
+
+create or replace function public.megan_link_chat_files(
+  p_file_ids uuid[],
+  p_conversation_id uuid,
+  p_message_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_user_id uuid := auth.uid();
+  v_count integer;
+begin
+  if v_user_id is null then
+    raise exception 'Sign in to link chat attachments.' using errcode = '28000';
+  end if;
+  if coalesce(cardinality(p_file_ids), 0) = 0 then
+    return 0;
+  end if;
+  if not exists (
+    select 1 from public.megan_messages m
+    where m.id = p_message_id
+      and m.conversation_id = p_conversation_id
+      and m.user_id = v_user_id
+      and m.role = 'user'
+  ) then
+    raise exception 'Chat message not found.' using errcode = 'P0002';
+  end if;
+  select count(*) into v_count
+    from public.megan_chat_files f
+    where f.id = any(p_file_ids)
+      and f.user_id = v_user_id
+      and f.conversation_id = p_conversation_id
+      and f.status = 'ready'
+      and f.message_id is null;
+  if v_count <> cardinality(p_file_ids) then
+    raise exception 'One or more attachments cannot be linked to this message.' using errcode = 'P0001';
+  end if;
+  update public.megan_chat_files
+    set message_id = p_message_id
+    where id = any(p_file_ids)
+      and user_id = v_user_id
+      and conversation_id = p_conversation_id
+      and status = 'ready'
+      and message_id is null;
+  return v_count;
+end;
+$;
+
 create or replace function public.megan_delete_chat_file(p_file_id uuid)
 returns table (used_bytes bigint, quota_bytes bigint)
 language plpgsql
@@ -188,9 +239,11 @@ $$;
 revoke all on function public.megan_reserve_chat_file(uuid, uuid, text, text, bigint, integer) from public, anon;
 revoke all on function public.megan_finish_chat_file(uuid) from public, anon;
 revoke all on function public.megan_delete_chat_file(uuid) from public, anon;
+revoke all on function public.megan_link_chat_files(uuid[], uuid, uuid) from public, anon;
 grant execute on function public.megan_reserve_chat_file(uuid, uuid, text, text, bigint, integer) to authenticated;
 grant execute on function public.megan_finish_chat_file(uuid) to authenticated;
 grant execute on function public.megan_delete_chat_file(uuid) to authenticated;
+grant execute on function public.megan_link_chat_files(uuid[], uuid, uuid) to authenticated;
 
 -- Storage object access is isolated to the authenticated user's top-level folder.
 drop policy if exists "Users read their own Megan chat file objects" on storage.objects;
