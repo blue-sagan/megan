@@ -1967,7 +1967,7 @@ async function videoGenerationApi(request, env, url) {
       : agnes || modelscope;
   if (!selectedProvider || !selectedProvider.encrypted_secret) {
     throw new ApiError(409, requestedProvider === "auto"
-      ? "Connect Agnes AI or ModelScope in Model settings before generating videos."
+      ? "Connect ModelScope or Agnes AI in Model settings before generating videos."
       : "The selected video provider is not connected to this account.");
   }
   const apiKey = await decryptSecret(selectedProvider.encrypted_secret, env);
