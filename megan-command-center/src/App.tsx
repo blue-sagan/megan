@@ -448,19 +448,27 @@ function App() {
         if(transcript.trim()) void executeDirective(transcript);
       };
       recognition.onerror = event => {
-        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed' || event?.error === 'audio-capture') {
+        // Permission denial is actionable by the user. Device-busy, no-speech,
+        // network and aborted errors are transient and must not disable the mic.
+        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
           micBlockedRef.current = true;
           setMessages(prev=>[...prev,{id:'mic-permission-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Microphone access is blocked. Allow microphone access for this site in your browser, then tap the microphone to retry.'}]);
         }
-        setIsListening(false);
-        setCoreState('IDLE');
       };
       recognition.onend = () => {
-        if (recognitionRef.current === recognition) recognitionRef.current = null;
+        // Ignore late end events from recognizers that were intentionally stopped
+        // or replaced (for example, during account changes or Megan's speech).
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
         setIsListening(false);
         if (recognitionRevision === sessionRevisionRef.current && micEnabledRef.current && !micBlockedRef.current && !pauseForSpeechRef.current) {
           if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
-          micRestartTimerRef.current = window.setTimeout(() => startListeningRef.current(), 900);
+          micRestartTimerRef.current = window.setTimeout(() => {
+            micRestartTimerRef.current = null;
+            startListeningRef.current();
+          }, 900);
+        } else if (!micEnabledRef.current || micBlockedRef.current) {
+          setCoreState('IDLE');
         }
       };
       recognitionRef.current=recognition;
