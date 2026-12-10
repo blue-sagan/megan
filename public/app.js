@@ -459,12 +459,33 @@ function appendComposioAction(action) {
   card.style.borderRadius = "14px";
 
   const heading = document.createElement("strong");
-  heading.textContent = "Approval required · " + String(action.tool_slug || "Connected app action");
+  const completedRead = action.status === "completed";
+  heading.textContent = (completedRead ? "Connected-app data read · " : "Approval required · ") +
+    String(action.tool_slug || "Connected app action");
   card.append(heading);
 
   const description = document.createElement("p");
-  description.textContent = String(action.description || "Review the details before allowing Megan to run this action.");
+  description.textContent = String(action.description || (completedRead
+    ? "Megan automatically retrieved relevant information using this read-only connection."
+    : "Review the details before allowing Megan to run this action."));
   card.append(description);
+
+  if (completedRead) {
+    const output = document.createElement("pre");
+    output.textContent = JSON.stringify(action.result ?? {}, null, 2).slice(0, 7000);
+    output.style.whiteSpace = "pre-wrap";
+    output.style.overflowWrap = "anywhere";
+    output.style.maxHeight = "220px";
+    output.style.overflow = "auto";
+    output.style.padding = "10px";
+    output.style.borderRadius = "8px";
+    output.style.background = "rgba(0,0,0,.16)";
+    output.style.fontSize = "12px";
+    card.append(output);
+    container.append(card);
+    container.scrollTop = container.scrollHeight;
+    return;
+  }
 
   const details = document.createElement("pre");
   details.textContent = JSON.stringify(action.arguments || {}, null, 2).slice(0, 9000);
@@ -949,7 +970,7 @@ async function loadComposio() {
     $("composioBadge").className = "status-badge" + (ready ? " ready" : "");
     $("connectApp").disabled = !ready;
     $("composioStatus").textContent = ready
-      ? "Megan is ready to connect apps for your account. Search for a service, sign in, and approve the access you want to grant."
+      ? "Megan discovers relevant tools on each request and automatically reads only relevant app data when the connection permits read-only access. New connections default to read-only auto; you can switch any app to Ask first below. Changes and other write actions still use the approval flow unless you previously enabled Full auto."
       : "Megan's app-connection service is not currently available. Please try again later.";
     if (ready) await loadConnectedApps();
     else $("connectedApps").innerHTML = '<div class="empty-state">App connections are temporarily unavailable.</div>';
@@ -979,7 +1000,48 @@ async function loadConnectedApps() {
       const meta = document.createElement("small");
       meta.textContent = account.status + (account.created_at ? " · " + new Date(account.created_at).toLocaleDateString() : "");
       info.append(name, meta);
-      row.append(info);
+
+      let savedPolicy = account.policy || "read_only_auto";
+      const policyControl = document.createElement("select");
+      policyControl.className = "composio-policy-select";
+      policyControl.setAttribute("aria-label", "Access policy for " + account.toolkit);
+      const policyOptions = [
+        { value: "read_only_auto", label: "Auto-read · read only" },
+        { value: "ask", label: "Ask before access" }
+      ];
+      if (savedPolicy === "full_auto") {
+        policyOptions.push({ value: "full_auto", label: "Full auto · existing setting" });
+      }
+      for (const optionData of policyOptions) {
+        const option = document.createElement("option");
+        option.value = optionData.value;
+        option.textContent = optionData.label;
+        policyControl.append(option);
+      }
+      policyControl.value = savedPolicy;
+      policyControl.addEventListener("change", async () => {
+        const nextPolicy = policyControl.value;
+        policyControl.disabled = true;
+        try {
+          await api("/api/composio/policies", {
+            method: "PUT",
+            body: JSON.stringify({ toolkit_slug: account.toolkit, policy: nextPolicy })
+          });
+          savedPolicy = nextPolicy;
+          toast(nextPolicy === "read_only_auto"
+            ? "Megan will automatically read relevant information from " + account.toolkit + "."
+            : nextPolicy === "ask"
+              ? "Megan will ask before accessing " + account.toolkit + "."
+              : "The existing Full auto policy remains enabled for " + account.toolkit + ".");
+        } catch (error) {
+          policyControl.value = savedPolicy;
+          toast(error.message, true);
+        } finally {
+          policyControl.disabled = false;
+        }
+      });
+
+      row.append(info, policyControl);
       list.append(row);
     });
   } catch (error) { list.textContent = error.message; }
