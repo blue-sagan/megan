@@ -433,6 +433,7 @@ async function skillsApi(request, env, url) {
   throw new ApiError(404, "Skill route not found.");
 }
 
+// Custom provider IDs are caller-supplied stable slugs (custom-<name>), so each connection upserts independently.
 async function saveProvider(request, env, auth) {
   if (!env.MEGAN_ENCRYPTION_KEY) throw new ApiError(503, "Secure provider-key encryption is not configured.");
   const body = await request.json();
