@@ -84,6 +84,7 @@ export function providerSuccessState(now = Date.now()) {
 export async function executeWithFallback({
   candidates,
   attempt,
+  consumeResponse,
   updateProviderState = async () => {},
   emit = () => {},
   now = () => new Date(),
@@ -102,6 +103,10 @@ export async function executeWithFallback({
     const controller = new AbortController();
     let timedOut = false;
     const abortFromParent = () => controller.abort(parentSignal?.reason);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      parentSignal?.removeEventListener("abort", abortFromParent);
+    };
     if (parentSignal?.aborted) controller.abort(parentSignal.reason);
     else parentSignal?.addEventListener("abort", abortFromParent, { once: true });
     const timeout = setTimeout(() => {
@@ -113,6 +118,7 @@ export async function executeWithFallback({
     try {
       response = await attempt(candidate, controller.signal);
     } catch (error) {
+      cleanup();
       lastError = error instanceof Error ? error : new Error("Provider request failed.");
       const state = nextCircuitBreakerState({
         failureCount: candidate.failure_count,
@@ -120,17 +126,13 @@ export async function executeWithFallback({
         now: now()
       });
       await updateProviderState(candidate.provider, state).catch(() => {});
-      fallbackReason = timedOut ? "timeout" : "network_error";
+      fallbackReason = timedOut || controller.signal.aborted ? "timeout" : "network_error";
       if (index === candidates.length - 1) break;
       continue;
-    } finally {
-      clearTimeout(timeout);
-      parentSignal?.removeEventListener("abort", abortFromParent);
     }
 
     const status = Number(response?.status ?? 0);
     if (status >= 200 && status < 300) {
-      await updateProviderState(candidate.provider, providerSuccessState(now())).catch(() => {});
       const isFallback = index > 0;
       emit({
         type: "routing_meta",
@@ -140,10 +142,41 @@ export async function executeWithFallback({
         isFallback,
         fallbackReason: isFallback ? fallbackReason : null
       });
-      return { response, provider: candidate.provider, modelId: candidate.model, taskProfile: candidate.profile,
-        isFallback, fallbackReason: isFallback ? fallbackReason : null };
+      let consumed;
+      try {
+        // Keep the 25-second deadline active while consuming a streamed body,
+        // not merely until the provider sends response headers.
+        if (typeof consumeResponse === "function") {
+          consumed = await consumeResponse(response, candidate, controller.signal);
+        }
+      } catch (error) {
+        cleanup();
+        try { await response.body?.cancel("Provider stream failed or timed out."); } catch {}
+        lastError = error instanceof Error ? error : new Error("Provider response stream failed.");
+        const state = nextCircuitBreakerState({
+          failureCount: candidate.failure_count,
+          failureWindowStartedAt: candidate.failure_window_started_at,
+          now: now()
+        });
+        await updateProviderState(candidate.provider, state).catch(() => {});
+        fallbackReason = timedOut || controller.signal.aborted ? "timeout" : "stream_error";
+        if (index === candidates.length - 1) break;
+        continue;
+      }
+      cleanup();
+      await updateProviderState(candidate.provider, providerSuccessState(now())).catch(() => {});
+      return {
+        response,
+        data: consumed,
+        provider: candidate.provider,
+        modelId: candidate.model,
+        taskProfile: candidate.profile,
+        isFallback,
+        fallbackReason: isFallback ? fallbackReason : null
+      };
     }
 
+    cleanup();
     lastError = new Error("Provider request failed with HTTP " + status + ".");
     if (AUTH_STATUSES.has(status)) {
       await updateProviderState(candidate.provider, { is_enabled: false, enabled: false }).catch(() => {});
