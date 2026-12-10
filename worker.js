@@ -1687,7 +1687,10 @@ async function chatApi(request, env) {
                     body: {
                       user_id: auth.user.id,
                       tool_slug: toolSlug,
-                      tool_arguments: argumentsObject,
+                      tool_arguments: {
+                        ...executionArguments,
+                        ...(accountResolution.account ? { composio_account: accountResolution.account.id } : {})
+                      },
                       description: allowed.description || "Review this connected-app action.",
                       status: "pending",
                       expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
