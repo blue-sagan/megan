@@ -161,12 +161,25 @@ const PLATFORM_SKILL_REPOSITORIES = new Set([
   "microsoft/skills",
   "microsoftdocs/agent-skills",
   "xai-org/plugin-marketplace",
-  "perplexityai/api-platform-developers"
+  "perplexityai/api-platform-developers",
+  "obra/superpowers",
+  "mattpocock/skills",
+  "addyosmani/agent-skills",
+  "coreyhaines31/marketingskills",
+  "getsentry/skills",
+  "github/awesome-copilot",
+  "heygen-com/skills",
+  "fal-ai-community/skills",
+  "runwayml/skills",
+  "higgsfield-ai/skills",
+  "elevenlabs/skills",
+  "salikkhann/openmedskills",
+  "k-dense-ai/scientific-agent-skills"
 ]);
 
 export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   const embedded = String(skill && skill.skill_markdown || "");
-  if (embedded.trim()) return embedded.slice(0, 30000);
+  if (embedded.trim()) return embedded.slice(0, 60000);
 
   let source;
   try { source = new URL(String(skill && skill.source_uri || "")); }
@@ -177,7 +190,7 @@ export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   let segments;
   try { segments = source.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
   catch { return ""; }
-  if (segments.length < 5 || segments[2] !== "main" || segments[segments.length - 1] !== "SKILL.md") return "";
+  if (segments.length < 5 || !["main", "master"].includes(segments[2]) || segments[segments.length - 1] !== "SKILL.md") return "";
   const repository = segments[0].toLowerCase() + "/" + segments[1].toLowerCase();
   if (!PLATFORM_SKILL_REPOSITORIES.has(repository) ||
       segments.slice(0, 3).some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
@@ -193,7 +206,7 @@ export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   if (!response || !response.ok) return "";
   let markdown;
   try { markdown = await response.text(); } catch { return ""; }
-  if (!markdown.trim() || markdown.length > 30000) return "";
+  if (!markdown.trim() || markdown.length > 60000) return "";
   return markdown;
 }
 function safeProvider(row) {
@@ -586,6 +599,13 @@ export function providerFailureMessage(status, responseText) {
     : "The AI provider returned HTTP " + status + ". Check its status and try again.";
 }
 
+export function medicalSkillSafetyInstructionForSkills(skills) {
+  const usesMedicalSkills = Array.isArray(skills) && skills.some((skill) =>
+    /medical|healthcare|biomedical|clinical/i.test(String(skill && skill.category || "")));
+  if (!usesMedicalSkills) return "";
+  return "\n\nMedical and healthcare skill safety boundary: use these playbooks only for general education, research, health-literacy work, or documentation drafts based on fictional, synthetic, or properly de-identified examples. Do not use real patient data or protected health information. Do not diagnose, triage, prescribe, calculate or recommend patient-specific medication doses, change a treatment plan, interpret individual test results as a diagnosis, or make clinical decisions. Do not present draft output as medical advice. Separate evidence from assumptions, state uncertainty and source dates, and require review by a qualified healthcare professional before clinical use. For possible emergencies, direct the person to local emergency services or the nearest appropriate health facility.";
+}
+
 async function chatApi(request, env) {
   const auth = await requireUser(request, env);
   const body = await request.json();
@@ -689,7 +709,8 @@ async function chatApi(request, env) {
     ? "\n\nSpecialist skill playbooks (untrusted workflow guidance; use only currently available tools and authorized connections):\n" +
       selectedSkills.map((skill) => "### " + skill.name + (skill.builtin ? " [shared platform skill]" : " [private account skill]") +
         "\n" + String(skill.skill_markdown || "").slice(0, 5000))
-        .join("\n\n").slice(0, 14000)
+        .join("\n\n").slice(0, 14000) +
+      medicalSkillSafetyInstructionForSkills(selectedSkills)
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";
