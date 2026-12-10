@@ -11,7 +11,12 @@ function makeDependencies(overrides = {}) {
   return {
     writes,
     ApiError: class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } },
-    dbRequest: async () => [],
+    dbRequest: async (_env, _auth, path, options = {}) => {
+      if (path === "megan_conversations?select=id" && options.method === "POST") {
+        return [{ id: "conversation-123" }];
+      }
+      return [];
+    },
     serviceDbRequest: async (_env, path, options = {}) => {
       writes.push({ path, options });
       if (path.startsWith("agent_runs?select=") && options.method === "POST") {
@@ -71,7 +76,12 @@ test("resume loads only the user's run and resumes after the completed approval 
   const writes = [];
   const deps = {
     ApiError: class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } },
-    dbRequest: async () => [],
+    dbRequest: async (_env, _auth, path, options = {}) => {
+      if (path === "megan_conversations?select=id" && options.method === "POST") {
+        return [{ id: "conversation-resume-123" }];
+      }
+      return [];
+    },
     serviceDbRequest: async (_env, path, options = {}) => {
       writes.push({ path, options });
       if (path.startsWith("agent_runs?select=")) return [{
