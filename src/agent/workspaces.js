@@ -308,15 +308,16 @@ export async function handleAgentWorkspaceApi(request, url, env, auth, deps) {
         encodeURIComponent(routineMatch[1]) + "&user_id=eq." + userId + "&limit=1");
       if (!Array.isArray(existing) || !existing.length) fail(ApiError, 404, "Routine not found.");
       let payload;
-      try { payload = validateRoutinePayload({
-        ...await request.json(),
-        existing_cron_expr: existing[0].cron_expr,
-        existing_timezone: existing[0].timezone,
-        is_enabled: Object.prototype.hasOwnProperty.call(await request.clone().json().catch(() => ({})), "is_enabled")
-          ? (await request.clone().json()).is_enabled
-          : existing[0].is_enabled
-      }, true); }
-      catch (error) { fail(ApiError, 400, error.message); }
+      try {
+        const body = await request.json();
+        if (!isObject(body) || !Object.keys(body).length) throw new Error("Provide at least one routine field to update.");
+        payload = validateRoutinePayload({
+          ...body,
+          existing_cron_expr: existing[0].cron_expr,
+          existing_timezone: existing[0].timezone,
+          is_enabled: Object.prototype.hasOwnProperty.call(body, "is_enabled") ? body.is_enabled : existing[0].is_enabled
+        }, true);
+      } catch (error) { fail(ApiError, 400, error.message); }
       const rows = await dbRequest(env, auth, "scheduled_routines?" + filter + "&select=id,project_id,name,cron_expr,timezone,prompt,is_enabled,last_run_at,next_run_at,last_status,created_at,updated_at", {
         method: "PATCH", body: { ...payload, updated_at: new Date().toISOString() }, prefer: "return=representation"
       });
