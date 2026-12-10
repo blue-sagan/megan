@@ -2317,6 +2317,111 @@ function agentResponseText(payload, protocol) {
   return contentText(message && message.content).trim();
 }
 
+async function readAgentModelStream(response, protocol, candidate, signal, onToken) {
+  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.includes("text/event-stream")) {
+    const payload = await response.json().catch(() => null);
+    if (!payload || typeof payload !== "object") throw new ApiError(502, "The selected model returned an unreadable response.");
+    return {
+      text: agentResponseText(payload, protocol),
+      usage: payload.usage && typeof payload.usage === "object" ? payload.usage : {}
+    };
+  }
+  if (!response.body || typeof response.body.getReader !== "function") {
+    throw new ApiError(502, "The selected model opened a stream without a readable response body.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let dataLines = [];
+  let output = "";
+  let usage = {};
+  let streamError = null;
+
+  const dispatch = () => {
+    if (!dataLines.length) return;
+    const raw = dataLines.join("\n").trim();
+    dataLines = [];
+    if (!raw || raw === "[DONE]") return;
+    let payload;
+    try { payload = JSON.parse(raw); }
+    catch { throw new ApiError(502, "The model stream contained malformed JSON."); }
+
+    if (payload.error) {
+      const detail = typeof payload.error === "string"
+        ? payload.error
+        : String(payload.error.message || "The provider returned a stream error.");
+      streamError = new ApiError(502, detail.slice(0, 240));
+      return;
+    }
+    let token = "";
+    if (protocol === "anthropic") {
+      if (payload.type === "message_start" && payload.message?.usage) {
+        usage = { ...usage, input_tokens: Number(payload.message.usage.input_tokens) || 0 };
+      }
+      if (payload.type === "content_block_delta" && payload.delta?.type === "text_delta") {
+        token = String(payload.delta.text || "");
+      }
+      if (payload.type === "message_delta" && payload.usage) {
+        usage = { ...usage, output_tokens: Number(payload.usage.output_tokens) || 0 };
+      }
+      if (payload.type === "error") {
+        streamError = new ApiError(502, String(payload.error?.message || "The Anthropic stream failed.").slice(0, 240));
+      }
+    } else {
+      const choice = payload.choices && payload.choices[0];
+      const delta = choice && choice.delta;
+      if (typeof delta?.content === "string") token = delta.content;
+      if (payload.usage && typeof payload.usage === "object") usage = { ...usage, ...payload.usage };
+    }
+    if (token) {
+      output += token;
+      onToken?.(token, candidate);
+    }
+  };
+
+  const consumeLine = (line) => {
+    if (line === "") {
+      dispatch();
+      return;
+    }
+    if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
+  };
+
+  const abortReader = () => { void reader.cancel(signal?.reason).catch(() => {}); };
+  signal?.addEventListener("abort", abortReader, { once: true });
+  try {
+    while (true) {
+      if (signal?.aborted) throw new ApiError(504, "The model response exceeded its 25-second attempt timeout.");
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).replace(/\r$/, "");
+        buffer = buffer.slice(newline + 1);
+        consumeLine(line);
+        if (streamError) throw streamError;
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) consumeLine(buffer.replace(/\r$/, ""));
+    dispatch();
+    if (streamError) throw streamError;
+  } catch (error) {
+    if (signal?.aborted && !(error instanceof ApiError)) {
+      throw new ApiError(504, "The model response exceeded its 25-second attempt timeout.");
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", abortReader);
+    try { reader.releaseLock(); } catch {}
+  }
+
+  if (!output.trim()) throw new ApiError(502, "The selected model returned an empty response.");
+  return { text: output, usage };
+}
+
 function makeAgentRuntimeAdapters(env, auth, ctx) {
   let toolContextPromise = null;
   const getToolContext = (taskText) => {
@@ -2351,6 +2456,19 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
             method: "PATCH", body: row, prefer: "return=minimal"
           });
       },
+      consumeResponse: (response, candidate, signal) => readAgentModelStream(
+        response,
+        providers.find(row => row.provider === candidate.provider)?.protocol || "openai",
+        candidate,
+        signal,
+        (token, route) => runContext.emit?.({
+          type: "agent_token",
+          token,
+          taskProfile: profile,
+          provider: route.provider,
+          modelId: route.model
+        })
+      ),
       attempt: async (candidate, signal) => {
         const provider = providers.find(row => row.provider === candidate.provider);
         if (!provider || !provider.encrypted_secret) throw new Error("The selected provider credential is unavailable.");
@@ -2367,6 +2485,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
             body: JSON.stringify({
               model: candidate.model,
               max_tokens: 4096,
+              stream: true,
               system: "You are Megan's " + profile + " specialist. Follow the user's task and return only the requested result. Never ask for or reveal provider credentials.",
               messages: [{ role: "user", content: String(prompt).slice(0, 24000) }]
             }),
@@ -2381,6 +2500,8 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
             model: candidate.model,
             temperature: 0.2,
             max_tokens: 4096,
+            stream: true,
+            stream_options: { include_usage: true },
             messages: [
               { role: "system", content: "You are Megan's " + profile + " specialist. Follow the user's task and return only the requested result. Never ask for or reveal provider credentials." },
               { role: "user", content: String(prompt).slice(0, 24000) }
@@ -2392,13 +2513,12 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       }
     });
 
-    const responseData = await routed.response.json().catch(() => null);
-    if (!responseData || typeof responseData !== "object") throw new ApiError(502, "The selected model returned an unreadable response.");
-    const selectedProvider = providers.find(item => item.provider === routed.provider);
-    const text = agentResponseText(responseData, selectedProvider?.protocol || "openai");
-    if (!text.trim()) throw new ApiError(502, "The selected model returned an empty response.");
-
-    const usage = responseData.usage && typeof responseData.usage === "object" ? responseData.usage : {};
+    const streamResult = routed.data;
+    if (!streamResult || typeof streamResult.text !== "string" || !streamResult.text.trim()) {
+      throw new ApiError(502, "The selected model returned an empty response.");
+    }
+    const text = streamResult.text;
+    const usage = streamResult.usage && typeof streamResult.usage === "object" ? streamResult.usage : {};
     const promptTokens = Math.max(0, Math.floor(Number(usage.prompt_tokens ?? usage.input_tokens) || 0));
     const completionTokens = Math.max(0, Math.floor(Number(usage.completion_tokens ?? usage.output_tokens) || 0));
     const latency = Math.max(0, Date.now() - startTime);
