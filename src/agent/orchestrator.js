@@ -132,7 +132,7 @@ export async function runPlanActObserveVerify({
     });
     emit({ type: "agent_step", stepId: step.id, stepIndex: index, title: step.title, status: "running" });
 
-    const approval = await approvalForStep(step);
+    const approval = await approvalForStep(step, { goal: runGoal, stepIndex: index, completedSteps: completed });
     if (approval?.required) {
       const pendingCall = approval.pendingCall || null;
       await persistStep({
@@ -147,7 +147,7 @@ export async function runPlanActObserveVerify({
 
     let result;
     try {
-      result = await executeStep(step, { goal: runGoal, stepIndex: index, signal });
+      result = await executeStep(step, { goal: runGoal, stepIndex: index, completedSteps: completed, signal });
     } catch (error) {
       result = { ok: false, error: error instanceof Error ? error.message : "Step execution failed." };
     }
@@ -160,12 +160,12 @@ export async function runPlanActObserveVerify({
       });
       emit({ type: "agent_reflection", stepId: step.id, reason: result?.error || "empty_result" });
       let repair = { action: "stop" };
-      try { repair = await reflectStep(step, result, { goal: runGoal, stepIndex: index }); }
+      try { repair = await reflectStep(step, result, { goal: runGoal, stepIndex: index, completedSteps: completed }); }
       catch (error) { repair = { action: "stop", error: error instanceof Error ? error.message : "Reflection failed." }; }
       if (repair?.action === "retry" && repair.step) {
         const repaired = validateExecutionPlan({ steps: [repair.step] }, 1).steps[0];
         try {
-          result = await executeStep(repaired, { goal: runGoal, stepIndex: index, repaired: true, signal });
+          result = await executeStep(repaired, { goal: runGoal, stepIndex: index, completedSteps: completed, repaired: true, signal });
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : "Repaired step failed." };
         }
