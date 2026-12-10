@@ -54,16 +54,19 @@ class JarvisAudioEngine {
     setTimeout(() => this.playTone(329.63, 0.14, 'sawtooth', 0.025), 110);
   }
 
-  public speak(text: string) {
-    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  public speak(text: string, onDone?: () => void) {
+    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) { onDone?.(); return; }
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.rate = 1.06;
       utterance.pitch = 1.02;
       utterance.volume = 0.72;
+      utterance.onend = () => onDone?.();
+      utterance.onerror = () => onDone?.();
       window.speechSynthesis.speak(utterance);
     } catch {
+      onDone?.();
       // Ignore speech synthesis errors
     }
   }

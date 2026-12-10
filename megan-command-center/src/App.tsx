@@ -8,7 +8,7 @@ import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio } from './utils/jarvisAudio';
-import { readVoiceReplyPreference, writeVoiceReplyPreference } from './utils/voicePreferences.js';
+import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference } from './utils/voicePreferences.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -23,9 +23,9 @@ type MessagePayload = { type: string; accessToken?: string | null; user?: { id?:
 
 declare global { interface Window { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike; } }
 interface SpeechRecognitionLike {
-  lang: string; interimResults: boolean; maxAlternatives: number;
+  lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null; onend: (() => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null; onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
 let sessionToken = '';
@@ -53,6 +53,12 @@ function App() {
   const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const micEnabledRef = useRef(true);
+  const micBlockedRef = useRef(false);
+  const pauseForSpeechRef = useRef(false);
+  const micRestartTimerRef = useRef<number | null>(null);
+  const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const [pendingImage, setPendingImage] = useState<{dataUrl:string;name:string}|null>(null);
@@ -127,13 +133,20 @@ function App() {
           const nextUserId = nextToken ? String(event.data.user?.id || '') : '';
           voicePreferenceUserIdRef.current = nextUserId;
           setVoiceEnabled(readVoiceReplyPreference(nextUserId));
+          micEnabledRef.current = false;
+          if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
+          recognitionRef.current?.stop(); recognitionRef.current = null;
+          const microphonePreference = readMicrophonePreference(nextUserId);
+          micEnabledRef.current = microphonePreference;
+          micBlockedRef.current = false;
+          setMicEnabled(microphonePreference);
           setMuted(false);
           jarvisAudio.muted = false;
           sessionRevisionRef.current += 1;
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
           setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
@@ -217,7 +230,18 @@ function App() {
       const finalHistory = [...nextHistory,{role:'assistant' as const,content:String(reply)}];
       setHistory(finalHistory); setMessages(prev=>[...prev,assistantMessage]);
       if (result.thread_id) setCurrentThreadId(result.thread_id);
-      if (voiceEnabled && !muted) jarvisAudio.speak(String(reply));
+      if (voiceEnabled && !muted) {
+        if (micEnabledRef.current) {
+          pauseForSpeechRef.current = true;
+          recognitionRef.current?.stop();
+          recognitionRef.current = null;
+          setIsListening(false);
+          jarvisAudio.speak(String(reply), () => {
+            pauseForSpeechRef.current = false;
+            if (micEnabledRef.current) startListeningRef.current();
+          });
+        } else jarvisAudio.speak(String(reply));
+      }
       const threadList = await api<{data:Thread[]}>('/api/threads');
       if (requestRevision === sessionRevisionRef.current) setThreads(threadList.data || []);
     } catch (error) {
@@ -225,18 +249,79 @@ function App() {
     } finally { if (requestRevision === sessionRevisionRef.current) setCoreState('IDLE'); }
   }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage]);
 
-  const toggleListen = useCallback(() => {
-    if (isListening) { recognitionRef.current?.stop(); setIsListening(false); setCoreState('IDLE'); return; }
+  const startListening = useCallback(() => {
+    if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
+    const recognitionRevision = sessionRevisionRef.current;
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) { setMessages(prev=>[...prev,{id:'voice-unavailable-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Voice input is not supported in this browser. Use the message field instead.'}]); return; }
+    if (!Ctor) {
+      setMessages(prev=>prev.some(message=>message.id==='voice-unavailable')?prev:[...prev,{id:'voice-unavailable',sender:'SYSTEM',timestamp:nowTime(),content:'Voice input is not supported in this browser. Use the message field instead.'}]);
+      return;
+    }
     try {
-      const recognition = new Ctor(); recognition.lang='en-US'; recognition.interimResults=false; recognition.maxAlternatives=1;
-      recognition.onresult = event => { const transcript=event.results?.[0]?.[0]?.transcript||''; setIsListening(false);setCoreState('IDLE');if(transcript.trim())void executeDirective(transcript); };
-      recognition.onerror = () => { setIsListening(false);setCoreState('IDLE'); };
-      recognition.onend = () => setIsListening(false);
-      recognitionRef.current=recognition;setIsListening(true);setCoreState('LISTENING');recognition.start();
-    } catch { setIsListening(false);setCoreState('IDLE'); }
-  },[isListening,executeDirective]);
+      const recognition = new Ctor();
+      recognition.lang='en-US'; recognition.continuous=true; recognition.interimResults=false; recognition.maxAlternatives=1;
+      recognition.onresult = event => {
+        const last = event.results.length - 1;
+        const transcript=last>=0?(event.results[last]?.[0]?.transcript||''):'';
+        if(transcript.trim()) void executeDirective(transcript);
+      };
+      recognition.onerror = event => {
+        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed' || event?.error === 'audio-capture') {
+          micBlockedRef.current = true;
+          setMessages(prev=>[...prev,{id:'mic-permission-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Microphone access is blocked. Allow microphone access for this site in your browser, then tap the microphone to retry.'}]);
+        }
+        setIsListening(false);
+        setCoreState('IDLE');
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current === recognition) recognitionRef.current = null;
+        setIsListening(false);
+        if (recognitionRevision === sessionRevisionRef.current && micEnabledRef.current && !micBlockedRef.current && !pauseForSpeechRef.current) {
+          if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
+          micRestartTimerRef.current = window.setTimeout(() => startListeningRef.current(), 900);
+        }
+      };
+      recognitionRef.current=recognition;
+      setIsListening(true);
+      setCoreState('LISTENING');
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      setCoreState('IDLE');
+    }
+  },[executeDirective,tokenReady]);
+  startListeningRef.current = startListening;
+
+  useEffect(() => {
+    if (!tokenReady || !micEnabled) return;
+    const timer = window.setTimeout(() => startListening(), 250);
+    return () => window.clearTimeout(timer);
+  },[tokenReady,micEnabled,startListening]);
+
+  const toggleListen = useCallback(() => {
+    if (micEnabledRef.current && !isListening) {
+      micBlockedRef.current = false;
+      startListening();
+      return;
+    }
+    const next = !micEnabledRef.current;
+    micEnabledRef.current = next;
+    writeMicrophonePreference(voicePreferenceUserIdRef.current, next);
+    setMicEnabled(next);
+    if (!next) {
+      if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
+      micRestartTimerRef.current = null;
+      pauseForSpeechRef.current = false;
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setIsListening(false);
+      setCoreState('IDLE');
+      return;
+    }
+    micBlockedRef.current = false;
+    startListening();
+  },[isListening,startListening]);
 
   const selectImage = useCallback((file:File) => {
     if (!file.type.startsWith('image/')) { setMessages(prev=>[...prev,{id:'image-type-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Choose an image file.'}]); return; }
@@ -349,7 +434,7 @@ function App() {
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
-          <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
+          <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} micEnabled={micEnabled} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
           <AgenticStream messages={messages} coreState={coreState} isListening={isListening} inputValue={inputValue} pendingImageName={pendingImage?.name||''} onInputChange={setInputValue} onSubmit={executeDirective} onToggleListen={toggleListen} onSelectImage={selectImage} onClearImage={()=>setPendingImage(null)}/>
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
