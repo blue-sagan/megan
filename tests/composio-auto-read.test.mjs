@@ -226,3 +226,188 @@ test("Composio schema read-only flags fail closed when the provider explicitly m
     description: "Read message metadata, then update it"
   }), false);
 });
+
+
+test("Megan discovers additional connected-app tools mid-task and completes a multi-step workflow", async () => {
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: ENCRYPTION_KEY,
+    COMPOSIO_API_KEY: PROJECT_KEY
+  };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const originalFetch = globalThis.fetch;
+  const calls = { model: [], searches: [], executions: [], pendingWrites: 0 };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method || "GET";
+
+    if (url.hostname === "project.supabase.co" && url.pathname === "/auth/v1/user") {
+      return new Response(JSON.stringify({ id: USER_ID, email: "private@example.com" }), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_model_credentials") {
+      return new Response(JSON.stringify([{
+        provider: "openai", display_name: "OpenAI", base_url: "https://api.openai.com/v1",
+        protocol: "openai", model_profiles: { fast: "gpt-4.1-mini" }, encrypted_secret: encrypted,
+        key_hint: "alue", enabled: true
+      }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_sessions") {
+      return new Response(JSON.stringify([{ session_id: "trs_existing_session" }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" &&
+      ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
+        "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills", "/rest/v1/megan_composio_policies"].includes(url.pathname)) {
+      return new Response("[]", { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "POST") {
+      return new Response(JSON.stringify([{ id: "conversation-multi-step" }]), { status: 201 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "PATCH") {
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_messages" && method === "POST") {
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "project.supabase.co" &&
+        url.pathname === "/rest/v1/megan_composio_pending_actions" && method === "POST") {
+      calls.pendingWrites += 1;
+      return new Response(JSON.stringify([{
+        id: "pending-calendar-create",
+        expires_at: new Date(Date.now() + 600000).toISOString()
+      }]), { status: 201 });
+    }
+
+    if (url.hostname === "backend.composio.dev") {
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session" && method === "GET") {
+        return new Response(JSON.stringify({ session_id: "trs_existing_session", config: { user_id: USER_ID } }), { status: 200 });
+      }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/search" && method === "POST") {
+        const payload = JSON.parse(init.body);
+        const query = String(payload.queries?.[0]?.use_case || "");
+        calls.searches.push(query);
+        const isDiscovery = /create|new event|event/i.test(query) && calls.searches.length > 1;
+        return new Response(JSON.stringify({
+          toolkit_connection_statuses: [{
+            toolkit: "googlecalendar", has_active_connection: true
+          }],
+          results: [{
+            primary_tool_slugs: [isDiscovery ? "GCAL_CREATE_EVENT" : "GCAL_LIST_EVENTS"],
+            related_tool_slugs: []
+          }],
+          tool_schemas: isDiscovery ? {
+            GCAL_CREATE_EVENT: {
+              tool_slug: "GCAL_CREATE_EVENT", toolkit: "googlecalendar",
+              description: "Create a calendar event in the connected Google Calendar",
+              read_only: false,
+              input_schema: {
+                type: "object",
+                properties: { summary: { type: "string" }, start: { type: "string" } },
+                required: ["summary", "start"],
+                additionalProperties: false
+              }
+            }
+          } : {
+            GCAL_LIST_EVENTS: {
+              tool_slug: "GCAL_LIST_EVENTS", toolkit: "googlecalendar",
+              description: "List events in the connected Google Calendar",
+              read_only: true,
+              input_schema: { type: "object", properties: {}, additionalProperties: false }
+            }
+          }
+        }), { status: 200 });
+      }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/execute" && method === "POST") {
+        const payload = JSON.parse(init.body);
+        calls.executions.push(payload);
+        return new Response(JSON.stringify({ data: { events: [{ summary: "Team planning", date: "2026-12-12" }] } }), { status: 200 });
+      }
+    }
+
+    if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
+      const payload = JSON.parse(init.body);
+      calls.model.push(payload);
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer provider-secret-value");
+      if (calls.model.length === 1) {
+        assert.ok(payload.tools?.some(tool => tool.function?.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"),
+          "the model must be able to search for additional connected-app actions");
+        return new Response(JSON.stringify({
+          choices: [{ message: {
+            role: "assistant", content: "",
+            tool_calls: [{
+              id: "call-calendar-list", type: "function",
+              function: { name: "GCAL_LIST_EVENTS", arguments: "{}" }
+            }]
+          }, finish_reason: "tool_calls" }]
+        }), { status: 200 });
+      }
+      if (calls.model.length === 2) {
+        assert.ok(JSON.stringify(payload.messages).includes("Team planning"),
+          "the first tool result must be returned to the model");
+        return new Response(JSON.stringify({
+          choices: [{ message: {
+            role: "assistant", content: "",
+            tool_calls: [{
+              id: "call-discover-create", type: "function",
+              function: {
+                name: "MEGAN_DISCOVER_CONNECTED_APP_TOOLS",
+                arguments: JSON.stringify({ query: "Create a new Google Calendar event" })
+              }
+            }]
+          }, finish_reason: "tool_calls" }]
+        }), { status: 200 });
+      }
+      if (calls.model.length === 3) {
+        assert.ok(payload.tools?.some(tool => tool.function?.name === "GCAL_CREATE_EVENT"),
+          "the tool found by the second search must become available in the next model turn");
+        assert.ok(JSON.stringify(payload.messages).includes("GCAL_CREATE_EVENT"),
+          "the model must receive the tool-discovery result");
+        return new Response(JSON.stringify({
+          choices: [{ message: {
+            role: "assistant", content: "",
+            tool_calls: [{
+              id: "call-calendar-create", type: "function",
+              function: {
+                name: "GCAL_CREATE_EVENT",
+                arguments: JSON.stringify({ summary: "Follow-up", start: "2026-12-13T10:00:00Z" })
+              }
+            }]
+          }, finish_reason: "tool_calls" }]
+        }), { status: 200 });
+      }
+      if (calls.model.length === 4) {
+        assert.ok(JSON.stringify(payload.messages).includes("awaiting user approval"),
+          "Megan must tell the model that a write is pending rather than pretending it completed");
+        return new Response(JSON.stringify({
+          choices: [{ message: {
+            role: "assistant",
+            content: "I found your Team planning event. I have prepared the new Follow-up event and it is waiting for your approval."
+          }, finish_reason: "stop" }]
+        }), { status: 200 });
+      }
+      throw new Error("Unexpected extra model call");
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+
+  try {
+    const response = await worker.fetch(authRequest("/api/chat", {
+      messages: [{ role: "user", content: "Review my calendar and prepare a follow-up event." }],
+      model: "auto"
+    }), env);
+    const data = await response.json();
+
+    assert.equal(response.status, 200, JSON.stringify(data));
+    assert.equal(calls.model.length, 4);
+    assert.equal(calls.searches.length, 2);
+    assert.equal(calls.executions.length, 1);
+    assert.equal(calls.executions[0].tool_slug, "GCAL_LIST_EVENTS");
+    assert.equal(calls.pendingWrites, 1);
+    assert.match(data.choices[0].message.content, /waiting for your approval/i);
+    assert.equal(data.pending_actions.length, 1);
+    assert.equal(data.pending_actions[0].tool_slug, "GCAL_CREATE_EVENT");
+    assert.equal(data.pending_actions[0].status, "pending");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
