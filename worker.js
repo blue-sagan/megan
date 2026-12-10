@@ -1587,6 +1587,82 @@ async function voiceApi(request, env, url) {
   throw new ApiError(404, "Voice route not found.");
 }
 
+async function videoGenerationApi(request, env, url) {
+  const auth = await requireUser(request, env);
+  const providers = await listProviderRows(env, auth, true);
+  const provider = providers.find((row) => row.provider === "modelscope");
+  if (!provider || !provider.encrypted_secret) {
+    throw new ApiError(409, "Connect ModelScope in your provider settings before generating videos.");
+  }
+  const apiKey = await decryptSecret(provider.encrypted_secret, env);
+  const endpoint = "https://api-inference.modelscope.cn";
+  const headers = { authorization: "Bearer " + apiKey, "content-type": "application/json" };
+
+  if (url.pathname === "/api/video/generations" && request.method === "POST") {
+    const body = await request.json();
+    const prompt = String(body.prompt || "").trim();
+    if (!prompt || prompt.length > 4000) throw new ApiError(400, "Video prompt must contain 1–4,000 characters.");
+    const model = String(body.model || "Lightricks/LTX-2.3").trim();
+    if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,120}$/.test(model)) {
+      throw new ApiError(400, "Choose a valid ModelScope video model ID.");
+    }
+    const duration = Number(body.duration || 3);
+    if (![3, 5, 10, 15].includes(duration)) throw new ApiError(400, "Choose a supported video duration: 3, 5, 10, or 15 seconds.");
+    const size = String(body.size || "720x1280");
+    if (!["720x1280", "1280x720", "768x1280", "1280x768", "1024x1024"].includes(size)) {
+      throw new ApiError(400, "Choose a supported video size.");
+    }
+    const payload = { model, prompt, size, duration, steps: Math.max(1, Math.min(50, Number(body.steps) || 20)),
+      guidance: Math.max(0, Math.min(20, Number(body.guidance) || 7)) };
+    if (Array.isArray(body.media) && body.media.length) {
+      if (body.media.length > 5) throw new ApiError(400, "Attach no more than five reference media files.");
+      payload.media = body.media.map((item) => {
+        const type = String(item && item.type || "");
+        let mediaUrl;
+        try { mediaUrl = new URL(String(item && item.url || "")); } catch { throw new ApiError(400, "Each reference file needs a valid public HTTPS URL."); }
+        if (!["image", "video", "audio"].includes(type) || mediaUrl.protocol !== "https:" ||
+            mediaUrl.username || mediaUrl.password || ["localhost", "127.0.0.1", "::1"].includes(mediaUrl.hostname)) {
+          throw new ApiError(400, "Reference media must use image, video, or audio with a public HTTPS URL.");
+        }
+        return { type, url: mediaUrl.toString() };
+      });
+    }
+    let response;
+    try {
+      response = await fetch(endpoint + "/v1/videos/generations", {
+        method: "POST", headers, body: JSON.stringify(payload), redirect: "error"
+      });
+    } catch { throw new ApiError(502, "Megan could not reach ModelScope video inference."); }
+    if (!response.ok) throw new ApiError(502, providerFailureMessage(response.status, await response.text()));
+    let result;
+    try { result = await response.json(); } catch { throw new ApiError(502, "ModelScope returned an unreadable video task response."); }
+    if (result.status === "FAILED") throw new ApiError(502, "ModelScope could not start the video generation task.");
+    if (!result.task_id || typeof result.task_id !== "string") throw new ApiError(502, "ModelScope did not return a video task ID.");
+    return json({ provider: "modelscope", task_id: result.task_id, status: result.status || "PENDING", model }, 202);
+  }
+
+  const match = url.pathname.match(/^\/api\/video\/tasks\/([A-Za-z0-9_-]{1,160})$/);
+  if (match && request.method === "GET") {
+    let response;
+    try {
+      response = await fetch(endpoint + "/v1/tasks/" + encodeURIComponent(match[1]), {
+        headers: { authorization: "Bearer " + apiKey, "x-modelscope-task-type": "video_generation" },
+        redirect: "error"
+      });
+    } catch { throw new ApiError(502, "Megan could not check the ModelScope video task."); }
+    if (!response.ok) throw new ApiError(502, providerFailureMessage(response.status, await response.text()));
+    let result;
+    try { result = await response.json(); } catch { throw new ApiError(502, "ModelScope returned an unreadable task status."); }
+    const outputs = result.outputs && typeof result.outputs === "object" ? result.outputs : {};
+    return json({
+      provider: "modelscope", task_id: match[1], task_status: result.task_status || "UNKNOWN",
+      video_url: result.task_status === "SUCCEED" && typeof outputs.url === "string" ? outputs.url : null,
+      error: result.task_status === "FAILED" ? (result.errors || null) : null
+    });
+  }
+  throw new ApiError(404, "Video generation route not found.");
+}
+
 async function api(request, env, url) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
@@ -1606,6 +1682,7 @@ async function api(request, env, url) {
     return handleExecutionApi(request, url, env, auth, { ApiError, dbRequest, encryptSecret });
   }
   if (url.pathname.startsWith("/api/voice/")) return voiceApi(request, env, url);
+  if (url.pathname.startsWith("/api/video/")) return videoGenerationApi(request, env, url);
   if (url.pathname.startsWith("/api/providers")) return providerApi(request, env, url);
   if (url.pathname === "/api/models" && request.method === "GET") return modelsApi(request, env);
   if (url.pathname.startsWith("/api/chat-files")) return chatFilesApi(request, env, url);
