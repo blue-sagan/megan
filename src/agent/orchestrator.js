@@ -45,7 +45,10 @@ export function validateExecutionPlan(value, maxSteps = 8) {
       title,
       assignedProfile,
       toolHint: typeof item.toolHint === "string" ? item.toolHint.slice(0, 180) : "",
-      stepType: item.stepType || item.step_type || (item.toolHint ? "tool_call" : "model_call")
+      toolArguments: validateToolArguments(item.toolArguments ?? item.arguments ?? {}),
+      stepType: ["plan", "model_call", "tool_call", "code_exec", "memory_write", "reflection"].includes(item.stepType || item.step_type)
+        ? (item.stepType || item.step_type)
+        : (item.toolHint ? "tool_call" : "model_call")
     };
   });
   return { steps };
