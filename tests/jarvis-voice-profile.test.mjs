@@ -32,7 +32,7 @@ test("the production speech path is a lazy, off-main-thread Kokoro worker", asyn
   assert.match(worker, /bm_george/);
   assert.match(engine, /new Worker\(new URL\(['"]\.\/kokoroTts\.worker\.ts/);
   assert.match(engine, /SpeechSynthesisUtterance/);
-  assert.match(engine, /toBlob|audio\/mpeg/i);
+  assert.match(worker, /toBlob\(\)/);
 });
 
 test("dashboard voice is user-selectable and the choice is persisted per signed-in user", async () => {
