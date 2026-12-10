@@ -126,6 +126,7 @@ export async function executeWithFallback({
         now: now()
       });
       await updateProviderState(candidate.provider, state).catch(() => {});
+      if (parentSignal?.aborted) throw lastError;
       fallbackReason = timedOut || controller.signal.aborted ? "timeout" : "network_error";
       if (index === candidates.length - 1) break;
       continue;
@@ -159,6 +160,7 @@ export async function executeWithFallback({
           now: now()
         });
         await updateProviderState(candidate.provider, state).catch(() => {});
+        if (parentSignal?.aborted) throw lastError;
         fallbackReason = timedOut || controller.signal.aborted ? "timeout" : "stream_error";
         if (index === candidates.length - 1) break;
         continue;
