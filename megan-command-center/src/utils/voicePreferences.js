@@ -34,3 +34,26 @@ export function writeVoiceReplyPreference(userId, enabled, storage) {
     // Speech remains enabled in memory even when the browser blocks storage.
   }
 }
+
+const MICROPHONE_STORAGE_PREFIX = "megan.microphone.enabled.";
+
+export function readMicrophonePreference(userId, storage) {
+  const target = resolveStorage(storage);
+  if (!target || !String(userId || "").trim()) return true;
+  try {
+    // Microphone is on by default; only an explicit user opt-out disables it.
+    return target.getItem(MICROPHONE_STORAGE_PREFIX + String(userId).trim()) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function writeMicrophonePreference(userId, enabled, storage) {
+  const target = resolveStorage(storage);
+  if (!target || !String(userId || "").trim()) return;
+  try {
+    target.setItem(MICROPHONE_STORAGE_PREFIX + String(userId).trim(), enabled ? "true" : "false");
+  } catch {
+    // Keep the in-memory setting even if browser storage is unavailable.
+  }
+}
