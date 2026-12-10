@@ -14,9 +14,9 @@ class JarvisAudioEngine {
   private ctx: AudioContext | null = null;
   private worker: Worker | null = null;
   private activeRequestId = 0;
+  private fallbackRequestId: number | null = null;
   private audioQueue: Blob[] = [];
-  private activeAudio: HTMLAudioElement | null = null;
-  private activeObjectUrl: string | null = null;
+  private activeSource: AudioBufferSourceNode | null = null;
   private generationDone = false;
   private activeText = "";
   private activeOnDone?: () => void;
@@ -38,11 +38,16 @@ class JarvisAudioEngine {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx) this.ctx = new AudioCtx();
       }
-      if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume();
+      if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume().catch(() => undefined);
       return this.ctx;
     } catch {
       return null;
     }
+  }
+
+  public unlock() {
+    const ctx = this.ensureContext();
+    if (ctx?.state === "suspended") void ctx.resume().catch(() => undefined);
   }
 
   public playTone(freq: number, duration = 0.08, type: OscillatorType = "sine", gainVal = 0.045) {
@@ -82,15 +87,10 @@ class JarvisAudioEngine {
   private stopPlayback() {
     this.audioQueue = [];
     this.generationDone = false;
-    if (this.activeAudio) {
-      this.activeAudio.pause();
-      this.activeAudio.removeAttribute("src");
-      this.activeAudio.load();
-      this.activeAudio = null;
-    }
-    if (this.activeObjectUrl) {
-      URL.revokeObjectURL(this.activeObjectUrl);
-      this.activeObjectUrl = null;
+    if (this.activeSource) {
+      try { this.activeSource.stop(); } catch { /* The source may already have ended. */ }
+      this.activeSource.disconnect();
+      this.activeSource = null;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
   }
@@ -100,15 +100,15 @@ class JarvisAudioEngine {
     this.worker = new Worker(new URL("./kokoroTts.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (event: MessageEvent<KokoroWorkerMessage>) => {
       const message = event.data;
-      if (message.id !== this.activeRequestId) return;
+      if (message.id !== this.activeRequestId || this.fallbackRequestId === message.id) return;
       if (message.type === "status") {
         this.setStatus(message.status === "ready" ? "ready" : "loading");
       } else if (message.type === "audio" && message.blob) {
         this.audioQueue.push(message.blob);
-        this.playNext(message.id);
+        void this.playNext(message.id);
       } else if (message.type === "complete") {
         this.generationDone = true;
-        this.playNext(message.id);
+        void this.playNext(message.id);
       } else if (message.type === "error") {
         this.useBrowserFallback(message.id, message.message || "The neural voice could not be loaded.");
       }
@@ -119,41 +119,41 @@ class JarvisAudioEngine {
     return this.worker;
   }
 
-  private playNext(id: number) {
-    if (id !== this.activeRequestId || this.activeAudio) return;
+  private async playNext(id: number) {
+    if (id !== this.activeRequestId || this.fallbackRequestId === id || this.activeSource) return;
     const blob = this.audioQueue.shift();
     if (!blob) {
       if (this.generationDone) this.finish(id);
       return;
     }
 
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    audio.preload = "auto";
-    this.activeObjectUrl = url;
-    this.activeAudio = audio;
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      this.useBrowserFallback(id, "Web Audio is unavailable.");
+      return;
+    }
 
-    const cleanup = () => {
-      if (this.activeAudio === audio) this.activeAudio = null;
-      if (this.activeObjectUrl === url) this.activeObjectUrl = null;
-      URL.revokeObjectURL(url);
-    };
-    audio.onended = () => {
-      cleanup();
-      this.playNext(id);
-    };
-    audio.onerror = () => {
-      cleanup();
-      this.useBrowserFallback(id, "The neural audio could not be played.");
-    };
-    void audio.play().catch(() => {
-      cleanup();
-      this.useBrowserFallback(id, "Browser autoplay blocked the neural audio.");
-    });
+    try {
+      if (ctx.state === "suspended") await ctx.resume();
+      const audioBuffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+      if (id !== this.activeRequestId || this.fallbackRequestId === id) return;
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(ctx.destination);
+      this.activeSource = source;
+      source.onended = () => {
+        if (this.activeSource === source) this.activeSource = null;
+        source.disconnect();
+        void this.playNext(id);
+      };
+      source.start();
+    } catch {
+      this.useBrowserFallback(id, "The neural audio could not be decoded or played.");
+    }
   }
 
   private finish(id: number) {
-    if (id !== this.activeRequestId) return;
+    if (id !== this.activeRequestId || this.fallbackRequestId === id) return;
     this.setStatus("ready");
     const onDone = this.activeOnDone;
     this.activeOnDone = undefined;
@@ -161,7 +161,8 @@ class JarvisAudioEngine {
   }
 
   private useBrowserFallback(id: number, _reason: string) {
-    if (id !== this.activeRequestId || typeof window === "undefined") return;
+    if (id !== this.activeRequestId || this.fallbackRequestId === id || typeof window === "undefined") return;
+    this.fallbackRequestId = id;
     this.stopPlayback();
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       this.setStatus("error");
@@ -199,6 +200,7 @@ class JarvisAudioEngine {
 
   public stop() {
     this.activeRequestId += 1;
+    this.fallbackRequestId = null;
     this.stopPlayback();
     this.activeOnDone = undefined;
     this.setStatus("idle");
@@ -219,6 +221,7 @@ class JarvisAudioEngine {
     this.stopPlayback();
     this.activeRequestId += 1;
     const id = this.activeRequestId;
+    this.fallbackRequestId = null;
     this.activeText = content;
     this.activeOnDone = onDone;
     this.setStatus("loading");
