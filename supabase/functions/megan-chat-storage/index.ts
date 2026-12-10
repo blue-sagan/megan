@@ -65,11 +65,11 @@ Deno.serve(async (request: Request) => {
       if (segments.length !== 3 || segments[2].includes("/")) {
         return Response.json({ error: "Chat attachment part path is invalid." }, { status: 400 });
       }
-      const { data: listed, error: listError } = await storage.list(segments[0] + "/" + segments[1], {
+      const { data: listed, error: storageListError } = await storage.list(segments[0] + "/" + segments[1], {
         limit: 10,
         search: segments[2]
       });
-      if (listError || !(listed || []).some((item) => item.name === segments[2])) {
+      if (storageListError || !(listed || []).some((item) => item.name === segments[2])) {
         return Response.json({ error: "Chat attachment part was not found." }, { status: 404 });
       }
       const match = (listed || []).find((item) => item.name === segments[2]);
