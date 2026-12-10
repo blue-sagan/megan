@@ -901,7 +901,7 @@ export async function handleAgentApi(request, env, url, deps) {
   if (url.pathname.startsWith("/api/routines")) return handleRoutines(request, env, auth, deps, url);
   if (url.pathname === "/api/tools/pending" && request.method === "GET") {
     const rows = await deps.dbRequest(env, auth,
-      "pending_tool_calls?select=id,run_id,conversation_id,app_slug,action_name,arguments_json,risk_summary,status,expires_at,created_at&user_id=eq." +
+      "pending_tool_calls?select=id,run_id,conversation_id,app_slug,action_name,risk_summary,status,expires_at,created_at&user_id=eq." +
       encodeURIComponent(auth.user.id) + "&status=eq.pending&expires_at=gt." + encodeURIComponent(new Date().toISOString()) +
       "&order=created_at.desc&limit=100");
     return deps.json({ data: rows || [] });
