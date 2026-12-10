@@ -850,6 +850,7 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
     existingRunId: run.id,
     existingPlan: resumePlan,
     startStepIndex: Number(pending.step_index) + 1,
+    initialResults: [{ step: "Approved action " + pending.action_name, profile: "tool", result: safeResult }],
     adapter
   });
   if (remaining.status === "completed") {
