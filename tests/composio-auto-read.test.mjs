@@ -1,0 +1,211 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker, { encryptSecret } from "../worker.js";
+
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const TOKEN = "supabase-user-token";
+const PROJECT_KEY = "composio-project-secret-test";
+const ENCRYPTION_KEY = "a".repeat(64);
+
+function authRequest(path, body) {
+  return new Request("https://megan.test" + path, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + TOKEN,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+}
+
+test("Megan automatically reads relevant connected-app data and uses it in the same chat answer", async () => {
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: ENCRYPTION_KEY,
+    COMPOSIO_API_KEY: PROJECT_KEY
+  };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const originalFetch = globalThis.fetch;
+  const calls = { model: [], composioExecute: [], pendingWrites: 0 };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method || "GET";
+
+    if (url.hostname === "project.supabase.co" && url.pathname === "/auth/v1/user") {
+      return new Response(JSON.stringify({ id: USER_ID, email: "private@example.com" }), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_model_credentials") {
+      return new Response(JSON.stringify([{
+        provider: "openai",
+        display_name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        protocol: "openai",
+        model_profiles: { fast: "gpt-4.1-mini" },
+        encrypted_secret: encrypted,
+        key_hint: "alue",
+        enabled: true
+      }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_sessions") {
+      if (method === "GET") return new Response(JSON.stringify([{ session_id: "trs_existing_session" }]), { status: 200 });
+      throw new Error("The existing session should be reused, not replaced.");
+    }
+    if (url.hostname === "project.supabase.co" &&
+        ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
+          "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills", "/rest/v1/megan_composio_policies"].includes(url.pathname)) {
+      return new Response("[]", { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "POST") {
+      return new Response(JSON.stringify([{ id: "conversation-123" }]), { status: 201 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "PATCH") {
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_messages" && method === "POST") {
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_pending_actions" && method === "POST") {
+      calls.pendingWrites += 1;
+      return new Response(JSON.stringify([{ id: "pending-should-not-exist", expires_at: new Date(Date.now() + 600000).toISOString() }]), { status: 201 });
+    }
+
+    if (url.hostname === "backend.composio.dev") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), PROJECT_KEY);
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session" && method === "GET") {
+        return new Response(JSON.stringify({
+          session_id: "trs_existing_session",
+          config: { user_id: USER_ID }
+        }), { status: 200 });
+      }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/search" && method === "POST") {
+        return new Response(JSON.stringify({
+          toolkit_connection_statuses: [{ toolkit: "gmail", has_active_connection: true }],
+          results: [{ primary_tool_slugs: ["GMAIL_LIST_EMAILS"], related_tool_slugs: [] }],
+          tool_schemas: {
+            GMAIL_LIST_EMAILS: {
+              tool_slug: "GMAIL_LIST_EMAILS",
+              toolkit: "gmail",
+              description: "List emails in the connected Gmail inbox",
+              read_only: true,
+              input_schema: { type: "object", properties: {}, additionalProperties: false }
+            }
+          }
+        }), { status: 200 });
+      }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/execute" && method === "POST") {
+        const payload = JSON.parse(init.body);
+        calls.composioExecute.push(payload);
+        return new Response(JSON.stringify({
+          data: { emails: [{ subject: "Quarterly invoice is ready" }] }
+        }), { status: 200 });
+      }
+    }
+
+    if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions" && method === "POST") {
+      const payload = JSON.parse(init.body);
+      calls.model.push(payload);
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer provider-secret-value");
+      if (calls.model.length === 1) {
+        assert.ok(Array.isArray(payload.tools) && payload.tools.some(tool => tool.function?.name === "GMAIL_LIST_EMAILS"));
+        return new Response(JSON.stringify({
+          id: "completion-1",
+          choices: [{
+            message: {
+              role: "assistant",
+              content: "",
+              tool_calls: [{
+                id: "call-gmail-list",
+                type: "function",
+                function: { name: "GMAIL_LIST_EMAILS", arguments: "{}" }
+              }]
+            },
+            finish_reason: "tool_calls"
+          }]
+        }), { status: 200 });
+      }
+      assert.equal(payload.tools, undefined, "the final synthesis call should not be offered more tools");
+      assert.ok(JSON.stringify(payload.messages).includes("Quarterly invoice is ready"),
+        "the read result must be passed back to the model before it writes its answer");
+      return new Response(JSON.stringify({
+        id: "completion-2",
+        choices: [{
+          message: { role: "assistant", content: "Your inbox includes a message titled Quarterly invoice is ready." },
+          finish_reason: "stop"
+        }]
+      }), { status: 200 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+
+  try {
+    const response = await worker.fetch(authRequest("/api/chat", {
+      messages: [{ role: "user", content: "Check my Gmail and tell me what needs attention." }],
+      model: "auto"
+    }), env);
+    const data = await response.json();
+
+    assert.equal(response.status, 200, JSON.stringify(data));
+    assert.equal(calls.model.length, 2, "Megan should call the model again with the automatically read data");
+    assert.equal(calls.composioExecute.length, 1, "one relevant read-only tool should be executed");
+    assert.equal(calls.composioExecute[0].tool_slug, "GMAIL_LIST_EMAILS");
+    assert.equal(data.choices[0].message.content, "Your inbox includes a message titled Quarterly invoice is ready.");
+    assert.equal(data.pending_actions.length, 1);
+    assert.equal(data.pending_actions[0].status, "completed");
+    assert.equal(calls.pendingWrites, 0, "read-only auto must not create an approval card");
+    assert.equal(JSON.stringify(data).includes(PROJECT_KEY), false);
+    assert.equal(JSON.stringify(data).includes("provider-secret-value"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Composio accounts default to read-only automatic access and never default to write automation", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method || "GET";
+    calls.push({ url, method });
+
+    if (url.hostname === "project.supabase.co" && url.pathname === "/auth/v1/user") {
+      return new Response(JSON.stringify({ id: USER_ID }), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_sessions") {
+      return new Response(JSON.stringify([{ session_id: "trs_existing_session" }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_policies") {
+      return new Response("[]", { status: 200 });
+    }
+    if (url.hostname === "backend.composio.dev") {
+      assert.equal(new Headers(init.headers).get("x-api-key"), PROJECT_KEY);
+      if (url.pathname.endsWith("/trs_existing_session") && method === "GET") {
+        return new Response(JSON.stringify({ session_id: "trs_existing_session", config: { user_id: USER_ID } }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/trs_existing_session/toolkits") && method === "GET") {
+        assert.equal(url.searchParams.get("is_connected"), "true");
+        return new Response(JSON.stringify({ items: [{
+          slug: "gmail",
+          name: "Gmail",
+          connected_account: { id: "ca_user_gmail", status: "ACTIVE", alias: "Work Inbox" }
+        }] }), { status: 200 });
+      }
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/composio/accounts", {
+      headers: { authorization: "Bearer " + TOKEN }
+    }), {
+      SUPABASE_URL: "https://project.supabase.co",
+      SUPABASE_ANON_KEY: "sb_publishable_example",
+      COMPOSIO_API_KEY: PROJECT_KEY
+    });
+    const data = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(data));
+    assert.equal(data.data[0].policy, "read_only_auto");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
