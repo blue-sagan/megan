@@ -43,6 +43,8 @@ interface AgenticStreamProps {
   selectedProjectId?: string | null;
   onSelectProject?: (id:string|null)=>void;
   agentStatus?: string;
+  agentRunId?: string;
+  onCancelAgentRun?: (id:string)=>void;
   agentPlan?: Array<{id:string;title:string;assignedProfile:string}>;
   agentSteps?: Array<{stepId:string;index:number;title:string;status:string;result?:string}>;
   agentRouting?: {provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null;
@@ -77,6 +79,8 @@ export function AgenticStream({
   selectedProjectId = null,
   onSelectProject = () => {},
   agentStatus = "",
+  agentRunId = "",
+  onCancelAgentRun = () => {},
   agentPlan = [],
   agentSteps = [],
   agentRouting = null,
@@ -135,6 +139,9 @@ export function AgenticStream({
               <span className="font-mono text-[9px] tracking-wider text-cyan-200">AGENT TELEMETRY</span>
               <span className="font-mono text-[9px] text-slate-400 truncate">{agentStatus || (agentMode ? "AGENT MODE READY" : "IDLE")}</span>
             </div>
+            {agentRunId&&["STARTING · PLANNING","PLAN READY · EXECUTING","RUNNING","PLANNING","AWAITING YOUR APPROVAL"].some(state=>String(agentStatus).toUpperCase().includes(state))&&
+              <button type="button" onClick={()=>onCancelAgentRun(agentRunId)} className="shrink-0 rounded border border-rose-400/30 px-2 py-1 font-mono text-[8px] text-rose-200 hover:bg-rose-500/10">STOP RUN</button>}
+          </div>
             {agentRouting && <span className="font-mono text-[8px] text-sky-300 truncate">{agentRouting.taskProfile.toUpperCase()} · {agentRouting.provider} · {agentRouting.modelId}{agentRouting.isFallback?" · FALLBACK":""}</span>}
           </div>
           {agentPlan.length>0&&<ol className="grid gap-1 sm:grid-cols-2">
