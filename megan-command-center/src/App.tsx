@@ -56,7 +56,7 @@ interface SpeechRecognitionLike {
   start: () => void; stop: () => void;
 }
 let sessionToken = '';
-async function streamAgentRun(payload: {goal:string;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
+async function streamAgentRun(payload: {goal:string;project_id:string|null;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
   if (!sessionToken) throw new Error("Your Megan session is not ready. Refresh the workspace.");
   const response = await fetch("/api/agent/runs", {
     method: "POST",
@@ -700,7 +700,7 @@ function App() {
         setCoreState('IDLE');
       }
     }
-  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, agentMode, agentRouting]);
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, agentMode, agentRouting, selectedProjectId]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
