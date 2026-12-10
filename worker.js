@@ -2318,10 +2318,14 @@ async function composioApi(request, env, url) {
     if (action === "cancel") return json({ ok: true, status: "cancelled" });
     const pending = rows[0];
     try {
+      const approvedArguments = parseComposioToolArguments(pending.tool_arguments || {});
+      const approvedAccount = String(approvedArguments.composio_account || "").trim();
+      delete approvedArguments.composio_account;
       const executed = await composioRequest(env, "POST",
         "/tool_router/session/" + sessionId + "/execute", {
           tool_slug: pending.tool_slug,
-          arguments: pending.tool_arguments || {}
+          arguments: approvedArguments,
+          ...(approvedAccount ? { account: approvedAccount } : {})
         });
       if (executed && executed.error) throw new ApiError(502, "Composio could not complete the approved app action.");
       await dbRequest(env, auth, "megan_composio_pending_actions?id=eq." + encodeURIComponent(actionId) +
