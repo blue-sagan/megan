@@ -1238,8 +1238,12 @@ async function chatFilesApi(request, env, url) {
       throw new ApiError(400, "The uploaded file part has an unexpected size.");
     }
     if (!request.body) throw new ApiError(400, "The uploaded file part is empty.");
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.byteLength !== expectedBytes) {
+      throw new ApiError(400, "The uploaded file part has an unexpected size.");
+    }
     const path = chatFileObjectPath(auth.user.id, file.id, index);
-    await chatStorageRequest(env, auth, "PUT", path, request.body);
+    await chatStorageRequest(env, auth, "PUT", path, bytes);
     return json({ ok: true, part: index, bytes: expectedBytes });
   }
 
@@ -1253,7 +1257,14 @@ async function chatFilesApi(request, env, url) {
   if (action === "complete" && request.method === "POST") {
     if (file.status !== "uploading") throw new ApiError(409, "This chat attachment has already been completed.");
     const expectedPaths = chatFileObjectPaths(auth.user.id, file.id, Number(file.part_count));
-    for (const partPath of expectedPaths) await chatStorageRequest(env, auth, "HEAD", partPath);
+    for (let index = 0; index < expectedPaths.length; index += 1) {
+      const response = await chatStorageRequest(env, auth, "HEAD", expectedPaths[index]);
+      const actualBytes = Number(response.headers.get("x-object-size") || 0);
+      const expectedBytes = chatFilePartSize(Number(file.size_bytes), index);
+      if (actualBytes !== expectedBytes) {
+        throw new ApiError(400, "A chat attachment part is missing or incomplete. Please retry the upload.");
+      }
+    }
     await dbRequest(env, auth, "rpc/megan_finish_chat_file", {
       method: "POST", body: { p_file_id: file.id }
     });
