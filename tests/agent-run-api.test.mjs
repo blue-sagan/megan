@@ -72,6 +72,36 @@ test("agent run pauses for approval before executing a connected action", async 
   assert.ok(deps.writes.some(write => write.path.includes("agent_runs?") && write.options.body.status === "awaiting_approval"));
 });
 
+test("completed agent runs extract memory and persist a conversation summary", async () => {
+  let extracted = 0;
+  let persisted = 0;
+  const deps = makeDependencies({
+    extractMemories: async result => {
+      extracted += 1;
+      assert.equal(result.status, "completed");
+      return [{ id: "memory-1", category: "preference" }];
+    },
+    persistConversation: async ({ conversationId, goal, summary }) => {
+      persisted += 1;
+      assert.equal(conversationId, "conversation-123");
+      assert.equal(goal, "Research this issue");
+      assert.match(summary, /Research/);
+    }
+  });
+  const request = new Request("https://megan.test/api/agentic/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Research this issue" })
+  });
+  const response = await createAgentRunSseResponse(request, env, auth, deps);
+  const stream = await response.text();
+  assert.match(stream, /memory_extraction_started/);
+  assert.match(stream, /memory_write/);
+  assert.equal(extracted, 1);
+  assert.equal(persisted, 1);
+  assert.ok(deps.writes.some(write => write.path === "agent_steps" && write.options.body?.step_type === "memory_write"));
+});
+
 test("resume loads only the user's run and resumes after the completed approval step", async () => {
   const writes = [];
   const deps = {
