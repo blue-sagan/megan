@@ -15,6 +15,7 @@ test("provider credentials can be saved when model discovery is temporarily unav
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+if (url.pathname === "/rest/v1/megan_model_credentials" && !init.method) return new Response("[]", { status: 200 });
     if (url.pathname === "/v1/models") return new Response(JSON.stringify({ error: { message: "model list unavailable" } }), { status: 503 });
     if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
       savedRow = JSON.parse(init.body);
