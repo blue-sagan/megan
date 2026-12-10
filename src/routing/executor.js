@@ -95,6 +95,7 @@ export async function executeWithFallback({
     throw new Error("No eligible provider candidates are available for this task profile.");
   }
   if (typeof attempt !== "function") throw new TypeError("Provider attempt adapter is required.");
+  if (parentSignal?.aborted) throw new Error("Provider attempt was cancelled by the caller.");
 
   let lastError;
   let fallbackReason = null;
