@@ -33,6 +33,7 @@ export function ProjectsWorkspace({
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState<string>("idle");
   const [runEvents, setRunEvents] = useState<Array<Record<string, any>>>([]);
+  const [streamedText, setStreamedText] = useState("");
   const [pendingApproval, setPendingApproval] = useState<PendingToolCall | null>(null);
 
   async function submit(event: React.FormEvent) {
@@ -48,6 +49,13 @@ export function ProjectsWorkspace({
 
   function handleAgentEvent(event: Record<string, any>) {
     if (event.runId) setActiveRunId(String(event.runId));
+    if (event.type === "agent_token") {
+      if (event.phase === "execution") {
+        setStreamedText(previous => (previous + String(event.token || "")).slice(-20000));
+      }
+      return;
+    }
+    if (event.type === "agent_step" && event.status === "running") setStreamedText("");
     if (event.type === "agent_started") setRunStatus(event.resumed ? "resuming" : "planning");
     if (event.type === "agent_plan") setRunStatus("running");
     if (event.type === "tool_approval_required") {
@@ -69,6 +77,7 @@ export function ProjectsWorkspace({
     setBusy(true);
     setRunError("");
     setRunEvents([]);
+    setStreamedText("");
     setPendingApproval(null);
     setActiveRunId(null);
     setRunStatus("starting");
@@ -119,6 +128,7 @@ export function ProjectsWorkspace({
       </div>
       {runError&&<p role="alert" className="text-[10px] text-rose-300">{runError}</p>}
       {activeRunId&&<div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-400/10 pt-2 text-[10px]"><span className="text-slate-500">Run <code className="text-slate-300">{activeRunId.slice(0,8)}</code></span><span className="font-mono text-cyan-200">{runStatus.toUpperCase()}</span></div>}
+      {streamedText&&<div aria-live="polite" aria-label="Megan live mission output" className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-cyan-400/15 bg-slate-950/80 p-3 text-[11px] leading-relaxed text-sky-100">{streamedText}</div>}
       {runEvents.length>0&&<div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-sky-400/10 bg-slate-950/80 p-2">
         {runEvents.map((item,index)=><div key={String(item.runId||"run")+"-"+index} className="flex items-start gap-2 border-b border-sky-400/5 py-1.5 last:border-0">
           <span className="mt-0.5 shrink-0 font-mono text-[8px] text-cyan-400">{String(item.type||"EVENT").replaceAll("_"," ").toUpperCase()}</span>
