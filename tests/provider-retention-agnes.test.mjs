@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker, { encryptSecret } from "../worker.js";
+
+const env = {
+  SUPABASE_URL: "https://project.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_example",
+  MEGAN_ENCRYPTION_KEY: "a".repeat(64)
+};
+const authHeaders = { authorization: "Bearer supabase-user-token", "content-type": "application/json" };
+
+test("Agnes AI video generation submits and polls using video_id", async () => {
+  const originalFetch = globalThis.fetch;
+  const encrypted = await encryptSecret("agnes-secret", env);
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ url, init });
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
+      provider: "agnes", display_name: "Agnes AI", base_url: "https://apihub.agnes-ai.com/v1",
+      encrypted_secret: encrypted, enabled: true
+    }]));
+    if (url.pathname === "/v1/videos") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer agnes-secret");
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, "agnes-video-2.5-flash");
+      assert.equal(body.seconds, "5");
+      assert.equal(body.size, "720P");
+      return new Response(JSON.stringify({ video_id: "agnes-123", status: "queued" }));
+    }
+    if (url.pathname === "/agnesapi") {
+      assert.equal(url.searchParams.get("video_id"), "agnes-123");
+      assert.equal(url.searchParams.get("model_name"), "agnes-video-2.5-flash");
+      return new Response(JSON.stringify({ status: "completed", url: "https://cdn.example.com/agnes.mp4" }));
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const submit = await worker.fetch(new Request("https://megan.test/api/video/generations", {
+      method: "POST", headers: authHeaders,
+      body: JSON.stringify({ prompt: "A red kite over the sea", model: "agnes-video-2.5-flash", duration: 5, size: "720P" })
+    }), env);
+    const task = await submit.json();
+    assert.equal(submit.status, 202);
+    assert.equal(task.task_id, "agnes-123");
+    const poll = await worker.fetch(new Request("https://megan.test/api/video/tasks/agnes-123", { headers: authHeaders }), env);
+    const status = await poll.json();
+    assert.equal(poll.status, 200);
+    assert.equal(status.task_status, "SUCCEED");
+    assert.equal(status.video_url, "https://cdn.example.com/agnes.mp4");
+    assert.ok(calls.some((call) => call.url.pathname === "/v1/videos"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("separately named custom providers remain stored side by side", async () => {
+  const originalFetch = globalThis.fetch;
+  const saved = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname.endsWith("/models")) return new Response(JSON.stringify({ data: [] }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
+      const row = JSON.parse(init.body);
+      saved.push(row);
+      return new Response(JSON.stringify([row]));
+    }
+    if (url.pathname === "/rest/v1/megan_model_credentials" && !init.method) return new Response(JSON.stringify(saved));
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    for (const [provider, display_name, base_url] of [
+      ["custom-agnes-proxy", "Agnes Proxy", "https://proxy-one.example/v1"],
+      ["custom-local-gateway", "Local Gateway", "https://proxy-two.example/v1"]
+    ]) {
+      const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+        method: "POST", headers: authHeaders,
+        body: JSON.stringify({ provider, display_name, base_url, protocol: "openai", api_key: "secret-" + provider })
+      }), env);
+      assert.equal(response.status, 200);
+    }
+    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+      headers: { authorization: "Bearer supabase-user-token" }
+    }), env);
+    const data = await response.json();
+    assert.equal(data.data.length, 2);
+    assert.deepEqual(data.data.map((row) => row.provider).sort(), ["custom-agnes-proxy", "custom-local-gateway"]);
+  } finally { globalThis.fetch = originalFetch; }
+});
