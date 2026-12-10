@@ -44,7 +44,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
   if (resumeRunId) {
     if (!UUID_RE.test(String(resumeRunId))) throw new ApiError(400, "Invalid agent run ID.");
     const rows = await serviceDbRequest(env,
-      "agent_runs?select=id,user_id,conversation_id,project_id,goal,status,plan_json,started_at" +
+      "agent_runs?select=id,user_id,conversation_id,project_id,routine_id,goal,status,plan_json,started_at" +
       "&id=eq." + encodeURIComponent(resumeRunId) +
       "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
     run = Array.isArray(rows) ? rows[0] : null;
@@ -160,6 +160,15 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
             method: "PATCH", body: safePatch, prefer: "return=representation"
           });
         if (!Array.isArray(rows) || !rows.length) throw new Error("The agent run could not update its state.");
+        if (run.routine_id) {
+          await serviceDbRequest(env,
+            "scheduled_routines?id=eq." + encodeURIComponent(run.routine_id) +
+            "&user_id=eq." + encodeURIComponent(auth.user.id), {
+              method: "PATCH",
+              body: { last_status: status, updated_at: new Date().toISOString() },
+              prefer: "return=minimal"
+            });
+        }
       };
       const persistStep = async (step) => {
         const stepType = ["plan", "model_call", "tool_call", "code_exec", "memory_write", "reflection"].includes(step.step_type)
