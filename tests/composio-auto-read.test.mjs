@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { encryptSecret } from "../worker.js";
+import worker, { encryptSecret, isComposioSchemaReadOnly } from "../worker.js";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const TOKEN = "supabase-user-token";
@@ -208,4 +208,21 @@ test("Composio accounts default to read-only automatic access and never default 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Composio schema read-only flags fail closed when the provider explicitly marks a tool writable", () => {
+  assert.equal(isComposioSchemaReadOnly({
+    tool_slug: "GMAIL_READ_EMAILS",
+    description: "Read messages from Gmail",
+    read_only: true
+  }), true);
+  assert.equal(isComposioSchemaReadOnly({
+    tool_slug: "GMAIL_READ_EMAILS",
+    description: "Read messages from Gmail",
+    read_only: false
+  }), false);
+  assert.equal(isComposioSchemaReadOnly({
+    tool_slug: "GMAIL_UPDATE_EMAIL",
+    description: "Read message metadata, then update it"
+  }), false);
 });
