@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { AgentWorkspacePanel, type AgentProject, type AgentRoutine } from './components/AgentWorkspacePanel';
+import { VideoStudioPanel, type VideoJob } from './components/VideoStudioPanel';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 import { JarvisOrb } from './components/JarvisOrb';
@@ -13,7 +14,7 @@ import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId }
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
-type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
+type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; base_url?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
 type WorkspaceView = 'companion'|'projects'|'routines'|'skills'|'video'|'models'|'memory'|'apps';
 type ModelOption = { id: string; label: string; provider: string; profile: string };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
@@ -165,6 +166,7 @@ function App() {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('companion');
   const [projects, setProjects] = useState<AgentProject[]>([]);
   const [routines, setRoutines] = useState<AgentRoutine[]>([]);
+  const [videoJobs, setVideoJobs] = useState<VideoJob[]>([]);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
   const [selectedModel, setSelectedModel] = useState('auto');
@@ -224,7 +226,8 @@ function App() {
       api<{data:UsageSummary}>('/api/usage/summary'),
       api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
       api<{data:AgentProject[]}>('/api/projects'),
-      api<{data:AgentRoutine[]}>('/api/routines')
+      api<{data:AgentRoutine[]}>('/api/routines'),
+      api<{data:VideoJob[]}>('/api/video/jobs')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -251,6 +254,7 @@ function App() {
     if (results[11].status === 'fulfilled') setUsageSummary(results[11].value.data || EMPTY_USAGE_SUMMARY);
     if (results[13].status === 'fulfilled') setProjects(results[13].value.data || []);
     if (results[14].status === 'fulfilled') setRoutines(results[14].value.data || []);
+    if (results[15].status === 'fulfilled') setVideoJobs(results[15].value.data || []);
     if (results[12].status === 'fulfilled') {
       const voice=results[12].value.data;
       setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
@@ -258,6 +262,27 @@ function App() {
     }
     setLoading(false);
   }, []);
+
+  const refreshVideoJobs = useCallback(async () => {
+    const first = await api<{data:VideoJob[]}>('/api/video/jobs');
+    const jobs = first.data || [];
+    setVideoJobs(jobs);
+    const active = jobs.filter(job => ["queued","pending","running","processing","unknown"].includes(String(job.status||"").toLowerCase()) && job.external_job_id);
+    if (active.length) {
+      await Promise.allSettled(active.slice(0,10).map(job =>
+        api('/api/video/tasks/'+encodeURIComponent(job.external_job_id as string)+'?provider='+encodeURIComponent(job.provider)+'&model='+encodeURIComponent(job.model_id))
+      ));
+      const updated = await api<{data:VideoJob[]}>('/api/video/jobs');
+      setVideoJobs(updated.data || []);
+    }
+  },[]);
+  const generateVideo = useCallback(async (input:{provider:'agnes'|'modelscope';model:string;prompt:string;duration:number;size:string}) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/video/generations',{method:'POST',body:JSON.stringify(input)});
+      await refreshVideoJobs();
+    } finally { setWorkspaceBusy(false); }
+  },[refreshVideoJobs]);
 
   const createProject = useCallback(async (input:{name:string;goal_summary:string;autonomy_mode:AgentProject['autonomy_mode']}) => {
     setWorkspaceBusy(true);
@@ -1140,6 +1165,8 @@ function App() {
             onUpdateRoutine={updateRoutine}
             onDeleteRoutine={deleteRoutine}
           />
+        ) : workspaceView === 'video' ? (
+          <VideoStudioPanel providers={providers} jobs={videoJobs} busy={workspaceBusy} onGenerate={generateVideo} onRefresh={refreshVideoJobs}/>
         ) : (
         <div className="flex flex-col gap-3 min-h-0">
           {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
