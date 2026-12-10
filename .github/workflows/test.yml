@@ -26,7 +26,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/command-center
+          git add public/command-center megan-command-center/package-lock.json
           if ! git diff --cached --quiet; then
             git commit -m 'Build Megan command center assets'
             git fetch origin main
