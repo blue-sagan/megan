@@ -1,5 +1,6 @@
 -- Private chat-only attachments. File bytes live in Supabase Storage, not in database rows.
 -- No copy, export, or backup job is configured for these objects.
+-- The private Storage bucket leaves allowed_mime_types = NULL (no MIME allowlist).
 create table if not exists public.megan_chat_storage_usage (
   user_id uuid primary key references auth.users(id) on delete cascade,
   used_bytes bigint not null default 0 check (used_bytes >= 0 and used_bytes <= 73400320),
@@ -24,7 +25,7 @@ create index if not exists megan_chat_files_user_conversation_idx
   on public.megan_chat_files(user_id, conversation_id, created_at desc);
 create index if not exists megan_chat_files_expiry_idx
   on public.megan_chat_files(user_id, expires_at)
-  where status = 'uploading';
+  where expires_at is not null;
 
 alter table public.megan_chat_storage_usage enable row level security;
 alter table public.megan_chat_files enable row level security;
@@ -151,7 +152,7 @@ begin
     raise exception 'Sign in to finish this upload.' using errcode = '28000';
   end if;
   update public.megan_chat_files f
-    set status = 'ready', expires_at = null
+    set status = 'ready', expires_at = now() + interval '1 hour'
     where f.id = p_file_id and f.user_id = v_user_id and f.status = 'uploading'
     returning f.* into v_file;
   if not found then
@@ -171,7 +172,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_user_id uuid := auth.uid();
   v_count integer;
@@ -202,7 +203,7 @@ begin
     raise exception 'One or more attachments cannot be linked to this message.' using errcode = 'P0001';
   end if;
   update public.megan_chat_files
-    set message_id = p_message_id
+    set message_id = p_message_id, expires_at = null
     where id = any(p_file_ids)
       and user_id = v_user_id
       and conversation_id = p_conversation_id
@@ -210,7 +211,7 @@ begin
       and message_id is null;
   return v_count;
 end;
-$;
+$$;
 
 create or replace function public.megan_delete_chat_file(p_file_id uuid)
 returns table (used_bytes bigint, quota_bytes bigint)
