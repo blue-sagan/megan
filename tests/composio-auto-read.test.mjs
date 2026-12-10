@@ -51,7 +51,7 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
       if (method === "GET") return new Response(JSON.stringify([{ session_id: "trs_existing_session" }]), { status: 200 });
       throw new Error("The existing session should be reused, not replaced.");
     }
-    if (url.hostname === "project.supabase.co" &&
+    if (url.hostname === "project.supabase.co" && method === "GET" &&
         ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
           "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills", "/rest/v1/megan_composio_policies"].includes(url.pathname)) {
       return new Response("[]", { status: 200 });
@@ -276,7 +276,7 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_composio_sessions") {
       return new Response(JSON.stringify([{ session_id: "trs_existing_session" }]), { status: 200 });
     }
-    if (url.hostname === "project.supabase.co" &&
+    if (url.hostname === "project.supabase.co" && method === "GET" &&
       ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
         "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills", "/rest/v1/megan_composio_policies"].includes(url.pathname)) {
       return new Response("[]", { status: 200 });
@@ -437,9 +437,11 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     assert.equal(calls.pendingPayloads[0].tool_arguments.composio_account, "ca_team_calendar",
       "the approval record must keep the canonical connected-account ID for execution after approval");
     assert.match(data.choices[0].message.content, /waiting for your approval/i);
-    assert.equal(data.pending_actions.length, 1);
-    assert.equal(data.pending_actions[0].tool_slug, "GCAL_CREATE_EVENT");
-    assert.equal(data.pending_actions[0].status, "pending");
+    assert.equal(data.pending_actions.length, 2);
+    assert.equal(data.pending_actions[0].tool_slug, "GCAL_LIST_EVENTS");
+    assert.equal(data.pending_actions[0].status, "completed");
+    assert.equal(data.pending_actions[1].tool_slug, "GCAL_CREATE_EVENT");
+    assert.equal(data.pending_actions[1].status, "pending");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -471,7 +473,7 @@ test("an approved-action continuation stores only the assistant result in the ex
         key_hint: "alue", enabled: true
       }]), { status: 200 });
     }
-    if (url.hostname === "project.supabase.co" &&
+    if (url.hostname === "project.supabase.co" && method === "GET" &&
       ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
         "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills"].includes(url.pathname)) {
       return new Response("[]", { status: 200 });
