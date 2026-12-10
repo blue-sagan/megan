@@ -745,9 +745,9 @@ function App() {
     const result=await api<{data:SkillPreview}>('/api/skills/preview',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
     return result.data;
   },[]);
-  const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
+  const importSkill = useCallback(async (repo:string,path:string,branch:string,acknowledgeWarnings:boolean) => {
     const revision=sessionRevisionRef.current;
-    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
+    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch,acknowledge_warnings:acknowledgeWarnings})});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const toggleSkill = useCallback(async (id:string,enabled:boolean) => {
