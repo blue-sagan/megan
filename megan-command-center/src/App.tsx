@@ -855,7 +855,8 @@ function App() {
   },[]);
   const saveAppPolicy = useCallback(async (toolkit:string,policy:'ask'|'read_only_auto'|'full_auto') => {
     const revision=sessionRevisionRef.current;
-    await api('/api/composio/policies',{method:'PUT',body:JSON.stringify({toolkit_slug:toolkit,policy})});
+    const policy_mode = policy === 'full_auto' ? 'auto' : 'ask_write';
+    await api('/api/app-action-policies',{method:'PUT',body:JSON.stringify({app_slug:toolkit.toLowerCase(),policy_mode})});
     if(revision===sessionRevisionRef.current)setApps(previous=>previous.map(item=>item.toolkit.toLowerCase()===toolkit.toLowerCase()?{...item,policy}:item));
   },[]);
   const previewSkill = useCallback(async (repo:string,path:string,branch:string) => {
@@ -864,7 +865,14 @@ function App() {
   },[]);
   const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
     const revision=sessionRevisionRef.current;
-    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
+    const payload={repo_url:repo,path,branch};
+    const first=await api<any>('/api/skills/import',{method:'POST',body:JSON.stringify(payload)});
+    if(first.status==='warning'){
+      const flags=Array.isArray(first.flags)?first.flags.map((flag:any)=>String(flag)).join(', '):'security patterns';
+      const accepted=window.confirm('Megan detected potentially unsafe instructions in this SKILL.md: '+flags+'.\n\nThe skill may contain prompt overrides, secret-exfiltration attempts or stealth directives. Import only after reviewing the flagged content shown in the preview. Continue?');
+      if(!accepted)throw new Error('Skill import cancelled. Nothing was saved.');
+      await api('/api/skills/import',{method:'POST',body:JSON.stringify({...payload,confirm_warnings:true,confirmation_hash:first.confirmation_hash})});
+    }
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const toggleSkill = useCallback(async (id:string,enabled:boolean) => {
