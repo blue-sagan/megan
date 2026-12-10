@@ -164,3 +164,41 @@ test("provider catalogue paginates so accounts can keep more than one database p
     assert.equal("encrypted_secret" in result.data[0], false);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("duplicate API connection labels are rejected without overwriting an existing key", async () => {
+  const originalFetch = globalThis.fetch;
+  let postCount = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && (!init.method || init.method === "GET")) {
+      assert.match(url.search, /display_name=eq\.OpenAI%20Work/);
+      return new Response(JSON.stringify([{ provider: "openai-existing" }]));
+    }
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "POST") {
+      postCount++;
+      return new Response(JSON.stringify([]), { status: 201 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        provider: "openai-new",
+        display_name: "OpenAI Work",
+        base_url: "https://api.openai.com/v1",
+        protocol: "openai",
+        api_key: "replacement-secret"
+      })
+    }), env);
+    const result = await response.json();
+    assert.equal(response.status, 409);
+    assert.match(result.error, /label is already in use/i);
+    assert.equal(postCount, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
