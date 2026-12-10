@@ -909,25 +909,36 @@ async function hydrateComposioToolSchema(env, session, schema) {
 
 async function loadComposioConnectedAccounts(env, context) {
   if (!context.includeAccountSelection || context.accountsLoaded) return;
+  const missingAccounts = [...context.connectedToolkits].some((toolkit) =>
+    !(context.accountsByToolkit.get(toolkit) || []).length);
+  if (!missingAccounts) {
+    context.accountsLoaded = true;
+    return;
+  }
   context.accountsLoaded = true;
-  const result = await composioRequest(env, "GET",
-    "/tool_router/session/" + encodeURIComponent(context.session.session_id) + "/toolkits",
-    undefined, { is_connected: true, limit: 50 });
-  for (const item of (result.items || [])) {
-    const toolkit = normalizedToolkit(item?.slug);
-    if (!toolkit) continue;
-    const raw = item.connected_account;
-    const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const known = context.accountsByToolkit.get(toolkit) || [];
-    for (const account of entries) {
-      if (!account?.id || known.some((entry) => String(entry.id) === String(account.id))) continue;
-      known.push({
-        id: String(account.id),
-        alias: String(account.alias || account.name || item.name || account.id).slice(0, 120),
-        is_default: account.is_default === true || account.isDefault === true
-      });
+  try {
+    const result = await composioRequest(env, "GET",
+      "/tool_router/session/" + encodeURIComponent(context.session.session_id) + "/toolkits",
+      undefined, { is_connected: true, limit: 50 });
+    for (const item of (result.items || [])) {
+      const toolkit = normalizedToolkit(item?.slug);
+      if (!toolkit) continue;
+      const raw = item.connected_account;
+      const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      const known = context.accountsByToolkit.get(toolkit) || [];
+      for (const account of entries) {
+        if (!account?.id || known.some((entry) => String(entry.id) === String(account.id))) continue;
+        known.push({
+          id: String(account.id),
+          alias: String(account.alias || account.name || item.name || account.id).slice(0, 120),
+          is_default: account.is_default === true || account.isDefault === true
+        });
+      }
+      if (known.length) context.accountsByToolkit.set(toolkit, known);
     }
-    if (known.length) context.accountsByToolkit.set(toolkit, known);
+  } catch {
+    // Tool search remains useful when account metadata is temporarily unavailable.
+    // Composio itself rejects ambiguous multi-account execution without an account.
   }
 }
 
