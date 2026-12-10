@@ -42,5 +42,5 @@ test("dashboard voice is user-selectable and the choice is persisted per signed-
   assert.match(app, /readJarvisVoicePreference/);
   assert.match(app, /writeJarvisVoicePreference/);
   assert.match(topBar, /voiceProfile/);
-  assert.match(topBar, /bm_george/);
+  assert.match(topBar, /KOKORO_VOICE_OPTIONS/);
 });
