@@ -80,7 +80,14 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
       }
       if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/search" && method === "POST") {
         return new Response(JSON.stringify({
-          toolkit_connection_statuses: [{ toolkit: "gmail", has_active_connection: true }],
+          toolkit_connection_statuses: [{
+            toolkit: "gmail",
+            has_active_connection: true,
+            accounts: [
+              { id: "ca_work_gmail", alias: "Work Inbox", is_default: false },
+              { id: "ca_personal_gmail", alias: "Personal Inbox", is_default: false }
+            ]
+          }],
           results: [{ primary_tool_slugs: ["GMAIL_LIST_EMAILS"], related_tool_slugs: [] }],
           tool_schemas: {
             GMAIL_LIST_EMAILS: {
@@ -117,7 +124,7 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
               tool_calls: [{
                 id: "call-gmail-list",
                 type: "function",
-                function: { name: "GMAIL_LIST_EMAILS", arguments: "{}" }
+                function: { name: "GMAIL_LIST_EMAILS", arguments: JSON.stringify({ composio_account: "Work Inbox" }) }
               }]
             },
             finish_reason: "tool_calls"
@@ -150,6 +157,8 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
     assert.equal(calls.model.length, 2, "Megan should call the model again with the automatically read data");
     assert.equal(calls.composioExecute.length, 1, "one relevant read-only tool should be executed");
     assert.equal(calls.composioExecute[0].tool_slug, "GMAIL_LIST_EMAILS");
+    assert.equal(calls.composioExecute[0].account, "ca_work_gmail");
+    assert.deepEqual(calls.composioExecute[0].arguments, {});
     assert.equal(data.choices[0].message.content, "Your inbox includes a message titled Quarterly invoice is ready.");
     assert.equal(data.pending_actions.length, 1);
     assert.equal(data.pending_actions[0].status, "completed");
