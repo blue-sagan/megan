@@ -1020,7 +1020,7 @@ async function loadComposio() {
     $("composioBadge").className = "status-badge" + (ready ? " ready" : "");
     $("connectApp").disabled = !ready;
     $("composioStatus").textContent = ready
-      ? "Megan discovers relevant tools on each request and automatically reads only relevant app data when the connection permits read-only access. New connections default to read-only auto; you can switch any app to Ask first below. Changes and other write actions still use the approval flow unless you previously enabled Full auto."
+      ? "Megan can discover and use tools across your connected apps, chain multiple steps, and pass results between them. Relevant read-only lookups run automatically. New connections default to Auto-read · read only; choose Ask before access for tighter control. Sending, creating, updating, deleting and other write actions require your approval, after which Megan resumes the original task."
       : "Megan's app-connection service is not currently available. Please try again later.";
     if (ready) await loadConnectedApps();
     else $("connectedApps").innerHTML = '<div class="empty-state">App connections are temporarily unavailable.</div>';
