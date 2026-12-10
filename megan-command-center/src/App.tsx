@@ -56,6 +56,15 @@ interface SpeechRecognitionLike {
   start: () => void; stop: () => void;
 }
 let sessionToken = '';
+function shouldUseAgentMode(text:string):boolean {
+  const value=String(text||"").trim().toLowerCase();
+  if(!value)return false;
+  const multiStep=/\\b(first|second|then|after that|before that|finally|step \\d|next,? (?:also|please)|and then)\\b/.test(value);
+  const action=/\\b(build|create|make|send|schedule|book|deploy|implement|fix|debug|test|write|edit|update|delete|publish|research|investigate|compare|analy[sz]e|search|generate|upload|download|configure|connect|run|install|migrate|refactor|summari[sz]e|prepare)\\b/.test(value);
+  const toolCue=/\\b(email|gmail|calendar|slack|github|drive|cloudflare|supabase|browser|website|image|video|file|repository|database|server|app|api|spreadsheet|document|report|project|code|script)\\b/.test(value);
+  return multiStep || (action && toolCue) || (action && value.length > 240);
+}
+
 async function streamAgentRun(payload: {goal:string;project_id:string|null;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
   if (!sessionToken) throw new Error("Your Megan session is not ready. Refresh the workspace.");
   const response = await fetch("/api/agent/runs", {
@@ -547,9 +556,9 @@ function App() {
       let result:any;
       let reply = "";
       let agentRunUsed = false;
-      if (agentMode && uploaded.length === 0) {
+      if ((agentMode || shouldUseAgentMode(messageText)) && uploaded.length === 0) {
         agentRunUsed = true;
-        setAgentStatus("STARTING · PLANNING");
+        setAgentStatus(agentMode ? "STARTING · PLANNING" : "TASK DETECTED · PLANNING");
         setAgentPlan([]);
         setAgentSteps([]);
         setAgentRouting(null);
