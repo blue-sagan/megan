@@ -124,6 +124,17 @@ create index if not exists megan_conversations_user_project_updated_idx
 create index if not exists megan_memories_user_project_created_idx
   on public.megan_memories (user_id, project_id, created_at desc);
 
+-- The scanner caps imported SKILL.md files by UTF-8 bytes at 64 KiB and records review state.
+alter table public.megan_skills
+  drop constraint if exists megan_skills_skill_markdown_check;
+alter table public.megan_skills
+  add constraint megan_skills_skill_markdown_agentic_size_check
+  check (char_length(skill_markdown) between 1 and 65536);
+alter table public.megan_skills
+  add column if not exists security_scan_status text not null default 'safe'
+    check (security_scan_status in ('safe', 'warning')),
+  add column if not exists security_scan_flags text[] not null default '{}'::text[];
+
 -- Autonomous runs and per-step telemetry.
 create table if not exists public.agent_runs (
   id uuid primary key default gen_random_uuid(),
