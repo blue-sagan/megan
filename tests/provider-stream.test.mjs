@@ -63,3 +63,17 @@ test("JSON-only compatible endpoints are still accepted when a provider ignores 
   assert.equal(result.choices[0].message.content, "Buffered response");
   assert.deepEqual(seen, ["Buffered response"]);
 });
+
+
+test("provider stream reader rejects promptly when the per-attempt signal aborts", async () => {
+  const controller = new AbortController();
+  let cancelled = false;
+  const response = new Response(new ReadableStream({
+    pull() {},
+    cancel() { cancelled = true; }
+  }), { headers: { "content-type": "text/event-stream" } });
+  const pending = consumeProviderStream(response, { protocol: "openai", signal: controller.signal });
+  controller.abort(new Error("Provider attempt timed out."));
+  await assert.rejects(pending, /timed out/i);
+  assert.equal(cancelled, true);
+});
