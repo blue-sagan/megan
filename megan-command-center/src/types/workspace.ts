@@ -45,3 +45,15 @@ export type AgentRunSummary = {
   started_at: string;
   completed_at: string | null;
 };
+
+export type PendingToolCall = {
+  id: string;
+  run_id: string | null;
+  conversation_id: string | null;
+  app_slug: string;
+  action_name: string;
+  risk_summary: string;
+  status: "pending" | "approved" | "rejected" | "expired";
+  expires_at: string;
+  created_at?: string;
+};
