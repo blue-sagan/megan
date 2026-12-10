@@ -924,7 +924,8 @@ async function appendComposioToolSchemas(env, context, searchResult) {
   ]);
   const added = [];
   for (const recommendedSlug of [...new Set(recommendations)]) {
-    if (context.toolMap.has(recommendedSlug) || context.tools.length >= MAX_COMPOSIO_TOOL_SCHEMAS + 1) continue;
+    const maxToolCount = MAX_COMPOSIO_TOOL_SCHEMAS + (context.includeDiscoveryTool ? 1 : 0);
+    if (context.toolMap.has(recommendedSlug) || context.tools.length >= maxToolCount) continue;
     let schema = schemas[recommendedSlug] ||
       Object.values(schemas).find((item) => item && item.tool_slug === recommendedSlug);
     if (!schema || !schema.tool_slug || !schema.toolkit ||
@@ -975,7 +976,7 @@ async function searchComposioToolsForTask(env, context, query) {
   };
 }
 
-async function composioToolsForTask(env, auth, taskText) {
+async function composioToolsForTask(env, auth, taskText, options = {}) {
   if (!String(env.COMPOSIO_API_KEY || "").trim()) {
     return { session: null, tools: [], toolMap: new Map(), connectedToolkits: new Set(), policyMap: new Map() };
   }
@@ -984,12 +985,16 @@ async function composioToolsForTask(env, auth, taskText) {
     "megan_composio_policies?select=toolkit_slug,policy&user_id=eq." + encodeURIComponent(auth.user.id))
     .catch(() => []);
   const policyMap = new Map((policyRows || []).map(item => [normalizedToolkit(item.toolkit_slug), item.policy]));
+  const includeDiscoveryTool = options.includeDiscoveryTool === true;
   const context = {
     session,
-    tools: [MEGAN_COMPOSIO_DISCOVERY_TOOL],
-    toolMap: new Map([["MEGAN_DISCOVER_CONNECTED_APP_TOOLS", { kind: "discovery" }]]),
+    tools: includeDiscoveryTool ? [MEGAN_COMPOSIO_DISCOVERY_TOOL] : [],
+    toolMap: includeDiscoveryTool
+      ? new Map([["MEGAN_DISCOVER_CONNECTED_APP_TOOLS", { kind: "discovery" }]])
+      : new Map(),
     connectedToolkits: new Set(),
-    policyMap
+    policyMap,
+    includeDiscoveryTool
   };
   const result = await composioRequest(env, "POST",
     "/tool_router/session/" + encodeURIComponent(session.session_id) + "/search",
@@ -1322,7 +1327,7 @@ async function chatApi(request, env) {
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";
   if (String(env.COMPOSIO_API_KEY || "").trim()) {
-    try { composioToolContext = await composioToolsForTask(env, auth, taskText); }
+    try { composioToolContext = await composioToolsForTask(env, auth, taskText, { includeDiscoveryTool: true }); }
     catch (error) { composioWarning = error instanceof Error ? error.message : "Connected-app tools are temporarily unavailable."; }
   }
   const toolPolicy = composioToolContext.tools.length
