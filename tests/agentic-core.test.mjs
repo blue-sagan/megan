@@ -43,6 +43,58 @@ test("transient provider failures match the requested fallback status set", () =
   for (const status of [400, 401, 403, 404]) assert.equal(isRetryableProviderStatus(status), false);
 });
 
+test("provider executor falls back on retryable HTTP status and emits the reason", async () => {
+  const { executeWithProviderFallback } = await import("../src/routing/executor.ts");
+  const failures = [];
+  const result = await executeWithProviderFallback({
+    candidates: [{provider:"primary"},{provider:"backup"}],
+    executeAttempt: async candidate => candidate.provider === "primary"
+      ? new Response("rate limited", {status:429})
+      : new Response("ok", {status:200}),
+    recordFailure: async (candidate, failure) => failures.push([candidate.provider,failure.status]),
+  });
+  assert.equal(result.candidate.provider,"backup");
+  assert.equal(result.isFallback,true);
+  assert.equal(result.fallbackReason,"provider_http_429");
+  assert.deepEqual(failures,[["primary",429]]);
+});
+
+test("provider executor disables keys rejected with 401 or 403", async () => {
+  const { executeWithProviderFallback } = await import("../src/routing/executor.ts");
+  const disabled = [];
+  const events = [];
+  const result = await executeWithProviderFallback({
+    candidates: [{provider:"invalid"},{provider:"backup"}],
+    executeAttempt: async candidate => candidate.provider === "invalid"
+      ? new Response("unauthorized", {status:401})
+      : new Response("ok", {status:200}),
+    disableProvider: async candidate => disabled.push(candidate.provider),
+    emitEvent: event => events.push(event)
+  });
+  assert.equal(result.candidate.provider,"backup");
+  assert.deepEqual(disabled,["invalid"]);
+  assert.equal(events[0].type,"provider_auth_invalid");
+});
+
+test("provider executor abandons a timed-out stream attempt and falls back", async () => {
+  const { executeWithProviderFallback } = await import("../src/routing/executor.ts");
+  const failures = [];
+  const result = await executeWithProviderFallback({
+    timeoutMs: 15,
+    candidates: [{provider:"slow"},{provider:"backup"}],
+    executeAttempt: async (candidate,{signal}) => {
+      if(candidate.provider==="backup") return new Response("ok",{status:200});
+      return await new Promise((resolve,reject)=>{
+        signal.addEventListener("abort",()=>reject(signal.reason||new Error("aborted")),{once:true});
+      });
+    },
+    recordFailure: async candidate => failures.push(candidate.provider)
+  });
+  assert.equal(result.candidate.provider,"backup");
+  assert.deepEqual(failures,["slow"]);
+  assert.equal(result.fallbackReason,"provider_timeout");
+});
+
 test("provider cooldown starts after the third failure inside five minutes", () => {
   const now = Date.parse("2026-12-10T10:05:00.000Z");
   const state = nextProviderFailureState({
