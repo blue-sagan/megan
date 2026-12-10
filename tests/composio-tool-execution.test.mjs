@@ -36,7 +36,8 @@ async function withMocks(t, handler, { protocol = "openai" } = {}) {
     pendingStatus: "pending",
     pendingInserted: null,
     executed: 0,
-    providerPayload: null
+    providerPayload: null,
+    providerCalls: 0
   };
   const originalFetch = globalThis.fetch;
 
@@ -174,7 +175,15 @@ async function withMocks(t, handler, { protocol = "openai" } = {}) {
 
     if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
       assert.equal(headers.get("authorization"), "Bearer provider-secret");
-      state.providerPayload = JSON.parse(init.body);
+      const payload = JSON.parse(init.body);
+      if (state.providerCalls === 0) state.providerPayload = payload;
+      state.providerCalls += 1;
+      if (state.providerCalls > 1) {
+        return new Response(JSON.stringify({
+          id: "chatcmpl_tool_followup",
+          choices: [{ message: { role: "assistant", content: "The email is prepared and awaiting your approval." }, finish_reason: "stop" }]
+        }), { status: 200 });
+      }
       return new Response(JSON.stringify({
         id: "chatcmpl_123",
         choices: [{
@@ -202,7 +211,17 @@ async function withMocks(t, handler, { protocol = "openai" } = {}) {
     if (url.hostname === "api.anthropic.com" && url.pathname === "/v1/messages") {
       assert.equal(headers.get("x-api-key"), "provider-secret");
       assert.equal(headers.get("anthropic-version"), "2023-06-01");
-      state.providerPayload = JSON.parse(init.body);
+      const payload = JSON.parse(init.body);
+      if (state.providerCalls === 0) state.providerPayload = payload;
+      state.providerCalls += 1;
+      if (state.providerCalls > 1) {
+        return new Response(JSON.stringify({
+          id: "msg_tool_followup",
+          model: "claude-3-5-haiku-latest",
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: "The email is prepared and awaiting your approval." }]
+        }), { status: 200 });
+      }
       return new Response(JSON.stringify({
         id: "msg_123",
         model: "claude-3-5-haiku-latest",
