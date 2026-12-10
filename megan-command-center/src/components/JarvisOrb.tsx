@@ -5,6 +5,7 @@ interface JarvisOrbProps {
   coreState: CoreState;
   mode: OperationalMode;
   isListening: boolean;
+  micEnabled: boolean;
   onToggleListen: () => void;
   onQuickPulse: (prompt: string) => void;
 }
@@ -55,6 +56,7 @@ export function JarvisOrb({
   coreState,
   mode,
   isListening,
+  micEnabled,
   onToggleListen,
   onQuickPulse,
 }: JarvisOrbProps) {
@@ -70,7 +72,7 @@ export function JarvisOrb({
         <button
           type="button"
           onClick={onToggleListen}
-          title={isListening ? 'Stop Voice Capture' : 'Activate Voice Command'}
+          title={micEnabled ? 'Turn microphone off' : 'Turn microphone on'}
           className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full focus:outline-none group cursor-pointer"
         >
           <svg
@@ -222,8 +224,8 @@ export function JarvisOrb({
               : 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200 hover:border-cyan-300/70 hover:bg-cyan-500/20'
           }`}
         >
-          {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-          {isListening ? 'STOP VOICE' : 'VOICE LINK'}
+          {micEnabled ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          {micEnabled ? (isListening ? 'MIC ON · LISTENING' : 'MIC ON · RETRY') : 'MIC OFF'}
         </button>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
