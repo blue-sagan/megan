@@ -184,7 +184,6 @@ function App() {
   const [agentSteps, setAgentSteps] = useState<Array<{stepId:string;index:number;title:string;status:string;result?:string}>>([]);
   const [agentRouting, setAgentRouting] = useState<{provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null>(null);
   const [agentApproval, setAgentApproval] = useState<{id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}|null>(null);
-  const [agentRunId, setAgentRunId] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const refreshStorageUsage = useCallback(async () => {
