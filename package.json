@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "npm --prefix megan-command-center ci && npm --prefix megan-command-center run build"
+    "build": "npm --prefix megan-command-center install --no-audit --no-fund && npm --prefix megan-command-center run build"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
