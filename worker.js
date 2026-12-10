@@ -2679,6 +2679,15 @@ async function api(request, env, url, ctx) {
     const auth = await requireUser(request, env);
     return startAgentRun(request, env, auth, ctx);
   }
+  const resumeAgentMatch = url.pathname.match(/^\\/api\\/agentic\\/runs\\/([0-9a-f-]{36})\\/resume$/i);
+  if (resumeAgentMatch && request.method === "POST") {
+    const auth = await requireUser(request, env);
+    return startAgentRun(request, env, auth, ctx, resumeAgentMatch[1]);
+  }
+  if (url.pathname === "/api/tools/approve" && request.method === "POST") {
+    const auth = await requireUser(request, env);
+    return approveAgentToolCall(request, env, auth);
+  }
   if (url.pathname.startsWith("/api/projects") || url.pathname.startsWith("/api/routines") ||
       url.pathname.startsWith("/api/agentic/runs") || url.pathname.startsWith("/api/tools/")) {
     const auth = await requireUser(request, env);
