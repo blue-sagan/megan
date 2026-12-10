@@ -60,6 +60,27 @@ Deno.serve(async (request: Request) => {
       return Response.json({ ok: true, bytes: bytes.byteLength }, { headers: { "cache-control": "no-store" } });
     }
 
+    if (request.method === "HEAD") {
+      const segments = key.split("/");
+      if (segments.length !== 3 || segments[2].includes("/")) {
+        return Response.json({ error: "Chat attachment part path is invalid." }, { status: 400 });
+      }
+      const { data: listed, error: listError } = await storage.list(segments[0] + "/" + segments[1], {
+        limit: 10,
+        search: segments[2]
+      });
+      if (listError || !(listed || []).some((item) => item.name === segments[2])) {
+        return Response.json({ error: "Chat attachment part was not found." }, { status: 404 });
+      }
+      const match = (listed || []).find((item) => item.name === segments[2]);
+      return new Response(null, {
+        headers: {
+          "x-object-size": String(match?.metadata?.size || ""),
+          "cache-control": "no-store"
+        }
+      });
+    }
+
     if (request.method === "GET") {
       const { data, error } = await storage.download(key);
       if (error || !data) return Response.json({ error: "Chat attachment part was not found." }, { status: 404 });
