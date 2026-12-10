@@ -114,5 +114,5 @@ test("resume loads only the user's run and resumes after the completed approval 
   assert.equal(response.status, 200);
   assert.match(stream, /resumed":true/);
   assert.match(stream, /completed step-2/);
-  assert.ok(writes.some(write => write.path.includes("agent_steps") && write.options.body.step_index === 1));
+  assert.ok(writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 1));
 });
