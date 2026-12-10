@@ -2541,14 +2541,120 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
   return { createPlan, executeStep, reflectStep, approvalForStep };
 }
 
-async function startAgentRun(request, env, auth, ctx) {
+async function startAgentRun(request, env, auth, ctx, resumeRunId = null) {
   const adapters = makeAgentRuntimeAdapters(env, auth, ctx);
   return createAgentRunSseResponse(request, env, auth, {
     ApiError,
     dbRequest,
     serviceDbRequest,
     ...adapters
-  });
+  }, { resumeRunId });
+}
+
+async function approveAgentToolCall(request, env, auth) {
+  const body = await request.json();
+  const id = String(body.id || "").trim();
+  const decision = String(body.decision || "").toLowerCase();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(400, "Invalid pending tool call ID.");
+  if (!["approve", "reject"].includes(decision)) throw new ApiError(400, "Choose approve or reject.");
+
+  const rows = await serviceDbRequest(env,
+    "pending_tool_calls?select=id,user_id,run_id,conversation_id,app_slug,action_name,arguments_json,risk_summary,status,expires_at" +
+    "&id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+  const pending = Array.isArray(rows) ? rows[0] : null;
+  if (!pending) throw new ApiError(404, "Pending tool approval not found.");
+  if (pending.status !== "pending") throw new ApiError(409, "This tool approval has already been resolved.");
+  if (!pending.expires_at || Date.parse(pending.expires_at) <= Date.now()) {
+    await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id), {
+        method: "PATCH", body: { status: "expired", updated_at: new Date().toISOString() }, prefer: "return=minimal"
+      });
+    if (pending.run_id) {
+      await serviceDbRequest(env, "agent_runs?id=eq." + encodeURIComponent(pending.run_id) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH", body: { status: "failed", final_summary: "The requested tool approval expired.", completed_at: new Date().toISOString() },
+          prefer: "return=minimal"
+        });
+    }
+    throw new ApiError(410, "This tool approval has expired. Start the mission again to request a new approval.");
+  }
+
+  if (decision === "reject") {
+    await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending", {
+        method: "PATCH", body: { status: "rejected", updated_at: new Date().toISOString() }, prefer: "return=minimal"
+      });
+    if (pending.run_id) {
+      await serviceDbRequest(env, "agent_runs?id=eq." + encodeURIComponent(pending.run_id) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH", body: { status: "cancelled", final_summary: "The user rejected the pending connected-app action.", completed_at: new Date().toISOString() },
+          prefer: "return=minimal"
+        });
+    }
+    return json({ ok: true, status: "rejected", run_id: pending.run_id || null });
+  }
+
+  // Re-fetch the session and currently connected/allowlisted action. Never trust a
+  // stale pending record as proof that the app connection still exists.
+  const toolContext = await composioToolsForTask(env, auth,
+    "User-approved exact action " + pending.action_name + " for connected app " + pending.app_slug);
+  const allowed = toolContext.toolMap.get(pending.action_name);
+  if (!allowed || !toolContext.session?.session_id ||
+      String(allowed.toolkit).toLowerCase() !== String(pending.app_slug).toLowerCase()) {
+    throw new ApiError(409, "The approved action is no longer available on an active connected account. Reconnect the app and create a new request.");
+  }
+
+  let execution;
+  try {
+    execution = await composioRequest(env, "POST",
+      "/tool_router/session/" + encodeURIComponent(toolContext.session.session_id) + "/execute", {
+        tool_slug: pending.action_name,
+        arguments: pending.arguments_json || {}
+      });
+  } catch {
+    // Do not automatically replay a write after an uncertain remote response.
+    await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id), {
+        method: "PATCH", body: { status: "expired", updated_at: new Date().toISOString(),
+          risk_summary: String(pending.risk_summary || "") + " · execution outcome uncertain; no automatic retry" },
+        prefer: "return=minimal"
+      }).catch(() => {});
+    throw new ApiError(502, "The connected-app action failed or returned an uncertain result. Megan will not replay it automatically.");
+  }
+  if (execution?.error) throw new ApiError(502, "Composio reported that the approved action failed.");
+
+  const safeOutput = safeComposioOutput(
+    execution && Object.prototype.hasOwnProperty.call(execution, "data") ? execution.data : execution
+  );
+  await serviceDbRequest(env, "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+    "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending", {
+      method: "PATCH", body: { status: "approved", updated_at: new Date().toISOString() }, prefer: "return=minimal"
+    });
+
+  if (pending.run_id) {
+    const stepRows = await serviceDbRequest(env,
+      "agent_steps?select=id,step_index&run_id=eq." + encodeURIComponent(pending.run_id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) +
+      "&status=eq.awaiting_approval&order=created_at.desc&limit=1");
+    const step = Array.isArray(stepRows) ? stepRows[0] : null;
+    if (step?.id) {
+      await serviceDbRequest(env, "agent_steps?id=eq." + encodeURIComponent(step.id) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH", body: {
+            status: "completed",
+            output_json: { approved: true, verified: true, output: safeOutput, pendingCallId: id }
+          },
+          prefer: "return=minimal"
+        });
+    }
+    await serviceDbRequest(env, "agent_runs?id=eq." + encodeURIComponent(pending.run_id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id), {
+        method: "PATCH", body: { status: "awaiting_approval", completed_at: null },
+        prefer: "return=minimal"
+      });
+  }
+
+  return json({ ok: true, status: "approved", run_id: pending.run_id || null, output: safeOutput });
 }
 
 async function api(request, env, url, ctx) {
