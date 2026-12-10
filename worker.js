@@ -1435,7 +1435,7 @@ async function chatApi(request, env) {
     }
   }
 
-  for (toolRound = 0; toolRound < maxToolRounds; toolRound += 1) {
+  for (toolRound = 0; toolRound <= maxToolRounds; toolRound += 1) {
     const anthropicBlocks = providerProtocol === "anthropic" && Array.isArray(currentResponseData?.content)
       ? currentResponseData.content : [];
     const modelMessage = providerProtocol === "anthropic"
@@ -1454,6 +1454,13 @@ async function chatApi(request, env) {
           tool_slug: String(call?.function?.name || ""),
           arguments: call?.function?.arguments ?? "{}"
         }));
+
+    if (toolRound >= maxToolRounds && calls.length) {
+      assistantContent = assistantTurnText ||
+        "Megan reached the maximum number of connected-app steps. Review the completed steps and approvals below.";
+      composioWarning = composioWarning || "The connected-app tool loop reached its safety limit.";
+      break;
+    }
 
     if (!calls.length) {
       assistantContent = assistantTurnText || "The connected model returned an empty response.";
@@ -1616,7 +1623,7 @@ async function chatApi(request, env) {
       openAIMessages.push(...toolResults);
     }
 
-    const noMoreTools = toolRound === maxToolRounds - 1 || totalToolCalls >= maxToolCalls;
+    const noMoreTools = toolRound >= maxToolRounds - 1 || totalToolCalls >= maxToolCalls;
     try {
       currentResponseData = await requestChatModelWithTools({
         provider: selected,
