@@ -81,7 +81,7 @@ test("ModelScope video task status is polled with the required task-type header"
     if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
       provider: "modelscope", display_name: "ModelScope", encrypted_secret: encrypted, enabled: true
     }]), { status: 200 });
-    if (url.pathname === "/rest/v1/video_jobs" && !init.method) {
+    if (url.pathname === "/rest/v1/video_jobs" && (init.method || "GET") === "GET") {
       assert.match(url.search, /user_id=eq\.user-123/);
       assert.match(url.search, /external_job_id=eq\.task-123/);
       return new Response(JSON.stringify([{
