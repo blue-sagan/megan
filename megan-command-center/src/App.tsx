@@ -7,8 +7,9 @@ import { LeftRail } from './components/LeftRail';
 import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
-import { jarvisAudio } from './utils/jarvisAudio';
-import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference } from './utils/voicePreferences.js';
+import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
+import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice } from './utils/jarvisVoiceProfile.js';
+import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -50,6 +51,8 @@ function App() {
   const [userEmail, setUserEmail] = useState('');
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceProfile, setVoiceProfile] = useState(DEFAULT_JARVIS_VOICE);
+  const [voiceEngineStatus, setVoiceEngineStatus] = useState<VoiceEngineStatus>('idle');
   const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -133,6 +136,7 @@ function App() {
           const nextUserId = nextToken ? String(event.data.user?.id || '') : '';
           voicePreferenceUserIdRef.current = nextUserId;
           setVoiceEnabled(readVoiceReplyPreference(nextUserId));
+          setVoiceProfile(readJarvisVoicePreference(nextUserId));
           micEnabledRef.current = false;
           if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
           recognitionRef.current?.stop(); recognitionRef.current = null;
@@ -146,7 +150,7 @@ function App() {
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
           setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
@@ -239,15 +243,15 @@ function App() {
           jarvisAudio.speak(String(reply), () => {
             pauseForSpeechRef.current = false;
             if (micEnabledRef.current) startListeningRef.current();
-          });
-        } else jarvisAudio.speak(String(reply));
+          }, voiceProfile);
+        } else jarvisAudio.speak(String(reply), undefined, voiceProfile);
       }
       const threadList = await api<{data:Thread[]}>('/api/threads');
       if (requestRevision === sessionRevisionRef.current) setThreads(threadList.data || []);
     } catch (error) {
       if (requestRevision === sessionRevisionRef.current) setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
     } finally { if (requestRevision === sessionRevisionRef.current) setCoreState('IDLE'); }
-  }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage]);
+  }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage,voiceProfile]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
@@ -420,6 +424,17 @@ function App() {
     finally{setExecutionBusy(false);}
   },[]);
   const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
+  const updateVoiceProfile = useCallback((voice: string) => {
+    const next = normalizeJarvisVoice(voice);
+    setVoiceProfile(next);
+    writeJarvisVoicePreference(voicePreferenceUserIdRef.current, next);
+  }, []);
+
+  useEffect(() => {
+    jarvisAudio.setStatusListener(setVoiceEngineStatus);
+    return () => jarvisAudio.setStatusListener(undefined);
+  }, []);
+
   const toggleVoiceReply = useCallback(() => {
     const next = !voiceEnabled;
     writeVoiceReplyPreference(voicePreferenceUserIdRef.current, next);
@@ -430,7 +445,7 @@ function App() {
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
