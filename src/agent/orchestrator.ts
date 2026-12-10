@@ -167,7 +167,7 @@ export async function runAgent(options = {}) {
       emit(onEvent, { type: "agent_plan", runId, plan, resumed: true });
     }
 
-    const results = [];
+    const results = Array.isArray(options.initialResults) ? options.initialResults.slice(0, MAX_AGENT_STEPS) : [];
     for (let index = Math.max(0, startStepIndex); index < plan.steps.length && index < MAX_AGENT_STEPS; index += 1) {
       const originalStep = plan.steps[index];
       const stepStarted = Date.now();
@@ -180,7 +180,8 @@ export async function runAgent(options = {}) {
 
       let { step, outcome, reflected } = await executeWithOneReflection(adapter, originalStep, {
         runId, userId, conversationId, project, projectId, stepIndex: index,
-        profile: originalStep.assignedProfile, iteration: index + 1, maxIterations: MAX_AGENT_STEPS
+        profile: originalStep.assignedProfile, iteration: index + 1, maxIterations: MAX_AGENT_STEPS,
+        previousResults: results
       });
       if (outcome?.toolCall) {
         const tool = outcome.toolCall;
@@ -236,7 +237,7 @@ export async function runAgent(options = {}) {
               const retry = await adapter.executeStep(repairedStep, {
                 runId, userId, conversationId, project, projectId, stepIndex: index,
                 profile: repairedStep.assignedProfile, iteration: index + 1, maxIterations: MAX_AGENT_STEPS,
-                reflectionAttempt: 1, repaired: true
+                previousResults: results, reflectionAttempt: 1, repaired: true
               });
               if (retry?.toolCall) {
                 toolResult = { error: "Reflection proposed a new tool action. It was not executed and requires a fresh approval." };
