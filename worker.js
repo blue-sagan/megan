@@ -504,6 +504,13 @@ async function saveProvider(request, env, auth) {
   if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(provider)) throw new ApiError(400, "Provider ID must be 2–40 lowercase letters, digits, underscores, or hyphens.");
   if (!displayName || displayName.length > 80) throw new ApiError(400, "Provider name is required (80 characters maximum).");
   if (!apiKey) throw new ApiError(400, "Provider API key is required.");
+  const duplicateNames = await dbRequest(env, auth,
+    "megan_model_credentials?select=provider&user_id=eq." + encodeURIComponent(auth.user.id) +
+    "&display_name=eq." + encodeURIComponent(displayName) +
+    "&provider=neq." + encodeURIComponent(provider) + "&limit=1");
+  if (Array.isArray(duplicateNames) && duplicateNames.length) {
+    throw new ApiError(409, "That connection label is already in use. Choose a different label so every API key remains independently identifiable.");
+  }
   let discoveredModels = [];
   let discoveryWarning = "";
   try { discoveredModels = await discoverModels({ base_url: baseUrl, api_key: apiKey, protocol }); }
