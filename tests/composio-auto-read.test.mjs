@@ -421,3 +421,82 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("an approved-action continuation stores only the assistant result in the existing conversation", async () => {
+  const env = {
+    SUPABASE_URL: "https://project.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_example",
+    MEGAN_ENCRYPTION_KEY: ENCRYPTION_KEY
+  };
+  const encrypted = await encryptSecret("provider-secret-value", env);
+  const originalFetch = globalThis.fetch;
+  const savedMessages = [];
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method || "GET";
+    calls.push({ path: url.pathname, method, body: init.body ? JSON.parse(init.body) : null });
+
+    if (url.hostname === "project.supabase.co" && url.pathname === "/auth/v1/user") {
+      return new Response(JSON.stringify({ id: USER_ID, email: "private@example.com" }), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_model_credentials") {
+      return new Response(JSON.stringify([{
+        provider: "openai", display_name: "OpenAI", base_url: "https://api.openai.com/v1",
+        protocol: "openai", model_profiles: { fast: "gpt-4.1-mini" }, encrypted_secret: encrypted,
+        key_hint: "alue", enabled: true
+      }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" &&
+      ["/rest/v1/megan_model_preferences", "/rest/v1/megan_memories", "/rest/v1/megan_messages",
+        "/rest/v1/megan_skills", "/rest/v1/megan_platform_skills"].includes(url.pathname)) {
+      return new Response("[]", { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "GET") {
+      return new Response(JSON.stringify([{ id: "conversation-existing" }]), { status: 200 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && method === "PATCH") {
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_messages" && method === "POST") {
+      savedMessages.push(...(Array.isArray(init.body) ? init.body : JSON.parse(init.body)));
+      return new Response(null, { status: 204 });
+    }
+    if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
+      return new Response(JSON.stringify({
+        id: "continuation-completion",
+        choices: [{
+          message: { role: "assistant", content: "The approved event has been saved. Your follow-up task is complete." },
+          finish_reason: "stop"
+        }]
+      }), { status: 200 });
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+
+  try {
+    const response = await worker.fetch(authRequest("/api/chat", {
+      messages: [
+        { role: "user", content: "Create a follow-up calendar event." },
+        { role: "assistant", content: "The event action was approved and completed. Verified result: {\\"event_id\\":\\"evt-123\\"}. Continue the original request." }
+      ],
+      model: "auto",
+      conversation_id: "conversation-existing",
+      is_tool_continuation: true
+    }), env);
+    const data = await response.json();
+
+    assert.equal(response.status, 200, JSON.stringify(data));
+    assert.equal(data.thread_id, "conversation-existing");
+    assert.equal(data.choices[0].message.content, "The approved event has been saved. Your follow-up task is complete.");
+    assert.equal(savedMessages.length, 1);
+    assert.equal(savedMessages[0].role, "assistant");
+    assert.equal(savedMessages[0].conversation_id, "conversation-existing");
+    assert.equal(calls.some(call =>
+      call.path === "/rest/v1/megan_conversations" && call.method === "POST"), false,
+      "a continuation must not create a second conversation");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
