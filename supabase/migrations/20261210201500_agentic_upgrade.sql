@@ -369,6 +369,57 @@ create trigger usage_logs_tenant_ownership
 before insert or update of conversation_id, user_id, run_id on public.usage_logs
 for each row execute function public.enforce_agent_reference_ownership();
 
+
+create or replace function public.enforce_project_skill_ownership()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  if coalesce(cardinality(new.active_skill_ids), 0) > 100 then
+    raise exception 'A project may select at most 100 skills.' using errcode = '23514';
+  end if;
+  if coalesce(cardinality(new.active_skill_ids), 0) > 0 and exists (
+    select 1
+    from unnest(new.active_skill_ids) as selected(skill_id)
+    where not exists (
+      select 1
+      from public.megan_skills s
+      where s.id = selected.skill_id
+        and s.user_id = new.user_id
+        and s.enabled = true
+    )
+  ) then
+    raise exception 'Every selected project skill must be enabled and belong to this user.' using errcode = '23503';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists projects_skill_ownership on public.projects;
+create trigger projects_skill_ownership
+before insert or update of active_skill_ids, user_id on public.projects
+for each row execute function public.enforce_project_skill_ownership();
+
+create or replace function public.remove_deleted_skill_from_projects()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  update public.projects
+  set active_skill_ids = array_remove(active_skill_ids, old.id),
+      updated_at = now()
+  where user_id = old.user_id and old.id = any(active_skill_ids);
+  return old;
+end;
+$;
+
+drop trigger if exists megan_skill_project_detach on public.megan_skills;
+create trigger megan_skill_project_detach
+after delete on public.megan_skills
+for each row execute function public.remove_deleted_skill_from_projects();
+
 -- All agent-facing tables use authenticated tenant-scoped policies. Provider keys expose metadata only.
 alter table public.provider_keys enable row level security;
 alter table public.projects enable row level security;
@@ -483,3 +534,6 @@ revoke execute on function public.sync_provider_key_metadata() from public, anon
 revoke execute on function public.enforce_megan_project_owner() from public, anon, authenticated;
 revoke execute on function public.enforce_agent_run_ownership() from public, anon, authenticated;
 revoke execute on function public.enforce_agent_reference_ownership() from public, anon, authenticated;
+
+revoke execute on function public.enforce_project_skill_ownership() from public, anon, authenticated;
+revoke execute on function public.remove_deleted_skill_from_projects() from public, anon, authenticated;
