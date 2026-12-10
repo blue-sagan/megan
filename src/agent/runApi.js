@@ -128,12 +128,20 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
 
       emit({ type: "agent_started", goal, autonomyMode });
       try {
+        const runContext = {
+          runId: run.id,
+          userId: auth.user.id,
+          conversationId,
+          projectId,
+          autonomyMode,
+          emit
+        };
         const result = await runPlanActObserveVerify({
           goal,
-          createPlan,
-          executeStep,
-          reflectStep,
-          approvalForStep,
+          createPlan: createPlan ? (runGoal) => createPlan(runGoal, runContext) : undefined,
+          executeStep: (step, context) => executeStep(step, { ...runContext, ...context }),
+          reflectStep: reflectStep ? (step, result, context) => reflectStep(step, result, { ...runContext, ...context }) : undefined,
+          approvalForStep: approvalForStep ? (step) => approvalForStep(step, runContext) : undefined,
           persistRun,
           persistStep,
           emit,
