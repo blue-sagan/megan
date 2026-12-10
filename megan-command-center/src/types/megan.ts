@@ -34,6 +34,13 @@ export interface ToolInvocation {
   payload: string;
 }
 
+export interface ChatAttachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'USER' | 'MEGAN' | 'SYSTEM';
@@ -43,6 +50,7 @@ export interface ChatMessage {
   tools?: ToolInvocation[];
   confidence?: number;
   routing?: string;
+  attachments?: ChatAttachment[];
 }
 
 export interface BrowserSessionFrame {
