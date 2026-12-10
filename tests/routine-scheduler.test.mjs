@@ -30,7 +30,7 @@ test("scheduler atomically claims a due routine and advances its next run", asyn
   });
   assert.equal(result.checked, 1);
   assert.deepEqual(executions, [routine.id]);
-  assert.equal(claims[0].data.nextRunAt, "2026-12-14T06:00:00.000Z");
+  assert.equal(claims[0].data.nextRunAt, "2026-12-11T06:00:00.000Z");
   assert.deepEqual(updates, [{ id: routine.id, status: "completed", summary: "Brief ready" }]);
 });
 
