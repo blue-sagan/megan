@@ -7,7 +7,7 @@ import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import { ProjectsWorkspace, RoutinesWorkspace, VideoStudioWorkspace } from './components/WorkspaceViews';
-import type { AgentRunSummary, Project, ScheduledRoutine, WorkspaceView } from './types/workspace';
+import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine, WorkspaceView } from './types/workspace';
 import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
@@ -65,6 +65,51 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
   if (!response.ok) throw new Error(data.error || 'Megan could not complete that request.');
   return data as T;
 }
+async function consumeAgentStream(
+  path: string,
+  body: Record<string, unknown>,
+  onEvent: (event: Record<string, any>) => void
+): Promise<void> {
+  if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + sessionToken, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    cache: 'no-store'
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({} as any));
+    throw new Error(failure.error || 'Megan could not start this agent run.');
+  }
+  if (!response.body) throw new Error('This browser could not open the agent event stream.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const dispatch = (block: string) => {
+    const lines = block.replace(/\r/g, '').split('\n');
+    const eventName = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+    const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+    if (!data) return;
+    try {
+      const value = JSON.parse(data);
+      if (!value.type && eventName) value.type = eventName;
+      onEvent(value);
+    } catch { /* Ignore malformed frames; later valid telemetry remains readable. */ }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let separator = buffer.indexOf('\n\n');
+    while (separator >= 0) {
+      dispatch(buffer.slice(0, separator));
+      buffer = buffer.slice(separator + 2);
+      separator = buffer.indexOf('\n\n');
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) dispatch(buffer);
+}
+
 function nowTime() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function toMessage(row: any): ChatMessage {
   return {
@@ -112,7 +157,7 @@ function App() {
   const [activeProjectId, setActiveProjectId] = useState<string|null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
-  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);
+  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);\n  const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
@@ -177,7 +222,8 @@ function App() {
       api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
       api<{data:Project[]}>('/api/projects'),
       api<{data:ScheduledRoutine[]}>('/api/routines'),
-      api<{data:AgentRunSummary[]}>('/api/agentic/runs')
+      api<{data:AgentRunSummary[]}>('/api/agentic/runs'),
+      api<{data:PendingToolCall[]}>('/api/tools/pending')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -214,6 +260,7 @@ function App() {
     }
     if (results[14].status === 'fulfilled') setRoutines(results[14].value.data||[]);
     if (results[15].status === 'fulfilled') setAgentRuns(results[15].value.data||[]);
+    if (results[16].status === 'fulfilled') setPendingToolCalls(results[16].value.data||[]);
     setLoading(false);
   }, []);
 
@@ -248,7 +295,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
-          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
+          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setPendingToolCalls([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
