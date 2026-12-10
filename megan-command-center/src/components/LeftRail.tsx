@@ -1,16 +1,18 @@
-import { Bot, ChevronDown, ChevronUp, MessageSquare, Plus, Sparkles, Trash2, Search, Pencil, Pin, Folder } from 'lucide-react';
+import { Bot, ChevronDown, ChevronUp, MessageSquare, Plus, Sparkles, Trash2, Search, Pencil, Pin, Folder, LayoutDashboard, FolderKanban, CalendarClock, BookOpen, Clapperboard, SlidersHorizontal, Brain, PlugZap } from 'lucide-react';
+import type { WorkspaceView } from '../types/workspace';
 import { useMemo, useState } from 'react';
 type Provider = {provider:string;display_name:string;protocol:string;key_hint?:string;model_profiles?:Record<string,string>;last_used_at?:string|null;failure_count?:number;cooldown_until?:string|null};
 type Skill = {id:string;name:string;description?:string;enabled:boolean};
 type Thread = {id:string;title:string;updated_at:string;is_pinned?:boolean;folder_name?:string|null};
 interface Props {
  providers:Provider[];skills:Skill[];threads:Thread[];currentThreadId:string|null;
+ activeView:WorkspaceView;onSelectView:(view:WorkspaceView)=>void;
  onSelectThread:(id:string)=>void;onNewChat:()=>void;onRemoveProvider:(provider:string)=>void;
  onTestProvider:(provider:string)=>Promise<string>;onRotateProvider:(provider:string,apiKey:string)=>Promise<void>;
  onUpdateThread:(id:string,patch:Partial<Pick<Thread,'title'|'is_pinned'|'folder_name'>>)=>Promise<void>;
  onDeleteThread:(id:string)=>Promise<void>;
 }
-export function LeftRail({providers,skills,threads,currentThreadId,onSelectThread,onNewChat,onRemoveProvider,onTestProvider,onRotateProvider,onUpdateThread,onDeleteThread}:Props){
+export function LeftRail({providers,skills,threads,currentThreadId,activeView,onSelectView,onSelectThread,onNewChat,onRemoveProvider,onTestProvider,onRotateProvider,onUpdateThread,onDeleteThread}:Props){
  const [skillsExpanded,setSkillsExpanded]=useState(false);
  const [providersExpanded,setProvidersExpanded]=useState(false);
  const [search,setSearch]=useState('');
@@ -23,6 +25,20 @@ export function LeftRail({providers,skills,threads,currentThreadId,onSelectThrea
  const rename=async(thread:Thread)=>{const title=window.prompt('Conversation name',thread.title);if(title===null||!title.trim()||title.trim()===thread.title)return;await onUpdateThread(thread.id,{title:title.trim()});};
  const moveFolder=async(thread:Thread)=>{const folder=window.prompt('Folder name (leave blank for no folder)',thread.folder_name||'');if(folder===null)return;await onUpdateThread(thread.id,{folder_name:folder.trim()||null});};
  return <aside className="flex flex-col gap-3 min-h-0 overflow-y-auto hud-scroll pr-0.5">
+  <section className="hud-panel rounded-xl p-2.5">
+   <nav aria-label="Megan workspace views" className="grid grid-cols-2 gap-1">
+    {([
+      {id:"companion",label:"Companion",icon:LayoutDashboard},
+      {id:"projects",label:"Projects",icon:FolderKanban},
+      {id:"routines",label:"Routines",icon:CalendarClock},
+      {id:"skills",label:"Skills",icon:BookOpen},
+      {id:"video",label:"Video Studio",icon:Clapperboard},
+      {id:"models",label:"Model Settings",icon:SlidersHorizontal},
+      {id:"memory",label:"Memory",icon:Brain},
+      {id:"apps",label:"App Connections",icon:PlugZap}
+    ] as const).map(item=>{const Icon=item.icon;const active=activeView===item.id;return <button key={item.id} type="button" onClick={()=>onSelectView(item.id)} aria-current={active?"page":undefined} className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-2 text-left text-[10px] transition-colors ${active?'border-cyan-400/35 bg-cyan-500/15 text-cyan-100':'border-transparent text-slate-400 hover:border-sky-400/15 hover:bg-slate-900/70 hover:text-sky-100'}`}><Icon className="h-3.5 w-3.5 shrink-0"/><span className="truncate">{item.label}</span></button>})}
+   </nav>
+  </section>
   <section className="hud-panel rounded-xl p-3.5">
    <button type="button" onClick={()=>setProvidersExpanded(value=>!value)} aria-expanded={providersExpanded} className="flex w-full items-center justify-between gap-2 text-left">
     <h2 className="font-display text-xs font-semibold tracking-[.12em] text-sky-100 flex items-center gap-2"><Bot className="h-4 w-4 text-cyan-300"/>MODEL PROVIDERS</h2>
