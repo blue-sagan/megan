@@ -119,6 +119,34 @@ test("provider verification stamps last_verified_at and resets circuit-breaker f
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("disabled provider keys remain visible in management but are never route candidates", async () => {
+  const originalFetch = globalThis.fetch;
+  let query = "";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "GET") {
+      query = url.search;
+      return new Response(JSON.stringify([{
+        provider: "openai-backup", display_name: "Disabled backup", base_url: "https://api.openai.com/v1",
+        protocol: "openai", enabled: false, is_enabled: false, priority_order: 20, key_hint: "1234"
+      }]));
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+      headers: { authorization: "Bearer supabase-user-token" }
+    }), env);
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.data.length, 1);
+    assert.equal(result.data[0].is_enabled, false);
+    assert.equal(result.data[0].priority_order, 20);
+    assert.doesNotMatch(query, /enabled=eq\.true/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("provider lifecycle updates enable state and priority only for the owning account", async () => {
   const originalFetch = globalThis.fetch;
   const writes = [];
