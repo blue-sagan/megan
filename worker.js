@@ -998,6 +998,50 @@ async function composioToolsForTask(env, auth, taskText) {
   return context;
 }
 
+
+async function requestChatModelWithTools({ provider, model, apiKey, messages, systemPrompt, tools }) {
+  const endpoint = validateProviderBaseUrl(provider.base_url);
+  const protocol = provider.protocol || "openai";
+  let response;
+  try {
+    if (protocol === "anthropic") {
+      response = await fetch(endpoint + "/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model, max_tokens: 4096, system: systemPrompt, messages,
+          ...(tools.length ? {
+            tools: tools.map((tool) => ({
+              name: tool.function.name,
+              description: tool.function.description,
+              input_schema: tool.function.parameters
+            })),
+            tool_choice: { type: "auto" }
+          } : {})
+        }),
+        redirect: "error"
+      });
+    } else {
+      response = await fetch(endpoint + "/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + apiKey },
+        body: JSON.stringify({
+          model, messages, stream: false,
+          ...(tools.length ? { tools, tool_choice: "auto" } : {})
+        }),
+        redirect: "error"
+      });
+    }
+  } catch {
+    throw new ApiError(502, "Megan could not reach " + String(provider.display_name || "the selected AI provider") + ".");
+  }
+  if (!response.ok) {
+    const status = response.status;
+    throw new ApiError(502, providerFailureMessage(status, await response.text()));
+  }
+  return response.json();
+}
+
 function contentText(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
