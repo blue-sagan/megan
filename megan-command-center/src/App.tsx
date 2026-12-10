@@ -191,6 +191,7 @@ function App() {
   const [agentPlan, setAgentPlan] = useState<Array<{id:string;title:string;assignedProfile:string}>>([]);
   const [agentSteps, setAgentSteps] = useState<Array<{stepId:string;index:number;title:string;status:string;result?:string}>>([]);
   const [agentRouting, setAgentRouting] = useState<{provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null>(null);
+  const [agentLiveText, setAgentLiveText] = useState("");
   const [agentApproval, setAgentApproval] = useState<{id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}|null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
@@ -531,6 +532,7 @@ function App() {
         setAgentPlan([]);
         setAgentSteps([]);
         setAgentRouting(null);
+        setAgentLiveText("");
         setAgentApproval(null);
         result = await streamAgentRun({
           goal: messageText,
@@ -555,6 +557,9 @@ function App() {
               }].sort((a,b) => a.index-b.index);
             });
             setAgentStatus(String(event.status || "RUNNING").toUpperCase() + " · STEP " + (Number(event.index)+1));
+          }
+          if (event.type === "agent_token" && typeof event.text === "string") {
+            setAgentLiveText(previous => (previous + event.text).slice(-12000));
           }
           if (event.type === "routing_meta") {
             setAgentRouting({
@@ -1195,6 +1200,7 @@ function App() {
             agentPlan={agentPlan}
             agentSteps={agentSteps}
             agentRouting={agentRouting}
+            agentLiveText={agentLiveText}
             agentApproval={agentApproval}
             onApproveAgentAction={(id)=>{void decideAgentToolCall(id,'approve');}}
             onRejectAgentAction={(id)=>{void decideAgentToolCall(id,'reject');}}
