@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, Clock3, FolderKanban, Play, Plus, Trash2, Video } from "lucide-react";
-import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine } from "../types/workspace";
+import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine, VideoJob } from "../types/workspace";
 
 type ProjectDraft = { name: string; goal_summary: string; autonomy_mode: Project["autonomy_mode"] };
 type RoutineDraft = { name: string; cron_expr: string; timezone: string; prompt: string; project_id: string | null };
@@ -216,10 +216,11 @@ export function RoutinesWorkspace({ routines, projects, onCreate, onUpdate, onDe
 
 interface VideoStudioProps {
   providerChoices: Array<{value:"agnes"|"modelscope";label:string}>;
-  onGenerate: (input:{provider:"agnes"|"modelscope";model:string;prompt:string;duration:number;size:string})=>Promise<{provider:"agnes"|"modelscope";task_id:string;status:string;model:string}>;
+  jobs: VideoJob[];
+  onGenerate: (input:{provider:"agnes"|"modelscope";model:string;prompt:string;duration:number;size:string})=>Promise<{id:string;provider:"agnes"|"modelscope";task_id:string;status:string;model:string}>;
   onCheck: (input:{provider:"agnes"|"modelscope";task_id:string;model:string})=>Promise<{task_status:string;video_url?:string|null;error?:string|null}>;
 }
-export function VideoStudioWorkspace({providerChoices,onGenerate,onCheck}:VideoStudioProps) {
+export function VideoStudioWorkspace({providerChoices,jobs,onGenerate,onCheck}:VideoStudioProps) {
   const [provider,setProvider]=useState<"agnes"|"modelscope">(providerChoices[0]?.value||"agnes");
   const [model,setModel]=useState("agnes-video-2.5-flash");
   const [prompt,setPrompt]=useState("");
@@ -266,5 +267,15 @@ export function VideoStudioWorkspace({providerChoices,onGenerate,onCheck}:VideoS
       <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-2"><p role="alert" className="text-[10px] text-rose-300">{error}</p><button disabled={busy||!prompt.trim()} className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-3 py-2 text-[10px] font-semibold text-cyan-100 disabled:opacity-40"><Play className="h-3 w-3"/>{busy?"STARTING…":"GENERATE VIDEO"}</button></div>
     </form>}
     {task&&<div className="rounded-xl border border-sky-400/15 bg-slate-950/55 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-sky-100">Generation task</span><span className="font-mono text-[10px] text-cyan-300">{task.status}</span></div><p className="mt-1 break-all text-[10px] text-slate-500">{task.provider} · {task.model} · {task.task_id}</p>{videoUrl?<video controls playsInline src={videoUrl} className="mt-3 max-h-[460px] w-full rounded-lg bg-black"/>:<p className="mt-2 text-[10px] text-slate-400">Megan is checking the task status automatically.</p>}</div>}
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-mono text-[10px] tracking-[.16em] text-cyan-300">SAVED VIDEO JOBS</h2><span className="text-[9px] text-slate-500">{jobs.length} stored</span></div>
+      {jobs.slice(0,8).map(job=><article key={job.id} className="rounded-xl border border-sky-400/15 bg-slate-950/55 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold text-sky-100">{job.provider==="agnes"?"Agnes AI":"ModelScope"} · {job.model_id}</span><span className={`rounded border px-2 py-1 font-mono text-[9px] ${job.status==="completed"?"border-emerald-400/20 text-emerald-300":job.status==="failed"?"border-rose-400/20 text-rose-300":"border-cyan-400/20 text-cyan-200"}`}>{job.status.toUpperCase()}</span></div>
+        <p className="mt-1 line-clamp-2 text-[10px] text-slate-400">{job.prompt}</p>
+        <p className="mt-1 text-[9px] text-slate-600">{job.duration_sec?job.duration_sec+"s · ":""}{job.resolution||"Default resolution"} · {new Date(job.created_at).toLocaleString()}</p>
+        {job.video_url&&<video controls playsInline src={job.video_url} poster={job.thumbnail_url||undefined} className="mt-2 max-h-72 w-full rounded-lg bg-black"/>}
+      </article>)}
+      {jobs.length===0&&<p className="rounded-lg border border-dashed border-sky-400/15 p-4 text-center text-[10px] text-slate-500">Generated videos will remain in your private history after you refresh Megan.</p>}
+    </section>
   </section>;
 }
