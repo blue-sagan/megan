@@ -8,7 +8,7 @@ type GenerateMessage = {
   type: "generate";
   id: number;
   text: string;
-  voice?: string;
+  voice?: "bm_george" | "bm_fable" | "bm_daniel" | "bm_lewis";
 };
 
 const scope = self as unknown as {
