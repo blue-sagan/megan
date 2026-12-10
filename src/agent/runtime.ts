@@ -650,9 +650,13 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
   const run = Array.isArray(runs) ? runs[0] : null;
   if (!run) throw new deps.ApiError(404, "The agent run for this action no longer exists.");
   if (decision === "reject") {
-    await deps.dbRequest(env, auth, "pending_tool_calls?id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
-      method: "PATCH", body: { status: "rejected", decided_at: new Date().toISOString() }, prefer: "return=minimal"
-    });
+    const rejected = await deps.dbRequest(env, auth,
+      "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending&expires_at=gt." +
+      encodeURIComponent(new Date().toISOString()) + "&select=id", {
+        method: "PATCH", body: { status: "rejected", decided_at: new Date().toISOString() }, prefer: "return=representation"
+      });
+    if (!Array.isArray(rejected) || !rejected.length) throw new deps.ApiError(409, "This approval was already decided or has expired.");
     await deps.dbRequest(env, auth, "agent_runs?id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
       method: "PATCH", body: { status: "cancelled", final_summary: "The connected-app action was rejected by the user.", completed_at: new Date().toISOString() }, prefer: "return=minimal"
     });
@@ -673,18 +677,46 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
   if (mutability === "write" && policyMode === "auto" && !["advisor", "copilot", "autopilot"].includes(project?.autonomy_mode || "copilot")) {
     throw new deps.ApiError(409, "The project autonomy mode changed. Review its settings before approving.");
   }
-  const result = await deps.composioRequest(env, "POST",
-    "/tool_router/session/" + encodeURIComponent(toolContext.session.session_id) + "/execute", {
-      tool_slug: pending.action_name,
-      arguments: pending.arguments_json || {}
+  // Claim the approval atomically before calling the external app. This prevents double-clicks
+  // or concurrent requests from executing the same write action more than once.
+  const claimed = await deps.dbRequest(env, auth,
+    "pending_tool_calls?id=eq." + encodeURIComponent(id) +
+    "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending&expires_at=gt." +
+    encodeURIComponent(new Date().toISOString()) + "&select=id", {
+      method: "PATCH",
+      body: { status: "approved", decided_at: new Date().toISOString(), result_json: { state: "executing" } },
+      prefer: "return=representation"
     });
-  if (result?.error) throw new deps.ApiError(502, "The connected app reported that the action failed.");
-  const safeResult = deps.safeComposioOutput(result?.data ?? result);
-  await deps.dbRequest(env, auth, "pending_tool_calls?id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
-    method: "PATCH",
-    body: { status: "approved", decided_at: new Date().toISOString(), result_json: { result: safeResult } },
-    prefer: "return=minimal"
-  });
+  if (!Array.isArray(claimed) || !claimed.length) throw new deps.ApiError(409, "This approval was already decided or has expired.");
+
+  let safeResult;
+  try {
+    const result = await deps.composioRequest(env, "POST",
+      "/tool_router/session/" + encodeURIComponent(toolContext.session.session_id) + "/execute", {
+        tool_slug: pending.action_name,
+        arguments: pending.arguments_json || {}
+      });
+    if (result?.error) throw new Error("The connected app reported that the action failed.");
+    safeResult = deps.safeComposioOutput(result?.data ?? result);
+    await deps.dbRequest(env, auth, "pending_tool_calls?id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
+      method: "PATCH",
+      body: { result_json: { state: "completed", result: safeResult } },
+      prefer: "return=minimal"
+    });
+  } catch (error) {
+    const message = String(error?.message || "The connected-app action failed.").slice(0, 1000);
+    await deps.dbRequest(env, auth, "pending_tool_calls?id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
+      method: "PATCH",
+      body: { result_json: { state: "failed", error: message } },
+      prefer: "return=minimal"
+    }).catch(() => {});
+    await deps.dbRequest(env, auth, "agent_runs?id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
+      method: "PATCH",
+      body: { status: "failed", final_summary: "The approved connected-app action failed: " + message, completed_at: new Date().toISOString() },
+      prefer: "return=minimal"
+    }).catch(() => {});
+    throw new deps.ApiError(502, message);
+  }
   await deps.dbRequest(env, auth,
     "agent_steps?run_id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&step_index=eq." + pending.step_index, {
       method: "PATCH",
