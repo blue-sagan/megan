@@ -1,0 +1,16 @@
+{
+  "id": "/app",
+  "name": "Megan AI Workspace",
+  "short_name": "Megan",
+  "description": "Your private adaptive AI workspace.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07121e",
+  "theme_color": "#07121e",
+  "orientation": "any",
+  "icons": [
+    { "src": "/megan-logo.webp", "sizes": "192x192", "type": "image/webp", "purpose": "any" },
+    { "src": "/megan-logo.webp", "sizes": "512x512", "type": "image/webp", "purpose": "any" }
+  ]
+}

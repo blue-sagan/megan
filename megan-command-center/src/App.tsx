@@ -4,21 +4,23 @@ import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
-import { RightRail } from './components/RightRail';
+import { RightRail, type RightRailTab } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
+import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
-type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
+type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
-type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string } };
-const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' } };
+type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
+const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
 type Skill = { id: string; name: string; description?: string; source_url?: string; enabled: boolean };
-type Thread = { id: string; title: string; updated_at: string };
-type Memory = { id: string; content: string; category: string; importance: number; created_at: string };
-type ConnectedApp = { id: string; alias: string; toolkit: string; status: string };
+type SkillPreview = {name:string;description:string;source_url:string;markdown:string;findings:string[];safe_to_import:boolean};
+type Thread = { id: string; title: string; updated_at: string; is_pinned?: boolean; folder_name?: string | null };
+type Memory = { id: string; content: string; category: string; importance: number; is_active?: boolean; created_at: string };
+type ConnectedApp = { id: string; alias: string; toolkit: string; status: string; policy?: 'ask'|'read_only_auto'|'full_auto' };
 type Toolkit = { slug: string; name: string; description?: string };
 type ProviderInput = { provider: string; display_name: string; protocol: string; base_url: string; api_key: string };
 type PendingChatFile = { id: string; file: File; previewDataUrl?: string };
@@ -39,6 +41,8 @@ function displayFileSize(bytes: number): string {
   return value < 1024 * 1024 ? (value / 1024).toFixed(0) + ' KB' : (value / (1024 * 1024)).toFixed(2) + ' MB';
 }
 type Health = { ok?: boolean; version?: string; services?: Record<string,boolean> };
+type UsageSummary = { input_tokens:number; output_tokens:number; total_tokens:number; events:number; monthly_token_budget:number|null; by_provider:Array<{provider:string;input_tokens:number;output_tokens:number;total_tokens:number}> };
+const EMPTY_USAGE_SUMMARY:UsageSummary={input_tokens:0,output_tokens:0,total_tokens:0,events:0,monthly_token_budget:null,by_provider:[]};
 type MessagePayload = { type: string; accessToken?: string | null; user?: { id?: string; email?: string } };
 
 declare global { interface Window { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike; } }
@@ -67,6 +71,7 @@ function toMessage(row: any): ChatMessage {
     timestamp: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     content: String(row.content || ''),
     routing: row.model ? String(row.model) : undefined,
+    isPinned: Boolean(row.is_pinned),
     attachments: Array.isArray(row.attachments) ? row.attachments.map((item: any) => ({
       id: String(item.id),
       fileName: String(item.fileName || item.file_name || 'Attachment'),
@@ -80,8 +85,14 @@ function App() {
   const [sessionRevision, setSessionRevision] = useState(0);
   const sessionRevisionRef = useRef(0);
   const [userEmail, setUserEmail] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const accountIdRef = useRef('');
+  const [offlineQueue, setOfflineQueue] = useState<Array<{id:string;text:string;conversationId:string|null;createdAt:string}>>([]);
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [speechRate,setSpeechRate]=useState(0.94);
+  const [speechPitch,setSpeechPitch]=useState(0.9);
   const [voiceProfile, setVoiceProfile] = useState<KokoroBritishVoiceId>(DEFAULT_JARVIS_VOICE);
   const [voiceEngineStatus, setVoiceEngineStatus] = useState<VoiceEngineStatus>('idle');
   const voicePreferenceUserIdRef = useRef('');
@@ -94,6 +105,8 @@ function App() {
   const micRestartTimerRef = useRef<number | null>(null);
   const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [rightRailTab, setRightRailTab] = useState<RightRailTab>('SETUP');
+  const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
   const [storageUsage, setStorageUsage] = useState<ChatStorageUsage>({
@@ -101,7 +114,7 @@ function App() {
   });
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:any}>>([]);
+  const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:any;id?:string;is_pinned?:boolean}>>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
@@ -113,6 +126,7 @@ function App() {
   const [apps, setApps] = useState<ConnectedApp[]>([]);
   const [composioConfigured, setComposioConfigured] = useState(false);
   const [health, setHealth] = useState<Health>({});
+  const [usageSummary, setUsageSummary] = useState<UsageSummary>(EMPTY_USAGE_SUMMARY);
   const [loading, setLoading] = useState(true);
   const [executionOpen, setExecutionOpen] = useState(false);
   const [executionJobs, setExecutionJobs] = useState<ExecutionJob[]>([]);
@@ -147,11 +161,13 @@ function App() {
       api<{data:Thread[]}>('/api/threads'),
       api<{data:Memory[]}>('/api/memory'),
       api<{configured:boolean}>('/api/composio/status'),
-      fetch('/api/health',{cache:'no-store'}).then(r=>r.json()),
+      fetch('/api/health',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw new Error('Health endpoint returned '+r.status);return r.json();}),
       api<{data:ExecutionJob[]}>('/api/executions'),
       api<{data:ExecutionDevice[]}>('/api/devices'),
       api<{data:McpServer[]}>('/api/mcp/servers'),
-      api<{data:ModelPreferences}>('/api/model-preferences')
+      api<{data:ModelPreferences}>('/api/model-preferences'),
+      api<{data:UsageSummary}>('/api/usage/summary'),
+      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -161,19 +177,26 @@ function App() {
       setSelectedModel(current => available.some(model => model.id === current) ? current : 'auto');
     }
     if (results[2].status === 'fulfilled') setSkills(results[2].value.data || []);
-    if (results[3].status === 'fulfilled') setThreads(results[3].value.data || []);
-    if (results[4].status === 'fulfilled') setMemories(results[4].value.data || []);
+    const offlineSnapshot=readOfflineSnapshot(accountIdRef.current);
+    if (results[3].status === 'fulfilled') { const next=results[3].value.data||[];setThreads(next);writeOfflineSnapshot(accountIdRef.current,{threads:next}); } else setThreads(offlineSnapshot.threads);
+    if (results[4].status === 'fulfilled') { const next=results[4].value.data||[];setMemories(next);writeOfflineSnapshot(accountIdRef.current,{memories:next}); } else setMemories(offlineSnapshot.memories);
     if (results[5].status === 'fulfilled') setComposioConfigured(Boolean(results[5].value.configured));
     else setComposioConfigured(false);
     if (results[5].status === 'fulfilled' && results[5].value.configured) {
       try { const linked = await api<{data:ConnectedApp[]}>('/api/composio/accounts'); if (requestRevision !== sessionRevisionRef.current) return; setApps(linked.data || []); } catch { if (requestRevision === sessionRevisionRef.current) setApps([]); }
     } else setApps([]);
     if (requestRevision !== sessionRevisionRef.current) return;
-    if (results[6].status === 'fulfilled') setHealth(results[6].value);
+    if (results[6].status === 'fulfilled') setHealth(results[6].value); else setHealth({ok:false,services:{api:false}});
     if (results[7].status === 'fulfilled') setExecutionJobs(results[7].value.data || []);
     if (results[8].status === 'fulfilled') setExecutionDevices(results[8].value.data || []);
     if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
     if (results[10].status === 'fulfilled') setModelPreferences(results[10].value.data || EMPTY_MODEL_PREFERENCES);
+    if (results[11].status === 'fulfilled') setUsageSummary(results[11].value.data || EMPTY_USAGE_SUMMARY);
+    if (results[12].status === 'fulfilled') {
+      const voice=results[12].value.data;
+      setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
+      writeVoiceReplyPreference(voicePreferenceUserIdRef.current,voice.auto_speak);
+    }
     setLoading(false);
   }, []);
 
@@ -186,6 +209,11 @@ function App() {
         if (nextToken !== sessionToken) {
           sessionToken = nextToken;
           const nextUserId = nextToken ? String(event.data.user?.id || '') : '';
+          if(accountIdRef.current&&accountIdRef.current!==nextUserId)clearOfflineSnapshot(accountIdRef.current);
+          accountIdRef.current=nextUserId;setAccountId(nextUserId);
+          const cachedWorkspace=nextUserId?readOfflineSnapshot(nextUserId):{queue:[],threads:[],memories:[],conversations:{}};
+          setThreads(cachedWorkspace.threads);setMemories(cachedWorkspace.memories);setOfflineQueue(cachedWorkspace.queue);
+          setMessages(cachedWorkspace.queue.map(item=>({id:'offline-user-'+item.id,sender:'USER',timestamp:item.createdAt,content:item.text,deliveryStatus:'queued'})));
           voicePreferenceUserIdRef.current = nextUserId;
           setVoiceEnabled(readVoiceReplyPreference(nextUserId));
           setVoiceProfile(readJarvisVoicePreference(nextUserId));
@@ -203,7 +231,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
-          setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
+          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -219,6 +247,7 @@ function App() {
     void loadDashboard();
     void refreshStorageUsage();
   }, [tokenReady, sessionRevision, loadDashboard, refreshStorageUsage]);
+
   useEffect(() => {
     if (!tokenReady || !executionOpen) return;
     let active = true;
@@ -256,11 +285,15 @@ function App() {
       const result = await api<{data:any[]}>(`/api/threads/${encodeURIComponent(threadId)}/messages`);
       if (requestRevision !== sessionRevisionRef.current) return;
       const rows = result.data || [];
-      setMessages(rows.map(toMessage));
-      setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||'')})));
-      setPendingFiles([]);
-      setCurrentThreadId(threadId);
-    } catch (error) { setMessages([{id:'load-error',sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Could not load conversation.'}]); }
+      const loaded=rows.map(toMessage);setMessages(loaded);
+      setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||''),id:String(row.id),is_pinned:Boolean(row.is_pinned)})));
+      if(accountIdRef.current)saveOfflineConversation(accountIdRef.current,threadId,loaded);
+      setPendingFiles([]);setCurrentThreadId(threadId);
+    } catch (error) {
+      const cached=accountIdRef.current?readOfflineSnapshot(accountIdRef.current).conversations[threadId]:null;
+      if(cached&&cached.length){setMessages(cached as ChatMessage[]);setHistory(cached.map(row=>({role:row.sender==='USER'?'user' as const:'assistant' as const,content:String(row.content||''),id:row.id,is_pinned:Boolean((row as any).isPinned)})));setCurrentThreadId(threadId);return;}
+      setMessages([{id:'load-error',sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Could not load conversation.'}]);
+    }
   }, []);
 
   const startNewChat = useCallback(() => {
@@ -276,6 +309,14 @@ function App() {
     if ((!text && filesToUpload.length === 0) || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     if (voiceEnabled && !muted) jarvisAudio.unlock();
     const messageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
+    if(!navigator.onLine){
+      if(filesToUpload.length){setMessages(previous=>[...previous,{id:'offline-file-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'File attachments cannot be queued offline. Reconnect and send them again.'}]);return;}
+      if(!accountIdRef.current)return;
+      const queued=enqueueOfflineMessage(accountIdRef.current,messageText,currentThreadId);
+      setOfflineQueue(readOfflineSnapshot(accountIdRef.current).queue);
+      setMessages(previous=>[...previous,{id:'offline-user-'+queued.id,sender:'USER',timestamp:nowTime(),content:messageText,deliveryStatus:'queued'}]);
+      setInputValue('');setCoreState('IDLE');return;
+    }
     setInputValue('');
     setCoreState('REASONING');
     const reservedFileIds: string[] = [];
@@ -370,11 +411,21 @@ function App() {
         sender: 'MEGAN',
         timestamp: nowTime(),
         content: String(reply),
-        routing: result.routed ? `${result.routed.provider} · ${result.routed.model}` : undefined
+        routing: result.routed ? (result.fallback_from ? `Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}` : `${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`) : undefined,
+        appliedSkills: Array.isArray(result.applied_skills) ? result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean) : [],
+        appliedMemories: Array.isArray(result.applied_memories) ? result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})) : [],
+        contextSummary: typeof result.context_summary==='string'?result.context_summary:undefined,
+        pendingActions: Array.isArray(result.pending_actions) ? result.pending_actions.map((action:any)=>({
+          id:String(action.id),tool_slug:String(action.tool_slug||'Connected app action'),
+          description:String(action.description||'Review this connected-app action.'),
+          arguments:action.arguments&&typeof action.arguments==='object'?action.arguments:{},
+          expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result
+        })) : []
       };
       const finalHistory = [...nextHistory, { role: 'assistant' as const, content: String(reply) }];
       setHistory(finalHistory);
       setMessages(previous => [...previous, assistantMessage]);
+      if(accountIdRef.current&&conversationId){const cached=readOfflineSnapshot(accountIdRef.current).conversations[conversationId]||[];saveOfflineConversation(accountIdRef.current,conversationId,[...cached,draftMessage,assistantMessage].filter(Boolean) as ChatMessage[]);}
       setPendingFiles([]);
       if (result.thread_id) setCurrentThreadId(result.thread_id);
       if (voiceEnabled && !muted) {
@@ -596,18 +647,43 @@ function App() {
       }]);
     }
   }, [refreshStorageUsage]);
-  const addMemory = useCallback(async (content:string, category:string) => {
+  const addMemory = useCallback(async (content:string, category:string, importance:number) => {
     const revision=sessionRevisionRef.current;
-    await api('/api/memory',{method:'POST',body:JSON.stringify({content,category,importance:3})});
+    await api('/api/memory',{method:'POST',body:JSON.stringify({content,category,importance})});
     if(revision!==sessionRevisionRef.current)return;
     const result=await api<{data:Memory[]}>('/api/memory');
     if(revision===sessionRevisionRef.current)setMemories(result.data||[]);
+  },[]);
+  const updateMemory = useCallback(async (id:string, patch:Partial<Pick<Memory,'content'|'category'|'importance'|'is_active'>>) => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{memory:Memory}>('/api/memory/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+    if(revision===sessionRevisionRef.current)setMemories(previous=>previous.map(item=>item.id===id?result.memory:item));
   },[]);
   const removeMemory = useCallback(async (id:string) => {
     const revision=sessionRevisionRef.current;
     await api('/api/memory/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)setMemories(prev=>prev.filter(item=>item.id!==id));
   },[]);
+  const togglePinnedMessage = useCallback(async (id:string,isPinned:boolean) => {
+    if(!currentThreadId||! /^[0-9a-f-]{36}$/i.test(id))return;
+    const result=await api<{data:{is_pinned:boolean}}>('/api/threads/'+encodeURIComponent(currentThreadId)+'/messages/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({is_pinned:isPinned})});
+    setMessages(previous=>previous.map(message=>message.id===id?{...message,isPinned:result.data.is_pinned}:message));
+    setHistory(previous=>previous.map(message=>message.id===id?{...message,is_pinned:result.data.is_pinned}:message));
+  },[currentThreadId]);
+  const updateThread = useCallback(async (id:string, patch:Partial<Pick<Thread,'title'|'is_pinned'|'folder_name'>>) => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{data:Thread}>('/api/threads/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+    if(revision===sessionRevisionRef.current)setThreads(previous=>previous.map(item=>item.id===id?result.data:item).sort((a,b)=>Number(Boolean(b.is_pinned))-Number(Boolean(a.is_pinned))||new Date(b.updated_at).getTime()-new Date(a.updated_at).getTime()));
+  },[]);
+  const deleteThread = useCallback(async (id:string) => {
+    if(!window.confirm('Delete this conversation and its messages? This cannot be undone.'))return;
+    const revision=sessionRevisionRef.current;
+    await api('/api/threads/'+encodeURIComponent(id),{method:'DELETE'});
+    if(revision===sessionRevisionRef.current){
+      setThreads(previous=>previous.filter(item=>item.id!==id));
+      if(currentThreadId===id){setCurrentThreadId(null);setMessages([]);setHistory([]);setPendingFiles([]);}
+    }
+  },[currentThreadId]);
   const addProvider = useCallback(async (input:ProviderInput) => {
     const revision=sessionRevisionRef.current;
     await api('/api/providers',{method:'POST',body:JSON.stringify(input)});
@@ -618,6 +694,22 @@ function App() {
     const result=await api<{data:ModelPreferences}>('/api/model-preferences',{method:'PUT',body:JSON.stringify(preferences)});
     if(revision===sessionRevisionRef.current)setModelPreferences(result.data||preferences);
   },[]);
+  const saveUsageBudget = useCallback(async (monthlyTokenBudget:number|null) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/usage/preferences',{method:'PUT',body:JSON.stringify({monthly_token_budget:monthlyTokenBudget})});
+    if(revision===sessionRevisionRef.current)setUsageSummary(previous=>({...previous,monthly_token_budget:monthlyTokenBudget}));
+  },[]);
+  const testProvider = useCallback(async (provider:string) => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{model_count:number}>('/api/providers/'+encodeURIComponent(provider)+'/test',{method:'POST',body:'{}'});
+    if(revision!==sessionRevisionRef.current)throw new Error('Account changed before the key test completed.');
+    return 'Key verified · '+result.model_count+' model(s) available.';
+  },[]);
+  const rotateProvider = useCallback(async (provider:string,apiKey:string) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/providers/'+encodeURIComponent(provider)+'/rotate',{method:'POST',body:JSON.stringify({api_key:apiKey})});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
   const removeProvider = useCallback(async (provider:string) => {
     if (!window.confirm('Remove this AI provider and its encrypted key from your account?')) return;
     const revision=sessionRevisionRef.current;
@@ -644,6 +736,15 @@ function App() {
     const result=await api<{redirect_url:string}>('/api/composio/connect',{method:'POST',body:JSON.stringify({toolkit_slug:slug,alias})});
     if(revision===sessionRevisionRef.current)window.parent.location.assign(result.redirect_url);
   },[]);
+  const saveAppPolicy = useCallback(async (toolkit:string,policy:'ask'|'read_only_auto'|'full_auto') => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/composio/policies',{method:'PUT',body:JSON.stringify({toolkit_slug:toolkit,policy})});
+    if(revision===sessionRevisionRef.current)setApps(previous=>previous.map(item=>item.toolkit.toLowerCase()===toolkit.toLowerCase()?{...item,policy}:item));
+  },[]);
+  const previewSkill = useCallback(async (repo:string,path:string,branch:string) => {
+    const result=await api<{data:SkillPreview}>('/api/skills/preview',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
+    return result.data;
+  },[]);
   const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
     const revision=sessionRevisionRef.current;
     await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
@@ -659,6 +760,45 @@ function App() {
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const flushOfflineQueue = useCallback(async () => {
+    if(!tokenReady||!accountId||!navigator.onLine)return;
+    for(const item of readOfflineSnapshot(accountId).queue){
+      try{
+        let conversationId=item.conversationId;
+        if(!conversationId){const created=await api<{data:Thread}>('/api/threads',{method:'POST',body:JSON.stringify({title:item.text.slice(0,90)||'Offline conversation'})});conversationId=created.data.id;if(!conversationId)throw new Error('Conversation creation failed.');setThreads(previous=>[created.data,...previous].slice(0,100));}
+        const prior=readOfflineSnapshot(accountId).conversations[conversationId]||[];
+        const contextMessages=prior.filter(message=>message.sender==='USER'||message.sender==='MEGAN').map(message=>({role:message.sender==='USER'?'user':'assistant',content:String(message.content||''),is_pinned:Boolean((message as any).isPinned)})).slice(-38);
+        contextMessages.push({role:'user',content:item.text,is_pinned:false});
+        const result=await api<any>('/api/chat',{method:'POST',body:JSON.stringify({messages:contextMessages,conversation_id:conversationId,model:selectedModel})});
+        const reply=String(result.choices?.[0]?.message?.content||'I could not produce a response.');
+        const assistant:ChatMessage={id:'assistant-offline-'+item.id,sender:'MEGAN',timestamp:nowTime(),content:reply,routing:result.routed?(result.fallback_from?`Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`:`${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`):undefined,appliedSkills:Array.isArray(result.applied_skills)?result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean):[],
+          appliedMemories:Array.isArray(result.applied_memories)?result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})):[],
+          contextSummary:typeof result.context_summary==='string'?result.context_summary:undefined,
+          pendingActions:Array.isArray(result.pending_actions)?result.pending_actions.map((action:any)=>({id:String(action.id),tool_slug:String(action.tool_slug||'Connected app action'),description:String(action.description||'Review this connected-app action.'),arguments:action.arguments&&typeof action.arguments==='object'?action.arguments:{},expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result})):[]};
+        setMessages(previous=>[...previous.map(message=>message.id==='offline-user-'+item.id?{...message,deliveryStatus:'sent' as const}:message),assistant]);
+        removeOfflineMessage(accountId,item.id);setOfflineQueue(readOfflineSnapshot(accountId).queue);
+        const cached=readOfflineSnapshot(accountId).conversations[conversationId]||[];
+        saveOfflineConversation(accountId,conversationId,[...cached,{id:'offline-user-'+item.id,sender:'USER',timestamp:item.createdAt,content:item.text},assistant]);
+      }catch{break;}
+    }
+    await loadDashboard();
+  },[tokenReady,accountId,selectedModel,loadDashboard]);
+  useEffect(()=>{const update=()=>{setIsOffline(!navigator.onLine);if(navigator.onLine)void flushOfflineQueue();};window.addEventListener('online',update);window.addEventListener('offline',update);if(tokenReady&&accountId)void flushOfflineQueue();return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[tokenReady,accountId,flushOfflineQueue]);
+  const handleComposioAction = useCallback(async (id:string,action:'approve'|'cancel') => {
+    const revision=sessionRevisionRef.current;
+    try {
+      const result=await api<{status:string;result?:unknown}>('/api/composio/actions/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:'{}'});
+      if(revision===sessionRevisionRef.current)setMessages(previous=>previous.map(message=>({
+        ...message,
+        pendingActions:message.pendingActions?.map(item=>item.id===id?{...item,status:result.status,result:result.result}:item)
+      })));
+    } catch(error) {
+      if(revision===sessionRevisionRef.current)setMessages(previous=>[...previous,{
+        id:'composio-action-error-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),
+        content:error instanceof Error?error.message:'Connected-app action could not be updated.'
+      }]);
+    }
+  },[]);
   const createExecution = useCallback(async (input:any) => {
     setExecutionBusy(true); setExecutionError('');
     try { await api('/api/executions',{method:'POST',body:JSON.stringify(input)}); const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]); setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]); }
@@ -689,11 +829,33 @@ function App() {
     catch(error){setExecutionError(error instanceof Error?error.message:'Could not register MCP server.');}
     finally{setExecutionBusy(false);}
   },[]);
-  const signOut = useCallback(() => window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin),[]);
-  const previewVoice = useCallback(() => {
+  const exportData = useCallback(async (format:'json'|'markdown') => {
+    const response=await fetch('/api/export?format='+format,{headers:{authorization:'Bearer '+sessionToken},cache:'no-store'});
+    if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Megan could not export account data.');}
+    const blob=await response.blob();
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;link.download='megan-export-'+new Date().toISOString().slice(0,10)+(format==='json'?'.json':'.md');
+    document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+  },[]);
+  const deleteAccount = useCallback(async () => {
+    if(!window.confirm('Delete your Megan account and all associated conversations, memories, skills, and connected app records? This cannot be undone.'))return;
+    const confirmation=window.prompt('Type DELETE MY ACCOUNT to confirm permanent deletion.');
+    if(confirmation!=='DELETE MY ACCOUNT')return;
+    await api('/api/account',{method:'DELETE',body:JSON.stringify({confirmation})});
+    sessionToken='';
+    if(accountIdRef.current)clearOfflineSnapshot(accountIdRef.current);
+    window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin);
+  },[]);
+  const signOut = useCallback(() => {
+    if(offlineQueue.length&&!window.confirm('You have '+offlineQueue.length+' unsent offline message(s). Signing out clears this device cache. Sign out anyway?'))return;
+    if(accountIdRef.current)clearOfflineSnapshot(accountIdRef.current);
+    window.parent.postMessage({type:'MEGAN_SIGNOUT'},window.location.origin);
+  },[offlineQueue.length]);
+  const previewVoice = useCallback((sample?:string) => {
     if (!voiceEnabled || muted) return;
     jarvisAudio.unlock();
-    const previewText = "Good evening. All systems are online. I am ready when you are.";
+    const previewText = sample || "Good evening. All systems are online. I am ready when you are.";
     if (micEnabledRef.current) {
       pauseForSpeechRef.current = true;
       recognitionRef.current?.stop();
@@ -720,21 +882,31 @@ function App() {
     return () => jarvisAudio.setStatusListener(undefined);
   }, []);
 
+  const saveVoicePreferences = useCallback(async (rate:number,pitch:number,autoSpeak:boolean) => {
+    setSpeechRate(rate);setSpeechPitch(pitch);setVoiceEnabled(autoSpeak);
+    jarvisAudio.setSpeechSettings(rate,pitch);
+    writeVoiceReplyPreference(voicePreferenceUserIdRef.current,autoSpeak);
+    await api('/api/voice-preferences',{method:'PUT',body:JSON.stringify({speech_rate:rate,speech_pitch:pitch,auto_speak:autoSpeak})});
+  },[]);
+  const updateSpeechRate = useCallback((rate:number)=>{void saveVoicePreferences(rate,speechPitch,voiceEnabled).catch(()=>{});},[saveVoicePreferences,speechPitch,voiceEnabled]);
+  const updateSpeechPitch = useCallback((pitch:number)=>{void saveVoicePreferences(speechRate,pitch,voiceEnabled).catch(()=>{});},[saveVoicePreferences,speechRate,voiceEnabled]);
   const toggleVoiceReply = useCallback(() => {
     const next = !voiceEnabled;
-    writeVoiceReplyPreference(voicePreferenceUserIdRef.current, next);
-    setVoiceEnabled(next);
-    if (next) jarvisAudio.unlock();
-  }, [voiceEnabled]);
+    if(next)jarvisAudio.unlock();
+    void saveVoicePreferences(speechRate,speechPitch,next).catch(()=>{});
+  }, [voiceEnabled,speechRate,speechPitch,saveVoicePreferences]);
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
-        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
+        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
         <div className="flex flex-col gap-3 min-h-0">
+          {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
+          {(isOffline||offlineQueue.length>0)&&<div role="status" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">{isOffline?'Offline mode · cached conversations and memories are available locally. Avoid shared devices; sign-out clears this browser cache.':'Connection restored · '+offlineQueue.length+' queued message(s) waiting to send.'}</div>}
+          {!loading && (providers.length===0 || (messages.length===0 && (memories.length===0 || apps.length===0))) && <section className="hud-panel rounded-xl border border-cyan-400/20 bg-slate-950/75 p-3.5" aria-label="Megan setup checklist"><div className="flex items-center justify-between gap-2"><div><h2 className="font-display text-xs font-semibold tracking-wide text-cyan-100">GET STARTED WITH MEGAN</h2><p className="mt-1 text-[10px] text-slate-400">A short setup path to activate your private workspace.</p></div><span className="font-mono text-[9px] text-cyan-300">{Number(providers.length>0)+Number(messages.length>0)+Number(apps.length>0||memories.length>0)}/3 COMPLETE</span></div><div className="mt-3 grid gap-2 sm:grid-cols-3"><div className="rounded-lg border border-sky-400/15 bg-slate-900/60 p-2.5"><p className="font-mono text-[9px] text-cyan-300">01 · PROVIDER</p><p className="mt-1 text-[11px] text-slate-100">{providers.length?'AI provider connected':'Add one API key'}</p><button type="button" onClick={()=>setRightRailTab('SETUP')} className="mt-2 text-[10px] text-cyan-200 underline underline-offset-2">{providers.length?'Manage providers':'Open provider setup'}</button></div><div className="rounded-lg border border-sky-400/15 bg-slate-900/60 p-2.5"><p className="font-mono text-[9px] text-cyan-300">02 · FIRST PROMPT</p><p className="mt-1 text-[11px] text-slate-100">{messages.length?'Conversation started':'Test a quick prompt'}</p><button type="button" disabled={!providers.length} onClick={()=>document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus()} className="mt-2 text-[10px] text-cyan-200 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-40">{providers.length?'Focus message box':'Connect a provider first'}</button></div><div className="rounded-lg border border-sky-400/15 bg-slate-900/60 p-2.5"><p className="font-mono text-[9px] text-cyan-300">03 · PERSONALIZE</p><p className="mt-1 text-[11px] text-slate-100">{apps.length||memories.length?'Workspace personalized':'Connect a tool or save a memory'}</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={()=>setRightRailTab('OPS')} className="text-[10px] text-cyan-200 underline underline-offset-2">Connect tool</button><button type="button" onClick={()=>setRightRailTab('MEMORY')} className="text-[10px] text-cyan-200 underline underline-offset-2">Save memory</button></div></div></div></section>}
           <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} micEnabled={micEnabled} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
           <AgenticStream
             messages={messages}
@@ -751,6 +923,8 @@ function App() {
             onRemovePendingFile={removePendingFile}
             onDownloadAttachment={(file) => { void downloadChatAttachment(file).catch(error => setMessages(previous => [...previous, { id: 'attachment-download-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: error instanceof Error ? error.message : 'Download failed.' }])); }}
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
+            currentThreadId={currentThreadId} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
+            onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
@@ -761,9 +935,9 @@ function App() {
             </label>
           </div>
         </div>
-        <RightRail memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
+        <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
-      <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
+      <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
       <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );

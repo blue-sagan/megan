@@ -4,6 +4,11 @@
     ? currentPath.slice(0, -1)
     : currentPath;
 
+  // Register the installable workspace shell only for the authenticated app route.
+  if (path === "/app" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/app-sw.js", { scope: "/" }).catch(() => {});
+  }
+
   // The public landing page has no need to download the authenticated workspace.
   if (path !== "/login" && path !== "/app") return;
 
