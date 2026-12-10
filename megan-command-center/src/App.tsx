@@ -14,7 +14,7 @@ import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId }
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
-type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
+type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
@@ -772,11 +772,17 @@ function App() {
     const revision=sessionRevisionRef.current;
     const result=await api<{model_count:number}>('/api/providers/'+encodeURIComponent(provider)+'/test',{method:'POST',body:'{}'});
     if(revision!==sessionRevisionRef.current)throw new Error('Account changed before the key test completed.');
+    await loadDashboard();
     return 'Key verified · '+result.model_count+' model(s) available.';
-  },[]);
+  },[loadDashboard]);
   const rotateProvider = useCallback(async (provider:string,apiKey:string) => {
     const revision=sessionRevisionRef.current;
     await api('/api/providers/'+encodeURIComponent(provider)+'/rotate',{method:'POST',body:JSON.stringify({api_key:apiKey})});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const updateProvider = useCallback(async (provider:string,patch:{is_enabled?:boolean;priority_order?:number}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/providers/'+encodeURIComponent(provider),{method:'PATCH',body:JSON.stringify(patch)});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const removeProvider = useCallback(async (provider:string) => {
@@ -1048,7 +1054,7 @@ function App() {
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className={`grid flex-1 min-h-0 gap-3 grid-cols-1 ${activeWorkspaceView === 'companion' ? 'lg:grid-cols-[290px_minmax(0,1fr)_320px]' : 'lg:grid-cols-[290px_minmax(0,1fr)]'}`}>
-        <LeftRail activeView={activeWorkspaceView} onSelectView={selectWorkspaceView} providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+        <LeftRail activeView={activeWorkspaceView} onSelectView={selectWorkspaceView} providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateProvider={updateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
         {activeWorkspaceView === 'companion' ? (
         <div className="flex flex-col gap-3 min-h-0">
           {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
