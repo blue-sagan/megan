@@ -65,7 +65,7 @@ test("separately named custom providers remain stored side by side", async () =>
       saved.push(row);
       return new Response(JSON.stringify([row]));
     }
-    if (url.pathname === "/rest/v1/megan_model_credentials" && !init.method) return new Response(JSON.stringify(saved));
+    if (url.pathname === "/rest/v1/megan_model_credentials" && (init.method === "GET" || !init.method)) return new Response(JSON.stringify(saved));
     throw new Error("Unexpected fetch: " + url.toString());
   };
   try {
