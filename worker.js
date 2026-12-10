@@ -966,7 +966,7 @@ async function searchComposioToolsForTask(env, context, query) {
     { queries: [{ use_case: normalizedQuery }] });
   const added = await appendComposioToolSchemas(env, context, result);
   const guidance = (result.results || []).map((item) => String(item.execution_guidance || "").trim())
-    .filter(Boolean).slice(0, 2).join("\\n").slice(0, 1800);
+    .filter(Boolean).slice(0, 2).join("\n").slice(0, 1800);
   return {
     query: normalizedQuery,
     discovered_tools: added,
@@ -1463,7 +1463,7 @@ async function chatApi(request, env) {
     const modelMessage = providerProtocol === "anthropic"
       ? null : currentResponseData?.choices?.[0]?.message;
     const assistantTurnText = providerProtocol === "anthropic"
-      ? anthropicBlocks.filter((part) => part && part.type === "text").map((part) => String(part.text || "")).join("\\n").trim()
+      ? anthropicBlocks.filter((part) => part && part.type === "text").map((part) => String(part.text || "")).join("\n").trim()
       : contentText(modelMessage?.content).trim();
     const calls = providerProtocol === "anthropic"
       ? anthropicBlocks.filter((part) => part && part.type === "tool_use").map((part) => ({
