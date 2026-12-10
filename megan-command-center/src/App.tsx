@@ -564,6 +564,7 @@ function App() {
           if (requestRevision !== sessionRevisionRef.current) return;
           if (event.type === "agent_run") setAgentStatus(String(event.status || "RUNNING").toUpperCase());
           if (event.type === "agent_plan") {
+            setAgentLiveText('');
             setAgentPlan(Array.isArray(event.plan?.steps) ? event.plan.steps : []);
             setAgentStatus("PLAN READY · EXECUTING");
           }
@@ -1021,8 +1022,16 @@ function App() {
         body: JSON.stringify({ pending_tool_call_id: id, decision })
       });
       if (revision !== sessionRevisionRef.current) return;
-      setAgentApproval(null);
-      setAgentStatus(String(result.status || (decision === 'approve' ? 'RESUMING' : 'REJECTED')).toUpperCase());
+      const pendingResult = await api<{data:Array<{id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}>}>('/api/tools/pending');
+      const nextPending = pendingResult.data?.[0];
+      setAgentApproval(nextPending ? {
+        id: nextPending.id,
+        app_slug: nextPending.app_slug,
+        action_name: nextPending.action_name,
+        risk_summary: nextPending.risk_summary,
+        expires_at: nextPending.expires_at
+      } : null);
+      setAgentStatus(nextPending ? 'AWAITING YOUR APPROVAL' : String(result.status || (decision === 'approve' ? 'RESUMING' : 'REJECTED')).toUpperCase());
       if (result.summary) {
         const message:ChatMessage={id:'agent-resume-'+Date.now(),sender:'MEGAN',timestamp:nowTime(),content:String(result.summary),routing:'AUTONOMOUS AGENT · RESUMED'};
         setMessages(previous=>[...previous,message]);
