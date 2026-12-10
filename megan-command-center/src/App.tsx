@@ -8,7 +8,7 @@ import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
-import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice } from './utils/jarvisVoiceProfile.js';
+import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
@@ -51,7 +51,7 @@ function App() {
   const [userEmail, setUserEmail] = useState('');
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [voiceProfile, setVoiceProfile] = useState<string>(DEFAULT_JARVIS_VOICE);
+  const [voiceProfile, setVoiceProfile] = useState<KokoroBritishVoiceId>(DEFAULT_JARVIS_VOICE);
   const [voiceEngineStatus, setVoiceEngineStatus] = useState<VoiceEngineStatus>('idle');
   const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
