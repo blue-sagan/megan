@@ -338,12 +338,15 @@ const providerPresets = {
   together: { name: "Together AI", protocol: "openai", base_url: "https://api.together.xyz/v1" },
   cerebras: { name: "Cerebras", protocol: "openai", base_url: "https://api.cerebras.ai/v1" },
   xai: { name: "xAI", protocol: "openai", base_url: "https://api.x.ai/v1" },
-  modelscope: { name: "ModelScope", protocol: "openai", base_url: "https://api-inference.modelscope.cn/v1" }
+  modelscope: { name: "ModelScope", protocol: "openai", base_url: "https://api-inference.modelscope.cn/v1" },
+  agnes: { name: "Agnes AI", protocol: "openai", base_url: "https://apihub.agnes-ai.com/v1" }
 };
 $("providerChoice").addEventListener("change", () => {
   const custom = $("providerChoice").value === "custom";
   $("customProviderUrlField").hidden = !custom;
   $("customProviderUrl").required = custom;
+  $("customProviderNameField").hidden = !custom;
+  $("customProviderName").required = custom;
 });
 $("providerForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -353,12 +356,13 @@ $("providerForm").addEventListener("submit", async (event) => {
   try {
     const choice = $("providerChoice").value;
     const preset = providerPresets[choice];
-    const provider = preset ? choice : "custom";
     const config = preset || {
-      name: "Custom provider",
+      name: $("customProviderName").value.trim(),
       protocol: "openai",
       base_url: $("customProviderUrl").value.trim()
     };
+    const customSlug = config.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "provider";
+    const provider = preset ? choice : "custom-" + customSlug;
     const result = await api("/api/providers", {
       method: "POST",
       body: JSON.stringify({
@@ -385,7 +389,7 @@ $("videoForm").addEventListener("submit", async (event) => {
   const resultPanel = $("videoResult");
   resultPanel.hidden = true;
   button.disabled = true;
-  setStatus("videoStatus", "Submitting your video generation task to ModelScope…");
+  setStatus("videoStatus", "Submitting your video generation task to Agnes AI…");
   try {
     const task = await api("/api/video/generations", {
       method: "POST",
@@ -396,14 +400,14 @@ $("videoForm").addEventListener("submit", async (event) => {
         size: $("videoSize").value
       })
     });
-    setStatus("videoStatus", "Video task " + task.task_id + " submitted. Waiting for ModelScope…");
+    setStatus("videoStatus", "Video task " + task.task_id + " submitted. Waiting for Agnes AI…");
     let completed = false;
     for (let attempt = 0; attempt < 180; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 5000));
       const status = await api("/api/video/tasks/" + encodeURIComponent(task.task_id));
       if (status.task_status === "SUCCEED" && status.video_url) {
         const videoUrl = new URL(status.video_url);
-        if (videoUrl.protocol !== "https:") throw new Error("ModelScope returned an unsafe video URL.");
+        if (videoUrl.protocol !== "https:") throw new Error("The provider returned an unsafe video URL.");
         $("generatedVideo").src = videoUrl.toString();
         $("videoDownload").href = videoUrl.toString();
         resultPanel.hidden = false;
@@ -412,11 +416,11 @@ $("videoForm").addEventListener("submit", async (event) => {
         break;
       }
       if (status.task_status === "FAILED") {
-        throw new Error(typeof status.error === "string" ? status.error : "ModelScope could not complete this video.");
+        throw new Error(typeof status.error === "string" ? status.error : "The provider could not complete this video.");
       }
       setStatus("videoStatus", "Generating video… " + status.task_status + " · check " + (attempt + 1) + "/180");
     }
-    if (!completed) setStatus("videoStatus", "The generation is still processing. Re-submit only if the task has failed; check ModelScope task history for its latest status.", true);
+    if (!completed) setStatus("videoStatus", "The generation is still processing. Re-submit only if the task has failed; check the provider task history for its latest status.", true);
   } catch (error) {
     setStatus("videoStatus", error.message || "Video generation failed.", true);
   } finally { button.disabled = false; }
