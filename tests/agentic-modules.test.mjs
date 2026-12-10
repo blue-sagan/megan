@@ -218,3 +218,50 @@ test("provider executor fails over from transient failures and emits routing met
   assert.equal(events[0].type, "routing_meta");
   assert.equal(events[0].isFallback, true);
 });
+
+test("provider timeout remains active while a streamed response is consumed, then falls back", async () => {
+  const events = [];
+  const updates = [];
+  const result = await executeWithFallback({
+    candidates: [
+      { provider: "slow-stream", model: "model-a", profile: "reasoning" },
+      { provider: "backup-stream", model: "model-b", profile: "reasoning" }
+    ],
+    timeoutMs: 8,
+    attempt: async () => new Response("stream", { status: 200 }),
+    consumeResponse: async (_response, candidate, signal) => {
+      if (candidate.provider === "slow-stream") {
+        return new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("stream aborted")), { once: true });
+        });
+      }
+      events.push({ type: "agent_token", token: "backup result" });
+      return { text: "backup result", usage: { prompt_tokens: 5, completion_tokens: 3 } };
+    },
+    updateProviderState: async (provider, state) => updates.push({ provider, state }),
+    emit: event => events.push(event),
+    now: () => new Date("2026-12-11T00:00:00.000Z")
+  });
+  assert.equal(result.provider, "backup-stream");
+  assert.equal(result.isFallback, true);
+  assert.equal(result.fallbackReason, "timeout");
+  assert.deepEqual(events.filter(event => event.type === "routing_meta").map(event => event.provider),
+    ["slow-stream", "backup-stream"]);
+  assert.equal(events[2].type, "agent_token");
+  assert.equal(updates.find(item => item.provider === "slow-stream").state.failure_count, 1);
+});
+
+test("provider executor does not fail over after the caller cancels a request", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let attempts = 0;
+  await assert.rejects(() => executeWithFallback({
+    candidates: [
+      { provider: "primary", model: "model-a", profile: "fast" },
+      { provider: "backup", model: "model-b", profile: "fast" }
+    ],
+    parentSignal: controller.signal,
+    attempt: async () => { attempts += 1; return new Response("ok"); }
+  }), /cancelled by the caller/i);
+  assert.equal(attempts, 0);
+});
