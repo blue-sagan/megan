@@ -344,7 +344,7 @@ export function parseGithubSkillSource(input) {
 export export function rankRelevantSkills(skills, task) {
   const ignored = new Set(["the","and","for","with","from","that","this","into","your","you","can","use","how","help","please","make","want","need","task","thing","something"]);
   const normalize = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ")
-    .split(/\\s+/).map((word) => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word)
+    .split(/\s+/).map((word) => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word)
     .filter((word) => word.length > 2 && !ignored.has(word));
   const taskText = String(task || "").toLowerCase();
   const taskWords = new Set(normalize(taskText));
