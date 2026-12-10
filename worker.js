@@ -907,6 +907,30 @@ async function hydrateComposioToolSchema(env, session, schema) {
   return matching ? { ...schema, ...matching, toolkit: matching.toolkit || schema.toolkit } : null;
 }
 
+async function loadComposioConnectedAccounts(env, context) {
+  if (!context.includeAccountSelection || context.accountsLoaded) return;
+  context.accountsLoaded = true;
+  const result = await composioRequest(env, "GET",
+    "/tool_router/session/" + encodeURIComponent(context.session.session_id) + "/toolkits",
+    undefined, { is_connected: true, limit: 50 });
+  for (const item of (result.items || [])) {
+    const toolkit = normalizedToolkit(item?.slug);
+    if (!toolkit) continue;
+    const raw = item.connected_account;
+    const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const known = context.accountsByToolkit.get(toolkit) || [];
+    for (const account of entries) {
+      if (!account?.id || known.some((entry) => String(entry.id) === String(account.id))) continue;
+      known.push({
+        id: String(account.id),
+        alias: String(account.alias || account.name || item.name || account.id).slice(0, 120),
+        is_default: account.is_default === true || account.isDefault === true
+      });
+    }
+    if (known.length) context.accountsByToolkit.set(toolkit, known);
+  }
+}
+
 async function appendComposioToolSchemas(env, context, searchResult) {
   const statuses = Array.isArray(searchResult?.toolkit_connection_statuses)
     ? searchResult.toolkit_connection_statuses : [];
@@ -930,6 +954,7 @@ async function appendComposioToolSchemas(env, context, searchResult) {
       }
     }
   }
+  await loadComposioConnectedAccounts(env, context);
   const schemas = searchResult?.tool_schemas && typeof searchResult.tool_schemas === "object"
     ? searchResult.tool_schemas : {};
   const recommendations = (searchResult?.results || []).flatMap((item) => [
@@ -1041,6 +1066,7 @@ async function composioToolsForTask(env, auth, taskText, options = {}) {
       : new Map(),
     connectedToolkits: new Set(),
     accountsByToolkit: new Map(),
+    accountsLoaded: false,
     policyMap,
     includeDiscoveryTool,
     includeAccountSelection: options.includeAccountSelection === true
