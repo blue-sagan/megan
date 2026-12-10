@@ -78,6 +78,17 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
           config: { user_id: USER_ID }
         }), { status: 200 });
       }
+      if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/toolkits" && method === "GET") {
+        assert.equal(url.searchParams.get("is_connected"), "true");
+        return new Response(JSON.stringify({ items: [{
+          slug: "gmail",
+          name: "Gmail",
+          connected_account: [
+            { id: "ca_work_gmail", alias: "Work Inbox" },
+            { id: "ca_personal_gmail", alias: "Personal Inbox" }
+          ]
+        }] }), { status: 200 });
+      }
       if (url.pathname === "/api/v3.1/tool_router/session/trs_existing_session/search" && method === "POST") {
         return new Response(JSON.stringify({
           toolkit_connection_statuses: [{
@@ -420,6 +431,7 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     assert.equal(calls.searches.length, 2);
     assert.equal(calls.executions.length, 1);
     assert.equal(calls.executions[0].tool_slug, "GCAL_LIST_EVENTS");
+    assert.equal(calls.executions[0].account, "ca_team_calendar");
     assert.equal(calls.pendingWrites, 1);
     assert.match(data.choices[0].message.content, /waiting for your approval/i);
     assert.equal(data.pending_actions.length, 1);
