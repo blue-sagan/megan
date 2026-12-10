@@ -13,6 +13,7 @@ import {
   Sparkles,
   Terminal,
   Wrench,
+  Pin,
 } from 'lucide-react';
 import { SLASH_COMMANDS } from '../data/initialState';
 import type { ChatAttachment, ChatMessage, CoreState } from '../types/megan';
@@ -32,6 +33,10 @@ interface AgenticStreamProps {
   onRemovePendingFile: (id: string) => void;
   onDownloadAttachment: (attachment: ChatAttachment) => void;
   onDeleteAttachment: (attachment: ChatAttachment) => void;
+  onApproveAction: (id:string) => void;
+  onCancelAction: (id:string) => void;
+  currentThreadId: string | null;
+  onTogglePin: (id:string,isPinned:boolean) => void;
 }
 
 export function AgenticStream({
@@ -49,9 +54,14 @@ export function AgenticStream({
   onRemovePendingFile,
   onDownloadAttachment,
   onDeleteAttachment,
+  onApproveAction,
+  onCancelAction,
+  currentThreadId,
+  onTogglePin,
 }: AgenticStreamProps) {
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
+  const [expandedArtifacts, setExpandedArtifacts] = useState<Record<string, boolean>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -108,6 +118,7 @@ export function AgenticStream({
         {messages.map((msg) => {
           const isUser = msg.sender === 'USER';
           const isSystem = msg.sender === 'SYSTEM';
+          const artifactMatch = !isUser ? String(msg.content||'').match(/```([a-z0-9_+-]*)\s*\n([\s\S]*?)```/i) : null;
 
           if (isSystem) {
             return (
@@ -148,13 +159,16 @@ export function AgenticStream({
                     </span>
                   )}
                 </div>
-                <span className="font-mono text-[10px] text-slate-500">{msg.timestamp}</span>
+                <div className="flex items-center gap-2"><span className="font-mono text-[10px] text-slate-500">{msg.timestamp}</span>{msg.deliveryStatus==='queued'&&<span className="rounded border border-amber-400/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[8px] text-amber-200">QUEUED OFFLINE</span>}{msg.deliveryStatus==='sent'&&<span className="font-mono text-[8px] text-emerald-300">SENT</span>}{!isSystem&&currentThreadId&&/^[0-9a-f-]{36}$/i.test(msg.id)&&<button type="button" onClick={()=>onTogglePin(msg.id,!msg.isPinned)} aria-label={msg.isPinned?'Unpin key message':'Pin key message'} title={msg.isPinned?'Unpin key message':'Pin key message'} className={`rounded p-1 ${msg.isPinned?'text-amber-300':'text-slate-500 hover:text-cyan-200'}`}><Pin className="h-3 w-3"/></button>}{msg.isPinned&&<span className="font-mono text-[8px] text-amber-300">PINNED</span>}</div>
               </div>
 
               <p className="text-sm leading-relaxed text-slate-100 whitespace-pre-line">
                 {msg.content}
               </p>
+              {artifactMatch&&<section className="mt-3 rounded-lg border border-violet-400/20 bg-violet-500/5 p-2.5"><div className="flex items-center justify-between gap-2"><div><p className="font-mono text-[9px] text-violet-200">STRUCTURED ARTIFACT</p><p className="text-[9px] text-slate-500">{artifactMatch[1]||'text'} · preview, copy or download</p></div><button type="button" onClick={()=>setExpandedArtifacts(previous=>({...previous,[msg.id]:!previous[msg.id]}))} className="rounded border border-violet-400/25 px-2 py-1 text-[9px] text-violet-100">{expandedArtifacts[msg.id]?'CLOSE PREVIEW':'OPEN PREVIEW'}</button></div>{expandedArtifacts[msg.id]&&<div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2"><div className="min-w-0"><p className="mb-1 font-mono text-[8px] text-slate-500">ASSISTANT RESPONSE</p><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-950 p-2 text-[9px] leading-relaxed text-slate-300">{msg.content}</pre></div><div className="min-w-0"><p className="mb-1 font-mono text-[8px] text-violet-200">ARTIFACT PREVIEW</p><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-950 p-2 text-[9px] leading-relaxed text-slate-100">{artifactMatch[2].trim()}</pre><div className="mt-2 flex gap-2"><button type="button" onClick={()=>void navigator.clipboard.writeText(artifactMatch[2].trim())} className="rounded border border-cyan-400/25 px-2 py-1 text-[9px] text-cyan-100">COPY</button><button type="button" onClick={()=>{const language=artifactMatch[1].toLowerCase();const extension=/^(tsx?|jsx?|py|html|css|json|md|sql|sh|ya?ml)$/.test(language)?language:'txt';const blob=new Blob([artifactMatch[2].trim()],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='megan-artifact.'+extension;document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);}} className="rounded border border-cyan-400/25 px-2 py-1 text-[9px] text-cyan-100">DOWNLOAD</button></div></div></div>}</section>}
               {msg.routing && <div className="mt-2 font-mono text-[9px] tracking-wide text-cyan-400/80">MODEL ROUTE // {msg.routing}</div>}
+              {msg.appliedSkills && msg.appliedSkills.length>0 && <div className="mt-2 flex flex-wrap items-center gap-1"><span className="font-mono text-[8px] text-slate-500">SKILLS USED</span>{msg.appliedSkills.map(skill=><span key={skill} className="rounded border border-violet-400/20 bg-violet-500/10 px-1.5 py-0.5 font-mono text-[8px] text-violet-200">{skill}</span>)}</div>}{msg.appliedMemories&&msg.appliedMemories.length>0&&<details className="mt-2 rounded border border-cyan-400/15 bg-cyan-500/5 p-2"><summary className="cursor-pointer font-mono text-[8px] text-cyan-200">MEMORY CONTEXT · {msg.appliedMemories.length} ACTIVE MEMORIES USED</summary><div className="mt-2 space-y-2">{msg.appliedMemories.map(memory=><div key={memory.id}><p className="font-mono text-[8px] text-cyan-300">{memory.category}</p><p className="text-[10px] leading-relaxed text-slate-300">{memory.content}</p></div>)}</div></details>}{msg.contextSummary&&<details className="mt-2 rounded border border-sky-400/15 bg-slate-950/40 p-2"><summary className="cursor-pointer font-mono text-[8px] text-sky-200">COMPRESSED CONTEXT · VIEW SUMMARY</summary><pre className="mt-2 whitespace-pre-wrap text-[10px] leading-relaxed text-slate-400">{msg.contextSummary}</pre></details>}
+              {msg.pendingActions && msg.pendingActions.length>0 && <div className="mt-3 space-y-2">{msg.pendingActions.map(action=><section key={action.id} className="rounded-lg border border-amber-400/30 bg-amber-500/5 p-3"><div className="flex items-center justify-between gap-2"><strong className="font-mono text-[10px] text-amber-200">APPROVAL REQUIRED · {action.tool_slug}</strong><span className="font-mono text-[9px] text-amber-300">{String(action.status||'pending').toUpperCase()}</span></div><p className="mt-1 text-[11px] text-slate-200">{action.description}</p><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-950/80 p-2 font-mono text-[9px] text-slate-300">{JSON.stringify(action.arguments,null,2)}</pre>{action.result!==undefined&&<pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-950/80 p-2 font-mono text-[9px] text-emerald-200">RESULT · {JSON.stringify(action.result,null,2)}</pre>}{action.status==='pending'?<div className="mt-2 flex gap-2"><button type="button" onClick={()=>onApproveAction(action.id)} className="rounded border border-emerald-400/35 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-semibold text-emerald-200">APPROVE & RUN</button><button type="button" onClick={()=>onCancelAction(action.id)} className="rounded border border-rose-400/30 px-3 py-1.5 text-[10px] text-rose-200">CANCEL</button></div>:<p className="mt-2 text-[9px] text-slate-500">This action is no longer pending.</p>}</section>)}</div>}
               {msg.attachments && msg.attachments.length > 0 && (
                 <div className="mt-3 space-y-1.5">
                   {msg.attachments.map((attachment) => (

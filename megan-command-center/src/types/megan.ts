@@ -41,6 +41,16 @@ export interface ChatAttachment {
   sizeBytes: number;
 }
 
+export interface PendingAction {
+  id: string;
+  tool_slug: string;
+  description: string;
+  arguments: Record<string, unknown>;
+  expires_at: string;
+  status?: string;
+  result?: unknown;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'USER' | 'MEGAN' | 'SYSTEM';
@@ -50,6 +60,12 @@ export interface ChatMessage {
   tools?: ToolInvocation[];
   confidence?: number;
   routing?: string;
+  appliedSkills?: string[];
+  appliedMemories?: Array<{id:string;category:string;content:string}>;
+  contextSummary?: string;
+  pendingActions?: PendingAction[];
+  deliveryStatus?: 'queued' | 'sent';
+  isPinned?: boolean;
   attachments?: ChatAttachment[];
 }
 

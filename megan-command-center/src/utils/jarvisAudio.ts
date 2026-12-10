@@ -22,6 +22,13 @@ class JarvisAudioEngine {
   private activeOnDone?: () => void;
   private statusListener?: (status: VoiceEngineStatus) => void;
   public muted = false;
+  private speechRate = 0.94;
+  private speechPitch = 0.9;
+
+  public setSpeechSettings(rate: number, pitch: number) {
+    this.speechRate = Math.min(2, Math.max(0.5, Number(rate) || 0.94));
+    this.speechPitch = Math.min(2, Math.max(0, Number(pitch) || 0.9));
+  }
 
   public setStatusListener(listener?: (status: VoiceEngineStatus) => void) {
     this.statusListener = listener;
@@ -180,8 +187,8 @@ class JarvisAudioEngine {
     const utterance = new SpeechSynthesisUtterance(this.activeText);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || "en-GB";
-    utterance.rate = 0.94;
-    utterance.pitch = 0.9;
+    utterance.rate = this.speechRate;
+    utterance.pitch = this.speechPitch;
     utterance.volume = 0.9;
     const done = () => {
       this.setStatus("fallback");
