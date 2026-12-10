@@ -78,6 +78,51 @@ async function loadProject(env, auth, projectId) {
   return rows[0];
 }
 
+async function loadAgentTokenBudget(env, auth, deps) {
+  try {
+    const preferences = await deps.dbRequest(env, auth,
+      "megan_usage_preferences?select=monthly_token_budget&user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&limit=1");
+    const rawLimit = Array.isArray(preferences) ? preferences[0]?.monthly_token_budget : null;
+    const limit = rawLimit === null || rawLimit === undefined ? null : Number(rawLimit);
+    if (!Number.isSafeInteger(limit) || limit <= 0) return null;
+
+    const now = new Date();
+    const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    let used = 0;
+    const pageSize = 500;
+    let exhaustedScanLimit = true;
+    for (let offset = 0; offset < 10000; offset += pageSize) {
+      const rows = await deps.dbRequest(env, auth,
+        "megan_usage_events?select=input_tokens,output_tokens&user_id=eq." +
+        encodeURIComponent(auth.user.id) + "&created_at=gte." + encodeURIComponent(since) +
+        "&order=created_at.asc&limit=" + pageSize + "&offset=" + offset);
+      if (!Array.isArray(rows) || rows.length === 0) {
+        exhaustedScanLimit = false;
+        break;
+      }
+      for (const row of rows) {
+        used += Math.max(0, Number(row.input_tokens) || 0) + Math.max(0, Number(row.output_tokens) || 0);
+      }
+      if (rows.length < pageSize) {
+        exhaustedScanLimit = false;
+        break;
+      }
+    }
+    if (exhaustedScanLimit) {
+      const message = "Megan could not safely calculate your monthly token budget because the usage history exceeded its scan limit. Refresh the usage report or increase the reporting limit before starting another autonomous run.";
+      if (deps.ApiError) throw new deps.ApiError(503, message);
+      throw new Error(message);
+    }
+    return { limit, usedAtStart: used, usedInRun: 0, remainingAtStart: Math.max(0, limit - used) };
+  } catch (error) {
+    if (error instanceof Error && /monthly token budget|usage history/i.test(error.message)) throw error;
+    const message = "Megan could not verify the monthly token budget. Autonomous execution was stopped to avoid untracked usage.";
+    if (deps.ApiError) throw new deps.ApiError(503, message);
+    throw new Error(message);
+  }
+}
+
 async function loadAgentProviders(env, auth, deps) {
   const rows = await deps.listProviderRows(env, auth, true);
   if (!Array.isArray(rows) || !rows.length) {
@@ -105,6 +150,18 @@ async function loadAgentProviders(env, auth, deps) {
 
 async function callModelForAgent(profile, messages, context, tools = []) {
   const { env, auth, deps, runId, conversationId, onEvent } = context;
+  const tokenBudget = context.tokenBudget || null;
+  const tokenBudgetRemaining = tokenBudget
+    ? Math.max(0, tokenBudget.remainingAtStart - tokenBudget.usedInRun)
+    : null;
+  const promptEstimate = Math.max(1, Math.ceil(new TextEncoder().encode(JSON.stringify(messages)).byteLength / 3.2));
+  if (tokenBudgetRemaining !== null && tokenBudgetRemaining <= promptEstimate) {
+    const message = "Your monthly token budget has been reached. Increase or clear the budget in Model settings before continuing this autonomous run.";
+    throw new deps.ApiError(429, message);
+  }
+  const maxOutputTokens = tokenBudgetRemaining === null
+    ? 2048
+    : Math.max(1, Math.min(2048, tokenBudgetRemaining - promptEstimate));
   const allProviders = context.providers || (context.providers = await loadAgentProviders(env, auth, deps));
   let candidates = eligibleProviderCandidates(allProviders, profile);
   let fallbackReason = null;
@@ -130,7 +187,7 @@ async function callModelForAgent(profile, messages, context, tools = []) {
           .map((message) => ({ role: message.role === "assistant" ? "assistant" : "user", content: String(message.content || "") }));
         body = {
           model: candidate.model_profiles[profile] || candidate.model_profiles.fast,
-          max_tokens: 4096,
+          max_tokens: maxOutputTokens,
           stream: true,
           system: systemMessage,
           messages: userMessages,
@@ -148,6 +205,7 @@ async function callModelForAgent(profile, messages, context, tools = []) {
           messages,
           stream: true,
           temperature: 0.2,
+          max_tokens: maxOutputTokens,
           ...(tools.length ? { tools, tool_choice: "auto" } : {})
         };
       }
