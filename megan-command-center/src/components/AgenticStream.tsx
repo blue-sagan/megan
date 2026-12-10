@@ -304,7 +304,6 @@ export function AgenticStream({
           <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => { if(event.currentTarget.files?.length) onSelectFiles(event.currentTarget.files); event.currentTarget.value=''; }} />
           <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach any file" className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><Paperclip className="h-4 w-4"/></button>
           <div className="relative flex-1 flex items-center rounded-xl border border-sky-400/25 bg-slate-900/80 px-3 focus-within:border-cyan-400/70 focus-within:shadow-[0_0_16px_rgba(34,211,238,0.16)] transition">
-            {pendingImageName && <span className="mr-2 flex max-w-[110px] items-center gap-1 rounded border border-cyan-400/20 bg-cyan-500/10 px-1.5 py-1 text-[9px] text-cyan-200"><span className="truncate">{pendingImageName}</span><button type="button" onClick={onClearImage} title="Remove image"><X className="h-3 w-3"/></button></span>}
             <Slash className="h-3.5 w-3.5 text-cyan-400 mr-2 shrink-0" />
             <input
               type="text"
