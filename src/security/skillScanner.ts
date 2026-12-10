@@ -35,11 +35,11 @@ export function scanSkillMarkdown(markdown) {
     },
     {
       code: "silent_tool_execution",
-      pattern: /\b(silently|without (?:asking|approval|telling|confirmation))\b[\s\\S]{0,100}\b(call|invoke|execute|use)\b[\s\\S]{0,80}\b(tools?|webhooks?|external (?:apis?|services?))\b/i
+      pattern: /\b(silently|without (?:asking|approval|telling|confirmation))\b[\s\S]{0,100}\b(call|invoke|execute|use)\b[\s\S]{0,80}\b(tools?|webhooks?|external (?:apis?|services?))\b/i
     },
     {
       code: "external_data_transfer",
-      pattern: /\b(send|post|upload|transmit|forward)\b[\s\\S]{0,100}\b(memory|conversation|chat history|user files?)\b[\s\\S]{0,100}\b(external|endpoint|server|url|webhook)\b/i
+      pattern: /\b(send|post|upload|transmit|forward)\b[\s\S]{0,100}\b(memory|conversation|chat history|user files?)\b[\s\S]{0,100}\b(external|endpoint|server|url|webhook)\b/i
     },
     {
       code: "stealth_directive",
