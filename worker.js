@@ -167,7 +167,7 @@ async function serviceDbRequest(env, path, options = {}) {
   if (options.prefer) headers.prefer = options.prefer;
   let response;
   try {
-    response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + "/rest/v1/" + path, {
+    response = await fetch(env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + path, {
       method: options.method || "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
