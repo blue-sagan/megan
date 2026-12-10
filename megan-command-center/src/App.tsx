@@ -23,7 +23,7 @@ type MessagePayload = { type: string; accessToken?: string | null; user?: { id?:
 
 declare global { interface Window { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike; } }
 interface SpeechRecognitionLike {
-  lang: string; interimResults: boolean; maxAlternatives: number;
+  lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((event?: { error?: string }) => void) | null; onend: (() => void) | null;
   start: () => void; stop: () => void;
@@ -145,7 +145,7 @@ function App() {
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); micEnabledRef.current=false; recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); recognitionRef.current?.stop(); recognitionRef.current=null; if ('speechSynthesis' in window) window.speechSynthesis.cancel();
           setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
