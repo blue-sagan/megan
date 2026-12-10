@@ -38,7 +38,9 @@ export function analyzeSkillMarkdown(markdown) {
     }
   }
 
-  return { status: flags.length ? "warning" : "safe", flags: [...new Set(flags)] };
+  const priority = ["instruction_override", "secret_exfiltration", "silent_tool_execution", "external_data_transfer", "stealth_directive"];
+  const uniqueFlags = [...new Set(flags)].sort((left, right) => priority.indexOf(left) - priority.indexOf(right));
+  return { status: uniqueFlags.length ? "warning" : "safe", flags: uniqueFlags };
 }
 
 export function validateSkillMarkdown(markdown) {
