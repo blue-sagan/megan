@@ -19,7 +19,6 @@ class JarvisAudioEngine {
   private activeObjectUrl: string | null = null;
   private generationDone = false;
   private activeText = "";
-  private activeVoice = DEFAULT_JARVIS_VOICE;
   private activeOnDone?: () => void;
   private statusListener?: (status: VoiceEngineStatus) => void;
   public muted = false;
@@ -221,7 +220,6 @@ class JarvisAudioEngine {
     this.activeRequestId += 1;
     const id = this.activeRequestId;
     this.activeText = content;
-    this.activeVoice = normalizeJarvisVoice(voice);
     this.activeOnDone = onDone;
     this.setStatus("loading");
 
@@ -230,7 +228,7 @@ class JarvisAudioEngine {
         type: "generate",
         id,
         text: content,
-        voice: this.activeVoice
+        voice: normalizeJarvisVoice(voice)
       });
     } catch {
       this.useBrowserFallback(id, "The local neural voice could not start.");
