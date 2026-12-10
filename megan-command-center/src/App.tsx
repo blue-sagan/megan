@@ -89,7 +89,7 @@ async function streamAgentRun(payload: {goal:string;conversation_id:string|null;
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split(/\\r?\\n\\r?\\n/);
+    const blocks = buffer.split(/\r?\n\r?\n/);
     buffer = blocks.pop() || "";
     for (const block of blocks) consume(block);
   }
