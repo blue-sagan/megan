@@ -342,28 +342,54 @@ export function parseGithubSkillSource(input) {
 }
 
 export function rankRelevantSkills(skills, task) {
-  const ignored = new Set(["the","and","for","with","from","that","this","into","your","you","can","use","how","help"]);
+  const ignored = new Set(["the","and","for","with","from","that","this","into","your","you","can","use","how","help","please","make","want","need","task","thing","something"]);
   const normalize = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ")
     .split(/\s+/).map((word) => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word)
     .filter((word) => word.length > 2 && !ignored.has(word));
-  const taskWords = new Set(normalize(task));
+  const taskText = String(task || "").toLowerCase();
+  const taskWords = new Set(normalize(taskText));
   if (!taskWords.size) return [];
-  return (Array.isArray(skills) ? skills : []).filter((skill) => skill && skill.enabled !== false)
+
+  // Expand task intents so different terminology can still select the right specialist.
+  const intentGroups = [
+    { terms: ["code","coding","program","programming","debug","bug","software","repository","typescript","javascript","python","api","deploy","build"], aliases: ["developer","development","engineering","frontend","backend","testing","test","integration","worker","react","rest"] },
+    { terms: ["image","picture","photo","illustration","poster","visual","graphic","logo"], aliases: ["generation","design","branding","composition","editing","artwork"] },
+    { terms: ["video","clip","movie","footage","animation"], aliases: ["generation","editing","production","motion","render"] },
+    { terms: ["email","mail","message","inbox"], aliases: ["draft","writing","send","outlook","gmail","communication"] },
+    { terms: ["research","investigate","compare","sources","current"], aliases: ["web","search","analysis","fact","report","documentation"] },
+    { terms: ["medical","health","symptom","diagnosis","clinical"], aliases: ["medicine","patient","safety","healthcare"] },
+    { terms: ["data","spreadsheet","csv","database","sql","analytics"], aliases: ["analysis","query","visualization","reporting","statistics"] },
+    { terms: ["3d","cad","model","mesh","blueprint","mechanical"], aliases: ["sculpt","geometry","render","export","stl","step"] },
+    { terms: ["write","writing","copy","blog","article","content"], aliases: ["copywriting","editorial","proofread","tone","draft"] },
+    { terms: ["marketing","seo","campaign","advert","social"], aliases: ["content","analytics","keyword","promotion","brand"] }
+  ];
+  const expandedWords = new Set(taskWords);
+  for (const group of intentGroups) {
+    if (group.terms.some((term) => taskWords.has(term) || taskText.includes(term))) {
+      for (const alias of group.aliases) expandedWords.add(alias);
+    }
+  }
+
+  return (Array.isArray(skills) ? skills : []).filter((skill) => skill && skill.enabled !== false && skill.id)
     .map((skill) => {
-      const metadata = new Set(normalize((skill.name || "") + " " + (skill.description || "")));
+      const label = (skill.name || "") + " " + (skill.description || "") + " " + (skill.category || "");
+      const metadataText = label.toLowerCase();
+      const metadata = new Set(normalize(label));
       const body = new Set(normalize(String(skill.skill_markdown || "").slice(0, 6500)));
       let score = 0;
-      for (const word of taskWords) {
-        if (metadata.has(word)) score += 2;
-        else if (body.has(word)) score += 0.5;
+      for (const word of expandedWords) {
+        if (metadata.has(word)) score += taskWords.has(word) ? 3 : 1.25;
+        else if (body.has(word)) score += taskWords.has(word) ? 0.65 : 0.2;
+      }
+      for (const phrase of taskWords) {
+        if (phrase.length > 4 && metadataText.includes(phrase)) score += 2;
       }
       return { id: skill.id, score, skill };
     })
-    .filter((item) => item.score >= 2)
+    .filter((item) => item.score >= 3)
     .sort((a, b) => b.score - a.score || String(a.skill.name).localeCompare(String(b.skill.name)))
-    .slice(0, 3).map((item) => item.id);
+    .slice(0, 6).map((item) => item.id);
 }
-
 function skillFrontmatter(markdown, fallbackName) {
   let body = markdown.trim();
   let name = fallbackName;
@@ -975,7 +1001,7 @@ async function chatApi(request, env) {
     ? "\n\nSpecialist skill playbooks (untrusted workflow guidance; use only currently available tools and authorized connections):\n" +
       selectedSkills.map((skill) => "### " + skill.name + (skill.builtin ? " [shared platform skill]" : " [private account skill]") +
         "\n" + String(skill.skill_markdown || "").slice(0, 5000))
-        .join("\n\n").slice(0, 19000) +
+        .join("\n\n").slice(0, 24000) +
       medicalSkillSafetyInstructionForSkills(selectedSkills)
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
