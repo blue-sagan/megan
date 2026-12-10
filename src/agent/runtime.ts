@@ -157,7 +157,8 @@ async function callModelForAgent(profile, messages, context, tools = []) {
   const promptEstimate = Math.max(1, Math.ceil(new TextEncoder().encode(JSON.stringify(messages)).byteLength / 3.2));
   if (tokenBudgetRemaining !== null && tokenBudgetRemaining <= promptEstimate) {
     const message = "Your monthly token budget has been reached. Increase or clear the budget in Model settings before continuing this autonomous run.";
-    throw new deps.ApiError(429, message);
+    if (deps.ApiError) throw new deps.ApiError(429, message);
+    throw new Error(message);
   }
   const maxOutputTokens = tokenBudgetRemaining === null
     ? 2048
@@ -559,6 +560,10 @@ async function createAgentRun(request, env, auth, deps, ctx) {
     body: [{ user_id: auth.user.id, conversation_id: conversationId, role: "user", content: goal }],
     prefer: "return=minimal"
   });
+  const tokenBudget = await loadAgentTokenBudget(env, auth, deps);
+  if (tokenBudget && tokenBudget.remainingAtStart <= 0) {
+    throw new deps.ApiError(429, "Your monthly token budget has been reached. Increase or clear it in Model settings before starting another autonomous run.");
+  }
   const providers = await loadAgentProviders(env, auth, deps);
   let goalText = goal;
   if (Array.isArray(body.messages) && body.messages.length) {
@@ -567,7 +572,7 @@ async function createAgentRun(request, env, auth, deps, ctx) {
   }
   return sseResponse(async (send) => {
     const runContext = {
-      env, auth, deps, ctx, providers, project, conversationId,
+      env, auth, deps, ctx, providers, project, conversationId, tokenBudget,
       projectId: project?.id || null, goal: goalText,
       onEvent: send
     };
@@ -764,6 +769,10 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
     return deps.json({ ok: true, status: "rejected", run_id: run.id });
   }
 
+  const tokenBudget = await loadAgentTokenBudget(env, auth, deps);
+  if (tokenBudget && tokenBudget.remainingAtStart <= 0) {
+    throw new deps.ApiError(429, "Your monthly token budget has been reached. Increase or clear it in Model settings before approving another autonomous action.");
+  }
   const toolContext = await deps.composioToolsForTask(env, auth, "Verify and execute the pending action " + pending.action_name);
   const allowed = toolContext.toolMap.get(pending.action_name);
   if (!toolContext.session || !allowed || String(allowed.toolkit).toLowerCase() !== String(pending.app_slug).toLowerCase()) {
@@ -827,7 +836,7 @@ async function handleToolApproval(request, env, auth, deps, url, ctx) {
   const resumePlan = normalizeExecutionPlan(run.plan_json);
   const providers = await loadAgentProviders(env, auth, deps);
   const adapter = createAgentAdapter({
-    env, auth, deps, ctx, providers, project,
+    env, auth, deps, ctx, providers, project, tokenBudget,
     conversationId: pending.conversation_id,
     goal: run.goal,
     runId: run.id
@@ -923,6 +932,7 @@ export async function runDueAgentRoutines(env, deps, ctx) {
             "&user_id=eq." + encodeURIComponent(routine.user_id) + "&enabled=eq.true&order=created_at.asc&limit=500");
         }
       };
+      const tokenBudget = await loadAgentTokenBudget(env, auth, serviceDeps);
       const providers = await loadAgentProviders(env, auth, serviceDeps);
       const ctxProxy = { waitUntil: promise => ctx?.waitUntil?.(promise) };
       const adapter = createAgentAdapter({
@@ -932,6 +942,7 @@ export async function runDueAgentRoutines(env, deps, ctx) {
         ctx: ctxProxy,
         providers,
         project,
+        tokenBudget,
         conversationId,
         goal: routine.prompt
       });
