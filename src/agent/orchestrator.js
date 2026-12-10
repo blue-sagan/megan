@@ -96,6 +96,8 @@ export async function runPlanActObserveVerify({
   persistStep = async () => {},
   emit = () => {},
   maxIterations = 8,
+  startIndex = 0,
+  alreadyCompleted = [],
   signal
 }) {
   if (typeof executeStep !== "function") throw new TypeError("An execution adapter is required.");
@@ -111,8 +113,9 @@ export async function runPlanActObserveVerify({
   await persistRun({ status: "running", plan_json: validated });
   emit({ type: "agent_plan", goal: runGoal, plan: validated });
 
-  const completed = [];
-  for (let index = 0; index < validated.steps.length; index += 1) {
+  const completed = Array.isArray(alreadyCompleted) ? alreadyCompleted.slice(0, 8) : [];
+  const firstIndex = Math.max(0, Math.min(validated.steps.length, Math.floor(Number(startIndex) || 0)));
+  for (let index = firstIndex; index < validated.steps.length; index += 1) {
     if (signal?.aborted) {
       await persistRun({ status: "cancelled", completed_steps: completed.length });
       return { status: "cancelled", steps: completed };
