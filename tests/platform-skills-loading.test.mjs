@@ -58,3 +58,28 @@ test("rejects failed, empty, and oversized remote skill content", async () => {
   assert.equal(empty, "");
   assert.equal(oversized, "");
 });
+
+
+test("loads a licensed provider skill from a master-branch repository", async () => {
+  const markdown = "---\\nname: heygen-video\\ndescription: Create presenter videos.\\n---\\n" + "x".repeat(44000);
+  const source_uri = "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md";
+  const result = await loadPlatformSkillContent({ source_uri }, async (url, init) => {
+    assert.equal(String(url), source_uri);
+    assert.equal(init.redirect, "error");
+    return new Response(markdown, { status: 200 });
+  });
+
+  assert.equal(result, markdown);
+});
+
+test("rejects unapproved branches and oversized provider skill files", async () => {
+  const wrongBranch = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/dev/heygen-video/SKILL.md"
+  }, async () => new Response("untrusted branch", { status: 200 }));
+  const oversized = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md"
+  }, async () => new Response("x".repeat(60001), { status: 200 }));
+
+  assert.equal(wrongBranch, "");
+  assert.equal(oversized, "");
+});
