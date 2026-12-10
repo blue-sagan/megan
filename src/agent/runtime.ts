@@ -1068,6 +1068,35 @@ export async function handleAgentApi(request, env, url, deps) {
   const auth = await deps.requireUser(request, env);
   if (url.pathname.startsWith("/api/projects")) return handleProjects(request, env, auth, deps, url);
   if (url.pathname.startsWith("/api/routines")) return handleRoutines(request, env, auth, deps, url);
+  const cancelMatch = url.pathname.match(/^\/api\/agent\/runs\/([0-9a-f-]{36})\/cancel$/i);
+  if (cancelMatch && request.method === "POST") {
+    const runId = cancelMatch[1];
+    if (!parseUuid(runId)) throw new deps.ApiError(400, "Agent run ID is invalid.");
+    const current = await deps.dbRequest(env, auth,
+      "agent_runs?select=id,status&id=eq." + encodeURIComponent(runId) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+    if (!Array.isArray(current) || !current[0]) throw new deps.ApiError(404, "Agent run not found in this account.");
+    if (!["planning","running","awaiting_approval"].includes(current[0].status)) {
+      throw new deps.ApiError(409, "This agent run is already terminal and cannot be cancelled.");
+    }
+    const changed = await deps.dbRequest(env, auth,
+      "agent_runs?id=eq." + encodeURIComponent(runId) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) +
+      "&status=in.(planning,running,awaiting_approval)&select=id", {
+        method: "PATCH",
+        body: { status: "cancelled", final_summary: "Cancelled by the user.", completed_at: new Date().toISOString() },
+        prefer: "return=representation"
+      });
+    if (!Array.isArray(changed) || !changed.length) throw new deps.ApiError(409, "The agent run changed state before cancellation could be recorded.");
+    await deps.dbRequest(env, auth,
+      "pending_tool_calls?run_id=eq." + encodeURIComponent(runId) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending", {
+        method: "PATCH",
+        body: { status: "rejected", decided_at: new Date().toISOString() },
+        prefer: "return=minimal"
+      });
+    return deps.json({ ok: true, status: "cancelled", run_id: runId });
+  }
   if (url.pathname === "/api/tools/pending" && request.method === "GET") {
     const rows = await deps.dbRequest(env, auth,
       "pending_tool_calls?select=id,run_id,conversation_id,app_slug,action_name,risk_summary,status,expires_at,created_at&user_id=eq." +
