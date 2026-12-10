@@ -23,7 +23,7 @@ type Skill = { id: string; name: string; description?: string; source_url?: stri
 type SkillPreview = {name:string;description:string;source_url:string;markdown:string;findings:string[];safe_to_import:boolean};
 type Thread = { id: string; title: string; updated_at: string; is_pinned?: boolean; folder_name?: string | null };
 type Memory = { id: string; content: string; category: string; importance: number; is_active?: boolean; created_at: string };
-type ConnectedApp = { id: string; alias: string; toolkit: string; status: string; policy?: 'ask'|'read_only_auto'|'full_auto' };
+type ConnectedApp = { id: string; alias: string; toolkit: string; status: string; policy?: 'ask_all'|'ask_write'|'auto' };
 type Toolkit = { slug: string; name: string; description?: string };
 type ProviderInput = { provider: string; display_name: string; protocol: string; base_url: string; api_key: string };
 type PendingChatFile = { id: string; file: File; previewDataUrl?: string };
@@ -228,7 +228,9 @@ function App() {
       api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
       api<{data:AgentProject[]}>('/api/projects'),
       api<{data:AgentRoutine[]}>('/api/routines'),
-      api<{data:VideoJob[]}>('/api/video/jobs')
+      api<{data:VideoJob[]}>('/api/video/jobs'),
+      api<{data:Array<{app_slug:string;policy_mode:'ask_all'|'ask_write'|'auto'}>}>('/api/app-action-policies'),
+      api<{data:Array<{id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}>}>('/api/tools/pending')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -244,7 +246,15 @@ function App() {
     if (results[5].status === 'fulfilled') setComposioConfigured(Boolean(results[5].value.configured));
     else setComposioConfigured(false);
     if (results[5].status === 'fulfilled' && results[5].value.configured) {
-      try { const linked = await api<{data:ConnectedApp[]}>('/api/composio/accounts'); if (requestRevision !== sessionRevisionRef.current) return; setApps(linked.data || []); } catch { if (requestRevision === sessionRevisionRef.current) setApps([]); }
+      try {
+        const [linked, policies] = await Promise.all([
+          api<{data:ConnectedApp[]}>('/api/composio/accounts'),
+          results[16].status === 'fulfilled' ? Promise.resolve(results[16].value) : api<{data:Array<{app_slug:string;policy_mode:'ask_all'|'ask_write'|'auto'}>}>('/api/app-action-policies')
+        ]);
+        if (requestRevision !== sessionRevisionRef.current) return;
+        const policyByApp = new Map((policies.data || []).map(item=>[item.app_slug.toLowerCase(),item.policy_mode]));
+        setApps((linked.data || []).map(item=>({...item,policy:policyByApp.get(item.toolkit.toLowerCase())||'ask_write'})));
+      } catch { if (requestRevision === sessionRevisionRef.current) setApps([]); }
     } else setApps([]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[6].status === 'fulfilled') setHealth(results[6].value); else setHealth({ok:false,services:{api:false}});
@@ -256,6 +266,11 @@ function App() {
     if (results[13].status === 'fulfilled') setProjects(results[13].value.data || []);
     if (results[14].status === 'fulfilled') setRoutines(results[14].value.data || []);
     if (results[15].status === 'fulfilled') setVideoJobs(results[15].value.data || []);
+    if (results[17].status === 'fulfilled') {
+      const pending = results[17].value.data?.[0];
+      setAgentApproval(pending ? {id:pending.id,app_slug:pending.app_slug,action_name:pending.action_name,risk_summary:pending.risk_summary,expires_at:pending.expires_at} : null);
+      if (pending) setAgentStatus('AWAITING YOUR APPROVAL');
+    }
     if (results[12].status === 'fulfilled') {
       const voice=results[12].value.data;
       setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
@@ -934,10 +949,9 @@ function App() {
     const result=await api<{redirect_url:string}>('/api/composio/connect',{method:'POST',body:JSON.stringify({toolkit_slug:slug,alias})});
     if(revision===sessionRevisionRef.current)window.parent.location.assign(result.redirect_url);
   },[]);
-  const saveAppPolicy = useCallback(async (toolkit:string,policy:'ask'|'read_only_auto'|'full_auto') => {
+  const saveAppPolicy = useCallback(async (toolkit:string,policy:'ask_all'|'ask_write'|'auto') => {
     const revision=sessionRevisionRef.current;
-    const policy_mode = policy === 'full_auto' ? 'auto' : 'ask_write';
-    await api('/api/app-action-policies',{method:'PUT',body:JSON.stringify({app_slug:toolkit.toLowerCase(),policy_mode})});
+    await api('/api/app-action-policies',{method:'PUT',body:JSON.stringify({app_slug:toolkit.toLowerCase(),policy_mode:policy})});
     if(revision===sessionRevisionRef.current)setApps(previous=>previous.map(item=>item.toolkit.toLowerCase()===toolkit.toLowerCase()?{...item,policy}:item));
   },[]);
   const previewSkill = useCallback(async (repo:string,path:string,branch:string) => {
