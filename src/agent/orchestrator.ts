@@ -218,15 +218,41 @@ export async function runAgent(options = {}) {
         }
         if (typeof adapter.executeTool !== "function") throw new Error("Connected-app tool execution is not configured.");
         let toolResult = await adapter.executeTool(tool, { runId, userId, conversationId, project });
-        if (toolResult?.error || toolResult?.content === "" || toolResult?.output === "") {
+        if (toolResult?.error || toolResult?.content === "" || toolResult?.output === "" ||
+          (toolResult?.content === undefined && toolResult?.output === undefined)) {
           if (typeof adapter.reflect === "function") {
             const repaired = await adapter.reflect(step, toolResult, { runId, userId, project, stepIndex: index, failedToolCall: tool });
             if (repaired?.toolCall) {
-              toolResult = await adapter.executeTool(repaired.toolCall, { runId, userId, conversationId, project, reflectionAttempt: 1 });
+              const retryTool = repaired.toolCall;
+              const sameApprovedAction = String(retryTool.app_slug || "").toLowerCase() === String(tool.app_slug || "").toLowerCase() &&
+                String(retryTool.action_name || "") === String(tool.action_name || "");
+              if (sameApprovedAction) {
+                toolResult = await adapter.executeTool(retryTool, { runId, userId, conversationId, project, reflectionAttempt: 1 });
+              } else {
+                toolResult = { error: "Reflection proposed a different connected-app action. It was not executed and requires a fresh approval." };
+              }
+            } else if (repaired && typeof repaired === "object") {
+              const repairedStep = { ...step, ...repaired, assignedProfile: PROFILES.has(repaired.assignedProfile) ? repaired.assignedProfile : step.assignedProfile };
+              const retry = await adapter.executeStep(repairedStep, {
+                runId, userId, conversationId, project, projectId, stepIndex: index,
+                profile: repairedStep.assignedProfile, iteration: index + 1, maxIterations: MAX_AGENT_STEPS,
+                reflectionAttempt: 1, repaired: true
+              });
+              if (retry?.toolCall) {
+                toolResult = { error: "Reflection proposed a new tool action. It was not executed and requires a fresh approval." };
+              } else if (retry?.error || (retry?.content === undefined && retry?.output === undefined)) {
+                toolResult = { error: String(retry?.error || "The repaired step returned no usable result.") };
+              } else {
+                toolResult = { content: retry.content ?? retry.output, reflected: true };
+              }
             }
           }
         }
-        outcome = { content: toolResult?.content ?? toolResult?.output ?? toolResult, toolResult: safeTelemetry(toolResult) };
+        if (toolResult?.error) {
+          outcome = { error: String(toolResult.error), toolResult: safeTelemetry(toolResult) };
+        } else {
+          outcome = { content: toolResult?.content ?? toolResult?.output ?? toolResult, toolResult: safeTelemetry(toolResult) };
+        }
       }
 
       if (outcome?.error || (!outcome?.toolCall && outcome?.content === undefined && outcome?.output === undefined)) {
