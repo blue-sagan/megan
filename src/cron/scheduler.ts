@@ -33,16 +33,22 @@ function cronParts(expression) {
   };
 }
 
+const FORMATTERS = new Map();
+
 function zonedParts(date, timeZone) {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    minute: "numeric",
-    hour: "numeric",
-    day: "numeric",
-    month: "numeric",
-    weekday: "short",
-    hourCycle: "h23"
-  });
+  let formatter = FORMATTERS.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      minute: "numeric",
+      hour: "numeric",
+      day: "numeric",
+      month: "numeric",
+      weekday: "short",
+      hourCycle: "h23"
+    });
+    FORMATTERS.set(timeZone, formatter);
+  }
   const parts = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
   const weekdays = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
   return {
@@ -57,8 +63,18 @@ function zonedParts(date, timeZone) {
 function matchesCron(parts, date, timeZone) {
   const local = zonedParts(date, timeZone);
   const weekdayMatch = parts.weekday.has(local.weekday) || (local.weekday === 0 && parts.weekday.has(7));
+  const dayOfMonthMatch = parts.day.has(local.day);
+  const dayOfWeekIsWildcard = parts.weekday.size >= 7;
+  const dayOfMonthIsWildcard = parts.day.size >= 31;
+  const calendarDayMatch = dayOfMonthIsWildcard && dayOfWeekIsWildcard
+    ? true
+    : dayOfMonthIsWildcard
+      ? weekdayMatch
+      : dayOfWeekIsWildcard
+        ? dayOfMonthMatch
+        : dayOfMonthMatch || weekdayMatch;
   return parts.minute.has(local.minute) && parts.hour.has(local.hour) &&
-    parts.day.has(local.day) && parts.month.has(local.month) && weekdayMatch;
+    parts.month.has(local.month) && calendarDayMatch;
 }
 
 export function getNextCronOccurrence(expression, timeZone = "UTC", after = new Date()) {
