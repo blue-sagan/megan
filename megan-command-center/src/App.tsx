@@ -157,7 +157,8 @@ function App() {
   const [activeProjectId, setActiveProjectId] = useState<string|null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
-  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);\n  const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
+  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);
+  const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
