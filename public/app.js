@@ -404,7 +404,7 @@ $("videoForm").addEventListener("submit", async (event) => {
     let completed = false;
     for (let attempt = 0; attempt < 180; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 5000));
-      const status = await api("/api/video/tasks/" + encodeURIComponent(task.task_id));
+      const status = await api("/api/video/tasks/" + encodeURIComponent(task.task_id) + "?model=" + encodeURIComponent($("videoModel").value));
       if (status.task_status === "SUCCEED" && status.video_url) {
         const videoUrl = new URL(status.video_url);
         if (videoUrl.protocol !== "https:") throw new Error("The provider returned an unsafe video URL.");
