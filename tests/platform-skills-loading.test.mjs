@@ -130,3 +130,34 @@ test("does not follow local references outside the skill directory", async () =>
   });
   assert.equal(referencesRequested, 0);
 });
+
+import { rankRelevantSkills } from "../worker.js";
+
+test("selects all strongly relevant specialist skills instead of stopping at three", () => {
+  const skills = [
+    { id: "a", name: "React frontend", description: "Build accessible React interfaces", enabled: true },
+    { id: "b", name: "TypeScript engineering", description: "Code, debug and test TypeScript applications", enabled: true },
+    { id: "c", name: "Cloudflare deployment", description: "Deploy Workers and configure production routes", enabled: true },
+    { id: "d", name: "API integration", description: "Design and connect REST APIs", enabled: true },
+    { id: "e", name: "UI testing", description: "Browser testing and accessibility audits", enabled: true },
+    { id: "f", name: "Medical diagnosis", description: "Clinical diagnosis and treatment", enabled: true },
+    { id: "g", name: "Video production", description: "Generate and edit videos", enabled: true }
+  ];
+  const selected = rankRelevantSkills(skills, "Build and debug a TypeScript React app, integrate REST APIs, test the browser UI, and deploy it on Cloudflare Workers.");
+  assert.deepEqual(new Set(selected), new Set(["a", "b", "c", "d", "e"]));
+  assert.equal(selected.length, 5);
+});
+
+test("matches task intent synonyms while excluding unrelated enabled skills", () => {
+  const skills = [
+    { id: "image", name: "Image generation", description: "Create illustrations and edit photos", enabled: true },
+    { id: "design", name: "Graphic design", description: "Visual assets, branding and image composition", enabled: true },
+    { id: "email", name: "Email writing", description: "Draft and send business emails", enabled: true },
+    { id: "video", name: "Video editing", description: "Cut and produce video clips", enabled: true }
+  ];
+  const selected = rankRelevantSkills(skills, "Make a picture for my poster and create a matching visual.");
+  assert.ok(selected.includes("image"));
+  assert.ok(selected.includes("design"));
+  assert.ok(!selected.includes("email"));
+  assert.ok(!selected.includes("video"));
+});
