@@ -86,7 +86,7 @@ test("GitHub skill import rejects oversized or unavailable files without storing
   globalThis.fetch = async (input) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
-    if (url.hostname === "raw.githubusercontent.com") return new Response("x".repeat(30001), { status: 200 });
+    if (url.hostname === "raw.githubusercontent.com") return new Response("x".repeat(65537), { status: 200 });
     if (url.pathname === "/rest/v1/megan_skills") writes++;
     throw new Error("Unexpected fetch: " + url.toString());
   };
@@ -101,7 +101,7 @@ test("GitHub skill import rejects oversized or unavailable files without storing
     }), env);
     const data = await response.json();
     assert.equal(response.status, 413);
-    assert.match(data.error, /30 KB/);
+    assert.match(data.error, /64 KB/);
     assert.equal(writes, 0);
   } finally {
     globalThis.fetch = originalFetch;
