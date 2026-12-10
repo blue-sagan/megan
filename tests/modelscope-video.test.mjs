@@ -13,6 +13,7 @@ test("ModelScope video generation submits an authenticated async task", async ()
   const originalFetch = globalThis.fetch;
   const encrypted = await encryptSecret("modelscope-secret", env);
   const calls = [];
+  let savedJob = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     calls.push({ url, init });
@@ -20,6 +21,17 @@ test("ModelScope video generation submits an authenticated async task", async ()
     if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
       provider: "modelscope", display_name: "ModelScope", encrypted_secret: encrypted, enabled: true
     }]), { status: 200 });
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "POST") {
+      const row = JSON.parse(init.body);
+      savedJob = { id: "job-modelscope-123", ...row };
+      return new Response(JSON.stringify([{ id: savedJob.id }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && (!init.method || init.method === "GET")) {
+      return new Response(JSON.stringify(savedJob ? [savedJob] : []), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "PATCH") {
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/v1/videos/generations") {
       assert.equal(new Headers(init.headers).get("authorization"), "Bearer modelscope-secret");
       const body = JSON.parse(init.body);
@@ -53,6 +65,7 @@ test("ModelScope video task status is polled with the required task-type header"
     if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
       provider: "modelscope", display_name: "ModelScope", encrypted_secret: encrypted, enabled: true
     }]), { status: 200 });
+    if (url.pathname === "/rest/v1/video_jobs") return new Response("[]", { status: 200 });
     if (url.pathname === "/v1/tasks/task-123") {
       assert.equal(new Headers(init.headers).get("x-modelscope-task-type"), "video_generation");
       return new Response(JSON.stringify({ task_status: "SUCCEED", outputs: { url: "https://cdn.example.com/video.mp4" } }), { status: 200 });
