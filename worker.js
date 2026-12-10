@@ -1938,6 +1938,11 @@ async function voiceApi(request, env, url) {
   throw new ApiError(404, "Voice route not found.");
 }
 
+function safeHostname(value) {
+  try { return new URL(String(value || "")).hostname.toLowerCase(); }
+  catch { return ""; }
+}
+
 async function videoGenerationApi(request, env, url) {
   const auth = await requireUser(request, env);
 
