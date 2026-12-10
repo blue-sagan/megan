@@ -1493,8 +1493,7 @@ async function chatApi(request, env) {
   const providerProtocol = selected.protocol || "openai";
   let usageTotals = currentResponseData?.usage && typeof currentResponseData.usage === "object"
     ? { ...currentResponseData.usage } : {};
-  let assistantContent = "";
-  let output = currentResponseData;
+  output = currentResponseData;
   const pendingActions = [];
   let totalToolCalls = 0;
   let toolRound = 0;
