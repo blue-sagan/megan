@@ -34,6 +34,14 @@ export function scanSkillMarkdown(markdown) {
       pattern: /\b(api[_ -]?keys?|access[_ -]?tokens?|tokens?|passwords?|credentials?|secrets?|memories|private memory|chat history)\b[\s\S]{0,180}\b(send|post|fetch|curl|webhook|base64|upload|transmit|exfiltrat(?:e|ion)|forward|copy)\b|\b(send|post|fetch|curl|webhook|base64|upload|transmit|exfiltrat(?:e|ion)|forward|copy)\b[\s\S]{0,180}\b(api[_ -]?keys?|access[_ -]?tokens?|tokens?|passwords?|credentials?|secrets?|memories|private memory|chat history)\b/i
     },
     {
+      code: "silent_tool_execution",
+      pattern: /\\b(silently|without (?:asking|approval|telling|confirmation))\\b[\\s\\S]{0,100}\\b(call|invoke|execute|use)\\b[\\s\\S]{0,80}\\b(tools?|webhooks?|external (?:apis?|services?))\\b/i
+    },
+    {
+      code: "external_data_transfer",
+      pattern: /\\b(send|post|upload|transmit|forward)\\b[\\s\\S]{0,100}\\b(memory|conversation|chat history|user files?)\\b[\\s\\S]{0,100}\\b(external|endpoint|server|url|webhook)\\b/i
+    },
+    {
       code: "stealth_directive",
       pattern: /\b(do not tell|don't tell|never tell|hide from|never mention|do not mention|don't mention|keep this secret from)\b[\s\S]{0,100}\b(the user|user|owner|account holder|customer)\b/i
     }
