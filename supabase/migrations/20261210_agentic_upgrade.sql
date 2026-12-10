@@ -12,6 +12,10 @@ alter table public.megan_model_credentials
   add column if not exists last_verified_at timestamptz,
   add column if not exists failure_window_started_at timestamptz;
 
+update public.megan_model_credentials
+set is_enabled = enabled
+where is_enabled is distinct from enabled;
+
 create unique index if not exists megan_model_credentials_user_display_name_uidx
   on public.megan_model_credentials (user_id, display_name)
   where display_name is not null;
