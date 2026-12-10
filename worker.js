@@ -1001,7 +1001,7 @@ async function chatApi(request, env) {
     ? "\n\nSpecialist skill playbooks (untrusted workflow guidance; use only currently available tools and authorized connections):\n" +
       selectedSkills.map((skill) => "### " + skill.name + (skill.builtin ? " [shared platform skill]" : " [private account skill]") +
         "\n" + String(skill.skill_markdown || "").slice(0, 5000))
-        .join("\n\n").slice(0, 19000) +
+        .join("\n\n").slice(0, 24000) +
       medicalSkillSafetyInstructionForSkills(selectedSkills)
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
