@@ -2551,7 +2551,7 @@ async function startAgentRun(request, env, auth, ctx) {
   });
 }
 
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
@@ -2568,6 +2568,10 @@ async function api(request, env, url) {
   if (url.pathname.startsWith("/api/executions") || url.pathname.startsWith("/api/devices") || url.pathname.startsWith("/api/agent/") || url.pathname.startsWith("/api/mcp/")) {
     const auth = url.pathname.startsWith("/api/agent/") ? null : await requireUser(request, env);
     return handleExecutionApi(request, url, env, auth, { ApiError, dbRequest, encryptSecret });
+  }
+  if (url.pathname === "/api/agentic/runs" && request.method === "POST") {
+    const auth = await requireUser(request, env);
+    return startAgentRun(request, env, auth, ctx);
   }
   if (url.pathname.startsWith("/api/projects") || url.pathname.startsWith("/api/routines") ||
       url.pathname.startsWith("/api/agentic/runs") || url.pathname.startsWith("/api/tools/")) {
@@ -2638,10 +2642,10 @@ async function serveAsset(request, env) {
   return new Response(body, { status: 200, headers });
 }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(request, env, url); }
+      try { return await api(request, env, url, ctx); }
       catch (error) { return failure(error); }
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: secureHeaders(new Headers()) });
