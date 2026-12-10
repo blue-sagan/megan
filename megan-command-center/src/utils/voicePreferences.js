@@ -57,3 +57,27 @@ export function writeMicrophonePreference(userId, enabled, storage) {
     // Keep the in-memory setting even if browser storage is unavailable.
   }
 }
+
+const JARVIS_VOICE_STORAGE_PREFIX = "megan.voice.profile.";
+
+export function readJarvisVoicePreference(userId, storage) {
+  const target = resolveStorage(storage);
+  if (!target || !String(userId || "").trim()) return "bm_george";
+  try {
+    const value = target.getItem(JARVIS_VOICE_STORAGE_PREFIX + String(userId).trim());
+    return ["bm_george", "bm_fable", "bm_daniel", "bm_lewis"].includes(value) ? value : "bm_george";
+  } catch {
+    return "bm_george";
+  }
+}
+
+export function writeJarvisVoicePreference(userId, voice, storage) {
+  const target = resolveStorage(storage);
+  if (!target || !String(userId || "").trim()) return;
+  const value = ["bm_george", "bm_fable", "bm_daniel", "bm_lewis"].includes(String(voice || "")) ? String(voice) : "bm_george";
+  try {
+    target.setItem(JARVIS_VOICE_STORAGE_PREFIX + String(userId).trim(), value);
+  } catch {
+    // Keep the in-memory profile even if browser storage is unavailable.
+  }
+}

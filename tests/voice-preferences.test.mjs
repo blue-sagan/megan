@@ -47,3 +47,14 @@ test("missing or unavailable browser storage never turns default TTS off", () =>
   assert.equal(readVoiceReplyPreference("user-a", brokenStorage), true);
   assert.doesNotThrow(() => writeVoiceReplyPreference("user-a", false, brokenStorage));
 });
+
+test("neural voice profile defaults to George and is isolated per signed-in user", async () => {
+  const { readJarvisVoicePreference, writeJarvisVoicePreference } = await import("../megan-command-center/src/utils/voicePreferences.js");
+  const storage = createStorage();
+  assert.equal(readJarvisVoicePreference("user-a", storage), "bm_george");
+  writeJarvisVoicePreference("user-a", "bm_fable", storage);
+  assert.equal(readJarvisVoicePreference("user-a", storage), "bm_fable");
+  assert.equal(readJarvisVoicePreference("user-b", storage), "bm_george");
+  writeJarvisVoicePreference("user-b", "am_onyx", storage);
+  assert.equal(readJarvisVoicePreference("user-b", storage), "bm_george");
+});
