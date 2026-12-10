@@ -383,6 +383,12 @@ $("providerForm").addEventListener("submit", async (event) => {
     setStatus("providerStatus", error.message, true);
   } finally { button.disabled = false; }
 });
+$("videoModel").addEventListener("change", () => {
+  const flash = $("videoModel").value === "agnes-video-2.5-flash";
+  [...$("videoSize").options].forEach((option) => { option.disabled = flash && option.value !== "720P"; });
+  if (flash) $("videoSize").value = "720P";
+});
+$("videoModel").dispatchEvent(new Event("change"));
 $("videoForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("generateVideo");
