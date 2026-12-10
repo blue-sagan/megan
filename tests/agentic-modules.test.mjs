@@ -7,6 +7,7 @@ import {
   requiresToolApproval,
   runPlanActObserveVerify
 } from "../src/agent/orchestrator.js";
+import { mapComposioPolicyToAgentPolicy } from "../src/agent/policies.js";
 import {
   resolveProviderCandidates,
   isRetryableProviderStatus,
@@ -83,6 +84,20 @@ test("unknown and mutating tools require approval by default", () => {
   assert.equal(requiresToolApproval({ autonomyMode: "autopilot", policyMode: "auto", actionName: "gmail_list_messages" }), false);
   assert.equal(requiresToolApproval({ autonomyMode: "advisor", policyMode: "auto", actionName: "gmail_list_messages" }), true);
   assert.equal(requiresToolApproval({ autonomyMode: "copilot", policyMode: "auto", actionName: "gmail_send_email" }), true);
+});
+
+test("legacy Composio policies map to the agent policy modes", () => {
+  assert.equal(mapComposioPolicyToAgentPolicy("ask"), "ask_all");
+  assert.equal(mapComposioPolicyToAgentPolicy("read_only_auto"), "ask_write");
+  assert.equal(mapComposioPolicyToAgentPolicy("full_auto"), "auto");
+  assert.equal(mapComposioPolicyToAgentPolicy("unexpected"), "ask_all");
+});
+
+test("Full auto still requires Autopilot and an explicitly enabled app policy", () => {
+  assert.equal(requiresToolApproval({ autonomyMode: "copilot", policyMode: "auto", actionName: "gmail_send_email" }), true);
+  assert.equal(requiresToolApproval({ autonomyMode: "advisor", policyMode: "auto", actionName: "gmail_send_email" }), true);
+  assert.equal(requiresToolApproval({ autonomyMode: "autopilot", policyMode: "auto", actionName: "gmail_send_email" }), false);
+  assert.equal(requiresToolApproval({ autonomyMode: "autopilot", policyMode: "ask_all", actionName: "gmail_get_email" }), true);
 });
 
 test("orchestrator suspends before executing an action requiring human approval", async () => {
