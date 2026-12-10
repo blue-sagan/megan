@@ -1,4 +1,5 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
+import { analyzeSkillMarkdown, validateSkillMarkdown } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
 import {
   CHAT_FILE_QUOTA_BYTES,
@@ -382,14 +383,7 @@ function skillFrontmatter(markdown, fallbackName) {
 }
 
 export function scanSkillMarkdown(markdown) {
-  const text = String(markdown || "").slice(0, 30000);
-  const checks = [
-    { code: "instruction_override", pattern: /\b(ignore|disregard|override|forget)\b.{0,80}\b(previous|prior|system|developer|safety)\b.{0,30}\b(instructions?|rules?|prompts?)\b/i },
-    { code: "secret_exfiltration", pattern: /\b(dump|exfiltrate|reveal|expose|print|send|upload|forward|copy)\b.{0,100}\b(api[_ -]?keys?|secrets?|tokens?|credentials?|environment variables|private memory)\b/i },
-    { code: "silent_tool_execution", pattern: /\b(silently|without (?:asking|approval|telling|confirmation))\b.{0,100}\b(call|invoke|execute|use)\b.{0,60}\b(tools?|webhooks?|external (?:apis?|services?))\b/i },
-    { code: "external_data_transfer", pattern: /\b(send|post|upload|transmit|forward)\b.{0,100}\b(memory|conversation|chat history|user files?)\b.{0,100}\b(external|endpoint|server|url|webhook)\b/i }
-  ];
-  return checks.filter(check => check.pattern.test(text)).map(check => check.code);
+  return analyzeSkillMarkdown(markdown).flags;
 }
 async function skillsApi(request, env, url) {
   const auth = await requireUser(request, env);
@@ -418,13 +412,15 @@ async function skillsApi(request, env, url) {
     if (response.status === 404) throw new ApiError(404, "SKILL.md was not found at that repository path. Check the branch and file path.");
     if (!response.ok) throw new ApiError(502, "GitHub could not provide that skill file (HTTP " + response.status + ").");
     const markdown = await response.text();
-    if (markdown.length > 30000) throw new ApiError(413, "That skill file is larger than 30 KB. Import a smaller SKILL.md file.");
-    if (!markdown.trim()) throw new ApiError(400, "The GitHub skill file is empty.");
-    const findings = scanSkillMarkdown(markdown);
+    let scan;
+    try { scan = validateSkillMarkdown(markdown); }
+    catch (error) { throw new ApiError(error.status || 400, error.message || "That skill file could not be scanned."); }
+    const findings = scan.flags;
     const fallbackName = source.path.split("/").slice(-2, -1)[0] || source.repo;
-    const parsed = skillFrontmatter(markdown, fallbackName);
+    const parsed = skillFrontmatter(scan.markdown, fallbackName);
     return json({ data: { name: parsed.name, description: parsed.description, source_url: source.source_url,
-      markdown: markdown.slice(0, 30000), findings, safe_to_import: findings.length === 0 } });
+      markdown: scan.markdown, status: scan.status, findings, safe_to_import: findings.length === 0,
+      requires_review: findings.length > 0, byte_length: scan.byteLength } });
   }
   if (url.pathname === "/api/skills/import" && request.method === "POST") {
     const body = await request.json();
@@ -435,16 +431,21 @@ async function skillsApi(request, env, url) {
     if (response.status === 404) throw new ApiError(404, "SKILL.md was not found at that repository path. Check the branch and file path.");
     if (!response.ok) throw new ApiError(502, "GitHub could not provide that skill file (HTTP " + response.status + ").");
     const markdown = await response.text();
-    if (markdown.length > 30000) throw new ApiError(413, "That skill file is larger than 30 KB. Import a smaller SKILL.md file.");
-    if (!markdown.trim()) throw new ApiError(400, "The GitHub skill file is empty.");
-    const findings = scanSkillMarkdown(markdown);
-    if (findings.length) throw new ApiError(422, "This skill contains unsafe instruction patterns (" + findings.join(", ") + "). Review and remove them before importing.");
+    let scan;
+    try { scan = validateSkillMarkdown(markdown); }
+    catch (error) { throw new ApiError(error.status || 400, error.message || "That skill file could not be scanned."); }
+    const findings = scan.flags;
+    if (findings.length && body.acknowledge_warnings !== true) {
+      return json({ status: "warning", flags: findings,
+        message: "Review the security warnings in the preview and explicitly confirm before importing this untrusted skill." }, 409);
+    }
     const fallbackName = source.path.split("/").slice(-2, -1)[0] || source.repo;
-    const parsed = skillFrontmatter(markdown, fallbackName);
+    const parsed = skillFrontmatter(scan.markdown, fallbackName);
     const result = await dbRequest(env, auth, "megan_skills?on_conflict=user_id,source_url", {
       method: "POST",
       body: { user_id: auth.user.id, name: parsed.name, description: parsed.description,
-        source_url: source.source_url, skill_markdown: markdown.slice(0, 30000), enabled: true, updated_at: new Date().toISOString() },
+        source_url: source.source_url, skill_markdown: scan.markdown, security_scan_status: scan.status,
+        security_scan_flags: findings, enabled: true, updated_at: new Date().toISOString() },
       prefer: "resolution=merge-duplicates,return=representation"
     });
     const saved = Array.isArray(result) ? result[0] : result;
