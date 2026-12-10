@@ -418,6 +418,7 @@ function App() {
           messages: nextHistory,
           conversation_id: conversationId,
           model: selectedModel,
+          project_id: activeProjectId,
           file_ids: uploaded.map(file => file.id)
         })
       });
@@ -824,7 +825,7 @@ function App() {
         const prior=readOfflineSnapshot(accountId).conversations[conversationId]||[];
         const contextMessages=prior.filter(message=>message.sender==='USER'||message.sender==='MEGAN').map(message=>({role:message.sender==='USER'?'user':'assistant',content:String(message.content||''),is_pinned:Boolean((message as any).isPinned)})).slice(-38);
         contextMessages.push({role:'user',content:item.text,is_pinned:false});
-        const result=await api<any>('/api/chat',{method:'POST',body:JSON.stringify({messages:contextMessages,conversation_id:conversationId,model:selectedModel})});
+        const result=await api<any>('/api/chat',{method:'POST',body:JSON.stringify({messages:contextMessages,conversation_id:conversationId,model:selectedModel,project_id:activeProjectId})});
         const reply=String(result.choices?.[0]?.message?.content||'I could not produce a response.');
         const assistant:ChatMessage={id:'assistant-offline-'+item.id,sender:'MEGAN',timestamp:nowTime(),content:reply,routing:result.routed?(result.fallback_from?`Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`:`${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`):undefined,appliedSkills:Array.isArray(result.applied_skills)?result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean):[],
           appliedMemories:Array.isArray(result.applied_memories)?result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})):[],
