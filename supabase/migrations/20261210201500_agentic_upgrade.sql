@@ -68,6 +68,9 @@ begin
     return old;
   end if;
 
+  -- A service-side owner/provider change must not leave stale metadata visible to the previous tenant.
+  delete from public.provider_keys where credential_id = new.id;
+
   insert into public.provider_keys (
     user_id, credential_id, provider, key_hint, display_name, priority_order,
     is_enabled, last_verified_at, last_used_at, failure_count, cooldown_until,
