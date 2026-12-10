@@ -207,7 +207,7 @@ export function validateRoutinePayload(input, partial = false, now = new Date())
     output.prompt = boundedString(input.prompt, "Routine prompt", 8000, true);
   }
   if (!partial || Object.prototype.hasOwnProperty.call(input, "project_id")) {
-    const id = input.project_id === null || input.project_id === "" ? null : String(input.project_id);
+    const id = input.project_id === null || input.project_id === undefined || input.project_id === "" ? null : String(input.project_id);
     if (id && !UUID_RE.test(id)) throw new Error("Choose a valid project for this routine.");
     output.project_id = id;
   }
