@@ -33,18 +33,16 @@ function safeMemoryCandidate(item) {
 
 function sseResponse(run, request) {
   const encoder = new TextEncoder();
-  let controllerRef;
   let finished = false;
   const stream = new ReadableStream({
     start(controller) {
-      controllerRef = controller;
       const send = (event) => {
         if (finished) return;
         try { controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n")); }
         catch { finished = true; }
       };
       send({ type: "agent_connected" });
-      Promise.resolve().then(run).then((result) => {
+      Promise.resolve().then(() => run(send)).then((result) => {
         send({ type: "agent_result", ...result });
       }).catch((error) => {
         send({ type: "agent_error", message: String(error?.message || "Megan could not complete this agent run.").slice(0, 1800) });
@@ -57,7 +55,6 @@ function sseResponse(run, request) {
     },
     cancel() {
       finished = true;
-      controllerRef = null;
     }
   });
   return new Response(stream, {
@@ -307,7 +304,6 @@ function createAgentAdapter(context) {
     updateStep: async (id, patch) => {
       await deps.dbRequest(env, auth,
         "agent_steps?id=eq." + encodeURIComponent(id) +
-        "&run_id=eq." + encodeURIComponent(initialRunId || context.runId || "") +
         "&user_id=eq." + encodeURIComponent(auth.user.id), {
           method: "PATCH",
           body: patch,
@@ -367,13 +363,17 @@ function createAgentAdapter(context) {
       if (!currentContext.session || !allowed || String(allowed.toolkit).toLowerCase() !== String(tool.app_slug).toLowerCase()) {
         return { error: "The connected-app tool or active account could not be revalidated." };
       }
-      const executed = await deps.composioRequest(env, "POST",
-        "/tool_router/session/" + encodeURIComponent(currentContext.session.session_id) + "/execute", {
-          tool_slug: tool.action_name,
-          arguments: tool.arguments || {}
-        });
-      if (executed?.error) return { error: "The connected-app provider reported an error." };
-      return { content: deps.safeComposioOutput(executed?.data ?? executed) };
+      try {
+        const executed = await deps.composioRequest(env, "POST",
+          "/tool_router/session/" + encodeURIComponent(currentContext.session.session_id) + "/execute", {
+            tool_slug: tool.action_name,
+            arguments: tool.arguments || {}
+          });
+        if (executed?.error) return { error: "The connected-app provider reported an error." };
+        return { content: deps.safeComposioOutput(executed?.data ?? executed) };
+      } catch (error) {
+        return { error: String(error?.message || "Connected-app execution failed.").slice(0, 1200) };
+      }
     },
     reflect: async (step, failedResult, reflectContext) => {
       const response = await callModelForAgent("reasoning", [
@@ -443,14 +443,13 @@ async function createAgentRun(request, env, auth, deps, ctx) {
     const selected = body.messages.filter(item => item && (item.role === "user" || item.role === "assistant")).slice(-8);
     goalText = selected.map(item => item.role + ": " + toText(item.content)).join("\n").slice(0, 12000) || goal;
   }
-  return sseResponse(async () => {
+  return sseResponse(async (send) => {
     const runContext = {
       env, auth, deps, ctx, providers, project, conversationId: body.conversation_id || null,
       projectId: project?.id || null, goal: goalText,
-      onEvent: (event) => ctx?.waitUntil ? deps.safeEmit?.(event) : undefined
+      onEvent: send
     };
-    const adapter = createAgentAdapter({ ...runContext, onEvent: null });
-    const streamedEvents = [];
+    const adapter = createAgentAdapter(runContext);
     const result = await runAgent({
       goal: goalText,
       userId: auth.user.id,
@@ -458,10 +457,7 @@ async function createAgentRun(request, env, auth, deps, ctx) {
       project,
       projectId: project?.id || null,
       adapter,
-      onEvent: event => {
-        streamedEvents.push(event);
-        deps.pushSseEvent?.(event);
-      }
+      onEvent: send
     });
     if (result.status === "completed") {
       const memoryCount = await extractAndSaveMemories(env, auth, deps, { id: result.runId }, goalText, result.summary, adapter);
