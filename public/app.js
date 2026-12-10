@@ -997,7 +997,7 @@ async function loadConnectedApps() {
     }
     result.data.forEach((account) => {
       const row = document.createElement("div");
-      row.className = "provider-row";
+      row.className = "provider-row composio-account-row";
       const info = document.createElement("div");
       const name = document.createElement("strong");
       name.textContent = (account.alias || account.toolkit) + " · " + account.toolkit;
