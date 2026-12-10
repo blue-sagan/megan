@@ -2030,11 +2030,28 @@ async function voiceApi(request, env, url) {
 
 async function videoGenerationApi(request, env, url) {
   const auth = await requireUser(request, env);
-  const providers = await listProviderRows(env, auth, true);
+  if (url.pathname === "/api/video/jobs" && request.method === "GET") {
+    const rows = await dbRequest(env, auth,
+      "video_jobs?select=id,provider,model_id,prompt,duration_sec,resolution,external_job_id,status,video_url,thumbnail_url,created_at,updated_at" +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&order=created_at.desc&limit=100");
+    return json({ data: rows || [] });
+  }
   const requestBody = url.pathname === "/api/video/generations" && request.method === "POST"
     ? await request.json()
     : {};
-  const requestedProvider = String(requestBody.provider || url.searchParams.get("provider") || "").toLowerCase();
+  const taskMatch = url.pathname.match(/^\/api\/video\/tasks\/([A-Za-z0-9_-]{1,160})$/);
+  let persistedJob = null;
+  if (taskMatch && request.method === "GET") {
+    const requestedTaskId = taskMatch[1];
+    const lookup = await dbRequest(env, auth,
+      "video_jobs?select=id,user_id,provider,model_id,prompt,duration_sec,resolution,external_job_id,status,video_url" +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) +
+      "&external_job_id=eq." + encodeURIComponent(requestedTaskId) + "&limit=1");
+    persistedJob = Array.isArray(lookup) ? lookup[0] || null : null;
+    if (!persistedJob) throw new ApiError(404, "This video task does not belong to your account or has expired.");
+  }
+  const requestedProvider = String(requestBody.provider || persistedJob?.provider || url.searchParams.get("provider") || "").toLowerCase();
+  const providers = await listProviderRows(env, auth, true);
   const agnes = providers.find((row) => row.provider === "agnes" || row.provider.startsWith("agnes-") ||
     (typeof row.base_url === "string" && new URL(row.base_url).hostname === "apihub.agnes-ai.com"));
   const modelscope = providers.find((row) => row.provider === "modelscope" || row.provider.startsWith("modelscope-") ||
@@ -2073,7 +2090,18 @@ async function videoGenerationApi(request, env, url) {
       try { result = await response.json(); } catch { throw new ApiError(502, "Agnes AI returned an unreadable video task response."); }
       const videoId = result.video_id || result.id || result.task_id;
       if (!videoId || typeof videoId !== "string") throw new ApiError(502, "Agnes AI did not return a video ID.");
-      return json({ provider: "agnes", task_id: videoId, model, status: result.status || "queued" }, 202);
+      const savedRows = await serviceDbRequest(env, "video_jobs?select=id", {
+        method: "POST",
+        body: {
+          user_id: auth.user.id, provider: "agnes", model_id: model, prompt,
+          duration_sec: seconds, resolution: size, external_job_id: videoId,
+          status: String(result.status || "queued").toLowerCase(), video_url: null, thumbnail_url: null
+        },
+        prefer: "return=representation"
+      });
+      const savedJob = Array.isArray(savedRows) ? savedRows[0] : null;
+      if (!savedJob?.id) throw new ApiError(502, "Agnes started the task, but Megan could not persist its video job record.");
+      return json({ id: savedJob.id, provider: "agnes", task_id: videoId, model, status: result.status || "queued" }, 202);
     }
     const model = String(body.model || "Lightricks/LTX-2.3").trim();
     if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,120}$/.test(model)) throw new ApiError(400, "Choose a valid ModelScope video model ID.");
@@ -2089,14 +2117,25 @@ async function videoGenerationApi(request, env, url) {
     let result;
     try { result = await response.json(); } catch { throw new ApiError(502, "ModelScope returned an unreadable video task response."); }
     if (result.status === "FAILED" || !result.task_id) throw new ApiError(502, "ModelScope did not return a valid video task.");
-    return json({ provider: "modelscope", task_id: result.task_id, status: result.status || "PENDING", model }, 202);
+    const savedRows = await serviceDbRequest(env, "video_jobs?select=id", {
+      method: "POST",
+      body: {
+        user_id: auth.user.id, provider: "modelscope", model_id: model, prompt,
+        duration_sec: duration, resolution: size, external_job_id: result.task_id,
+        status: String(result.status || "PENDING").toLowerCase(), video_url: null, thumbnail_url: null
+      },
+      prefer: "return=representation"
+    });
+    const savedJob = Array.isArray(savedRows) ? savedRows[0] : null;
+    if (!savedJob?.id) throw new ApiError(502, "ModelScope started the task, but Megan could not persist its video job record.");
+    return json({ id: savedJob.id, provider: "modelscope", task_id: result.task_id, status: result.status || "PENDING", model }, 202);
   }
 
-  const match = url.pathname.match(/^\/api\/video\/tasks\/([A-Za-z0-9_-]{1,160})$/);
+  const match = taskMatch;
   if (match && request.method === "GET") {
     let response;
     try {
-      const requestedModel = url.searchParams.get("model") || "agnes-video-2.5-flash";
+      const requestedModel = String(persistedJob.model_id || url.searchParams.get("model") || "agnes-video-2.5-flash");
       if (isAgnes && !["agnes-video-2.5-flash", "agnes-video-2.5"].includes(requestedModel)) throw new ApiError(400, "Unsupported Agnes video model.");
       response = isAgnes
         ? await fetch(endpoint + "/agnesapi?video_id=" + encodeURIComponent(match[1]) + "&model_name=" + encodeURIComponent(requestedModel), { headers: { authorization: "Bearer " + apiKey }, redirect: "error" })
@@ -2107,14 +2146,33 @@ async function videoGenerationApi(request, env, url) {
     try { result = await response.json(); } catch { throw new ApiError(502, "The video provider returned an unreadable task status."); }
     if (isAgnes) {
       const status = String(result.status || "processing").toLowerCase();
-      return json({ provider: "agnes", task_id: match[1], task_status: status === "completed" ? "SUCCEED" : status === "failed" ? "FAILED" : "RUNNING",
-        video_url: status === "completed" && typeof result.url === "string" ? result.url : null,
+      const taskStatus = status === "completed" ? "SUCCEED" : status === "failed" ? "FAILED" : "RUNNING";
+      const videoUrl = status === "completed" && typeof result.url === "string" ? result.url : null;
+      await serviceDbRequest(env, "video_jobs?id=eq." + encodeURIComponent(persistedJob.id) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH",
+          body: { status: status === "completed" ? "completed" : status === "failed" ? "failed" : "running",
+            video_url: videoUrl, updated_at: new Date().toISOString() },
+          prefer: "return=minimal"
+        });
+      return json({ id: persistedJob.id, provider: "agnes", task_id: match[1], task_status: taskStatus,
+        video_url: videoUrl,
         error: status === "failed" ? (result.error || result.message || "Agnes video generation failed.") : null });
     }
     const outputs = result.outputs && typeof result.outputs === "object" ? result.outputs : {};
-    return json({ provider: "modelscope", task_id: match[1], task_status: result.task_status || "UNKNOWN",
-      video_url: result.task_status === "SUCCEED" && typeof outputs.url === "string" ? outputs.url : null,
-      error: result.task_status === "FAILED" ? (result.errors || null) : null });
+    const status = String(result.task_status || "UNKNOWN").toUpperCase();
+    const videoUrl = status === "SUCCEED" && typeof outputs.url === "string" ? outputs.url : null;
+    await serviceDbRequest(env, "video_jobs?id=eq." + encodeURIComponent(persistedJob.id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id), {
+        method: "PATCH",
+        body: { status: status === "SUCCEED" ? "completed" : status === "FAILED" ? "failed" : "running",
+          video_url: videoUrl, thumbnail_url: typeof outputs.thumbnail_url === "string" ? outputs.thumbnail_url : null,
+          updated_at: new Date().toISOString() },
+        prefer: "return=minimal"
+      });
+    return json({ id: persistedJob.id, provider: "modelscope", task_id: match[1], task_status: status,
+      video_url: videoUrl,
+      error: status === "FAILED" ? (result.errors || null) : null });
   }
   throw new ApiError(404, "Video generation route not found.");
 }
