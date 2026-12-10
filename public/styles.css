@@ -227,3 +227,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .composio-policy-select{max-width:190px;min-width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#091a28;color:#d9edf8;font:inherit;font-size:10px;outline-offset:3px}
 .composio-policy-select:disabled{opacity:.6;cursor:wait}
 @media(max-width:640px){.provider-row:has(.composio-policy-select){align-items:flex-start;flex-direction:column}.composio-policy-select{width:100%;max-width:none}}
+
+.composio-policy-select{max-width:190px;min-width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#091a28;color:#d9edf8;font:inherit;font-size:10px;outline-offset:3px}
+.composio-policy-select:disabled{opacity:.6;cursor:wait}
+@media(max-width:640px){.composio-account-row{align-items:flex-start;flex-direction:column}.composio-policy-select{width:100%;max-width:none}}
