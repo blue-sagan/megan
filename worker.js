@@ -265,8 +265,17 @@ async function listProviderRows(env, auth, includeSecret = false) {
   const fields = includeSecret
     ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at"
     : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled,created_at";
-  const path = "megan_model_credentials?select=" + fields + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&enabled=eq.true&order=created_at.asc";
-  return (await dbRequest(env, auth, path)) || [];
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const path = "megan_model_credentials?select=" + fields + "&user_id=eq." + encodeURIComponent(auth.user.id) +
+      "&enabled=eq.true&order=created_at.asc&limit=" + pageSize + "&offset=" + offset;
+    const page = await dbRequest(env, auth, path);
+    if (!Array.isArray(page) || page.length === 0) break;
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
 }
 async function discoverModels(body) {
   const baseUrl = validateProviderBaseUrl(body.base_url);
@@ -1593,7 +1602,8 @@ async function videoGenerationApi(request, env, url) {
   const providers = await listProviderRows(env, auth, true);
   const agnes = providers.find((row) => row.provider === "agnes" ||
     (typeof row.base_url === "string" && new URL(row.base_url).hostname === "apihub.agnes-ai.com"));
-  const modelscope = providers.find((row) => row.provider === "modelscope");
+  const modelscope = providers.find((row) => row.provider === "modelscope" ||
+    (typeof row.base_url === "string" && new URL(row.base_url).hostname === "api-inference.modelscope.cn"));
   const provider = agnes || modelscope;
   if (!provider || !provider.encrypted_secret) {
     throw new ApiError(409, "Connect ModelScope or Agnes AI in Model settings before generating videos.");
