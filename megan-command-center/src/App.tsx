@@ -13,6 +13,8 @@ import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePref
 
 type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string> };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
+type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string } };
+const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' } };
 type Skill = { id: string; name: string; description?: string; source_url?: string; enabled: boolean };
 type Thread = { id: string; title: string; updated_at: string };
 type Memory = { id: string; content: string; category: string; importance: number; created_at: string };
@@ -71,6 +73,7 @@ function App() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
   const [selectedModel, setSelectedModel] = useState('auto');
+  const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(EMPTY_MODEL_PREFERENCES);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -100,7 +103,8 @@ function App() {
       fetch('/api/health',{cache:'no-store'}).then(r=>r.json()),
       api<{data:ExecutionJob[]}>('/api/executions'),
       api<{data:ExecutionDevice[]}>('/api/devices'),
-      api<{data:McpServer[]}>('/api/mcp/servers')
+      api<{data:McpServer[]}>('/api/mcp/servers'),
+      api<{data:ModelPreferences}>('/api/model-preferences')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -122,6 +126,7 @@ function App() {
     if (results[7].status === 'fulfilled') setExecutionJobs(results[7].value.data || []);
     if (results[8].status === 'fulfilled') setExecutionDevices(results[8].value.data || []);
     if (results[9].status === 'fulfilled') setMcpServers(results[9].value.data || []);
+    if (results[10].status === 'fulfilled') setModelPreferences(results[10].value.data || EMPTY_MODEL_PREFERENCES);
     setLoading(false);
   }, []);
 
@@ -150,7 +155,7 @@ function App() {
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
+          setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
           setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
@@ -355,6 +360,11 @@ function App() {
     await api('/api/providers',{method:'POST',body:JSON.stringify(input)});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const saveModelPreferences = useCallback(async (preferences:ModelPreferences) => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{data:ModelPreferences}>('/api/model-preferences',{method:'PUT',body:JSON.stringify(preferences)});
+    if(revision===sessionRevisionRef.current)setModelPreferences(result.data||preferences);
+  },[]);
   const removeProvider = useCallback(async (provider:string) => {
     if (!window.confirm('Remove this AI provider and its encrypted key from your account?')) return;
     const revision=sessionRevisionRef.current;
@@ -470,7 +480,7 @@ function App() {
             </label>
           </div>
         </div>
-        <RightRail memories={memories} apps={apps} providers={providers} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
+        <RightRail memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective}/>
       <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
