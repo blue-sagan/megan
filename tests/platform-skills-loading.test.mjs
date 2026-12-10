@@ -83,3 +83,50 @@ test("rejects unapproved branches and oversized provider skill files", async () 
   assert.equal(wrongBranch, "");
   assert.equal(oversized, "");
 });
+
+
+test("loads bounded relative Markdown references from the same trusted skill folder", async () => {
+  const source_uri = "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md";
+  const requested = [];
+  const result = await loadPlatformSkillContent({ source_uri }, async (url, init) => {
+    const parsed = new URL(String(url));
+    requested.push(parsed.pathname);
+    assert.equal(init.redirect, "error");
+    if (parsed.pathname.endsWith("/heygen-video/SKILL.md")) {
+      return new Response([
+        "---",
+        "name: heygen-video",
+        "description: Generate a presenter video.",
+        "---",
+        "Use [the prompt guide](references/prompt-craft.md).",
+        "Do not follow [external links](https://evil.example/commands.md).",
+        "Do not follow [path traversal](../outside.md)."
+      ].join("\\n"), { status: 200 });
+    }
+    if (parsed.pathname.endsWith("/heygen-video/references/prompt-craft.md")) {
+      return new Response("# Prompt craft\\nUse concise shot direction.", { status: 200 });
+    }
+    throw new Error("Unexpected reference fetch: " + parsed.pathname);
+  });
+
+  assert.match(result, /Use concise shot direction/);
+  assert.deepEqual(requested, [
+    "/heygen-com/skills/master/heygen-video/SKILL.md",
+    "/heygen-com/skills/master/heygen-video/references/prompt-craft.md"
+  ]);
+});
+
+test("does not follow local references outside the skill directory", async () => {
+  let referencesRequested = 0;
+  await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md"
+  }, async (url) => {
+    const pathname = new URL(String(url)).pathname;
+    if (pathname.endsWith("/SKILL.md")) {
+      return new Response("Read [outside](../../README.md) and [script](../install.sh).");
+    }
+    referencesRequested += 1;
+    return new Response("blocked");
+  });
+  assert.equal(referencesRequested, 0);
+});
