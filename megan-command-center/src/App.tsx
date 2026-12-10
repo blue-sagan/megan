@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
@@ -6,18 +6,20 @@ import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
 import { TopBar } from './components/TopBar';
+import { ProjectsWorkspace, RoutinesWorkspace, VideoStudioWorkspace } from './components/WorkspaceViews';
+import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine, VideoJob, WorkspaceView } from './types/workspace';
 import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
 
-type Provider = { provider: string; display_name: string; protocol: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null };
+type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
 type Skill = { id: string; name: string; description?: string; source_url?: string; enabled: boolean };
-type SkillPreview = {name:string;description:string;source_url:string;markdown:string;findings:string[];safe_to_import:boolean};
+type SkillPreview = {name:string;description:string;source_url:string;markdown:string;findings:string[];safe_to_import:boolean;status?:'safe'|'warning';requires_review?:boolean;byte_length?:number};
 type Thread = { id: string; title: string; updated_at: string; is_pinned?: boolean; folder_name?: string | null };
 type Memory = { id: string; content: string; category: string; importance: number; is_active?: boolean; created_at: string };
 type ConnectedApp = { id: string; alias: string; toolkit: string; status: string; policy?: 'ask'|'read_only_auto'|'full_auto' };
@@ -63,6 +65,51 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
   if (!response.ok) throw new Error(data.error || 'Megan could not complete that request.');
   return data as T;
 }
+async function consumeAgentStream(
+  path: string,
+  body: Record<string, unknown>,
+  onEvent: (event: Record<string, any>) => void
+): Promise<void> {
+  if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + sessionToken, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    cache: 'no-store'
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({} as any));
+    throw new Error(failure.error || 'Megan could not start this agent run.');
+  }
+  if (!response.body) throw new Error('This browser could not open the agent event stream.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const dispatch = (block: string) => {
+    const lines = block.replace(/\r/g, '').split('\n');
+    const eventName = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+    const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+    if (!data) return;
+    try {
+      const value = JSON.parse(data);
+      if (!value.type && eventName) value.type = eventName;
+      onEvent(value);
+    } catch { /* Ignore malformed frames; later valid telemetry remains readable. */ }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let separator = buffer.indexOf('\n\n');
+    while (separator >= 0) {
+      dispatch(buffer.slice(0, separator));
+      buffer = buffer.slice(separator + 2);
+      separator = buffer.indexOf('\n\n');
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) dispatch(buffer);
+}
+
 function nowTime() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function toMessage(row: any): ChatMessage {
   return {
@@ -106,6 +153,13 @@ function App() {
   const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<RightRailTab>('SETUP');
+  const [activeWorkspaceView, setActiveWorkspaceView] = useState<WorkspaceView>('companion');
+  const [activeProjectId, setActiveProjectId] = useState<string|null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
+  const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);
+  const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
+  const [videoJobs, setVideoJobs] = useState<VideoJob[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
@@ -167,7 +221,12 @@ function App() {
       api<{data:McpServer[]}>('/api/mcp/servers'),
       api<{data:ModelPreferences}>('/api/model-preferences'),
       api<{data:UsageSummary}>('/api/usage/summary'),
-      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences')
+      api<{data:{speech_rate:number;speech_pitch:number;auto_speak:boolean}}>('/api/voice-preferences'),
+      api<{data:Project[]}>('/api/projects'),
+      api<{data:ScheduledRoutine[]}>('/api/routines'),
+      api<{data:AgentRunSummary[]}>('/api/agentic/runs'),
+      api<{data:PendingToolCall[]}>('/api/tools/pending'),
+      api<{data:VideoJob[]}>('/api/video/jobs')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -197,6 +256,15 @@ function App() {
       setSpeechRate(voice.speech_rate);setSpeechPitch(voice.speech_pitch);jarvisAudio.setSpeechSettings(voice.speech_rate,voice.speech_pitch);setVoiceEnabled(voice.auto_speak);
       writeVoiceReplyPreference(voicePreferenceUserIdRef.current,voice.auto_speak);
     }
+    if (results[13].status === 'fulfilled') {
+      const nextProjects=results[13].value.data||[];
+      setProjects(nextProjects);
+      setActiveProjectId(current=>current&&nextProjects.some(project=>project.id===current)?current:null);
+    }
+    if (results[14].status === 'fulfilled') setRoutines(results[14].value.data||[]);
+    if (results[15].status === 'fulfilled') setAgentRuns(results[15].value.data||[]);
+    if (results[16].status === 'fulfilled') setPendingToolCalls(results[16].value.data||[]);
+    if (results[17].status === 'fulfilled') setVideoJobs(results[17].value.data||[]);
     setLoading(false);
   }, []);
 
@@ -231,7 +299,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
-          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
+          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setPendingToolCalls([]); setVideoJobs([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -401,6 +469,7 @@ function App() {
           messages: nextHistory,
           conversation_id: conversationId,
           model: selectedModel,
+          project_id: activeProjectId,
           file_ids: uploaded.map(file => file.id)
         })
       });
@@ -703,11 +772,17 @@ function App() {
     const revision=sessionRevisionRef.current;
     const result=await api<{model_count:number}>('/api/providers/'+encodeURIComponent(provider)+'/test',{method:'POST',body:'{}'});
     if(revision!==sessionRevisionRef.current)throw new Error('Account changed before the key test completed.');
+    await loadDashboard();
     return 'Key verified · '+result.model_count+' model(s) available.';
-  },[]);
+  },[loadDashboard]);
   const rotateProvider = useCallback(async (provider:string,apiKey:string) => {
     const revision=sessionRevisionRef.current;
     await api('/api/providers/'+encodeURIComponent(provider)+'/rotate',{method:'POST',body:JSON.stringify({api_key:apiKey})});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const updateProvider = useCallback(async (provider:string,patch:{is_enabled?:boolean;priority_order?:number}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/providers/'+encodeURIComponent(provider),{method:'PATCH',body:JSON.stringify(patch)});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const removeProvider = useCallback(async (provider:string) => {
@@ -745,9 +820,9 @@ function App() {
     const result=await api<{data:SkillPreview}>('/api/skills/preview',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
     return result.data;
   },[]);
-  const importSkill = useCallback(async (repo:string,path:string,branch:string) => {
+  const importSkill = useCallback(async (repo:string,path:string,branch:string,acknowledgeWarnings:boolean) => {
     const revision=sessionRevisionRef.current;
-    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch})});
+    await api('/api/skills/import',{method:'POST',body:JSON.stringify({repo_url:repo,path,branch,acknowledge_warnings:acknowledgeWarnings})});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const toggleSkill = useCallback(async (id:string,enabled:boolean) => {
@@ -760,6 +835,66 @@ function App() {
     await api('/api/skills/'+encodeURIComponent(id),{method:'DELETE'});
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const createProject = useCallback(async (draft:{name:string;goal_summary:string;autonomy_mode:Project['autonomy_mode']}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/projects',{method:'POST',body:JSON.stringify(draft)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const deleteProject = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/projects/'+encodeURIComponent(id),{method:'DELETE'});
+    if(revision===sessionRevisionRef.current) {
+      setActiveProjectId(current=>current===id?null:current);
+      await loadDashboard();
+    }
+  },[loadDashboard]);
+  const createRoutine = useCallback(async (draft:{name:string;cron_expr:string;timezone:string;prompt:string;project_id:string|null}) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines',{method:'POST',body:JSON.stringify(draft)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const updateRoutine = useCallback(async (id:string,patch:Partial<ScheduledRoutine>) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const deleteRoutine = useCallback(async (id:string) => {
+    const revision=sessionRevisionRef.current;
+    await api('/api/routines/'+encodeURIComponent(id),{method:'DELETE'});
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const runMission = useCallback(async (goal:string, projectId:string|null, onEvent:(event:Record<string,any>)=>void) => {
+    const revision=sessionRevisionRef.current;
+    await consumeAgentStream('/api/agentic/runs',{goal,project_id:projectId,conversation_id:currentThreadId},onEvent);
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[currentThreadId,loadDashboard]);
+  const resumeMission = useCallback(async (runId:string, onEvent:(event:Record<string,any>)=>void) => {
+    const revision=sessionRevisionRef.current;
+    await consumeAgentStream('/api/agentic/runs/'+encodeURIComponent(runId)+'/resume',{},onEvent);
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+  },[loadDashboard]);
+  const resolveToolApproval = useCallback(async (id:string,decision:'approve'|'reject') => {
+    const revision=sessionRevisionRef.current;
+    const result=await api<{ok:boolean;status:string;run_id:string|null}>('/api/tools/approve',{
+      method:'POST',body:JSON.stringify({id,decision})
+    });
+    if(revision===sessionRevisionRef.current)await loadDashboard();
+    return result;
+  },[loadDashboard]);
+  const generateVideo = useCallback(async (input:{provider:'agnes'|'modelscope';model:string;prompt:string;duration:number;size:string}) => {
+    const created=await api<{id:string;provider:'agnes'|'modelscope';task_id:string;status:string;model:string}>('/api/video/generations',{
+      method:'POST',body:JSON.stringify(input)
+    });
+    await loadDashboard();
+    return created;
+  },[loadDashboard]);
+  const checkVideo = useCallback(async (input:{provider:'agnes'|'modelscope';task_id:string;model:string}) => {
+    const result=await api<{id?:string;task_status:string;video_url?:string|null;error?:string|null}>(
+      '/api/video/tasks/'+encodeURIComponent(input.task_id)+'?provider='+encodeURIComponent(input.provider)+'&model='+encodeURIComponent(input.model)
+    );
+    if(result.task_status==='SUCCEED'||result.task_status==='FAILED')await loadDashboard();
+    return result;
+  },[loadDashboard]);
   const flushOfflineQueue = useCallback(async () => {
     if(!tokenReady||!accountId||!navigator.onLine)return;
     for(const item of readOfflineSnapshot(accountId).queue){
@@ -769,7 +904,7 @@ function App() {
         const prior=readOfflineSnapshot(accountId).conversations[conversationId]||[];
         const contextMessages=prior.filter(message=>message.sender==='USER'||message.sender==='MEGAN').map(message=>({role:message.sender==='USER'?'user':'assistant',content:String(message.content||''),is_pinned:Boolean((message as any).isPinned)})).slice(-38);
         contextMessages.push({role:'user',content:item.text,is_pinned:false});
-        const result=await api<any>('/api/chat',{method:'POST',body:JSON.stringify({messages:contextMessages,conversation_id:conversationId,model:selectedModel})});
+        const result=await api<any>('/api/chat',{method:'POST',body:JSON.stringify({messages:contextMessages,conversation_id:conversationId,model:selectedModel,project_id:activeProjectId})});
         const reply=String(result.choices?.[0]?.message?.content||'I could not produce a response.');
         const assistant:ChatMessage={id:'assistant-offline-'+item.id,sender:'MEGAN',timestamp:nowTime(),content:reply,routing:result.routed?(result.fallback_from?`Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`:`${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`):undefined,appliedSkills:Array.isArray(result.applied_skills)?result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean):[],
           appliedMemories:Array.isArray(result.applied_memories)?result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})):[],
@@ -896,13 +1031,31 @@ function App() {
     void saveVoicePreferences(speechRate,speechPitch,next).catch(()=>{});
   }, [voiceEnabled,speechRate,speechPitch,saveVoicePreferences]);
 
+  const selectWorkspaceView = useCallback((view:WorkspaceView) => {
+    setActiveWorkspaceView(view);
+    if (view === 'skills') setRightRailTab('SETUP');
+    else if (view === 'models') setRightRailTab('MODELS');
+    else if (view === 'memory') setRightRailTab('MEMORY');
+    else if (view === 'apps') setRightRailTab('OPS');
+  },[]);
+  const videoProviderChoices = useMemo(() => {
+    const hasAgnes = providers.some(provider => provider.provider === 'agnes' || provider.provider.startsWith('agnes-') || /apihub\.agnes-ai\.com/i.test(provider.base_url||''));
+    const hasModelScope = providers.some(provider => provider.provider === 'modelscope' || provider.provider.startsWith('modelscope-') || /api-inference\.modelscope\.cn/i.test(provider.base_url||''));
+    return [
+      ...(hasAgnes ? [{value:'agnes' as const,label:'Agnes AI'}] : []),
+      ...(hasModelScope ? [{value:'modelscope' as const,label:'ModelScope'}] : [])
+    ];
+  },[providers]);
+  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
+
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
-      <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
-        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+      <main className={`grid flex-1 min-h-0 gap-3 grid-cols-1 ${activeWorkspaceView === 'companion' ? 'lg:grid-cols-[290px_minmax(0,1fr)_320px]' : 'lg:grid-cols-[290px_minmax(0,1fr)]'}`}>
+        <LeftRail activeView={activeWorkspaceView} onSelectView={selectWorkspaceView} providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateProvider={updateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+        {activeWorkspaceView === 'companion' ? (
         <div className="flex flex-col gap-3 min-h-0">
           {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
           {(isOffline||offlineQueue.length>0)&&<div role="status" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">{isOffline?'Offline mode · cached conversations and memories are available locally. Avoid shared devices; sign-out clears this browser cache.':'Connection restored · '+offlineQueue.length+' queued message(s) waiting to send.'}</div>}
@@ -935,7 +1088,24 @@ function App() {
             </label>
           </div>
         </div>
-        <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
+
+        ) : activeWorkspaceView === 'projects' ? (
+          <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} pendingToolCalls={pendingToolCalls} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject} onRunMission={runMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission}/>
+        ) : activeWorkspaceView === 'routines' ? (
+          <RoutinesWorkspace routines={routines} projects={projects} onCreate={createRoutine} onUpdate={updateRoutine} onDelete={deleteRoutine}/>
+        ) : activeWorkspaceView === 'video' ? (
+          <VideoStudioWorkspace providerChoices={videoProviderChoices} jobs={videoJobs} onGenerate={generateVideo} onCheck={checkVideo}/>
+        ) : (
+          <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
+            <section className="hud-panel rounded-xl px-4 py-3">
+              <p className="font-mono text-[9px] tracking-[.18em] text-cyan-300">MEGAN WORKSPACE</p>
+              <h1 className="mt-1 font-display text-lg text-sky-50">{activeWorkspaceView === 'skills' ? 'Skills Library' : activeWorkspaceView === 'models' ? 'Model Settings' : activeWorkspaceView === 'memory' ? 'Private Memory' : 'App Connections'}</h1>
+              <p className="mt-1 text-[11px] text-slate-400">{activeWorkspaceView === 'skills' ? 'Import and review specialist instructions. Flagged skills require explicit review before saving.' : activeWorkspaceView === 'models' ? 'Connect API keys, choose models, and configure task routing.' : activeWorkspaceView === 'memory' ? 'Manage memories scoped to your signed-in account.' : 'Connect apps and control action approval policies.'}</p>
+            </section>
+            <div className="min-h-0 flex-1 overflow-y-auto hud-scroll">{rightRailElement}</div>
+          </div>
+        )}
+        {activeWorkspaceView === 'companion' && rightRailElement}
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
       <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
