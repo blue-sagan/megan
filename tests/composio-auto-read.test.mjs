@@ -258,7 +258,7 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
   };
   const encrypted = await encryptSecret("provider-secret-value", env);
   const originalFetch = globalThis.fetch;
-  const calls = { model: [], searches: [], executions: [], pendingWrites: 0 };
+  const calls = { model: [], searches: [], executions: [], pendingWrites: 0, pendingPayloads: [] };
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const method = init.method || "GET";
@@ -293,6 +293,7 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     if (url.hostname === "project.supabase.co" &&
         url.pathname === "/rest/v1/megan_composio_pending_actions" && method === "POST") {
       calls.pendingWrites += 1;
+      calls.pendingPayloads.push(JSON.parse(init.body));
       return new Response(JSON.stringify([{
         id: "pending-calendar-create",
         expires_at: new Date(Date.now() + 600000).toISOString()
@@ -433,6 +434,8 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     assert.equal(calls.executions[0].tool_slug, "GCAL_LIST_EVENTS");
     assert.equal(calls.executions[0].account, "ca_team_calendar");
     assert.equal(calls.pendingWrites, 1);
+    assert.equal(calls.pendingPayloads[0].tool_arguments.composio_account, "ca_team_calendar",
+      "the approval record must keep the canonical connected-account ID for execution after approval");
     assert.match(data.choices[0].message.content, /waiting for your approval/i);
     assert.equal(data.pending_actions.length, 1);
     assert.equal(data.pending_actions[0].tool_slug, "GCAL_CREATE_EVENT");
