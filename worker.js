@@ -1,4 +1,5 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
+import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
 import {
@@ -2242,6 +2243,11 @@ async function api(request, env, url) {
   if (url.pathname.startsWith("/api/executions") || url.pathname.startsWith("/api/devices") || url.pathname.startsWith("/api/agent/") || url.pathname.startsWith("/api/mcp/")) {
     const auth = url.pathname.startsWith("/api/agent/") ? null : await requireUser(request, env);
     return handleExecutionApi(request, url, env, auth, { ApiError, dbRequest, encryptSecret });
+  }
+  if (url.pathname.startsWith("/api/projects") || url.pathname.startsWith("/api/routines") ||
+      url.pathname.startsWith("/api/agentic/runs") || url.pathname.startsWith("/api/tools/")) {
+    const auth = await requireUser(request, env);
+    return handleAgentWorkspaceApi(request, url, env, auth, { ApiError, dbRequest });
   }
   if (url.pathname.startsWith("/api/voice/")) return voiceApi(request, env, url);
   if (url.pathname.startsWith("/api/video/")) return videoGenerationApi(request, env, url);
