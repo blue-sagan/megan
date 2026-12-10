@@ -12,7 +12,7 @@ const authHeaders = {
   "content-type": "application/json"
 };
 const repoBody = {
-  repo_url: "https://anthropics/skills",
+  repo_url: "https://github.com/anthropics/skills",
   branch: "main",
   path: "skills/unsafe-workflow/SKILL.md"
 };
