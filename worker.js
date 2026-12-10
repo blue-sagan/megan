@@ -2881,6 +2881,24 @@ async function executeScheduledRoutine(env, ctx, routine) {
     result = { status: "failed", finalSummary: message };
   }
 
+  if (result.status === "completed" && typeof adapters.extractMemories === "function") {
+    try {
+      const saved = await adapters.extractMemories(result, runContext);
+      if (Array.isArray(saved) && saved.length) {
+        await persistStep({
+          step_index: Math.min(7, Math.max(0, result.steps.length - 1)),
+          step_type: "memory_write",
+          title: "Saved " + saved.length + " durable memory item(s)",
+          input_json: { count: saved.length },
+          output_json: { saved: saved.map(item => ({ id: item.id, category: item.category })) },
+          status: "completed"
+        });
+      }
+    } catch (error) {
+      console.warn("Megan scheduled memory extraction skipped:", error instanceof Error ? error.message : "unavailable");
+    }
+  }
+
   const summary = result.finalSummary ||
     (result.status === "awaiting_approval"
       ? "This routine is paused until you approve a connected-app action in Megan."
@@ -2925,12 +2943,18 @@ async function runRoutineScheduler(env, ctx) {
       return Array.isArray(rows) && rows.length > 0;
     },
     execute: async (routine) => executeScheduledRoutine(env, ctx, routine),
-    updateStatus: async (routine, status) => {
+    updateStatus: async (routine, status, detail) => {
+      const invalidSchedule = status === "failed" &&
+        /cron|time.?zone|schedule|matching run time/i.test(String(detail || ""));
       await serviceDbRequest(env,
         "scheduled_routines?id=eq." + encodeURIComponent(routine.id) +
         "&user_id=eq." + encodeURIComponent(routine.user_id), {
           method: "PATCH",
-          body: { last_status: status, updated_at: new Date().toISOString() },
+          body: {
+            last_status: status,
+            ...(invalidSchedule ? { is_enabled: false } : {}),
+            updated_at: new Date().toISOString()
+          },
           prefer: "return=minimal"
         });
     }
