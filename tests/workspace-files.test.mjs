@@ -73,6 +73,9 @@ test("chat attachments are stored in a private unrestricted-MIME bucket with a t
   assert.match(migration, /megan_reserve_chat_file/);
   assert.match(migration, /megan_finish_chat_file/);
   assert.match(migration, /megan_delete_chat_file/);
+  assert.match(migration, /megan_link_chat_files/);
+  assert.match(migration, /interval '1 hour'/i);
+  assert.match(migration, /message_id is null/i);
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /storage\.foldername\(name\)/);
   assert.doesNotMatch(migration, /public\s*=\s*true/i);
@@ -83,9 +86,12 @@ test("chat API and UI keep attachments in their conversation and provide deletio
   assert.match(workerSource, /megan_reserve_chat_file/);
   assert.match(workerSource, /megan_finish_chat_file/);
   assert.match(workerSource, /megan_delete_chat_file/);
+  assert.match(workerSource, /expectedPaths/);
+  assert.match(workerSource, /attachment-" \+ file.id/);
   assert.match(appSource, /pendingFiles/);
   assert.match(appSource, /file_ids/);
   assert.match(streamSource, /multiple/);
   assert.match(streamSource, /onDeleteAttachment/);
   assert.match(streamSource, /onDownloadAttachment/);
+  assert.doesNotMatch(streamSource, /pendingImageName|onClearImage/);
 });
