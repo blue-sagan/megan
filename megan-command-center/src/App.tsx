@@ -1202,26 +1202,8 @@ function App() {
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
-      <nav aria-label="Megan workspace views" className="flex items-center gap-1 overflow-x-auto rounded-xl border border-sky-400/10 bg-slate-950/55 p-1.5 hud-scroll">
-        {([
-          {id:'companion',label:'COMPANION'},
-          {id:'projects',label:'PROJECTS'},
-          {id:'routines',label:'ROUTINES'},
-          {id:'skills',label:'SKILLS'},
-          {id:'video',label:'VIDEO STUDIO'},
-          {id:'models',label:'MODEL SETTINGS'},
-          {id:'memory',label:'MEMORY'},
-          {id:'apps',label:'APP CONNECTIONS'}
-        ] as const).map(item=><button key={item.id} type="button" onClick={()=>{
-          setWorkspaceView(item.id);
-          if(item.id==='skills')setRightRailTab('SETUP');
-          if(item.id==='models')setRightRailTab('MODELS');
-          if(item.id==='memory')setRightRailTab('MEMORY');
-          if(item.id==='apps')setRightRailTab('OPS');
-        }} aria-current={workspaceView===item.id?'page':undefined} className={`shrink-0 rounded-lg border px-3 py-2 font-mono text-[9px] font-semibold tracking-wide transition ${workspaceView===item.id?'border-cyan-300/40 bg-cyan-500/15 text-cyan-100':'border-transparent text-slate-400 hover:border-sky-400/20 hover:text-sky-100'}`}>{item.label}</button>)}
-      </nav>
       <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
-        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
         {isFocusedPanel ? (
           <div className="min-h-0 min-w-0 flex flex-col lg:col-span-2">
             {rightRailPanel}
