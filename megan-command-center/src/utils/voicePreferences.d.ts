@@ -1,3 +1,5 @@
+import type { KokoroBritishVoiceId } from "./jarvisVoiceProfile.js";
+
 export declare function readVoiceReplyPreference(
   userId: string | null | undefined,
   storage?: Pick<Storage, "getItem"> | null
@@ -23,10 +25,10 @@ export declare function writeMicrophonePreference(
 export declare function readJarvisVoicePreference(
   userId: string | null | undefined,
   storage?: Pick<Storage, "getItem"> | null
-): string;
+ ): KokoroBritishVoiceId;
 
 export declare function writeJarvisVoicePreference(
   userId: string | null | undefined,
-  voice: string,
+  voice: KokoroBritishVoiceId,
   storage?: Pick<Storage, "setItem"> | null
 ): void;
