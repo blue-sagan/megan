@@ -51,7 +51,7 @@ function App() {
   const [userEmail, setUserEmail] = useState('');
   const [coreState, setCoreState] = useState<CoreState>('IDLE');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [voiceProfile, setVoiceProfile] = useState(DEFAULT_JARVIS_VOICE);
+  const [voiceProfile, setVoiceProfile] = useState<string>(DEFAULT_JARVIS_VOICE);
   const [voiceEngineStatus, setVoiceEngineStatus] = useState<VoiceEngineStatus>('idle');
   const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
