@@ -600,7 +600,19 @@ async function providerApi(request, env, url) {
     if (action === "test") {
       const key = await decryptSecret(row.encrypted_secret, env);
       const discovered = await discoverModels({ base_url: row.base_url, api_key: key, protocol: row.protocol });
-      return json({ ok: true, provider: providerId, model_count: discovered.length, checked_at: new Date().toISOString() });
+      const verifiedAt = new Date().toISOString();
+      await dbRequest(env, auth, "megan_model_credentials?provider=eq." + encodeURIComponent(providerId) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+          method: "PATCH",
+          body: {
+            last_verified_at: verifiedAt,
+            failure_count: 0,
+            failure_window_started_at: null,
+            cooldown_until: null
+          },
+          prefer: "return=minimal"
+        });
+      return json({ ok: true, provider: providerId, model_count: discovered.length, checked_at: verifiedAt });
     }
     const body = await request.json();
     const apiKey = String(body.api_key || "").trim();
@@ -616,6 +628,32 @@ async function providerApi(request, env, url) {
       prefer: "return=minimal"
     });
     return json({ ok: true, provider: providerId, key_hint: apiKey.slice(-4), model_count: discovered.length });
+  }
+  const providerSettingsMatch = url.pathname.match(/^\/api\/providers\/([a-z0-9][a-z0-9_-]{1,39})$/);
+  if (providerSettingsMatch && request.method === "PATCH") {
+    const providerId = providerSettingsMatch[1];
+    const body = await request.json();
+    const patch = {};
+    if (Object.prototype.hasOwnProperty.call(body, "is_enabled")) {
+      if (typeof body.is_enabled !== "boolean") throw new ApiError(400, "Provider enabled state must be true or false.");
+      patch.is_enabled = body.is_enabled;
+      patch.enabled = body.is_enabled;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "priority_order")) {
+      const priority = Number(body.priority_order);
+      if (!Number.isInteger(priority) || priority < 1 || priority > 10000) {
+        throw new ApiError(400, "Provider priority must be a whole number between 1 and 10,000.");
+      }
+      patch.priority_order = priority;
+    }
+    if (!Object.keys(patch).length) throw new ApiError(400, "Provide an enabled-state or priority change.");
+    patch.updated_at = new Date().toISOString();
+    const rows = await dbRequest(env, auth, "megan_model_credentials?provider=eq." + encodeURIComponent(providerId) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&select=provider,display_name,priority_order,is_enabled,enabled,last_verified_at,last_used_at,failure_count,cooldown_until", {
+        method: "PATCH", body: patch, prefer: "return=representation"
+      });
+    if (!Array.isArray(rows) || !rows.length) throw new ApiError(404, "AI provider not found in this account.");
+    return json({ ok: true, provider: safeProvider(rows[0]) });
   }
   if (url.pathname === "/api/providers" && request.method === "GET") {
     const rows = await listProviderRows(env, auth);
