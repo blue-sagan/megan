@@ -90,8 +90,17 @@ Deno.serve(async (request: Request) => {
     }
 
     if (request.method === "DELETE") {
-      const { error } = await storage.remove([key]);
-      if (error) throw error;
+      const segments = key.split("/");
+      if (segments.length !== 3) return Response.json({ error: "Chat attachment part path is invalid." }, { status: 400 });
+      const { data: listed, error: deleteListError } = await storage.list(segments[0] + "/" + segments[1], {
+        limit: 10,
+        search: segments[2]
+      });
+      if (deleteListError) throw deleteListError;
+      if ((listed || []).some((item) => item.name === segments[2])) {
+        const { error } = await storage.remove([key]);
+        if (error) throw error;
+      }
       return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
     }
 
