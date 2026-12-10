@@ -53,7 +53,7 @@ test("rejects failed, empty, and oversized remote skill content", async () => {
   const source_uri = "https://raw.githubusercontent.com/cloudflare/skills/main/skills/cloudflare/SKILL.md";
   const failure = await loadPlatformSkillContent({ source_uri }, async () => new Response("missing", { status: 404 }));
   const empty = await loadPlatformSkillContent({ source_uri }, async () => new Response("   ", { status: 200 }));
-  const oversized = await loadPlatformSkillContent({ source_uri }, async () => new Response("x".repeat(30001), { status: 200 }));
+  const oversized = await loadPlatformSkillContent({ source_uri }, async () => new Response("x".repeat(60001), { status: 200 }));
   assert.equal(failure, "");
   assert.equal(empty, "");
   assert.equal(oversized, "");
