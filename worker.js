@@ -1277,6 +1277,14 @@ async function chatFilesApi(request, env, url) {
     });
   }
 
+  if (action === "keep" && request.method === "POST") {
+    if (file.status !== "ready") throw new ApiError(409, "Only a completed chat attachment can be kept.");
+    await dbRequest(env, auth, "rpc/megan_keep_chat_file", {
+      method: "POST", body: { p_file_id: file.id }
+    });
+    return json({ ok: true, id: file.id, retained: true });
+  }
+
   if (action === "download" && request.method === "GET") {
     if (file.status !== "ready") throw new ApiError(404, "This chat attachment is not ready to download.");
     const paths = chatFileObjectPaths(auth.user.id, file.id, Number(file.part_count));
