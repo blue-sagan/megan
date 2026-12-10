@@ -1361,6 +1361,7 @@ async function chatApi(request, env) {
             arguments: argumentsObject,
             expires_at: "",
             status: "completed",
+            read_only: policy === "read_only_auto" && allowed.readOnly === true,
             result: summary
           });
           if (policy === "read_only_auto" && allowed.readOnly === true) {
