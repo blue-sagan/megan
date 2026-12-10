@@ -1,5 +1,5 @@
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
-import { analyzeSkillMarkdown, validateSkillMarkdown } from "./src/security/skillScanner.js";
+import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
 import {
   CHAT_FILE_QUOTA_BYTES,
@@ -385,6 +385,45 @@ function skillFrontmatter(markdown, fallbackName) {
 export function scanSkillMarkdown(markdown) {
   return analyzeSkillMarkdown(markdown).flags;
 }
+
+async function readBoundedSkillText(response, maxBytes = MAX_SKILL_BYTES) {
+  const headerLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(headerLength) && headerLength > maxBytes) {
+    throw new ApiError(413, "That SKILL.md file exceeds the 64 KiB import limit.");
+  }
+  if (!response.body || typeof response.body.getReader !== "function") {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new ApiError(413, "That SKILL.md file exceeds the 64 KiB import limit.");
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const item = await reader.read();
+      if (item.done) break;
+      const chunk = item.value instanceof Uint8Array ? item.value : new Uint8Array(item.value);
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("SKILL.md exceeds the import size limit.").catch(() => {});
+        throw new ApiError(413, "That SKILL.md file exceeds the 64 KiB import limit.");
+      }
+      chunks.push(chunk);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
 async function skillsApi(request, env, url) {
   const auth = await requireUser(request, env);
   if (url.pathname === "/api/skills" && request.method === "GET") {
@@ -411,7 +450,7 @@ async function skillsApi(request, env, url) {
     catch { throw new ApiError(502, "Megan could not retrieve that public GitHub skill file."); }
     if (response.status === 404) throw new ApiError(404, "SKILL.md was not found at that repository path. Check the branch and file path.");
     if (!response.ok) throw new ApiError(502, "GitHub could not provide that skill file (HTTP " + response.status + ").");
-    const markdown = await response.text();
+    const markdown = await readBoundedSkillText(response);
     let scan;
     try { scan = validateSkillMarkdown(markdown); }
     catch (error) { throw new ApiError(error.status || 400, error.message || "That skill file could not be scanned."); }
