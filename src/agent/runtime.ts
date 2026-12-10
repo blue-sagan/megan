@@ -976,8 +976,17 @@ export async function runDueAgentRoutines(env, deps, ctx) {
           const fields = includeSecret
             ? "provider,display_name,base_url,protocol,model_profiles,encrypted_secret,key_hint,enabled,created_at,last_used_at,failure_count,cooldown_until,last_verified_at,last_failure_at,priority_order"
             : "provider,display_name,base_url,protocol,model_profiles,key_hint,enabled";
-          return callService("megan_model_credentials?select=" + fields +
-            "&user_id=eq." + encodeURIComponent(routine.user_id) + "&enabled=eq.true&order=created_at.asc&limit=500");
+          const rows = [];
+          const pageSize = 500;
+          for (let offset = 0; ; offset += pageSize) {
+            const page = await callService("megan_model_credentials?select=" + fields +
+              "&user_id=eq." + encodeURIComponent(routine.user_id) +
+              "&enabled=eq.true&order=created_at.asc&limit=" + pageSize + "&offset=" + offset);
+            if (!Array.isArray(page) || page.length === 0) break;
+            rows.push(...page);
+            if (page.length < pageSize) break;
+          }
+          return rows;
         }
       };
       const tokenBudget = await loadAgentTokenBudget(env, auth, serviceDeps);
