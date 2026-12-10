@@ -469,6 +469,75 @@ async function providerApi(request, env, url) {
   }
   throw new ApiError(404, "Provider route not found.");
 }
+const MODEL_PREFERENCE_PROFILES = ["fast", "reasoning", "coding", "vision"];
+
+function defaultModelPreferences(row = null) {
+  const profiles = row && row.profile_models && typeof row.profile_models === "object" && !Array.isArray(row.profile_models)
+    ? row.profile_models : {};
+  return {
+    default_model_id: typeof (row && row.default_model_id) === "string" ? row.default_model_id : "auto",
+    profile_models: Object.fromEntries(MODEL_PREFERENCE_PROFILES.map((profile) => [
+      profile, typeof profiles[profile] === "string" ? profiles[profile] : "auto"
+    ]))
+  };
+}
+
+function splitModelPreference(value) {
+  const id = String(value || "");
+  const separator = id.indexOf(":");
+  if (separator < 1 || separator === id.length - 1) return null;
+  return { provider: id.slice(0, separator), model: id.slice(separator + 1) };
+}
+
+function resolvePreferredModel(preferences, profile, providers) {
+  const configured = preferences && preferences.profile_models && preferences.profile_models[profile] !== "auto"
+    ? preferences.profile_models[profile]
+    : preferences && preferences.default_model_id;
+  const parsed = splitModelPreference(configured);
+  if (!parsed) return null;
+  const provider = providers.find((row) => row.provider === parsed.provider);
+  return provider ? { provider, model: parsed.model, profile: profile || "default" } : null;
+}
+
+async function modelPreferencesApi(request, env) {
+  const auth = await requireUser(request, env);
+  const path = "megan_model_preferences?select=default_model_id,profile_models&user_id=eq." +
+    encodeURIComponent(auth.user.id) + "&limit=1";
+  if (request.method === "GET") {
+    const rows = await dbRequest(env, auth, path);
+    return json({ data: defaultModelPreferences(Array.isArray(rows) ? rows[0] : null) });
+  }
+  if (request.method !== "PUT") throw new ApiError(405, "Method not allowed.");
+  const body = await request.json();
+  const defaultModelId = typeof body.default_model_id === "string" ? body.default_model_id : "auto";
+  const suppliedProfiles = body.profile_models && typeof body.profile_models === "object" && !Array.isArray(body.profile_models)
+    ? body.profile_models : {};
+  const profileModels = defaultModelPreferences({ profile_models: suppliedProfiles }).profile_models;
+  const selections = [defaultModelId, ...Object.values(profileModels)];
+  if (selections.some((value) => value !== "auto" && (value.length > 300 || !splitModelPreference(value)))) {
+    throw new ApiError(400, "Choose a valid model from your connected providers.");
+  }
+  const providers = await listProviderRows(env, auth, false);
+  for (const selection of selections) {
+    const parsed = splitModelPreference(selection);
+    if (parsed && !providers.some((provider) => provider.provider === parsed.provider)) {
+      throw new ApiError(400, "A selected model is no longer available from your connected providers. Refresh your model list.");
+    }
+  }
+  const saved = await dbRequest(env, auth, "megan_model_preferences?on_conflict=user_id", {
+    method: "POST",
+    body: {
+      user_id: auth.user.id,
+      default_model_id: defaultModelId,
+      profile_models: profileModels,
+      updated_at: new Date().toISOString()
+    },
+    prefer: "resolution=merge-duplicates,return=representation"
+  });
+  const row = Array.isArray(saved) ? saved[0] : saved;
+  return json({ ok: true, data: defaultModelPreferences(row || { default_model_id: defaultModelId, profile_models: profileModels }) });
+}
+
 async function modelsApi(request, env) {
   const auth = await requireUser(request, env);
   const rows = await listProviderRows(env, auth, true);
@@ -661,6 +730,15 @@ async function chatApi(request, env) {
   let model = "";
   let profile = "";
   const requestedModel = String(body.model || "auto");
+  let savedPreferences = defaultModelPreferences();
+  if (requestedModel === "auto") {
+    try {
+      const preferenceRows = await dbRequest(env, auth,
+        "megan_model_preferences?select=default_model_id,profile_models&user_id=eq." +
+        encodeURIComponent(auth.user.id) + "&limit=1");
+      savedPreferences = defaultModelPreferences(Array.isArray(preferenceRows) ? preferenceRows[0] : null);
+    } catch { /* Keep automatic task routing available if preferences are not yet configured. */ }
+  }
   if (requestedModel !== "auto" && requestedModel.includes(":")) {
     const split = requestedModel.indexOf(":");
     const providerId = requestedModel.slice(0, split);
@@ -673,7 +751,13 @@ async function chatApi(request, env) {
     profile = "manual";
   } else {
     const desiredProfile = chooseModelProfile(taskText, hasImage);
-    selected = rows.find((row) => row.model_profiles && row.model_profiles[desiredProfile]);
+    const preferred = resolvePreferredModel(savedPreferences, desiredProfile, rows);
+    if (preferred) {
+      selected = preferred.provider;
+      model = preferred.model;
+      profile = preferred.profile;
+    }
+    if (!selected) selected = rows.find((row) => row.model_profiles && row.model_profiles[desiredProfile]);
     if (!selected && desiredProfile === "vision") {
       throw new ApiError(400, "Connect a vision-capable model in Model settings before sending image tasks.");
     }
@@ -1203,6 +1287,7 @@ async function api(request, env, url) {
   if (url.pathname.startsWith("/api/voice/")) return voiceApi(request, env, url);
   if (url.pathname.startsWith("/api/providers")) return providerApi(request, env, url);
   if (url.pathname === "/api/models" && request.method === "GET") return modelsApi(request, env);
+  if (url.pathname === "/api/model-preferences") return modelPreferencesApi(request, env);
   if (url.pathname === "/api/chat" && request.method === "POST") return chatApi(request, env);
   if (url.pathname.startsWith("/api/memory")) return memoryApi(request, env, url);
   if (url.pathname.startsWith("/api/skills")) return skillsApi(request, env, url);
