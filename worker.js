@@ -625,14 +625,10 @@ async function saveConversation(env, auth, conversationId, userContent, assistan
   if (fileIds.length) {
     const userMessage = Array.isArray(savedMessages) ? savedMessages.find((item) => item.role === "user") : null;
     if (!userMessage || !userMessage.id) throw new ApiError(502, "Megan could not link uploaded files to this chat message.");
-    const filter = "in.(" + fileIds.map((value) => encodeURIComponent(value)).join(",") + ")";
-    await dbRequest(env, auth, "megan_chat_files?id=" + filter +
-      "&user_id=eq." + encodeURIComponent(auth.user.id) +
-      "&conversation_id=eq." + encodeURIComponent(id) + "&status=eq.ready", {
-        method: "PATCH",
-        body: { message_id: userMessage.id },
-        prefer: "return=minimal"
-      });
+    await dbRequest(env, auth, "rpc/megan_link_chat_files", {
+      method: "POST",
+      body: { p_file_ids: fileIds, p_conversation_id: id, p_message_id: userMessage.id }
+    });
   }
   await dbRequest(env, auth, "megan_conversations?id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(auth.user.id), {
     method: "PATCH", body: { updated_at: new Date().toISOString() }, prefer: "return=minimal"
