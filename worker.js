@@ -873,49 +873,129 @@ export function isComposioSchemaReadOnly(schema) {
   if (typeof schema.is_read_only === "boolean") return schema.is_read_only;
   return isReadOnlyComposioTool(schema.tool_slug, schema.description);
 }
-async function composioToolsForTask(env, auth, taskText) {
-  if (!String(env.COMPOSIO_API_KEY || "").trim()) return { session: null, tools: [], toolMap: new Map() };
-  const session = await getOrCreateComposioSession(env, auth);
-  const result = await composioRequest(env, "POST",
-    "/tool_router/session/" + encodeURIComponent(session.session_id) + "/search",
-    { queries: [{ use_case: String(taskText || "").slice(0, 3000) }] });
-  const statuses = Array.isArray(result.toolkit_connection_statuses) ? result.toolkit_connection_statuses : [];
-  const connected = new Set(statuses.filter((item) => item && item.has_active_connection === true)
-    .map((item) => normalizedToolkit(item.toolkit)).filter(Boolean));
-  let policyRows = [];
-  try {
-    policyRows = await dbRequest(env, auth, "megan_composio_policies?select=toolkit_slug,policy&user_id=eq." +
-      encodeURIComponent(auth.user.id));
-  } catch { policyRows = []; }
-  const policyMap = new Map((policyRows || []).map(item => [normalizedToolkit(item.toolkit_slug), item.policy]));
-  const schemas = result.tool_schemas && typeof result.tool_schemas === "object" ? result.tool_schemas : {};
-  const recommendations = (result.results || []).flatMap((item) => [
+const MEGAN_COMPOSIO_DISCOVERY_TOOL = Object.freeze({
+  type: "function",
+  function: {
+    name: "MEGAN_DISCOVER_CONNECTED_APP_TOOLS",
+    description: "Search the user's already-connected Composio apps for additional actions relevant to the current task. Use this when the available app tools do not cover a needed step. This cannot connect new apps or grant new permissions.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Describe the exact task or action needed from the connected apps.", minLength: 3, maxLength: 3000 }
+      },
+      required: ["query"],
+      additionalProperties: false
+    }
+  }
+});
+const MAX_COMPOSIO_TOOL_SCHEMAS = 36;
+
+async function hydrateComposioToolSchema(env, session, schema) {
+  if (!schema || typeof schema !== "object") return null;
+  if (schema.input_schema && schema.input_schema.type === "object") return schema;
+  const schemaRef = schema.schemaRef;
+  if (!schemaRef || schemaRef.tool !== "COMPOSIO_GET_TOOL_SCHEMAS" ||
+      !schemaRef.args || !Array.isArray(schemaRef.args.tool_slugs)) return null;
+  const resolved = await composioRequest(env, "POST",
+    "/tool_router/session/" + encodeURIComponent(session.session_id) + "/execute_meta",
+    { slug: "COMPOSIO_GET_TOOL_SCHEMAS", arguments: { tool_slugs: schemaRef.args.tool_slugs.slice(0, 20) } });
+  const payload = resolved && resolved.data && typeof resolved.data === "object" ? resolved.data : resolved;
+  const schemas = payload && (payload.tool_schemas || payload.schemas);
+  if (!schemas || typeof schemas !== "object") return null;
+  const matching = schemas[schema.tool_slug] ||
+    Object.values(schemas).find((item) => item && item.tool_slug === schema.tool_slug);
+  return matching ? { ...schema, ...matching, toolkit: matching.toolkit || schema.toolkit } : null;
+}
+
+async function appendComposioToolSchemas(env, context, searchResult) {
+  const statuses = Array.isArray(searchResult?.toolkit_connection_statuses)
+    ? searchResult.toolkit_connection_statuses : [];
+  for (const status of statuses) {
+    if (status?.has_active_connection === true) {
+      const toolkit = normalizedToolkit(status.toolkit);
+      if (toolkit) context.connectedToolkits.add(toolkit);
+    }
+  }
+  const schemas = searchResult?.tool_schemas && typeof searchResult.tool_schemas === "object"
+    ? searchResult.tool_schemas : {};
+  const recommendations = (searchResult?.results || []).flatMap((item) => [
     ...(Array.isArray(item.primary_tool_slugs) ? item.primary_tool_slugs : []),
     ...(Array.isArray(item.related_tool_slugs) ? item.related_tool_slugs : [])
   ]);
-  const unique = [...new Set(recommendations)];
-  const tools = [];
-  const toolMap = new Map();
-  for (const recommendedSlug of unique) {
-    const schema = schemas[recommendedSlug] ||
+  const added = [];
+  for (const recommendedSlug of [...new Set(recommendations)]) {
+    if (context.toolMap.has(recommendedSlug) || context.tools.length >= MAX_COMPOSIO_TOOL_SCHEMAS + 1) continue;
+    let schema = schemas[recommendedSlug] ||
       Object.values(schemas).find((item) => item && item.tool_slug === recommendedSlug);
-    if (!schema || !schema.tool_slug || !schema.toolkit || !connected.has(normalizedToolkit(schema.toolkit))) continue;
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(schema.tool_slug) || toolMap.has(schema.tool_slug)) continue;
-    const parameters = schema.input_schema && typeof schema.input_schema === "object" && !Array.isArray(schema.input_schema)
-      ? schema.input_schema : null;
+    if (!schema || !schema.tool_slug || !schema.toolkit ||
+        !context.connectedToolkits.has(normalizedToolkit(schema.toolkit))) continue;
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(schema.tool_slug)) continue;
+    try { schema = await hydrateComposioToolSchema(env, context.session, schema); }
+    catch { schema = null; }
+    const parameters = schema?.input_schema && typeof schema.input_schema === "object" &&
+      !Array.isArray(schema.input_schema) ? schema.input_schema : null;
     if (!parameters || parameters.type !== "object" || JSON.stringify(parameters).length > 12000) continue;
-    const description = String(schema.description || "Connected app action").replace(/[\\r\\n]+/g, " ").slice(0, 1000);
-    const policy = policyMap.get(normalizedToolkit(schema.toolkit)) || "read_only_auto";
+    const description = String(schema.description || "Connected app action")
+      .replace(/[\\r\\n]+/g, " ").slice(0, 1000);
+    const toolkitKey = normalizedToolkit(schema.toolkit);
+    const policy = context.policyMap.get(toolkitKey) || "read_only_auto";
     const readOnly = isComposioSchemaReadOnly({ ...schema, description });
-    const policyLabel = policy === "full_auto" ? "Full auto" : policy === "read_only_auto" ? "Read-only auto" : "Ask before action";
-    tools.push({
+    const policyLabel = policy === "full_auto" ? "Full auto" :
+      policy === "read_only_auto" ? "Read-only auto" : "Ask before action";
+    context.tools.push({
       type: "function",
-      function: { name: schema.tool_slug, description: description + " Account execution policy: " + policyLabel + ".", parameters }
+      function: {
+        name: schema.tool_slug,
+        description: description + " Account execution policy: " + policyLabel + ".",
+        parameters
+      }
     });
-    toolMap.set(schema.tool_slug, { toolkit: schema.toolkit, description, policy, readOnly });
-    if (tools.length >= 12) break;
+    context.toolMap.set(schema.tool_slug, {
+      toolkit: schema.toolkit, description, policy, readOnly, kind: "app"
+    });
+    added.push({ tool_slug: schema.tool_slug, toolkit: schema.toolkit, description });
   }
-  return { session, tools, toolMap };
+  return added;
+}
+
+async function searchComposioToolsForTask(env, context, query) {
+  const normalizedQuery = String(query || "").trim().slice(0, 3000);
+  if (normalizedQuery.length < 3) throw new ApiError(400, "Describe the connected-app task you need Megan to discover.");
+  const result = await composioRequest(env, "POST",
+    "/tool_router/session/" + encodeURIComponent(context.session.session_id) + "/search",
+    { queries: [{ use_case: normalizedQuery }] });
+  const added = await appendComposioToolSchemas(env, context, result);
+  const guidance = (result.results || []).map((item) => String(item.execution_guidance || "").trim())
+    .filter(Boolean).slice(0, 2).join("\\n").slice(0, 1800);
+  return {
+    query: normalizedQuery,
+    discovered_tools: added,
+    available_tool_count: context.tools.length - 1,
+    guidance: guidance || null
+  };
+}
+
+async function composioToolsForTask(env, auth, taskText) {
+  if (!String(env.COMPOSIO_API_KEY || "").trim()) {
+    return { session: null, tools: [], toolMap: new Map(), connectedToolkits: new Set(), policyMap: new Map() };
+  }
+  const session = await getOrCreateComposioSession(env, auth);
+  const policyRows = await dbRequest(env, auth,
+    "megan_composio_policies?select=toolkit_slug,policy&user_id=eq." + encodeURIComponent(auth.user.id))
+    .catch(() => []);
+  const policyMap = new Map((policyRows || []).map(item => [normalizedToolkit(item.toolkit_slug), item.policy]));
+  const context = {
+    session,
+    tools: [MEGAN_COMPOSIO_DISCOVERY_TOOL],
+    toolMap: new Map([["MEGAN_DISCOVER_CONNECTED_APP_TOOLS", { kind: "discovery" }]]),
+    connectedToolkits: new Set(),
+    policyMap
+  };
+  const result = await composioRequest(env, "POST",
+    "/tool_router/session/" + encodeURIComponent(session.session_id) + "/search",
+    { queries: [{ use_case: String(taskText || "").slice(0, 3000) }] });
+  await appendComposioToolSchemas(env, context, result);
+  return context;
 }
 
 function contentText(content) {
