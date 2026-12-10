@@ -2,7 +2,8 @@ import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } fr
 import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { createAgentRunSseResponse } from "./src/agent/runApi.js";
 import { resolveProviderCandidates, executeWithFallback, scheduleUsageLog } from "./src/routing/executor.js";
-import { validateExecutionPlan, requiresToolApproval, classifyToolMutability } from "./src/agent/orchestrator.js";
+import { validateExecutionPlan, requiresToolApproval, classifyToolMutability, runPlanActObserveVerify } from "./src/agent/orchestrator.js";
+import { runDueRoutines } from "./src/cron/scheduler.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleExecutionApi, runExecutionScheduler } from "./execution.js";
 import {
@@ -2549,6 +2550,177 @@ async function startAgentRun(request, env, auth, ctx, resumeRunId = null) {
     serviceDbRequest,
     ...adapters
   }, { resumeRunId });
+}
+
+
+async function executeScheduledRoutine(env, ctx, routine) {
+  const serviceToken = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceToken) throw new ApiError(503, "Scheduled agent storage is not configured.");
+  const auth = { user: { id: routine.user_id }, token: serviceToken };
+
+  let autonomyMode = "copilot";
+  if (routine.project_id) {
+    const projects = await dbRequest(env, auth,
+      "projects?select=id,autonomy_mode&id=eq." + encodeURIComponent(routine.project_id) +
+      "&user_id=eq." + encodeURIComponent(routine.user_id) + "&limit=1");
+    if (!Array.isArray(projects) || !projects.length) throw new ApiError(404, "The routine's project is no longer available.");
+    autonomyMode = projects[0].autonomy_mode || "copilot";
+  }
+
+  const conversationRows = await dbRequest(env, auth, "megan_conversations?select=id", {
+    method: "POST",
+    body: {
+      user_id: routine.user_id,
+      title: ("Routine · " + String(routine.name || "Scheduled mission")).slice(0, 90),
+      ...(routine.project_id ? { project_id: routine.project_id } : {})
+    },
+    prefer: "return=representation"
+  });
+  const conversationId = Array.isArray(conversationRows) ? conversationRows[0]?.id : null;
+  if (!conversationId) throw new ApiError(502, "Megan could not create the routine thread.");
+
+  const runRows = await serviceDbRequest(env, "agent_runs?select=id", {
+    method: "POST",
+    body: {
+      user_id: routine.user_id,
+      conversation_id: conversationId,
+      project_id: routine.project_id || null,
+      routine_id: routine.id,
+      goal: routine.prompt,
+      status: "planning",
+      plan_json: { steps: [] }
+    },
+    prefer: "return=representation"
+  });
+  const run = Array.isArray(runRows) ? runRows[0] : null;
+  if (!run?.id) throw new ApiError(502, "Megan could not create the scheduled agent run.");
+
+  const adapters = makeAgentRuntimeAdapters(env, auth, ctx);
+  const runContext = {
+    runId: run.id,
+    userId: routine.user_id,
+    conversationId,
+    projectId: routine.project_id || null,
+    routineId: routine.id,
+    autonomyMode,
+    goal: routine.prompt,
+    emit: () => {}
+  };
+
+  const persistRun = async (patch) => {
+    const status = String(patch.status || "running");
+    const safePatch = { status };
+    if (patch.plan_json) safePatch.plan_json = patch.plan_json;
+    if (typeof patch.final_summary === "string") safePatch.final_summary = patch.final_summary.slice(0, 12000);
+    safePatch.completed_at = ["completed", "failed", "cancelled"].includes(status) ? new Date().toISOString() : null;
+    await serviceDbRequest(env,
+      "agent_runs?id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(routine.user_id), {
+        method: "PATCH", body: safePatch, prefer: "return=minimal"
+      });
+    await serviceDbRequest(env,
+      "scheduled_routines?id=eq." + encodeURIComponent(routine.id) + "&user_id=eq." + encodeURIComponent(routine.user_id), {
+        method: "PATCH",
+        body: { last_status: status, updated_at: new Date().toISOString() },
+        prefer: "return=minimal"
+      });
+  };
+
+  const persistStep = async (step) => {
+    const stepType = ["plan", "model_call", "tool_call", "code_exec", "memory_write", "reflection"].includes(step.step_type)
+      ? step.step_type : "model_call";
+    await serviceDbRequest(env, "agent_steps", {
+      method: "POST",
+      body: {
+        run_id: run.id,
+        user_id: routine.user_id,
+        step_index: Math.max(0, Math.min(7, Number(step.step_index) || 0)),
+        step_type: stepType,
+        title: String(step.title || "Routine step").slice(0, 240),
+        input_json: step.input_json && typeof step.input_json === "object" && !Array.isArray(step.input_json) ? step.input_json : {},
+        output_json: step.output_json && typeof step.output_json === "object" && !Array.isArray(step.output_json) ? step.output_json : {},
+        status: String(step.status || "pending").slice(0, 40),
+        provider: step.provider ? String(step.provider).slice(0, 120) : null,
+        model_id: step.model_id ? String(step.model_id).slice(0, 240) : null,
+        latency_ms: Number.isFinite(Number(step.latency_ms)) ? Math.max(0, Math.floor(Number(step.latency_ms))) : null
+      },
+      prefer: "return=minimal"
+    });
+  };
+
+  let result;
+  try {
+    result = await runPlanActObserveVerify({
+      goal: routine.prompt,
+      createPlan: (goal) => adapters.createPlan(goal, runContext),
+      executeStep: (step, state) => adapters.executeStep(step, { ...runContext, ...state }),
+      reflectStep: (step, value, state) => adapters.reflectStep(step, value, { ...runContext, ...state }),
+      approvalForStep: (step, state) => adapters.approvalForStep(step, { ...runContext, ...state }),
+      persistRun,
+      persistStep,
+      emit: () => {},
+      maxIterations: 8
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Scheduled routine execution failed.";
+    await persistRun({ status: "failed", final_summary: message }).catch(() => {});
+    result = { status: "failed", finalSummary: message };
+  }
+
+  const summary = result.finalSummary ||
+    (result.status === "awaiting_approval"
+      ? "This routine is paused until you approve a connected-app action in Megan."
+      : result.status === "failed"
+        ? "Megan could not complete this scheduled routine. Open the run details to review the failed step."
+        : "Routine status: " + result.status);
+  await saveConversation(env, auth, conversationId, routine.prompt, summary, "Megan Agent");
+  await serviceDbRequest(env,
+    "scheduled_routines?id=eq." + encodeURIComponent(routine.id) + "&user_id=eq." + encodeURIComponent(routine.user_id), {
+      method: "PATCH",
+      body: { last_status: result.status, updated_at: new Date().toISOString() },
+      prefer: "return=minimal"
+    });
+  return { status: result.status, summary, run_id: run.id, conversation_id: conversationId };
+}
+
+async function runRoutineScheduler(env, ctx) {
+  const result = await runDueRoutines({
+    now: new Date(),
+    limit: 5,
+    loadDue: async (nowIso, limit) => {
+      return serviceDbRequest(env,
+        "scheduled_routines?select=id,user_id,project_id,name,cron_expr,timezone,prompt,is_enabled,next_run_at" +
+        "&is_enabled=eq.true&next_run_at=lte." + encodeURIComponent(nowIso) +
+        "&order=next_run_at.asc&limit=" + limit);
+    },
+    claim: async (routine, claim) => {
+      const rows = await serviceDbRequest(env,
+        "scheduled_routines?id=eq." + encodeURIComponent(routine.id) +
+        "&user_id=eq." + encodeURIComponent(routine.user_id) +
+        "&is_enabled=eq.true&next_run_at=eq." + encodeURIComponent(routine.next_run_at) +
+        "&select=id", {
+          method: "PATCH",
+          body: {
+            last_run_at: claim.now,
+            next_run_at: claim.nextRunAt,
+            last_status: "running",
+            updated_at: claim.now
+          },
+          prefer: "return=representation"
+        });
+      return Array.isArray(rows) && rows.length > 0;
+    },
+    execute: async (routine) => executeScheduledRoutine(env, ctx, routine),
+    updateStatus: async (routine, status) => {
+      await serviceDbRequest(env,
+        "scheduled_routines?id=eq." + encodeURIComponent(routine.id) +
+        "&user_id=eq." + encodeURIComponent(routine.user_id), {
+          method: "PATCH",
+          body: { last_status: status, updated_at: new Date().toISOString() },
+          prefer: "return=minimal"
+        });
+    }
+  });
+  return result;
 }
 
 async function approveAgentToolCall(request, env, auth) {
