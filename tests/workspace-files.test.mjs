@@ -15,6 +15,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migration = readFileSync(join(root, "supabase/migrations/20261210180000_megan_chat_file_storage.sql"), "utf8");
+const retentionMigration = readFileSync(join(root, "supabase/migrations/20261210190000_megan_keep_chat_file_in_chat.sql"), "utf8");
 const workerSource = readFileSync(join(root, "worker.js"), "utf8");
 const appSource = readFileSync(join(root, "megan-command-center/src/App.tsx"), "utf8");
 const streamSource = readFileSync(join(root, "megan-command-center/src/components/AgenticStream.tsx"), "utf8");
@@ -74,6 +75,8 @@ test("chat attachments are stored in a private unrestricted-MIME bucket with a t
   assert.match(migration, /megan_finish_chat_file/);
   assert.match(migration, /megan_delete_chat_file/);
   assert.match(migration, /megan_link_chat_files/);
+  assert.match(retentionMigration, /megan_keep_chat_file/);
+  assert.match(retentionMigration, /set expires_at = null/i);
   assert.match(migration, /interval '1 hour'/i);
   assert.match(migration, /message_id is null/i);
   assert.match(migration, /enable row level security/i);
@@ -85,10 +88,12 @@ test("chat API and UI keep attachments in their conversation and provide deletio
   assert.match(workerSource, /\/api\/chat-files/);
   assert.match(workerSource, /megan_reserve_chat_file/);
   assert.match(workerSource, /megan_finish_chat_file/);
+  assert.match(workerSource, /megan_keep_chat_file/);
   assert.match(workerSource, /megan_delete_chat_file/);
   assert.match(workerSource, /expectedPaths/);
   assert.match(workerSource, /attachment-" \+ file.id/);
   assert.match(appSource, /pendingFiles/);
+  assert.match(appSource, /\/keep/);
   assert.match(appSource, /file_ids/);
   assert.match(streamSource, /multiple/);
   assert.match(streamSource, /onDeleteAttachment/);
