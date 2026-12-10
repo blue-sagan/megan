@@ -27,7 +27,7 @@ export function isRetryableProviderStatus(status) {
 export function nextProviderFailureState(previous = {}, now = Date.now()) {
   const previousFailure = Date.parse(previous.last_failure_at || "");
   const withinWindow = Number.isFinite(previousFailure) && now - previousFailure >= 0 && now - previousFailure <= FAILURE_WINDOW_MS;
-  const failureCount = withinWindow ? Math.min(100, (Number(previous.failure_count) || 0) + 1) : 1;
+  const failureCount = withinWindow ? Math.min(10, (Number(previous.failure_count) || 0) + 1) : 1;
   return {
     failure_count: failureCount,
     last_failure_at: new Date(now).toISOString(),
