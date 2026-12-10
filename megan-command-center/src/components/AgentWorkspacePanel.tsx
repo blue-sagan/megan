@@ -28,6 +28,8 @@ type WorkspaceProps = {
   projects: AgentProject[];
   routines: AgentRoutine[];
   busy: boolean;
+  selectedProjectId?: string | null;
+  onSelectProject?: (id:string|null)=>void;
   onCreateProject: (input: {name:string;goal_summary:string;autonomy_mode:AgentProject["autonomy_mode"]}) => Promise<void>;
   onUpdateProject: (id:string, patch:Partial<Pick<AgentProject,"name"|"goal_summary"|"autonomy_mode">>) => Promise<void>;
   onDeleteProject: (id:string) => Promise<void>;
@@ -40,7 +42,7 @@ const field = "w-full rounded-lg border border-sky-400/20 bg-slate-950/70 px-3 p
 const label = "block space-y-1.5 text-[10px] font-mono text-slate-400";
 
 export function AgentWorkspacePanel(props: WorkspaceProps) {
-  const { view, projects, routines, busy, onCreateProject, onUpdateProject, onDeleteProject, onCreateRoutine, onUpdateRoutine, onDeleteRoutine } = props;
+  const { view, projects, routines, busy, selectedProjectId = null, onSelectProject = () => {}, onCreateProject, onUpdateProject, onDeleteProject, onCreateRoutine, onUpdateRoutine, onDeleteRoutine } = props;
   const [projectName, setProjectName] = useState("");
   const [projectGoal, setProjectGoal] = useState("");
   const [projectMode, setProjectMode] = useState<AgentProject["autonomy_mode"]>("copilot");
@@ -114,7 +116,10 @@ export function AgentWorkspacePanel(props: WorkspaceProps) {
                 <article key={project.id} className="rounded-xl border border-sky-400/15 bg-slate-950/55 p-3.5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0"><h3 className="truncate text-sm font-semibold text-sky-100">{project.name}</h3><p className="mt-1 text-[10px] leading-relaxed text-slate-400">{project.goal_summary || "No mission statement yet."}</p></div>
-                    <button type="button" onClick={()=>{if(window.confirm("Delete this project? Conversations and memories will be kept but detached from it."))void onDeleteProject(project.id).catch(error=>setNotice(error instanceof Error?error.message:"Project deletion failed."));}} title="Delete project" className="rounded border border-rose-400/20 p-1.5 text-rose-300"><Trash2 className="h-3.5 w-3.5"/></button>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={()=>onSelectProject(selectedProjectId===project.id?null:project.id)} className={`rounded border px-2 py-1 font-mono text-[9px] ${selectedProjectId===project.id?'border-cyan-300/45 bg-cyan-500/15 text-cyan-100':'border-sky-400/20 text-slate-400'}`}>{selectedProjectId===project.id?'SELECTED':'USE PROJECT'}</button>
+                      <button type="button" onClick={()=>{if(window.confirm("Delete this project? Conversations and memories will be kept but detached from it."))void onDeleteProject(project.id).catch(error=>setNotice(error instanceof Error?error.message:"Project deletion failed."));}} title="Delete project" className="rounded border border-rose-400/20 p-1.5 text-rose-300"><Trash2 className="h-3.5 w-3.5"/></button>
+                    </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sky-400/10 pt-2">
                     <span className="font-mono text-[9px] text-slate-500">UPDATED {new Date(project.updated_at).toLocaleDateString()}</span>
