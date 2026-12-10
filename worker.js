@@ -3218,7 +3218,11 @@ export default {
     return serveAsset(request, env);
   },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runExecutionScheduler(env).catch((error) => console.error("Megan execution scheduler failed:", error)));
+    // Preserve the existing one-minute cloud/device execution cadence. The separate
+    // quarter-hour trigger is reserved for scheduled agent routines.
+    if (!controller || controller.cron === "* * * * *") {
+      ctx.waitUntil(runExecutionScheduler(env).catch((error) => console.error("Megan execution scheduler failed:", error)));
+    }
     if (controller && controller.cron === "*/15 * * * *") {
       ctx.waitUntil(runRoutineScheduler(env, ctx).catch((error) => console.error("Megan scheduled routine worker failed:", error)));
     }
