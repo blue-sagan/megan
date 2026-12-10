@@ -430,7 +430,20 @@ function App() {
   const previewVoice = useCallback(() => {
     if (!voiceEnabled || muted) return;
     jarvisAudio.unlock();
-    jarvisAudio.speak("Good evening. All systems are online. I am ready when you are.", undefined, voiceProfile);
+    const previewText = "Good evening. All systems are online. I am ready when you are.";
+    if (micEnabledRef.current) {
+      pauseForSpeechRef.current = true;
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setIsListening(false);
+      setCoreState("IDLE");
+      jarvisAudio.speak(previewText, () => {
+        pauseForSpeechRef.current = false;
+        if (micEnabledRef.current) startListeningRef.current();
+      }, voiceProfile);
+    } else {
+      jarvisAudio.speak(previewText, undefined, voiceProfile);
+    }
   }, [voiceEnabled,muted,voiceProfile]);
 
   const updateVoiceProfile = useCallback((voice: string) => {

@@ -45,3 +45,13 @@ test("dashboard voice is user-selectable and the choice is persisted per signed-
   assert.match(topBar, /KOKORO_VOICE_OPTIONS/);
   assert.match(topBar, /onPreviewVoice/);
 });
+
+test("voice preview pauses the microphone until speech has finished", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
+  const preview = app.slice(app.indexOf("const previewVoice"), app.indexOf("const updateVoiceProfile"));
+  assert.match(preview, /pauseForSpeechRef\.current\s*=\s*true/);
+  assert.match(preview, /recognitionRef\.current\?\.stop\(\)/);
+  assert.match(preview, /jarvisAudio\.speak\([\s\S]*?startListeningRef\.current\(\)/);
+  assert.match(preview, /pauseForSpeechRef\.current\s*=\s*false/);
+});
