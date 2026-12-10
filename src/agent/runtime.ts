@@ -218,8 +218,10 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     : toText(payload.choices?.[0]?.message?.content);
   const toolCall = parseToolCall(payload, protocol, context.toolMap);
   const usage = payload.usage || {};
-  if (context.ctx?.waitUntil && (Number(usage.prompt_tokens ?? usage.input_tokens) || Number(usage.completion_tokens ?? usage.output_tokens))) {
-    const logPromise = deps.dbRequest(env, auth, "usage_logs", {
+  const promptTokens = Math.max(0, Number(usage.prompt_tokens ?? usage.input_tokens) || 0);
+  const completionTokens = Math.max(0, Number(usage.completion_tokens ?? usage.output_tokens) || 0);
+  if (context.ctx?.waitUntil && (promptTokens || completionTokens)) {
+    const structuredLog = deps.dbRequest(env, auth, "usage_logs", {
       method: "POST",
       body: {
         user_id: auth.user.id,
@@ -229,14 +231,27 @@ async function callModelForAgent(profile, messages, context, tools = []) {
         provider: candidate.provider,
         model_id: modelId,
         is_fallback: routing.isFallback,
-        prompt_tokens: Math.max(0, Number(usage.prompt_tokens ?? usage.input_tokens) || 0),
-        completion_tokens: Math.max(0, Number(usage.completion_tokens ?? usage.output_tokens) || 0),
+        prompt_tokens: promptTokens,
+        completion_tokens: completionTokens,
         estimated_cost_usd: null,
         latency_ms: null
       },
       prefer: "return=minimal"
     }).catch(() => {});
-    context.ctx.waitUntil(logPromise);
+    const dashboardLog = deps.dbRequest(env, auth, "megan_usage_events", {
+      method: "POST",
+      body: {
+        user_id: auth.user.id,
+        conversation_id: conversationId,
+        provider: candidate.provider,
+        model: modelId,
+        profile,
+        input_tokens: promptTokens,
+        output_tokens: completionTokens
+      },
+      prefer: "return=minimal"
+    }).catch(() => {});
+    context.ctx.waitUntil(Promise.allSettled([structuredLog, dashboardLog]));
   }
   try {
     await deps.dbRequest(env, auth,
