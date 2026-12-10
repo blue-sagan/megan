@@ -2,19 +2,24 @@ import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan } from "
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function apiError(status, message) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
-}
-
 function isPlainObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
-export async function createAgentRunSseResponse(request, env, auth, dependencies) {
+function latestRunSteps(rows) {
+  const byIndex = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const index = Number(row.step_index);
+    if (!Number.isInteger(index) || index < 0 || index > 7) continue;
+    const previous = byIndex.get(index);
+    if (!previous || String(row.created_at || "") >= String(previous.created_at || "")) byIndex.set(index, row);
+  }
+  return [...byIndex.values()].sort((a, b) => Number(a.step_index) - Number(b.step_index));
+}
+
+export async function createAgentRunSseResponse(request, env, auth, dependencies, options = {}) {
   const {
     ApiError,
     dbRequest,
@@ -24,16 +29,65 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     reflectStep,
     approvalForStep
   } = dependencies;
+  const body = await request.json().catch(() => ({}));
+  const resumeRunId = options.resumeRunId || body.run_id || null;
 
-  const body = await request.json();
-  const goal = String(body.goal || "").trim();
-  if (!goal || goal.length > 8000) throw new ApiError(400, "An agent goal must contain 1–8,000 characters.");
-  const conversationId = body.conversation_id ? String(body.conversation_id) : null;
-  const projectId = body.project_id ? String(body.project_id) : null;
-  if (conversationId && !UUID_RE.test(conversationId)) throw new ApiError(400, "Invalid conversation ID.");
-  if (projectId && !UUID_RE.test(projectId)) throw new ApiError(400, "Invalid project ID.");
-
+  let run = null;
+  let goal = "";
+  let conversationId = null;
+  let projectId = null;
   let autonomyMode = "copilot";
+  let plan = null;
+  let alreadyCompleted = [];
+  let startIndex = 0;
+
+  if (resumeRunId) {
+    if (!UUID_RE.test(String(resumeRunId))) throw new ApiError(400, "Invalid agent run ID.");
+    const rows = await serviceDbRequest(env,
+      "agent_runs?select=id,user_id,conversation_id,project_id,goal,status,plan_json,started_at" +
+      "&id=eq." + encodeURIComponent(resumeRunId) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+    run = Array.isArray(rows) ? rows[0] : null;
+    if (!run) throw new ApiError(404, "Agent run not found.");
+    if (run.status !== "awaiting_approval") throw new ApiError(409, "This run is not waiting for an approved action.");
+    goal = String(run.goal || "");
+    conversationId = run.conversation_id || null;
+    projectId = run.project_id || null;
+    plan = validateExecutionPlan(run.plan_json, 8);
+
+    const pending = await serviceDbRequest(env,
+      "pending_tool_calls?select=id,status,expires_at&run_id=eq." + encodeURIComponent(run.id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&status=eq.pending&limit=10");
+    if (Array.isArray(pending) && pending.length) {
+      throw new ApiError(409, "Resolve the pending tool approval before resuming this run.");
+    }
+    const stepRows = await serviceDbRequest(env,
+      "agent_steps?select=id,step_index,step_type,title,input_json,output_json,status,created_at" +
+      "&run_id=eq." + encodeURIComponent(run.id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&order=created_at.asc&limit=100");
+    const latestSteps = latestRunSteps(stepRows);
+    for (const step of latestSteps) {
+      if (step.status !== "completed") break;
+      alreadyCompleted.push({
+        id: "step-" + step.step_index,
+        title: step.title,
+        assignedProfile: step.input_json?.assignedProfile || "reasoning",
+        output: step.output_json?.output ?? step.output_json ?? "completed"
+      });
+      startIndex = Number(step.step_index) + 1;
+    }
+    if (startIndex >= plan.steps.length) {
+      throw new ApiError(409, "All planned steps are already complete.");
+    }
+  } else {
+    goal = String(body.goal || "").trim();
+    if (!goal || goal.length > 8000) throw new ApiError(400, "An agent goal must contain 1–8,000 characters.");
+    conversationId = body.conversation_id ? String(body.conversation_id) : null;
+    projectId = body.project_id ? String(body.project_id) : null;
+    if (conversationId && !UUID_RE.test(conversationId)) throw new ApiError(400, "Invalid conversation ID.");
+    if (projectId && !UUID_RE.test(projectId)) throw new ApiError(400, "Invalid project ID.");
+  }
+
   if (projectId) {
     const projects = await dbRequest(env, auth,
       "projects?select=id,autonomy_mode&id=eq." + encodeURIComponent(projectId) +
@@ -60,20 +114,23 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     }
   }
 
-  const created = await serviceDbRequest(env, "agent_runs?select=id,user_id,conversation_id,project_id,goal,status,started_at", {
-    method: "POST",
-    body: {
-      user_id: auth.user.id,
-      conversation_id: conversationId,
-      project_id: projectId,
-      goal,
-      status: "planning",
-      plan_json: { steps: [] }
-    },
-    prefer: "return=representation"
-  });
-  const run = Array.isArray(created) ? created[0] : created;
-  if (!run?.id) throw new ApiError(502, "Megan could not create the agent run.");
+  if (!run) {
+    const created = await serviceDbRequest(env,
+      "agent_runs?select=id,user_id,conversation_id,project_id,goal,status,started_at", {
+        method: "POST",
+        body: {
+          user_id: auth.user.id,
+          conversation_id: conversationId,
+          project_id: projectId,
+          goal,
+          status: "planning",
+          plan_json: { steps: [] }
+        },
+        prefer: "return=representation"
+      });
+    run = Array.isArray(created) ? created[0] : created;
+    if (!run?.id) throw new ApiError(502, "Megan could not create the agent run.");
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -83,9 +140,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
         if (closed) return;
         try {
           controller.enqueue(encoder.encode(encodeSseEvent({ runId: run.id, ...event })));
-        } catch {
-          closed = true;
-        }
+        } catch { closed = true; }
       };
       const close = () => {
         if (closed) return;
@@ -98,6 +153,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
         if (patch.plan_json) safePatch.plan_json = patch.plan_json;
         if (typeof patch.final_summary === "string") safePatch.final_summary = patch.final_summary.slice(0, 12000);
         if (["completed", "failed", "cancelled"].includes(status)) safePatch.completed_at = new Date().toISOString();
+        else safePatch.completed_at = null;
         const rows = await serviceDbRequest(env,
           "agent_runs?id=eq." + encodeURIComponent(run.id) + "&user_id=eq." + encodeURIComponent(auth.user.id) +
           "&select=id,status,completed_at", {
@@ -126,7 +182,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
         });
       };
 
-      emit({ type: "agent_started", goal, autonomyMode });
+      emit({ type: "agent_started", goal, autonomyMode, resumed: Boolean(resumeRunId) });
       try {
         const runContext = {
           runId: run.id,
@@ -134,10 +190,14 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
           conversationId,
           projectId,
           autonomyMode,
+          goal,
           emit
         };
         const result = await runPlanActObserveVerify({
           goal,
+          plan: plan || undefined,
+          startIndex,
+          alreadyCompleted,
           createPlan: createPlan ? (runGoal) => createPlan(runGoal, runContext) : undefined,
           executeStep: (step, context) => executeStep(step, { ...runContext, ...context }),
           reflectStep: reflectStep ? (step, result, context) => reflectStep(step, result, { ...runContext, ...context }) : undefined,
