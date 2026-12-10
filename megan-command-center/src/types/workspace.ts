@@ -1,0 +1,47 @@
+export type WorkspaceView =
+  | "companion"
+  | "projects"
+  | "routines"
+  | "skills"
+  | "video"
+  | "models"
+  | "memory"
+  | "apps";
+
+export type Project = {
+  id: string;
+  name: string;
+  goal_summary: string | null;
+  autonomy_mode: "advisor" | "copilot" | "autopilot";
+  default_model_overrides: Record<string, string | null>;
+  active_skill_ids: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type ScheduledRoutine = {
+  id: string;
+  project_id: string | null;
+  name: string;
+  cron_expr: string;
+  timezone: string;
+  prompt: string;
+  is_enabled: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  last_status: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AgentRunSummary = {
+  id: string;
+  conversation_id: string | null;
+  project_id: string | null;
+  goal: string;
+  status: "planning" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
+  plan_json: { steps?: Array<{ id?: string; title?: string; assignedProfile?: string }> };
+  final_summary: string | null;
+  started_at: string;
+  completed_at: string | null;
+};
