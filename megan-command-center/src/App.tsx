@@ -6,7 +6,7 @@ import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail } from './components/RightRail';
 import { TopBar } from './components/TopBar';
-import type { ChatMessage, CoreState, OperationalMode } from './types/megan';
+import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
@@ -21,6 +21,23 @@ type Memory = { id: string; content: string; category: string; importance: numbe
 type ConnectedApp = { id: string; alias: string; toolkit: string; status: string };
 type Toolkit = { slug: string; name: string; description?: string };
 type ProviderInput = { provider: string; display_name: string; protocol: string; base_url: string; api_key: string };
+type PendingChatFile = { id: string; file: File; previewDataUrl?: string };
+type ChatStorageUsage = { used_bytes: number; quota_bytes: number; available_bytes: number };
+const CHAT_FILE_MAX_BYTES = 70 * 1024 * 1024;
+const CHAT_FILE_PART_BYTES = 16 * 1024 * 1024;
+const CHAT_IMAGE_PREVIEW_MAX_BYTES = 4 * 1024 * 1024;
+function readFilePreview(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Megan could not read this image.'));
+    reader.onerror = () => reject(new Error('Megan could not read this image.'));
+    reader.readAsDataURL(file);
+  });
+}
+function displayFileSize(bytes: number): string {
+  const value = Math.max(0, Number(bytes) || 0);
+  return value < 1024 * 1024 ? (value / 1024).toFixed(0) + ' KB' : (value / (1024 * 1024)).toFixed(2) + ' MB';
+}
 type Health = { ok?: boolean; version?: string; services?: Record<string,boolean> };
 type MessagePayload = { type: string; accessToken?: string | null; user?: { id?: string; email?: string } };
 
@@ -36,7 +53,7 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
   if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
   const headers = new Headers(options.headers || {});
   headers.set('Authorization', 'Bearer ' + sessionToken);
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const response = await fetch(path, { ...options, headers, cache: 'no-store' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Megan could not complete that request.');
@@ -44,7 +61,19 @@ async function api<T = any>(path: string, options: RequestInit = {}): Promise<T>
 }
 function nowTime() { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function toMessage(row: any): ChatMessage {
-  return { id: String(row.id), sender: row.role === 'user' ? 'USER' : 'MEGAN', timestamp: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), content: String(row.content || ''), routing: row.model ? String(row.model) : undefined };
+  return {
+    id: String(row.id),
+    sender: row.role === 'user' ? 'USER' : 'MEGAN',
+    timestamp: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    content: String(row.content || ''),
+    routing: row.model ? String(row.model) : undefined,
+    attachments: Array.isArray(row.attachments) ? row.attachments.map((item: any) => ({
+      id: String(item.id),
+      fileName: String(item.fileName || item.file_name || 'Attachment'),
+      mimeType: String(item.mimeType || item.mime_type || 'application/octet-stream'),
+      sizeBytes: Number(item.sizeBytes ?? item.size_bytes ?? 0)
+    })) : []
+  };
 }
 function App() {
   const [tokenReady, setTokenReady] = useState(false);
@@ -66,7 +95,11 @@ function App() {
   const startListeningRef = useRef<() => void>(() => {});
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
-  const [pendingImage, setPendingImage] = useState<{dataUrl:string;name:string}|null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
+  const [storageUsage, setStorageUsage] = useState<ChatStorageUsage>({
+    used_bytes: 0, quota_bytes: CHAT_FILE_MAX_BYTES, available_bytes: CHAT_FILE_MAX_BYTES
+  });
+  const [uploadingFiles, setUploadingFiles] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [history, setHistory] = useState<Array<{role:'user'|'assistant';content:any}>>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
@@ -89,6 +122,20 @@ function App() {
   const [executionBusy, setExecutionBusy] = useState(false);
   const [executionError, setExecutionError] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const refreshStorageUsage = useCallback(async () => {
+    const requestRevision = sessionRevisionRef.current;
+    try {
+      const result = await api<ChatStorageUsage>('/api/chat-files/usage');
+      if (requestRevision === sessionRevisionRef.current) {
+        setStorageUsage({
+          used_bytes: Number(result.used_bytes) || 0,
+          quota_bytes: Number(result.quota_bytes) || CHAT_FILE_MAX_BYTES,
+          available_bytes: Number(result.available_bytes) || 0
+        });
+      }
+    } catch { /* Keep the last known usage value during a temporary network issue. */ }
+  }, []);
 
   const loadDashboard = useCallback(async () => {
     const requestRevision = sessionRevisionRef.current;
@@ -155,7 +202,7 @@ function App() {
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingImage(null); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
+          setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
           setComposioConfigured(false); setHealth({}); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false);
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
@@ -167,7 +214,11 @@ function App() {
     return () => window.removeEventListener('message', receive);
   }, []);
 
-  useEffect(() => { if (tokenReady) void loadDashboard(); }, [tokenReady, sessionRevision, loadDashboard]);
+  useEffect(() => {
+    if (!tokenReady) return;
+    void loadDashboard();
+    void refreshStorageUsage();
+  }, [tokenReady, sessionRevision, loadDashboard, refreshStorageUsage]);
   useEffect(() => {
     if (!tokenReady || !executionOpen) return;
     let active = true;
@@ -207,38 +258,120 @@ function App() {
       const rows = result.data || [];
       setMessages(rows.map(toMessage));
       setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||'')})));
+      setPendingFiles([]);
       setCurrentThreadId(threadId);
     } catch (error) { setMessages([{id:'load-error',sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Could not load conversation.'}]); }
   }, []);
 
   const startNewChat = useCallback(() => {
     setCurrentThreadId(null); setHistory([]); setMessages([]);
+    setPendingFiles([]);
     setInputValue('');
   }, []);
 
   const executeDirective = useCallback(async (rawText: string) => {
     const requestRevision = sessionRevisionRef.current;
     const text = rawText.trim();
-    if (!text || coreState === 'REASONING' || coreState === 'EXECUTING') return;
+    const filesToUpload = pendingFiles.slice();
+    if ((!text && filesToUpload.length === 0) || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     if (voiceEnabled && !muted) jarvisAudio.unlock();
+    const messageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
     setInputValue('');
-    const displayText = text + (pendingImage ? `\n[Image attached: ${pendingImage.name}]` : '');
-    const userMessage: ChatMessage = { id: `user-${Date.now()}`, sender:'USER', timestamp:nowTime(), content:displayText };
-    const userContent = pendingImage ? [{type:'text',text},{type:'image_url',image_url:{url:pendingImage.dataUrl}}] : text;
-    const nextHistory = [...history, { role:'user' as const, content:userContent }];
-    setPendingImage(null);
-    setMessages(prev=>[...prev,userMessage]);
     setCoreState('REASONING');
+    const reservedFileIds: string[] = [];
+    const uploadedPendingIds: string[] = [];
+    const uploaded: ChatAttachment[] = [];
+    let draftMessage: ChatMessage | null = null;
+    let conversationId = currentThreadId;
     try {
+      if (!conversationId) {
+        const created = await api<{data:Thread}>('/api/threads', {
+          method: 'POST',
+          body: JSON.stringify({ title: messageText.slice(0, 90) || 'New conversation' })
+        });
+        conversationId = created.data.id;
+        if (!conversationId) throw new Error('Megan could not create a new conversation.');
+        if (requestRevision !== sessionRevisionRef.current) return;
+        setCurrentThreadId(conversationId);
+        setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 50));
+      }
+
+      if (filesToUpload.length) setUploadingFiles(true);
+      for (const pending of filesToUpload) {
+        if (requestRevision !== sessionRevisionRef.current) throw new Error('Your account session changed. Please retry in the active account.');
+        const file = pending.file;
+        const reservation = await api<{id:string;part_count:number}>('/api/chat-files', {
+          method: 'POST',
+          body: JSON.stringify({
+            conversation_id: conversationId,
+            file_name: file.name,
+            mime_type: file.type || 'application/octet-stream',
+            size_bytes: file.size
+          })
+        });
+        reservedFileIds.push(reservation.id);
+        for (let index = 0; index < reservation.part_count; index += 1) {
+          const start = index * CHAT_FILE_PART_BYTES;
+          const part = file.slice(start, Math.min(file.size, start + CHAT_FILE_PART_BYTES));
+          await api('/api/chat-files/' + encodeURIComponent(reservation.id) + '/parts/' + index, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: part
+          });
+        }
+        await api('/api/chat-files/' + encodeURIComponent(reservation.id) + '/complete', {
+          method: 'POST',
+          body: JSON.stringify({})
+        });
+        uploaded.push({
+          id: reservation.id,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size
+        });
+        uploadedPendingIds.push(pending.id);
+        if (requestRevision !== sessionRevisionRef.current) throw new Error('Your account session changed. Please retry in the active account.');
+      }
+
+      const attachmentSummary = uploaded.length
+        ? '\\n\\n[Attached files: ' + uploaded.map(file => file.fileName + ' · ' + displayFileSize(file.sizeBytes)).join(', ') + ']'
+        : '';
+      const displayText = messageText + attachmentSummary;
+      const imagePreviews = filesToUpload.filter(file => file.previewDataUrl && file.file.type.startsWith('image/'));
+      const userContent = imagePreviews.length
+        ? [{ type: 'text', text: displayText }, ...imagePreviews.map(file => ({ type: 'image_url', image_url: { url: file.previewDataUrl } }))]
+        : displayText;
+      const nextHistory = [...history, { role: 'user' as const, content: userContent }];
+      draftMessage = {
+        id: 'user-' + Date.now(),
+        sender: 'USER',
+        timestamp: nowTime(),
+        content: displayText,
+        attachments: uploaded
+      };
+      setMessages(previous => [...previous, draftMessage as ChatMessage]);
       const result = await api<any>('/api/chat', {
-        method:'POST',
-        body:JSON.stringify({ messages:nextHistory, conversation_id:currentThreadId, model:selectedModel })
+        method: 'POST',
+        body: JSON.stringify({
+          messages: nextHistory,
+          conversation_id: conversationId,
+          model: selectedModel,
+          file_ids: uploaded.map(file => file.id)
+        })
       });
       if (requestRevision !== sessionRevisionRef.current) return;
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
-      const assistantMessage: ChatMessage = { id:`assistant-${Date.now()}`, sender:'MEGAN', timestamp:nowTime(), content:String(reply), routing:result.routed ? `${result.routed.provider} · ${result.routed.model}` : undefined };
-      const finalHistory = [...nextHistory,{role:'assistant' as const,content:String(reply)}];
-      setHistory(finalHistory); setMessages(prev=>[...prev,assistantMessage]);
+      const assistantMessage: ChatMessage = {
+        id: 'assistant-' + Date.now(),
+        sender: 'MEGAN',
+        timestamp: nowTime(),
+        content: String(reply),
+        routing: result.routed ? `${result.routed.provider} · ${result.routed.model}` : undefined
+      };
+      const finalHistory = [...nextHistory, { role: 'assistant' as const, content: String(reply) }];
+      setHistory(finalHistory);
+      setMessages(previous => [...previous, assistantMessage]);
+      setPendingFiles([]);
       if (result.thread_id) setCurrentThreadId(result.thread_id);
       if (voiceEnabled && !muted) {
         if (micEnabledRef.current) {
@@ -254,10 +387,45 @@ function App() {
       }
       const threadList = await api<{data:Thread[]}>('/api/threads');
       if (requestRevision === sessionRevisionRef.current) setThreads(threadList.data || []);
+      if (requestRevision === sessionRevisionRef.current) await refreshStorageUsage();
     } catch (error) {
-      if (requestRevision === sessionRevisionRef.current) setMessages(prev=>[...prev,{id:`error-${Date.now()}`,sender:'SYSTEM',timestamp:nowTime(),content:error instanceof Error?error.message:'Megan could not complete this request.'}]);
-    } finally { if (requestRevision === sessionRevisionRef.current) setCoreState('IDLE'); }
-  }, [coreState,history,currentThreadId,selectedModel,voiceEnabled,muted,pendingImage,voiceProfile]);
+      if (requestRevision === sessionRevisionRef.current) {
+        const completedIds = new Set(uploaded.map(file => file.id));
+        for (const id of reservedFileIds) {
+          if (completedIds.has(id)) continue;
+          try { await api('/api/chat-files/' + encodeURIComponent(id), { method: 'DELETE' }); }
+          catch { /* Expiry cleanup handles any incomplete reservations. */ }
+        }
+        if (uploaded.length && !draftMessage) {
+          const summary = '\\n\\n[Files kept in this chat: ' + uploaded.map(file => file.fileName).join(', ') + ']';
+          draftMessage = {
+            id: 'user-upload-' + Date.now(),
+            sender: 'USER',
+            timestamp: nowTime(),
+            content: messageText + summary,
+            attachments: uploaded
+          };
+          setMessages(previous => [...previous, draftMessage as ChatMessage]);
+        }
+        if (uploadedPendingIds.length) {
+          setPendingFiles(previous => previous.filter(file => !uploadedPendingIds.includes(file.id)));
+        }
+        const baseError = error instanceof Error ? error.message : 'Megan could not complete this request.';
+        setMessages(previous => [...previous, {
+          id: 'error-' + Date.now(),
+          sender: 'SYSTEM',
+          timestamp: nowTime(),
+          content: uploaded.length ? baseError + ' Your uploaded files have been kept in this chat.' : baseError
+        }]);
+        await refreshStorageUsage();
+      }
+    } finally {
+      if (requestRevision === sessionRevisionRef.current) {
+        setUploadingFiles(false);
+        setCoreState('IDLE');
+      }
+    }
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
@@ -335,14 +503,77 @@ function App() {
     startListening();
   },[isListening,startListening]);
 
-  const selectImage = useCallback((file:File) => {
-    if (!file.type.startsWith('image/')) { setMessages(prev=>[...prev,{id:'image-type-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Choose an image file.'}]); return; }
-    if (file.size > 4 * 1024 * 1024) { setMessages(prev=>[...prev,{id:'image-size-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Images must be 4 MB or smaller.'}]); return; }
-    const reader = new FileReader();
-    reader.onload = () => { if (typeof reader.result === 'string') setPendingImage({dataUrl:reader.result,name:file.name}); };
-    reader.onerror = () => setMessages(prev=>[...prev,{id:'image-read-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Megan could not read that image.'}]);
-    reader.readAsDataURL(file);
-  },[]);
+  const selectFiles = useCallback(async (fileList: FileList) => {
+    const incoming = Array.from(fileList);
+    const pendingBytes = pendingFiles.reduce((total, item) => total + item.file.size, 0);
+    let remaining = Math.max(0, storageUsage.available_bytes - pendingBytes);
+    const accepted: PendingChatFile[] = [];
+    for (const file of incoming) {
+      if (!file.size) {
+        setMessages(previous => [...previous, { id: 'file-empty-' + Date.now() + '-' + accepted.length, sender: 'SYSTEM', timestamp: nowTime(), content: file.name + ' is empty and cannot be attached.' }]);
+        continue;
+      }
+      if (file.size > CHAT_FILE_MAX_BYTES) {
+        setMessages(previous => [...previous, { id: 'file-large-' + Date.now() + '-' + accepted.length, sender: 'SYSTEM', timestamp: nowTime(), content: file.name + ' exceeds the 70 MB per-file limit.' }]);
+        continue;
+      }
+      if (file.size > remaining) {
+        setMessages(previous => [...previous, { id: 'file-quota-' + Date.now() + '-' + accepted.length, sender: 'SYSTEM', timestamp: nowTime(), content: 'Not enough chat storage remains for ' + file.name + '. Delete an attachment from a chat to free space.' }]);
+        continue;
+      }
+      let previewDataUrl: string | undefined;
+      if (file.type.startsWith('image/') && file.size <= CHAT_IMAGE_PREVIEW_MAX_BYTES) {
+        try { previewDataUrl = await readFilePreview(file); }
+        catch { /* The file can still be stored and downloaded if a preview cannot be read. */ }
+      }
+      accepted.push({ id: window.crypto.randomUUID(), file, previewDataUrl });
+      remaining -= file.size;
+    }
+    if (accepted.length) setPendingFiles(previous => [...previous, ...accepted]);
+  }, [pendingFiles, storageUsage.available_bytes]);
+
+  const removePendingFile = useCallback((id: string) => {
+    setPendingFiles(previous => previous.filter(file => file.id !== id));
+  }, []);
+
+  const downloadChatAttachment = useCallback(async (attachment: ChatAttachment) => {
+    const response = await fetch('/api/chat-files/' + encodeURIComponent(attachment.id) + '/download', {
+      headers: { Authorization: 'Bearer ' + sessionToken },
+      cache: 'no-store'
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || 'Megan could not download this chat attachment.');
+    }
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = attachment.fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }, []);
+
+  const deleteChatAttachment = useCallback(async (attachment: ChatAttachment) => {
+    if (!window.confirm('Delete "' + attachment.fileName + '" from this chat and free its storage?')) return;
+    try {
+      await api('/api/chat-files/' + encodeURIComponent(attachment.id), { method: 'DELETE' });
+      setMessages(previous => previous.map(message => ({
+        ...message,
+        attachments: message.attachments?.filter(file => file.id !== attachment.id)
+      })));
+      await refreshStorageUsage();
+    } catch (error) {
+      setMessages(previous => [...previous, {
+        id: 'attachment-delete-error-' + Date.now(),
+        sender: 'SYSTEM',
+        timestamp: nowTime(),
+        content: error instanceof Error ? error.message : 'Megan could not delete this attachment.'
+      }]);
+    }
+  }, [refreshStorageUsage]);
   const addMemory = useCallback(async (content:string, category:string) => {
     const revision=sessionRevisionRef.current;
     await api('/api/memory',{method:'POST',body:JSON.stringify({content,category,importance:3})});
@@ -483,7 +714,22 @@ function App() {
         <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider}/>
         <div className="flex flex-col gap-3 min-h-0">
           <JarvisOrb coreState={coreState} mode={'SUPERVISED' as OperationalMode} isListening={isListening} micEnabled={micEnabled} onToggleListen={toggleListen} onQuickPulse={executeDirective}/>
-          <AgenticStream messages={messages} coreState={coreState} isListening={isListening} inputValue={inputValue} pendingImageName={pendingImage?.name||''} onInputChange={setInputValue} onSubmit={executeDirective} onToggleListen={toggleListen} onSelectImage={selectImage} onClearImage={()=>setPendingImage(null)}/>
+          <AgenticStream
+            messages={messages}
+            coreState={coreState}
+            isListening={isListening}
+            inputValue={inputValue}
+            pendingFiles={pendingFiles.map(file => ({ id: file.id, name: file.file.name, sizeBytes: file.file.size }))}
+            storageUsage={storageUsage}
+            uploadingFiles={uploadingFiles}
+            onInputChange={setInputValue}
+            onSubmit={executeDirective}
+            onToggleListen={toggleListen}
+            onSelectFiles={selectFiles}
+            onRemovePendingFile={removePendingFile}
+            onDownloadAttachment={(file) => { void downloadChatAttachment(file).catch(error => setMessages(previous => [...previous, { id: 'attachment-download-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: error instanceof Error ? error.message : 'Download failed.' }])); }}
+            onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
+          />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
             <label className="flex items-center gap-2">MODEL
