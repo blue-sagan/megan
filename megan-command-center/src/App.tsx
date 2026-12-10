@@ -974,8 +974,9 @@ function App() {
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
-      <main className="grid flex-1 min-h-0 gap-3 grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)_320px]">
-        <LeftRail providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+      <main className={`grid flex-1 min-h-0 gap-3 grid-cols-1 ${activeWorkspaceView === 'companion' ? 'lg:grid-cols-[290px_minmax(0,1fr)_320px]' : 'lg:grid-cols-[290px_minmax(0,1fr)]'}`}>
+        <LeftRail activeView={activeWorkspaceView} onSelectView={selectWorkspaceView} providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
+        {activeWorkspaceView === 'companion' ? (
         <div className="flex flex-col gap-3 min-h-0">
           {usageSummary.monthly_token_budget&&usageSummary.total_tokens>=usageSummary.monthly_token_budget*.8&&<div role="alert" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Monthly soft budget: {Math.round(usageSummary.total_tokens/usageSummary.monthly_token_budget*100)}% used ({usageSummary.total_tokens.toLocaleString()} / {usageSummary.monthly_token_budget.toLocaleString()} tokens).</div>}
           {(isOffline||offlineQueue.length>0)&&<div role="status" className="rounded-lg border border-amber-400/25 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">{isOffline?'Offline mode · cached conversations and memories are available locally. Avoid shared devices; sign-out clears this browser cache.':'Connection restored · '+offlineQueue.length+' queued message(s) waiting to send.'}</div>}
@@ -1008,7 +1009,24 @@ function App() {
             </label>
           </div>
         </div>
-        <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>
+
+        ) : activeWorkspaceView === 'projects' ? (
+          <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject}/>
+        ) : activeWorkspaceView === 'routines' ? (
+          <RoutinesWorkspace routines={routines} projects={projects} onCreate={createRoutine} onUpdate={updateRoutine} onDelete={deleteRoutine}/>
+        ) : activeWorkspaceView === 'video' ? (
+          <VideoStudioWorkspace providerChoices={videoProviderChoices} onGenerate={generateVideo} onCheck={checkVideo}/>
+        ) : (
+          <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
+            <section className="hud-panel rounded-xl px-4 py-3">
+              <p className="font-mono text-[9px] tracking-[.18em] text-cyan-300">MEGAN WORKSPACE</p>
+              <h1 className="mt-1 font-display text-lg text-sky-50">{activeWorkspaceView === 'skills' ? 'Skills Library' : activeWorkspaceView === 'models' ? 'Model Settings' : activeWorkspaceView === 'memory' ? 'Private Memory' : 'App Connections'}</h1>
+              <p className="mt-1 text-[11px] text-slate-400">{activeWorkspaceView === 'skills' ? 'Import and review specialist instructions. Flagged skills require explicit review before saving.' : activeWorkspaceView === 'models' ? 'Connect API keys, choose models, and configure task routing.' : activeWorkspaceView === 'memory' ? 'Manage memories scoped to your signed-in account.' : 'Connect apps and control action approval policies.'}</p>
+            </section>
+            <div className="min-h-0 flex-1 overflow-y-auto hud-scroll">{rightRailElement}</div>
+          </div>
+        )}
+        {activeWorkspaceView === 'companion' && rightRailElement}
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
       <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
