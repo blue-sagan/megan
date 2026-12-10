@@ -952,6 +952,23 @@ function App() {
     void saveVoicePreferences(speechRate,speechPitch,next).catch(()=>{});
   }, [voiceEnabled,speechRate,speechPitch,saveVoicePreferences]);
 
+  const selectWorkspaceView = useCallback((view:WorkspaceView) => {
+    setActiveWorkspaceView(view);
+    if (view === 'skills') setRightRailTab('SETUP');
+    else if (view === 'models') setRightRailTab('MODELS');
+    else if (view === 'memory') setRightRailTab('MEMORY');
+    else if (view === 'apps') setRightRailTab('OPS');
+  },[]);
+  const videoProviderChoices = useMemo(() => {
+    const hasAgnes = providers.some(provider => provider.provider === 'agnes' || provider.provider.startsWith('agnes-') || /apihub\.agnes-ai\.com/i.test(provider.base_url||''));
+    const hasModelScope = providers.some(provider => provider.provider === 'modelscope' || provider.provider.startsWith('modelscope-') || /api-inference\.modelscope\.cn/i.test(provider.base_url||''));
+    return [
+      ...(hasAgnes ? [{value:'agnes' as const,label:'Agnes AI'}] : []),
+      ...(hasModelScope ? [{value:'modelscope' as const,label:'ModelScope'}] : [])
+    ];
+  },[providers]);
+  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
+
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
   return (
