@@ -5,7 +5,9 @@ import {
   Cpu,
   Mic,
   Send,
-  ImagePlus,
+  Paperclip,
+  Download,
+  Trash2,
   X,
   Slash,
   Sparkles,
@@ -13,7 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { SLASH_COMMANDS } from '../data/initialState';
-import type { ChatMessage, CoreState } from '../types/megan';
+import type { ChatAttachment, ChatMessage, CoreState } from '../types/megan';
 
 interface AgenticStreamProps {
   messages: ChatMessage[];
@@ -23,9 +25,13 @@ interface AgenticStreamProps {
   onInputChange: (val: string) => void;
   onSubmit: (text: string) => void;
   onToggleListen: () => void;
-  pendingImageName?: string;
-  onSelectImage: (file: File) => void;
-  onClearImage: () => void;
+  pendingFiles: Array<{ id: string; name: string; sizeBytes: number }>;
+  storageUsage: { used_bytes: number; quota_bytes: number; available_bytes: number };
+  uploadingFiles: boolean;
+  onSelectFiles: (files: FileList) => void;
+  onRemovePendingFile: (id: string) => void;
+  onDownloadAttachment: (attachment: ChatAttachment) => void;
+  onDeleteAttachment: (attachment: ChatAttachment) => void;
 }
 
 export function AgenticStream({
@@ -36,14 +42,18 @@ export function AgenticStream({
   onInputChange,
   onSubmit,
   onToggleListen,
-  pendingImageName,
-  onSelectImage,
-  onClearImage,
+  pendingFiles,
+  storageUsage,
+  uploadingFiles,
+  onSelectFiles,
+  onRemovePendingFile,
+  onDownloadAttachment,
+  onDeleteAttachment,
 }: AgenticStreamProps) {
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -57,7 +67,7 @@ export function AgenticStream({
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
-    if (!trimmed) return;
+    if (!trimmed && pendingFiles.length === 0) return;
     onSubmit(trimmed);
   };
 
@@ -74,6 +84,23 @@ export function AgenticStream({
         <span className="font-mono text-[10px] text-slate-400">
           {messages.length} EVENTS LOGGED
         </span>
+      </div>
+      <div className="border-b border-sky-400/10 bg-slate-950/30 px-4 py-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[9px] text-slate-400">
+          <span>CHAT ATTACHMENT STORAGE</span>
+          <span className={storageUsage.used_bytes >= storageUsage.quota_bytes ? 'text-rose-300' : 'text-cyan-200'}>
+            {(storageUsage.used_bytes / (1024 * 1024)).toFixed(1)} / {(storageUsage.quota_bytes / (1024 * 1024)).toFixed(0)} MB
+          </span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+          <div
+            className={storageUsage.used_bytes >= storageUsage.quota_bytes ? 'h-full rounded-full bg-rose-400' : 'h-full rounded-full bg-cyan-400'}
+            style={{ width: Math.min(100, storageUsage.quota_bytes ? storageUsage.used_bytes / storageUsage.quota_bytes * 100 : 0) + '%' }}
+          />
+        </div>
+        <p className="mt-1 font-mono text-[9px] text-slate-500">
+          {uploadingFiles ? 'UPLOADING CHAT FILES…' : storageUsage.available_bytes <= 0 ? 'STORAGE FULL · DELETE CHAT ATTACHMENTS TO CONTINUE' : (storageUsage.available_bytes / (1024 * 1024)).toFixed(1) + ' MB AVAILABLE · FILES STAY IN THEIR CHATS'}
+        </p>
       </div>
 
       {/* Messages Feed */}
@@ -128,6 +155,21 @@ export function AgenticStream({
                 {msg.content}
               </p>
               {msg.routing && <div className="mt-2 font-mono text-[9px] tracking-wide text-cyan-400/80">MODEL ROUTE // {msg.routing}</div>}
+              {msg.attachments && msg.attachments.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {msg.attachments.map((attachment) => (
+                    <div key={attachment.id} className="flex items-center gap-2 rounded-lg border border-sky-400/15 bg-slate-950/70 px-2.5 py-2">
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[11px] text-slate-200">{attachment.fileName}</div>
+                        <div className="font-mono text-[9px] text-slate-500">{(attachment.sizeBytes / (1024 * 1024)).toFixed(2)} MB · {attachment.mimeType || 'application/octet-stream'}</div>
+                      </div>
+                      <button type="button" onClick={() => onDownloadAttachment(attachment)} title="Download attachment" className="rounded border border-sky-400/20 p-1.5 text-cyan-200 hover:bg-cyan-500/10"><Download className="h-3.5 w-3.5"/></button>
+                      <button type="button" onClick={() => onDeleteAttachment(attachment)} title="Delete attachment and free storage" className="rounded border border-rose-400/20 p-1.5 text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-3.5 w-3.5"/></button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Collapsible Reasoning Trace */}
               {msg.reasoningSteps && msg.reasoningSteps.length > 0 && (
@@ -246,9 +288,21 @@ export function AgenticStream({
           </div>
         )}
 
+        {pendingFiles.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {pendingFiles.map((file) => (
+              <span key={file.id} className="flex max-w-full items-center gap-1.5 rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-2 py-1 font-mono text-[9px] text-cyan-100">
+                <Paperclip className="h-3 w-3 shrink-0" />
+                <span className="max-w-[190px] truncate">{file.name}</span>
+                <span className="shrink-0 text-slate-400">{(file.sizeBytes / (1024 * 1024)).toFixed(1)} MB</span>
+                <button type="button" onClick={() => onRemovePendingFile(file.id)} title="Remove pending file" className="rounded p-0.5 text-rose-300 hover:bg-rose-500/10"><X className="h-3 w-3"/></button>
+              </span>
+            ))}
+          </div>
+        )}
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
-          <input ref={imageInputRef} type="file" accept="image/*" hidden onChange={(event) => { const file=event.target.files?.[0]; if(file) onSelectImage(file); event.currentTarget.value=''; }} />
-          <button type="button" onClick={() => imageInputRef.current?.click()} title="Attach image" className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><ImagePlus className="h-4 w-4"/></button>
+          <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => { if(event.currentTarget.files?.length) onSelectFiles(event.currentTarget.files); event.currentTarget.value=''; }} />
+          <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach any file" className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><Paperclip className="h-4 w-4"/></button>
           <div className="relative flex-1 flex items-center rounded-xl border border-sky-400/25 bg-slate-900/80 px-3 focus-within:border-cyan-400/70 focus-within:shadow-[0_0_16px_rgba(34,211,238,0.16)] transition">
             {pendingImageName && <span className="mr-2 flex max-w-[110px] items-center gap-1 rounded border border-cyan-400/20 bg-cyan-500/10 px-1.5 py-1 text-[9px] text-cyan-200"><span className="truncate">{pendingImageName}</span><button type="button" onClick={onClearImage} title="Remove image"><X className="h-3 w-3"/></button></span>}
             <Slash className="h-3.5 w-3.5 text-cyan-400 mr-2 shrink-0" />
@@ -276,10 +330,10 @@ export function AgenticStream({
 
           <button
             type="submit"
-            disabled={!inputValue.trim()}
+            disabled={(!inputValue.trim() && pendingFiles.length === 0) || uploadingFiles}
             className="flex h-10 items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-4 font-mono text-xs font-semibold text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           >
-            <span>EXECUTE</span>
+            <span>{uploadingFiles ? 'UPLOADING' : 'EXECUTE'}</span>
             <Send className="h-3.5 w-3.5" />
           </button>
         </form>
