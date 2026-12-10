@@ -913,7 +913,21 @@ async function appendComposioToolSchemas(env, context, searchResult) {
   for (const status of statuses) {
     if (status?.has_active_connection === true) {
       const toolkit = normalizedToolkit(status.toolkit);
-      if (toolkit) context.connectedToolkits.add(toolkit);
+      if (toolkit) {
+        context.connectedToolkits.add(toolkit);
+        const accountRows = Array.isArray(status.accounts) ? status.accounts : [];
+        const known = context.accountsByToolkit.get(toolkit) || [];
+        for (const account of accountRows) {
+          if (!account?.id) continue;
+          if (known.some((item) => String(item.id) === String(account.id))) continue;
+          known.push({
+            id: String(account.id),
+            alias: String(account.alias || account.id).slice(0, 120),
+            is_default: account.is_default === true
+          });
+        }
+        if (known.length) context.accountsByToolkit.set(toolkit, known);
+      }
     }
   }
   const schemas = searchResult?.tool_schemas && typeof searchResult.tool_schemas === "object"
@@ -933,30 +947,63 @@ async function appendComposioToolSchemas(env, context, searchResult) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(schema.tool_slug)) continue;
     try { schema = await hydrateComposioToolSchema(env, context.session, schema); }
     catch { schema = null; }
-    const parameters = schema?.input_schema && typeof schema.input_schema === "object" &&
+    const schemaParameters = schema?.input_schema && typeof schema.input_schema === "object" &&
       !Array.isArray(schema.input_schema) ? schema.input_schema : null;
-    if (!parameters || parameters.type !== "object" || JSON.stringify(parameters).length > 12000) continue;
+    if (!schemaParameters || schemaParameters.type !== "object" || JSON.stringify(schemaParameters).length > 12000) continue;
+    const toolkitKey = normalizedToolkit(schema.toolkit);
+    const accounts = context.accountsByToolkit.get(toolkitKey) || [];
+    const parameters = {
+      ...schemaParameters,
+      properties: { ...(schemaParameters.properties || {}) }
+    };
+    if (accounts.length > 1) {
+      parameters.properties.composio_account = {
+        type: "string",
+        description: "Select which already-connected account to use for this action.",
+        enum: accounts.map((account) => account.alias)
+      };
+    }
+    if (JSON.stringify(parameters).length > 14000) continue;
     const description = String(schema.description || "Connected app action")
       .replace(/[\r\n]+/g, " ").slice(0, 1000);
-    const toolkitKey = normalizedToolkit(schema.toolkit);
     const policy = context.policyMap.get(toolkitKey) || "read_only_auto";
     const readOnly = isComposioSchemaReadOnly({ ...schema, description });
+    const accountSummary = accounts.length > 1
+      ? " Available connected accounts: " + accounts.map((account) => account.alias).join(", ") + "."
+      : "";
     const policyLabel = policy === "full_auto" ? "Full auto" :
       policy === "read_only_auto" ? "Read-only auto" : "Ask before action";
     context.tools.push({
       type: "function",
       function: {
         name: schema.tool_slug,
-        description: description + " Account execution policy: " + policyLabel + ".",
+        description: description + accountSummary + " Account execution policy: " + policyLabel + ".",
         parameters
       }
     });
     context.toolMap.set(schema.tool_slug, {
-      toolkit: schema.toolkit, description, policy, readOnly, kind: "app"
+      toolkit: schema.toolkit, description, policy, readOnly, kind: "app", accounts
     });
     added.push({ tool_slug: schema.tool_slug, toolkit: schema.toolkit, description });
   }
   return added;
+}
+
+function resolveComposioAccount(context, toolkit, requestedAlias) {
+  const accounts = context?.accountsByToolkit?.get(normalizedToolkit(toolkit)) || [];
+  if (!accounts.length) return { account: null, needsChoice: false, choices: [] };
+  const requested = String(requestedAlias || "").trim().toLowerCase();
+  if (requested) {
+    const selected = accounts.find((account) =>
+      String(account.id).toLowerCase() === requested || String(account.alias).toLowerCase() === requested);
+    return selected
+      ? { account: selected, needsChoice: false, choices: [] }
+      : { account: null, needsChoice: true, choices: accounts.map((account) => account.alias) };
+  }
+  if (accounts.length === 1) return { account: accounts[0], needsChoice: false, choices: [] };
+  const preferred = accounts.find((account) => account.is_default);
+  if (preferred) return { account: preferred, needsChoice: false, choices: [] };
+  return { account: null, needsChoice: true, choices: accounts.map((account) => account.alias) };
 }
 
 async function searchComposioToolsForTask(env, context, query) {
@@ -993,6 +1040,7 @@ async function composioToolsForTask(env, auth, taskText, options = {}) {
       ? new Map([["MEGAN_DISCOVER_CONNECTED_APP_TOOLS", { kind: "discovery" }]])
       : new Map(),
     connectedToolkits: new Set(),
+    accountsByToolkit: new Map(),
     policyMap,
     includeDiscoveryTool
   };
