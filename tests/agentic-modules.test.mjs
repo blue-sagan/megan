@@ -115,6 +115,30 @@ test("orchestrator suspends before executing an action requiring human approval"
   assert.ok(emitted.some((event) => event.type === "tool_approval_required"));
 });
 
+test("Advisor mode blocks connected-app actions without creating an approval or executing them", async () => {
+  const emitted = [];
+  const persisted = [];
+  let executed = false;
+  const result = await runPlanActObserveVerify({
+    goal: "Send an email",
+    plan: { steps: [{ id: "step-1", title: "Send the email", assignedProfile: "fast", toolHint: "gmail_send_email" }] },
+    approvalForStep: async () => ({
+      required: false,
+      blocked: true,
+      reason: "Advisor mode is suggestion-only."
+    }),
+    executeStep: async () => { executed = true; return { ok: true, data: "sent" }; },
+    persistStep: async row => persisted.push(row),
+    emit: event => emitted.push(event)
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(executed, false);
+  assert.match(result.finalSummary, /Advisor mode is suggestion-only/);
+  assert.ok(persisted.some(row => row.status === "blocked" && row.output_json?.blocked === true));
+  assert.ok(emitted.some(event => event.type === "agent_step" && event.status === "blocked"));
+  assert.equal(emitted.some(event => event.type === "tool_approval_required"), false);
+});
+
 test("orchestrator reflects once and retries a failed step with a repaired step", async () => {
   const attempts = [];
   let reflections = 0;
