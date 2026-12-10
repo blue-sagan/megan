@@ -164,8 +164,31 @@ export async function runPlanActObserveVerify({
       catch (error) { repair = { action: "stop", error: error instanceof Error ? error.message : "Reflection failed." }; }
       if (repair?.action === "retry" && repair.step) {
         const repaired = validateExecutionPlan({ steps: [repair.step] }, 1).steps[0];
+        // The repair model is not a trusted policy boundary. Replace the persisted
+        // step before executing it, then run the identical HITL gate as the first attempt.
+        validated.steps[index] = repaired;
+        await persistRun({ status: "running", plan_json: validated });
+        if (repaired.toolHint) {
+          const repairedApproval = await approvalForStep(repaired, {
+            goal: runGoal, stepIndex: index, completedSteps: completed, repaired: true
+          });
+          if (repairedApproval?.required) {
+            const pendingCall = repairedApproval.pendingCall || null;
+            await persistStep({
+              step_index: index, step_type: "tool_call", title: repaired.title,
+              input_json: { action: repaired.toolHint, arguments: repaired.toolArguments, repaired: true },
+              output_json: { pendingCallId: pendingCall?.id || null },
+              status: "awaiting_approval", latency_ms: Date.now() - startedAt
+            });
+            await persistRun({ status: "awaiting_approval", plan_json: validated, pending_call_id: pendingCall?.id || null });
+            emit({ type: "tool_approval_required", stepId: repaired.id, stepIndex: index, pendingCall, repaired: true });
+            return { status: "awaiting_approval", steps: completed, pendingCall };
+          }
+        }
         try {
-          result = await executeStep(repaired, { goal: runGoal, stepIndex: index, completedSteps: completed, repaired: true, signal });
+          result = await executeStep(repaired, {
+            goal: runGoal, stepIndex: index, completedSteps: completed, repaired: true, signal
+          });
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : "Repaired step failed." };
         }
@@ -183,13 +206,14 @@ export async function runPlanActObserveVerify({
       return { status: "failed", steps: completed, error: message };
     }
 
+    const activeStep = validated.steps[index];
     const safeOutput = result && typeof result === "object" && Object.prototype.hasOwnProperty.call(result, "data")
       ? result.data
       : result;
-    const completedStep = { id: step.id, title: step.title, assignedProfile: step.assignedProfile, output: safeOutput };
+    const completedStep = { id: activeStep.id, title: activeStep.title, assignedProfile: activeStep.assignedProfile, output: safeOutput };
     completed.push(completedStep);
     await persistStep({
-      step_index: index, step_type: step.stepType, title: step.title,
+      step_index: index, step_type: activeStep.stepType, title: activeStep.title,
       output_json: { verified: true, output: safeOutput }, status: "completed",
       latency_ms: Date.now() - startedAt, provider: result?.provider || null, model_id: result?.modelId || null
     });
