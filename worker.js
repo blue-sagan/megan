@@ -1704,7 +1704,11 @@ async function chatApi(request, env) {
   let conversationId = null;
   let historySaved = false;
   try {
-    conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds, body.project_id || null);
+    if (body.is_tool_continuation === true && body.conversation_id) {
+      conversationId = await saveAssistantContinuation(env, auth, body.conversation_id, assistantContent, model);
+    } else {
+      conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds, body.project_id || null);
+    }
     historySaved = true;
   } catch { conversationId = body.conversation_id || null; }
   return json({
