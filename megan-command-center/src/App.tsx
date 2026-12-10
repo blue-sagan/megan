@@ -1155,6 +1155,41 @@ function App() {
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
+  const isFocusedPanel = ['skills','models','memory','apps'].includes(workspaceView);
+  const rightRailPanel = <RightRail
+    activeTab={rightRailTab}
+    onTabChange={setRightRailTab}
+    memorySearch={memorySearch}
+    onMemorySearchChange={setMemorySearch}
+    usageSummary={usageSummary}
+    onSaveUsageBudget={saveUsageBudget}
+    memories={memories}
+    apps={apps}
+    providers={providers}
+    models={models}
+    modelPreferences={modelPreferences}
+    onSaveModelPreferences={saveModelPreferences}
+    skills={skills}
+    health={health}
+    composioConfigured={composioConfigured}
+    onAddMemory={addMemory}
+    onUpdateMemory={updateMemory}
+    onRemoveMemory={removeMemory}
+    onRefresh={loadDashboard}
+    onAddProvider={addProvider}
+    onSaveComposioKey={saveComposioKey}
+    onRemoveComposioKey={removeComposioKey}
+    onSearchApps={searchApps}
+    onConnectApp={connectApp}
+    onSaveAppPolicy={saveAppPolicy}
+    onExportData={exportData}
+    onDeleteAccount={deleteAccount}
+    onPreviewSkill={previewSkill}
+    onImportSkill={importSkill}
+    onToggleSkill={toggleSkill}
+    onRemoveSkill={removeSkill}
+  />;
+
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
       <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
