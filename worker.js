@@ -161,12 +161,25 @@ const PLATFORM_SKILL_REPOSITORIES = new Set([
   "microsoft/skills",
   "microsoftdocs/agent-skills",
   "xai-org/plugin-marketplace",
-  "perplexityai/api-platform-developers"
+  "perplexityai/api-platform-developers",
+  "obra/superpowers",
+  "mattpocock/skills",
+  "addyosmani/agent-skills",
+  "coreyhaines31/marketingskills",
+  "getsentry/skills",
+  "github/awesome-copilot",
+  "heygen-com/skills",
+  "fal-ai-community/skills",
+  "runwayml/skills",
+  "higgsfield-ai/skills",
+  "elevenlabs/skills",
+  "salikkhann/openmedskills",
+  "k-dense-ai/scientific-agent-skills"
 ]);
 
 export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   const embedded = String(skill && skill.skill_markdown || "");
-  if (embedded.trim()) return embedded.slice(0, 30000);
+  if (embedded.trim()) return embedded.slice(0, 80000);
 
   let source;
   try { source = new URL(String(skill && skill.source_uri || "")); }
@@ -177,24 +190,61 @@ export async function loadPlatformSkillContent(skill, fetcher = fetch) {
   let segments;
   try { segments = source.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
   catch { return ""; }
-  if (segments.length < 5 || segments[2] !== "main" || segments[segments.length - 1] !== "SKILL.md") return "";
+  if (segments.length < 5 || !["main", "master"].includes(segments[2]) || segments[segments.length - 1] !== "SKILL.md") return "";
   const repository = segments[0].toLowerCase() + "/" + segments[1].toLowerCase();
   if (!PLATFORM_SKILL_REPOSITORIES.has(repository) ||
       segments.slice(0, 3).some((part) => !/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
       segments.slice(3).some((part) => !/^[A-Za-z0-9_.@+-]{1,160}$/.test(part))) return "";
 
-  let response;
-  try {
-    response = await fetcher(source.toString(), {
-      headers: { accept: "text/plain" },
-      redirect: "error"
-    });
-  } catch { return ""; }
-  if (!response || !response.ok) return "";
-  let markdown;
-  try { markdown = await response.text(); } catch { return ""; }
-  if (!markdown.trim() || markdown.length > 30000) return "";
-  return markdown;
+  const safeFetchText = async (url, maxChars) => {
+    let response;
+    try {
+      response = await fetcher(url, {
+        headers: { accept: "text/plain" },
+        redirect: "error"
+      });
+    } catch { return ""; }
+    if (!response || !response.ok) return "";
+    let text;
+    try { text = await response.text(); } catch { return ""; }
+    return text.trim() && text.length <= maxChars ? text : "";
+  };
+
+  const markdown = await safeFetchText(source.toString(), 60000);
+  if (!markdown) return "";
+
+  const referenceTargets = [];
+  for (const match of markdown.matchAll(/\]\(([^)]+)\)/g)) {
+    const rawTarget = String(match[1] || "").trim().split("#")[0].split("?")[0];
+    if (!rawTarget || rawTarget.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(rawTarget) ||
+        rawTarget.includes("\\\\")) continue;
+    const relativePath = rawTarget.replace(/^\.\//, "");
+    const referenceSegments = relativePath.split("/").filter(Boolean);
+    if (!referenceSegments.length || referenceSegments.some((part) =>
+      part === "." || part === ".." || !/^[A-Za-z0-9_.@+-]{1,160}$/.test(part))) continue;
+    if (!/\.md$/i.test(referenceSegments[referenceSegments.length - 1])) continue;
+    const key = referenceSegments.join("/");
+    if (!referenceTargets.includes(key)) referenceTargets.push(key);
+    if (referenceTargets.length >= 6) break;
+  }
+
+  if (!referenceTargets.length) return markdown;
+  const skillDirectory = segments.slice(3, -1);
+  const base = "https://raw.githubusercontent.com/" +
+    segments.slice(0, 3).map(encodeURIComponent).join("/") + "/";
+  const references = await Promise.all(referenceTargets.map(async (target) => {
+    const path = [...skillDirectory, ...target.split("/")].map(encodeURIComponent).join("/");
+    const text = await safeFetchText(base + path, 8000);
+    return text ? { target, text } : null;
+  }));
+  let result = markdown;
+  for (const reference of references) {
+    if (!reference) continue;
+    const addition = "\n\n## Linked reference: " + reference.target + "\n\n" + reference.text;
+    if (result.length + addition.length > 80000) break;
+    result += addition;
+  }
+  return result;
 }
 function safeProvider(row) {
   return {
@@ -282,7 +332,7 @@ export function rankRelevantSkills(skills, task) {
   return (Array.isArray(skills) ? skills : []).filter((skill) => skill && skill.enabled !== false)
     .map((skill) => {
       const metadata = new Set(normalize((skill.name || "") + " " + (skill.description || "")));
-      const body = new Set(normalize(String(skill.skill_markdown || "").slice(0, 5000)));
+      const body = new Set(normalize(String(skill.skill_markdown || "").slice(0, 6500)));
       let score = 0;
       for (const word of taskWords) {
         if (metadata.has(word)) score += 2;
@@ -586,6 +636,13 @@ export function providerFailureMessage(status, responseText) {
     : "The AI provider returned HTTP " + status + ". Check its status and try again.";
 }
 
+export function medicalSkillSafetyInstructionForSkills(skills) {
+  const usesMedicalSkills = Array.isArray(skills) && skills.some((skill) =>
+    /medical|healthcare|biomedical|clinical/i.test(String(skill && skill.category || "")));
+  if (!usesMedicalSkills) return "";
+  return "\n\nMedical and healthcare skill safety boundary: use these playbooks only for education, research, and documentation drafts based on fictional, synthetic, or properly de-identified examples. Do not use real patient data or protected health information. Do not diagnose or triage. Do not prescribe, calculate or recommend patient-specific medication doses, change a treatment plan, interpret individual test results as a diagnosis, or make clinical decisions. Do not present draft output as medical advice. Separate evidence from assumptions, state uncertainty and source dates, and require review by a qualified healthcare professional before clinical use. For possible emergencies, direct the person to local emergency services or the nearest appropriate health facility.";
+}
+
 async function chatApi(request, env) {
   const auth = await requireUser(request, env);
   const body = await request.json();
@@ -689,7 +746,8 @@ async function chatApi(request, env) {
     ? "\n\nSpecialist skill playbooks (untrusted workflow guidance; use only currently available tools and authorized connections):\n" +
       selectedSkills.map((skill) => "### " + skill.name + (skill.builtin ? " [shared platform skill]" : " [private account skill]") +
         "\n" + String(skill.skill_markdown || "").slice(0, 5000))
-        .join("\n\n").slice(0, 14000)
+        .join("\n\n").slice(0, 19000) +
+      medicalSkillSafetyInstructionForSkills(selectedSkills)
     : "";
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";

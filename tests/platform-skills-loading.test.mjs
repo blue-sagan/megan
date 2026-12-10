@@ -53,8 +53,80 @@ test("rejects failed, empty, and oversized remote skill content", async () => {
   const source_uri = "https://raw.githubusercontent.com/cloudflare/skills/main/skills/cloudflare/SKILL.md";
   const failure = await loadPlatformSkillContent({ source_uri }, async () => new Response("missing", { status: 404 }));
   const empty = await loadPlatformSkillContent({ source_uri }, async () => new Response("   ", { status: 200 }));
-  const oversized = await loadPlatformSkillContent({ source_uri }, async () => new Response("x".repeat(30001), { status: 200 }));
+  const oversized = await loadPlatformSkillContent({ source_uri }, async () => new Response("x".repeat(60001), { status: 200 }));
   assert.equal(failure, "");
   assert.equal(empty, "");
   assert.equal(oversized, "");
+});
+
+
+test("loads a licensed provider skill from a master-branch repository", async () => {
+  const markdown = "---\\nname: heygen-video\\ndescription: Create presenter videos.\\n---\\n" + "x".repeat(44000);
+  const source_uri = "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md";
+  const result = await loadPlatformSkillContent({ source_uri }, async (url, init) => {
+    assert.equal(String(url), source_uri);
+    assert.equal(init.redirect, "error");
+    return new Response(markdown, { status: 200 });
+  });
+
+  assert.equal(result, markdown);
+});
+
+test("rejects unapproved branches and oversized provider skill files", async () => {
+  const wrongBranch = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/dev/heygen-video/SKILL.md"
+  }, async () => new Response("untrusted branch", { status: 200 }));
+  const oversized = await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md"
+  }, async () => new Response("x".repeat(60001), { status: 200 }));
+
+  assert.equal(wrongBranch, "");
+  assert.equal(oversized, "");
+});
+
+
+test("loads bounded relative Markdown references from the same trusted skill folder", async () => {
+  const source_uri = "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md";
+  const requested = [];
+  const result = await loadPlatformSkillContent({ source_uri }, async (url, init) => {
+    const parsed = new URL(String(url));
+    requested.push(parsed.pathname);
+    assert.equal(init.redirect, "error");
+    if (parsed.pathname.endsWith("/heygen-video/SKILL.md")) {
+      return new Response([
+        "---",
+        "name: heygen-video",
+        "description: Generate a presenter video.",
+        "---",
+        "Use [the prompt guide](references/prompt-craft.md).",
+        "Do not follow [external links](https://evil.example/commands.md).",
+        "Do not follow [path traversal](../outside.md)."
+      ].join("\\n"), { status: 200 });
+    }
+    if (parsed.pathname.endsWith("/heygen-video/references/prompt-craft.md")) {
+      return new Response("# Prompt craft\\nUse concise shot direction.", { status: 200 });
+    }
+    throw new Error("Unexpected reference fetch: " + parsed.pathname);
+  });
+
+  assert.match(result, /Use concise shot direction/);
+  assert.deepEqual(requested, [
+    "/heygen-com/skills/master/heygen-video/SKILL.md",
+    "/heygen-com/skills/master/heygen-video/references/prompt-craft.md"
+  ]);
+});
+
+test("does not follow local references outside the skill directory", async () => {
+  let referencesRequested = 0;
+  await loadPlatformSkillContent({
+    source_uri: "https://raw.githubusercontent.com/heygen-com/skills/master/heygen-video/SKILL.md"
+  }, async (url) => {
+    const pathname = new URL(String(url)).pathname;
+    if (pathname.endsWith("/SKILL.md")) {
+      return new Response("Read [outside](../../README.md) and [script](../install.sh).");
+    }
+    referencesRequested += 1;
+    return new Response("blocked");
+  });
+  assert.equal(referencesRequested, 0);
 });
