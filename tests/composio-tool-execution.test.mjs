@@ -271,10 +271,12 @@ test("chat offers only tools for apps with active user connections and requests 
     assert.equal(state.pendingInserted.user_id, USER_ID);
     assert.equal(state.pendingInserted.tool_slug, "GMAIL_SEND_EMAIL");
     assert.deepEqual(state.pendingInserted.tool_arguments, {
-      to: "customer@example.com", subject: "Your booking", body: "Confirmed"
+      to: "customer@example.com", subject: "Your booking", body: "Confirmed",
+      composio_account: "ca_gmail_1"
     });
-    assert.equal(state.providerPayload.tools.length, 1);
-    assert.equal(state.providerPayload.tools[0].function.name, "GMAIL_SEND_EMAIL");
+    assert.equal(state.providerPayload.tools.length, 2);
+    assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GMAIL_SEND_EMAIL"), true);
+    assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GOOGLEDRIVE_DELETE_FILE"), false);
     assert.equal(state.executed, 0, "Megan must not run app actions before the user approves");
     assert.equal(JSON.stringify(data).includes(PROJECT_KEY), false);
@@ -296,9 +298,10 @@ test("Anthropic models receive their native Composio tool schema and still requi
     assert.equal(response.status, 200);
     assert.equal(data.pending_actions.length, 1);
     assert.equal(data.pending_actions[0].tool_slug, "GMAIL_SEND_EMAIL");
-    assert.equal(state.providerPayload.tools.length, 1);
-    assert.equal(state.providerPayload.tools[0].name, "GMAIL_SEND_EMAIL");
-    assert.equal(state.providerPayload.tools[0].input_schema.type, "object");
+    assert.equal(state.providerPayload.tools.length, 2);
+    const gmailTool = state.providerPayload.tools.find((tool) => tool.name === "GMAIL_SEND_EMAIL");
+    assert.equal(gmailTool.input_schema.type, "object");
+    assert.equal(state.providerPayload.tools.some((tool) => tool.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);
     assert.deepEqual(state.providerPayload.tool_choice, { type: "auto" });
     assert.equal(state.executed, 0, "Anthropic tool-use requests also require explicit user approval");
   }, { protocol: "anthropic" });
