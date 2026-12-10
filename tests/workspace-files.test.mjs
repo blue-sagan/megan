@@ -4,71 +4,88 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
-  WORKSPACE_STORAGE_LIMIT_BYTES,
-  WORKSPACE_FILE_PART_SIZE_BYTES,
-  describeWorkspaceUpload,
-  expectedWorkspacePartSize,
-  workspacePartPath,
-  buildWorkspacePartPaths
-} from "../workspace-files.js";
+  CHAT_FILE_QUOTA_BYTES,
+  CHAT_FILE_PART_BYTES,
+  describeChatFile,
+  chatFilePartSize,
+  chatFileObjectPath,
+  chatFileObjectPaths,
+  encodeStoragePath
+} from "../chat-files.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migration = readFileSync(join(root, "supabase/migrations/20261210180000_megan_workspace_file_storage.sql"), "utf8");
+const migration = readFileSync(join(root, "supabase/migrations/20261210180000_megan_chat_file_storage.sql"), "utf8");
+const workerSource = readFileSync(join(root, "worker.js"), "utf8");
+const appSource = readFileSync(join(root, "megan-command-center/src/App.tsx"), "utf8");
+const streamSource = readFileSync(join(root, "megan-command-center/src/components/AgenticStream.tsx"), "utf8");
 
-test("workspace uploads accept arbitrary file types and default missing MIME types safely", () => {
-  const document = describeWorkspaceUpload({ fileName: "financial report.pdf", mimeType: "application/pdf", sizeBytes: 1234 });
-  const unknown = describeWorkspaceUpload({ fileName: "custom.payload", mimeType: "", sizeBytes: 1 });
-
-  assert.equal(document.mimeType, "application/pdf");
+test("chat attachments accept arbitrary file MIME types and safely default unknown types", () => {
+  const pdf = describeChatFile({ fileName: "financial report.pdf", mimeType: "application/pdf", sizeBytes: 1234 });
+  const unknown = describeChatFile({ fileName: "custom.payload", mimeType: "", sizeBytes: 1 });
+  assert.equal(pdf.mimeType, "application/pdf");
   assert.equal(unknown.mimeType, "application/octet-stream");
-  assert.equal(document.fileName, "financial report.pdf");
+  assert.equal(pdf.fileName, "financial report.pdf");
 });
 
-test("workspace storage enforces exactly 70 MiB per account and accepts files up to that quota", () => {
-  const maximum = describeWorkspaceUpload({ fileName: "archive.bin", mimeType: "application/x-custom", sizeBytes: WORKSPACE_STORAGE_LIMIT_BYTES });
+test("chat attachments allow files up to exactly the 70 MiB account quota", () => {
+  const maximum = describeChatFile({ fileName: "archive.bin", mimeType: "application/x-custom", sizeBytes: CHAT_FILE_QUOTA_BYTES });
   assert.equal(maximum.sizeBytes, 70 * 1024 * 1024);
-  assert.equal(maximum.partCount, Math.ceil(WORKSPACE_STORAGE_LIMIT_BYTES / WORKSPACE_FILE_PART_SIZE_BYTES));
+  assert.equal(maximum.partCount, Math.ceil(CHAT_FILE_QUOTA_BYTES / CHAT_FILE_PART_BYTES));
   assert.throws(
-    () => describeWorkspaceUpload({ fileName: "too-large.bin", mimeType: "application/octet-stream", sizeBytes: WORKSPACE_STORAGE_LIMIT_BYTES + 1 }),
+    () => describeChatFile({ fileName: "too-large.bin", mimeType: "application/octet-stream", sizeBytes: CHAT_FILE_QUOTA_BYTES + 1 }),
     /70 MB/
   );
 });
 
-test("workspace uploads reject empty files and unsafe path-like filenames", () => {
-  assert.throws(() => describeWorkspaceUpload({ fileName: "empty.txt", sizeBytes: 0 }), /empty/);
-  const clean = describeWorkspaceUpload({ fileName: "../private\\secret.txt", mimeType: "text/plain", sizeBytes: 7 });
-  assert.equal(clean.fileName.includes("/"), false);
-  assert.equal(clean.fileName.includes("\\\\"), false);
+test("chat attachment filenames are reduced to safe basenames and empty files are rejected", () => {
+  assert.throws(() => describeChatFile({ fileName: "empty.txt", sizeBytes: 0 }), /empty/);
+  const safe = describeChatFile({ fileName: "../private\\secret.txt", mimeType: "text/plain", sizeBytes: 7 });
+  assert.equal(safe.fileName.includes("/"), false);
+  assert.equal(safe.fileName.includes("\\\\"), false);
 });
 
-test("workspace part sizes add up exactly to the original file size", () => {
-  const file = describeWorkspaceUpload({ fileName: "video.mp4", mimeType: "video/mp4", sizeBytes: WORKSPACE_STORAGE_LIMIT_BYTES });
-  const parts = Array.from({ length: file.partCount }, (_, index) => expectedWorkspacePartSize(file.sizeBytes, file.partCount, index));
-  assert.ok(parts.every(size => size > 0 && size <= WORKSPACE_FILE_PART_SIZE_BYTES));
+test("chat attachment chunks never exceed the Supabase Free per-object limit and reassemble exactly", () => {
+  const file = describeChatFile({ fileName: "video.mp4", mimeType: "video/mp4", sizeBytes: CHAT_FILE_QUOTA_BYTES });
+  const parts = Array.from({ length: file.partCount }, (_, index) => chatFilePartSize(file.sizeBytes, index));
+  assert.ok(parts.every(size => size > 0 && size <= CHAT_FILE_PART_BYTES));
   assert.equal(parts.reduce((sum, size) => sum + size, 0), file.sizeBytes);
 });
 
-test("storage object paths are account-scoped and use bounded part indexes", () => {
+test("chat attachment storage keys are private and scoped to the owner and file", () => {
   const user = "e8d3cb84-1d95-4d60-8f22-4f2b2a4a3d25";
   const file = "75f5c5f3-06f4-4c6c-a5b8-1af4a60e41c2";
-  const paths = buildWorkspacePartPaths(user, file, 2);
+  const paths = chatFileObjectPaths(user, file, 2);
   assert.deepEqual(paths, [
     user + "/" + file + "/00000.part",
     user + "/" + file + "/00001.part"
   ]);
-  assert.equal(workspacePartPath(user, file, 0), paths[0]);
-  assert.throws(() => workspacePartPath(user, file, -1), /part index/);
+  assert.equal(chatFileObjectPath(user, file, 0), paths[0]);
+  assert.throws(() => chatFileObjectPath(user, file, -1), /part index/);
+  assert.equal(encodeStoragePath(paths[0]), paths[0]);
 });
 
-test("database migration creates private arbitrary-MIME storage and an atomic per-user quota", () => {
-  assert.match(migration, /megan-workspace-files/);
+test("chat attachments are stored in a private unrestricted-MIME bucket with a transactional account quota", () => {
+  assert.match(migration, /megan-chat-files/);
   assert.match(migration, /allowed_mime_types\s*=\s*null/i);
   assert.match(migration, /73400320/);
   assert.match(migration, /for update/i);
   assert.match(migration, /auth\.uid\(\)/);
-  assert.match(migration, /megan_reserve_workspace_file/);
-  assert.match(migration, /megan_complete_workspace_file/);
-  assert.match(migration, /megan_begin_workspace_file_delete/);
-  assert.match(migration, /megan_finish_workspace_file_delete/);
+  assert.match(migration, /megan_reserve_chat_file/);
+  assert.match(migration, /megan_finish_chat_file/);
+  assert.match(migration, /megan_delete_chat_file/);
   assert.match(migration, /enable row level security/i);
+  assert.match(migration, /storage\.foldername\(name\)/);
+  assert.doesNotMatch(migration, /public\s*=\s*true/i);
+});
+
+test("chat API and UI keep attachments in their conversation and provide deletion/download routes", () => {
+  assert.match(workerSource, /\/api\/chat-files/);
+  assert.match(workerSource, /megan_reserve_chat_file/);
+  assert.match(workerSource, /megan_finish_chat_file/);
+  assert.match(workerSource, /megan_delete_chat_file/);
+  assert.match(appSource, /pendingFiles/);
+  assert.match(appSource, /file_ids/);
+  assert.match(streamSource, /multiple/);
+  assert.match(streamSource, /onDeleteAttachment/);
+  assert.match(streamSource, /onDownloadAttachment/);
 });
