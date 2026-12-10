@@ -7,7 +7,7 @@ import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
 import { TopBar } from './components/TopBar';
 import { ProjectsWorkspace, RoutinesWorkspace, VideoStudioWorkspace } from './components/WorkspaceViews';
-import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine, WorkspaceView } from './types/workspace';
+import type { AgentRunSummary, PendingToolCall, Project, ScheduledRoutine, VideoJob, WorkspaceView } from './types/workspace';
 import type { ChatAttachment, ChatMessage, CoreState, OperationalMode } from './types/megan';
 import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
@@ -159,6 +159,7 @@ function App() {
   const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
   const [agentRuns, setAgentRuns] = useState<AgentRunSummary[]>([]);
   const [pendingToolCalls, setPendingToolCalls] = useState<PendingToolCall[]>([]);
+  const [videoJobs, setVideoJobs] = useState<VideoJob[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
@@ -224,7 +225,8 @@ function App() {
       api<{data:Project[]}>('/api/projects'),
       api<{data:ScheduledRoutine[]}>('/api/routines'),
       api<{data:AgentRunSummary[]}>('/api/agentic/runs'),
-      api<{data:PendingToolCall[]}>('/api/tools/pending')
+      api<{data:PendingToolCall[]}>('/api/tools/pending'),
+      api<{data:VideoJob[]}>('/api/video/jobs')
     ]);
     if (requestRevision !== sessionRevisionRef.current) return;
     if (results[0].status === 'fulfilled') setProviders(results[0].value.data || []);
@@ -262,6 +264,7 @@ function App() {
     if (results[14].status === 'fulfilled') setRoutines(results[14].value.data||[]);
     if (results[15].status === 'fulfilled') setAgentRuns(results[15].value.data||[]);
     if (results[16].status === 'fulfilled') setPendingToolCalls(results[16].value.data||[]);
+    if (results[17].status === 'fulfilled') setVideoJobs(results[17].value.data||[]);
     setLoading(false);
   }, []);
 
@@ -296,7 +299,7 @@ function App() {
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
           setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
-          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setPendingToolCalls([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
+          setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setPendingToolCalls([]); setVideoJobs([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
         setTokenReady(Boolean(nextToken));
@@ -873,15 +876,19 @@ function App() {
     return result;
   },[loadDashboard]);
   const generateVideo = useCallback(async (input:{provider:'agnes'|'modelscope';model:string;prompt:string;duration:number;size:string}) => {
-    return api<{provider:'agnes'|'modelscope';task_id:string;status:string;model:string}>('/api/video/generations',{
+    const created=await api<{id:string;provider:'agnes'|'modelscope';task_id:string;status:string;model:string}>('/api/video/generations',{
       method:'POST',body:JSON.stringify(input)
     });
-  },[]);
+    await loadDashboard();
+    return created;
+  },[loadDashboard]);
   const checkVideo = useCallback(async (input:{provider:'agnes'|'modelscope';task_id:string;model:string}) => {
-    return api<{task_status:string;video_url?:string|null;error?:string|null}>(
+    const result=await api<{id?:string;task_status:string;video_url?:string|null;error?:string|null}>(
       '/api/video/tasks/'+encodeURIComponent(input.task_id)+'?provider='+encodeURIComponent(input.provider)+'&model='+encodeURIComponent(input.model)
     );
-  },[]);
+    if(result.task_status==='SUCCEED'||result.task_status==='FAILED')await loadDashboard();
+    return result;
+  },[loadDashboard]);
   const flushOfflineQueue = useCallback(async () => {
     if(!tokenReady||!accountId||!navigator.onLine)return;
     for(const item of readOfflineSnapshot(accountId).queue){
@@ -1081,7 +1088,7 @@ function App() {
         ) : activeWorkspaceView === 'routines' ? (
           <RoutinesWorkspace routines={routines} projects={projects} onCreate={createRoutine} onUpdate={updateRoutine} onDelete={deleteRoutine}/>
         ) : activeWorkspaceView === 'video' ? (
-          <VideoStudioWorkspace providerChoices={videoProviderChoices} onGenerate={generateVideo} onCheck={checkVideo}/>
+          <VideoStudioWorkspace providerChoices={videoProviderChoices} jobs={videoJobs} onGenerate={generateVideo} onCheck={checkVideo}/>
         ) : (
           <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
             <section className="hud-panel rounded-xl px-4 py-3">
