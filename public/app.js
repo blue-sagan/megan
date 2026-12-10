@@ -88,7 +88,7 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "MEGAN_SIGNOUT") supabaseClient?.auth.signOut();
 });
 function showView(view) {
-  const names = { chat: "Companion", skills: "Skills", models: "Model settings", memory: "Memory", integrations: "App connections" };
+  const names = { chat: "Companion", skills: "Skills", models: "Model settings", video: "Video studio", memory: "Memory", integrations: "App connections" };
   for (const name of Object.keys(names)) {
     $(name + "View").hidden = name !== view;
     document.querySelector('[data-view="' + name + '"]')?.classList.toggle("active", name === view);
@@ -337,7 +337,8 @@ const providerPresets = {
   mistral: { name: "Mistral", protocol: "openai", base_url: "https://api.mistral.ai/v1" },
   together: { name: "Together AI", protocol: "openai", base_url: "https://api.together.xyz/v1" },
   cerebras: { name: "Cerebras", protocol: "openai", base_url: "https://api.cerebras.ai/v1" },
-  xai: { name: "xAI", protocol: "openai", base_url: "https://api.x.ai/v1" }
+  xai: { name: "xAI", protocol: "openai", base_url: "https://api.x.ai/v1" },
+  modelscope: { name: "ModelScope", protocol: "openai", base_url: "https://api-inference.modelscope.cn/v1" }
 };
 $("providerChoice").addEventListener("change", () => {
   const custom = $("providerChoice").value === "custom";
@@ -376,6 +377,48 @@ $("providerForm").addEventListener("submit", async (event) => {
     await loadProviders();
   } catch (error) {
     setStatus("providerStatus", error.message, true);
+  } finally { button.disabled = false; }
+});
+$("videoForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("generateVideo");
+  const resultPanel = $("videoResult");
+  resultPanel.hidden = true;
+  button.disabled = true;
+  setStatus("videoStatus", "Submitting your video generation task to ModelScope…");
+  try {
+    const task = await api("/api/video/generations", {
+      method: "POST",
+      body: JSON.stringify({
+        prompt: $("videoPrompt").value.trim(),
+        model: $("videoModel").value,
+        duration: Number($("videoDuration").value),
+        size: $("videoSize").value
+      })
+    });
+    setStatus("videoStatus", "Video task " + task.task_id + " submitted. Waiting for ModelScope…");
+    let completed = false;
+    for (let attempt = 0; attempt < 180; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 5000));
+      const status = await api("/api/video/tasks/" + encodeURIComponent(task.task_id));
+      if (status.task_status === "SUCCEED" && status.video_url) {
+        const videoUrl = new URL(status.video_url);
+        if (videoUrl.protocol !== "https:") throw new Error("ModelScope returned an unsafe video URL.");
+        $("generatedVideo").src = videoUrl.toString();
+        $("videoDownload").href = videoUrl.toString();
+        resultPanel.hidden = false;
+        setStatus("videoStatus", "Your video is ready.");
+        completed = true;
+        break;
+      }
+      if (status.task_status === "FAILED") {
+        throw new Error(typeof status.error === "string" ? status.error : "ModelScope could not complete this video.");
+      }
+      setStatus("videoStatus", "Generating video… " + status.task_status + " · check " + (attempt + 1) + "/180");
+    }
+    if (!completed) setStatus("videoStatus", "The generation is still processing. Re-submit only if the task has failed; check ModelScope task history for its latest status.", true);
+  } catch (error) {
+    setStatus("videoStatus", error.message || "Video generation failed.", true);
   } finally { button.disabled = false; }
 });
 $("refreshProviders").addEventListener("click", loadProviders);
