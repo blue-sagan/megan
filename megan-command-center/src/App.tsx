@@ -70,7 +70,7 @@ let sessionToken = '';\nasync function streamAgentRun(payload: {goal:string;conv
   let buffer = "";
   let result: any = null;
   const consume = (block:string) => {
-    for (const line of block.split(/\\r?\\n/)) {
+    for (const line of block.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
       const raw = line.slice(5).trim();
       if (!raw) continue;
