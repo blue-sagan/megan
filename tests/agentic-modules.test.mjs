@@ -118,7 +118,7 @@ test("orchestrator emits a durable event for every step and returns an eight-ste
   });
   assert.equal(result.status, "completed");
   assert.equal(result.steps.length, 8);
-  assert.equal(emitted.filter((event) => event.type === "agent_step").length, 8);
+  assert.equal(emitted.filter((event) => event.type === "agent_step" && event.status === "completed").length, 8);
 });
 
 test("routing filters disabled and cooling-down keys and respects priority order", () => {
