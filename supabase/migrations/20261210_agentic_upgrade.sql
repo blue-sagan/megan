@@ -9,7 +9,8 @@ begin;
 alter table public.megan_model_credentials
   add column if not exists priority_order integer not null default 100,
   add column if not exists is_enabled boolean not null default true,
-  add column if not exists last_verified_at timestamptz;
+  add column if not exists last_verified_at timestamptz,
+  add column if not exists failure_window_started_at timestamptz;
 
 create unique index if not exists megan_model_credentials_user_display_name_uidx
   on public.megan_model_credentials (user_id, display_name)
@@ -59,6 +60,7 @@ select
   last_verified_at,
   last_used_at,
   failure_count,
+  failure_window_started_at,
   cooldown_until
 from public.megan_model_credentials;
 
