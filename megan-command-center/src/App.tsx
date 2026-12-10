@@ -259,6 +259,49 @@ function App() {
     setLoading(false);
   }, []);
 
+  const createProject = useCallback(async (input:{name:string;goal_summary:string;autonomy_mode:AgentProject['autonomy_mode']}) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/projects',{method:'POST',body:JSON.stringify(input)});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+  const updateProject = useCallback(async (id:string,patch:Partial<Pick<AgentProject,'name'|'goal_summary'|'autonomy_mode'>>) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/projects/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+  const deleteProject = useCallback(async (id:string) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/projects/'+encodeURIComponent(id),{method:'DELETE'});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+  const createRoutine = useCallback(async (input:{name:string;project_id:string|null;cron_expr:string;timezone:string;prompt:string}) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/routines',{method:'POST',body:JSON.stringify(input)});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+  const updateRoutine = useCallback(async (id:string,patch:Partial<Pick<AgentRoutine,'is_enabled'|'cron_expr'|'timezone'|'prompt'|'name'>>) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/routines/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(patch)});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+  const deleteRoutine = useCallback(async (id:string) => {
+    setWorkspaceBusy(true);
+    try {
+      await api('/api/routines/'+encodeURIComponent(id),{method:'DELETE'});
+      await loadDashboard();
+    } finally { setWorkspaceBusy(false); }
+  },[loadDashboard]);
+
   useEffect(() => {
     if (window.parent === window) { window.location.replace('/app'); return; }
     const receive = (event: MessageEvent<MessagePayload>) => {
