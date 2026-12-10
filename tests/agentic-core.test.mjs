@@ -181,6 +181,13 @@ test("cron parser calculates the next quarter-hour in the requested timezone", (
   assert.equal(next.toISOString(), "2026-12-10T10:15:00.000Z");
 });
 
+test("cron uses standard OR semantics when both day-of-month and weekday are restricted", () => {
+  const friday = getNextCronOccurrence("0 9 13 * 5", "UTC", new Date("2026-12-10T09:01:00.000Z"));
+  assert.equal(friday.toISOString(), "2026-12-11T09:00:00.000Z");
+  const thirteenth = getNextCronOccurrence("0 9 13 * 5", "UTC", new Date("2026-12-12T09:01:00.000Z"));
+  assert.equal(thirteenth.toISOString(), "2026-12-13T09:00:00.000Z");
+});
+
 test("routine due check requires enabled state and a due timestamp", () => {
   assert.equal(isRoutineDue({ is_enabled: true, next_run_at: "2026-12-10T10:00:00.000Z" }, Date.parse("2026-12-10T10:01:00.000Z")), true);
   assert.equal(isRoutineDue({ is_enabled: false, next_run_at: "2026-12-10T10:00:00.000Z" }, Date.parse("2026-12-10T10:01:00.000Z")), false);
