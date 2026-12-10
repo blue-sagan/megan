@@ -46,7 +46,7 @@ test("the Megan logo is served as an embedded binary WebP independently of the A
 
   const response = await worker.fetch(new Request("https://megan.test/megan-logo.webp"), env);
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") || "", /image\\/webp/);
+  assert.equal(response.headers.get("content-type"), "image/webp");
   assert.equal(response.headers.get("cache-control"), "no-store");
 
   const bytes = new Uint8Array(await response.arrayBuffer());
