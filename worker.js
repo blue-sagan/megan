@@ -1595,7 +1595,7 @@ async function videoGenerationApi(request, env, url) {
   const modelscope = providers.find((row) => row.provider === "modelscope");
   const provider = agnes || modelscope;
   if (!provider || !provider.encrypted_secret) {
-    throw new ApiError(409, "Connect Agnes AI in Model settings before generating videos.");
+    throw new ApiError(409, "Connect ModelScope or Agnes AI in Model settings before generating videos.");
   }
   const apiKey = await decryptSecret(provider.encrypted_secret, env);
   const isAgnes = provider === agnes;
