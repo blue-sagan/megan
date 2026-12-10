@@ -323,6 +323,10 @@ function App() {
           method: 'POST',
           body: JSON.stringify({})
         });
+        await api('/api/chat-files/' + encodeURIComponent(reservation.id) + '/keep', {
+          method: 'POST',
+          body: JSON.stringify({})
+        });
         uploaded.push({
           id: reservation.id,
           fileName: file.name,
