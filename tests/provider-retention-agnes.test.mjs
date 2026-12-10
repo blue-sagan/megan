@@ -114,3 +114,38 @@ test("multiple API keys for the same provider and endpoint are retained independ
     assert.deepEqual([...saved.keys()].sort(), ["openai-111111111111111111111111", "openai-222222222222222222222222"]);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("provider catalogue paginates so accounts can keep more than one database page of keys", async () => {
+  const originalFetch = globalThis.fetch;
+  const allRows = Array.from({ length: 501 }, (_, index) => ({
+    provider: "custom-key-" + index,
+    display_name: "Custom key " + index,
+    base_url: "https://api.example.com/v1",
+    protocol: "openai",
+    model_profiles: {},
+    key_hint: "1234",
+    enabled: true,
+    created_at: new Date(index * 1000).toISOString()
+  }));
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }));
+    if (url.pathname === "/rest/v1/megan_model_credentials") {
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const limit = Number(url.searchParams.get("limit") || 1000);
+      return new Response(JSON.stringify(allRows.slice(offset, offset + limit)));
+    }
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/providers", {
+      headers: { authorization: "Bearer supabase-user-token" }
+    }), env);
+    const result = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(result.data.length, 501);
+    assert.equal(result.data[500].provider, "custom-key-500");
+    assert.equal("encrypted_secret" in result.data[0], false);
+  } finally { globalThis.fetch = originalFetch; }
+});
