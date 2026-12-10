@@ -60,6 +60,20 @@ test("execution plan validation rejects unknown model profiles", () => {
   }), /unsupported model profile/i);
 });
 
+test("execution plan preserves bounded tool arguments for explicit approval", () => {
+  const plan = validateExecutionPlan({
+    steps: [{ id: "step-1", title: "Send a message", assignedProfile: "fast",
+      toolHint: "gmail_send_email", arguments: { to: "client@example.com", subject: "Update" } }]
+  });
+  assert.deepEqual(plan.steps[0].toolArguments, { to: "client@example.com", subject: "Update" });
+  assert.throws(() => validateExecutionPlan({
+    steps: [{ id: "step-1", title: "Send", toolHint: "gmail_send_email", arguments: { oversized: "x".repeat(13000) } }]
+  }), /12 KB/);
+  assert.throws(() => validateExecutionPlan({
+    steps: [{ id: "step-1", title: "Send", toolHint: "gmail_send_email", arguments: JSON.parse('{"__proto__":{"polluted":true}}') }]
+  }), /forbidden key/);
+});
+
 test("unknown and mutating tools require approval by default", () => {
   assert.equal(classifyToolMutability("gmail_list_messages"), "read");
   assert.equal(classifyToolMutability("gmail_send_email"), "write");
