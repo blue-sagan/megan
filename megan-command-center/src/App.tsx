@@ -573,7 +573,11 @@ function App() {
           messages: nextHistory.map(item => ({ role: item.role, content: typeof item.content === "string" ? item.content : item.content }))
         }, event => {
           if (requestRevision !== sessionRevisionRef.current) return;
-          if (event.type === "agent_run") setAgentStatus(String(event.status || "RUNNING").toUpperCase());
+          if (event.type === "agent_run") {
+            setAgentStatus(String(event.status || "RUNNING").toUpperCase());
+            const incomingRunId=String(event.runId || event.run_id || "");
+            if(incomingRunId)setAgentRunId(incomingRunId);
+          }
           if (event.type === "agent_plan") {
             setAgentLiveText('');
             setAgentPlan(Array.isArray(event.plan?.steps) ? event.plan.steps : []);
