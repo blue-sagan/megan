@@ -579,7 +579,6 @@ function App() {
           if (event.type === "agent_error") setAgentStatus("FAILED");
         });
         if (requestRevision !== sessionRevisionRef.current) return;
-        setAgentRunId(String(result.runId || result.run_id || ""));
         if (result.status === "awaiting_approval") setAgentStatus("AWAITING YOUR APPROVAL");
         else if (result.status === "completed") setAgentStatus("COMPLETED");
         reply = String(result.summary || (result.status === "awaiting_approval"
