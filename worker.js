@@ -1974,13 +1974,20 @@ async function voiceApi(request, env, url) {
 async function videoGenerationApi(request, env, url) {
   const auth = await requireUser(request, env);
   const providers = await listProviderRows(env, auth, true);
-  const agnes = providers.find((row) => row.provider === "agnes" ||
+  const requestBody = url.pathname === "/api/video/generations" && request.method === "POST"
+    ? await request.json()
+    : {};
+  const requestedProvider = String(requestBody.provider || url.searchParams.get("provider") || "").toLowerCase();
+  const agnes = providers.find((row) => row.provider === "agnes" || row.provider.startsWith("agnes-") ||
     (typeof row.base_url === "string" && new URL(row.base_url).hostname === "apihub.agnes-ai.com"));
-  const modelscope = providers.find((row) => row.provider === "modelscope" ||
+  const modelscope = providers.find((row) => row.provider === "modelscope" || row.provider.startsWith("modelscope-") ||
     (typeof row.base_url === "string" && new URL(row.base_url).hostname === "api-inference.modelscope.cn"));
-  const provider = agnes || modelscope;
+  const provider = requestedProvider === "agnes" ? agnes :
+    requestedProvider === "modelscope" ? modelscope : agnes || modelscope;
   if (!provider || !provider.encrypted_secret) {
-    throw new ApiError(409, "Connect ModelScope or Agnes AI in Model settings before generating videos.");
+    throw new ApiError(409, requestedProvider
+      ? "Connect the selected video provider in Model settings before generating videos."
+      : "Connect ModelScope or Agnes AI in Model settings before generating videos.");
   }
   const apiKey = await decryptSecret(provider.encrypted_secret, env);
   const isAgnes = provider === agnes;
@@ -1988,7 +1995,7 @@ async function videoGenerationApi(request, env, url) {
   const headers = { authorization: "Bearer " + apiKey, "content-type": "application/json" };
 
   if (url.pathname === "/api/video/generations" && request.method === "POST") {
-    const body = await request.json();
+    const body = requestBody;
     const prompt = String(body.prompt || "").trim();
     if (!prompt || prompt.length > 4000) throw new ApiError(400, "Video prompt must contain 1–4,000 characters.");
     if (isAgnes) {
