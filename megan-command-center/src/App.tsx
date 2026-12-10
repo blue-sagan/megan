@@ -52,7 +52,49 @@ interface SpeechRecognitionLike {
   onerror: ((event?: { error?: string }) => void) | null; onend: (() => void) | null;
   start: () => void; stop: () => void;
 }
-let sessionToken = '';
+let sessionToken = '';\nasync function streamAgentRun(payload: {goal:string;conversation_id:string|null;messages:Array<{role:string;content:any}>}, onEvent:(event:any)=>void) {
+  if (!sessionToken) throw new Error("Your Megan session is not ready. Refresh the workspace.");
+  const response = await fetch("/api/agent/runs", {
+    method: "POST",
+    headers: { authorization: "Bearer " + sessionToken, "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify(payload),
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "Megan could not start the agent run.");
+  }
+  if (!response.body) throw new Error("The browser did not expose the agent event stream.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result: any = null;
+  const consume = (block:string) => {
+    for (const line of block.split(/\\r?\\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const raw = line.slice(5).trim();
+      if (!raw) continue;
+      let event:any;
+      try { event = JSON.parse(raw); } catch { continue; }
+      onEvent(event);
+      if (event.type === "agent_result") result = event;
+      if (event.type === "agent_error") throw new Error(String(event.message || "The agent run failed."));
+    }
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const blocks = buffer.split(/\\r?\\n\\r?\\n/);
+    buffer = blocks.pop() || "";
+    for (const block of blocks) consume(block);
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) consume(buffer);
+  if (!result) throw new Error("The agent event stream ended without a final result.");
+  return result;
+}
+
 async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
   const headers = new Headers(options.headers || {});
@@ -135,6 +177,13 @@ function App() {
   const [deviceToken, setDeviceToken] = useState('');
   const [executionBusy, setExecutionBusy] = useState(false);
   const [executionError, setExecutionError] = useState('');
+  const [agentMode, setAgentMode] = useState(false);
+  const [agentStatus, setAgentStatus] = useState('');
+  const [agentPlan, setAgentPlan] = useState<Array<{id:string;title:string;assignedProfile:string}>>([]);
+  const [agentSteps, setAgentSteps] = useState<Array<{stepId:string;index:number;title:string;status:string;result?:string}>>([]);
+  const [agentRouting, setAgentRouting] = useState<{provider:string;modelId:string;taskProfile:string;isFallback:boolean;fallbackReason?:string|null}|null>(null);
+  const [agentApproval, setAgentApproval] = useState<{id:string;app_slug:string;action_name:string;risk_summary:string;expires_at:string}|null>(null);
+  const [agentRunId, setAgentRunId] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const refreshStorageUsage = useCallback(async () => {
@@ -395,23 +444,90 @@ function App() {
         attachments: uploaded
       };
       setMessages(previous => [...previous, draftMessage as ChatMessage]);
-      const result = await api<any>('/api/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          messages: nextHistory,
+      let result:any;
+      let reply = "";
+      let agentRunUsed = false;
+      if (agentMode && uploaded.length === 0) {
+        agentRunUsed = true;
+        setAgentStatus("STARTING · PLANNING");
+        setAgentPlan([]);
+        setAgentSteps([]);
+        setAgentRouting(null);
+        setAgentApproval(null);
+        result = await streamAgentRun({
+          goal: messageText,
           conversation_id: conversationId,
-          model: selectedModel,
-          file_ids: uploaded.map(file => file.id)
-        })
-      });
+          messages: nextHistory.map(item => ({ role: item.role, content: typeof item.content === "string" ? item.content : item.content }))
+        }, event => {
+          if (requestRevision !== sessionRevisionRef.current) return;
+          if (event.type === "agent_run") setAgentStatus(String(event.status || "RUNNING").toUpperCase());
+          if (event.type === "agent_plan") {
+            setAgentPlan(Array.isArray(event.plan?.steps) ? event.plan.steps : []);
+            setAgentStatus("PLAN READY · EXECUTING");
+          }
+          if (event.type === "agent_step") {
+            setAgentSteps(previous => {
+              const next = previous.filter(item => item.stepId !== String(event.stepId || ""));
+              return [...next, {
+                stepId: String(event.stepId || "step-" + event.index),
+                index: Number(event.index) || 0,
+                title: String(event.title || "Agent step"),
+                status: String(event.status || "running"),
+                result: event.result === undefined ? undefined : String(event.result).slice(0, 1200)
+              }].sort((a,b) => a.index-b.index);
+            });
+            setAgentStatus(String(event.status || "RUNNING").toUpperCase() + " · STEP " + (Number(event.index)+1));
+          }
+          if (event.type === "routing_meta") {
+            setAgentRouting({
+              provider: String(event.provider || ""),
+              modelId: String(event.modelId || ""),
+              taskProfile: String(event.taskProfile || ""),
+              isFallback: Boolean(event.isFallback),
+              fallbackReason: event.fallbackReason ? String(event.fallbackReason) : null
+            });
+          }
+          if (event.type === "tool_approval_required") {
+            setAgentApproval({
+              id: String(event.pendingToolCallId || ""),
+              app_slug: String(event.app_slug || "app"),
+              action_name: String(event.action_name || "APP_ACTION"),
+              risk_summary: String(event.risk_summary || "Review this connected-app action before it runs."),
+              expires_at: String(event.expires_at || "")
+            });
+            setAgentStatus("AWAITING YOUR APPROVAL");
+          }
+          if (event.type === "agent_complete") setAgentStatus("COMPLETED");
+          if (event.type === "agent_error") setAgentStatus("FAILED");
+        });
+        if (requestRevision !== sessionRevisionRef.current) return;
+        setAgentRunId(String(result.runId || result.run_id || ""));
+        if (result.status === "awaiting_approval") setAgentStatus("AWAITING YOUR APPROVAL");
+        else if (result.status === "completed") setAgentStatus("COMPLETED");
+        reply = String(result.summary || (result.status === "awaiting_approval"
+          ? "I have prepared a connected-app action. Review the approval card above before I continue."
+          : "The agent run did not return a final summary."));
+      } else {
+        result = await api<any>('/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: nextHistory,
+            conversation_id: conversationId,
+            model: selectedModel,
+            file_ids: uploaded.map(file => file.id)
+          })
+        });
+        reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
+      }
       if (requestRevision !== sessionRevisionRef.current) return;
-      const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
       const assistantMessage: ChatMessage = {
         id: 'assistant-' + Date.now(),
         sender: 'MEGAN',
         timestamp: nowTime(),
         content: String(reply),
-        routing: result.routed ? (result.fallback_from ? `Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}` : `${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`) : undefined,
+        routing: agentRunUsed
+          ? (agentRouting ? `${agentRouting.taskProfile} · ${agentRouting.provider} · ${agentRouting.modelId}${agentRouting.isFallback ? ' · FALLBACK' : ''}` : 'AUTONOMOUS AGENT RUN')
+          : (result.routed ? (result.fallback_from ? `Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}` : `${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`) : undefined),
         appliedSkills: Array.isArray(result.applied_skills) ? result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean) : [],
         appliedMemories: Array.isArray(result.applied_memories) ? result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})) : [],
         contextSummary: typeof result.context_summary==='string'?result.context_summary:undefined,
@@ -480,7 +596,7 @@ function App() {
         setCoreState('IDLE');
       }
     }
-  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage]);
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, agentMode, agentRouting]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
@@ -784,6 +900,35 @@ function App() {
     await loadDashboard();
   },[tokenReady,accountId,selectedModel,loadDashboard]);
   useEffect(()=>{const update=()=>{setIsOffline(!navigator.onLine);if(navigator.onLine)void flushOfflineQueue();};window.addEventListener('online',update);window.addEventListener('offline',update);if(tokenReady&&accountId)void flushOfflineQueue();return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[tokenReady,accountId,flushOfflineQueue]);
+  const decideAgentToolCall = useCallback(async (id:string, decision:'approve'|'reject') => {
+    const revision = sessionRevisionRef.current;
+    if (!id) return;
+    try {
+      const result = await api<{ok:boolean;status:string;summary?:string;run_id?:string}>('/api/tools/approve', {
+        method: 'POST',
+        body: JSON.stringify({ pending_tool_call_id: id, decision })
+      });
+      if (revision !== sessionRevisionRef.current) return;
+      setAgentApproval(null);
+      setAgentStatus(String(result.status || (decision === 'approve' ? 'RESUMING' : 'REJECTED')).toUpperCase());
+      if (result.summary) {
+        const message:ChatMessage={id:'agent-resume-'+Date.now(),sender:'MEGAN',timestamp:nowTime(),content:String(result.summary),routing:'AUTONOMOUS AGENT · RESUMED'};
+        setMessages(previous=>[...previous,message]);
+        setHistory(previous=>[...previous,{role:'assistant',content:String(result.summary)}]);
+        if(accountIdRef.current&&currentThreadId){
+          const cached=readOfflineSnapshot(accountIdRef.current).conversations[currentThreadId]||[];
+          saveOfflineConversation(accountIdRef.current,currentThreadId,[...cached,message]);
+        }
+      }
+      if (currentThreadId) await loadThread(currentThreadId);
+    } catch(error) {
+      if (revision === sessionRevisionRef.current) setMessages(previous=>[...previous,{
+        id:'agent-approval-error-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),
+        content:error instanceof Error?error.message:'Megan could not process this approval.'
+      }]);
+    }
+  }, [currentThreadId, loadThread]);
+
   const handleComposioAction = useCallback(async (id:string,action:'approve'|'cancel') => {
     const revision=sessionRevisionRef.current;
     try {
@@ -925,6 +1070,15 @@ function App() {
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
             currentThreadId={currentThreadId} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
+            agentMode={agentMode}
+            onToggleAgentMode={()=>setAgentMode(value=>!value)}
+            agentStatus={agentStatus}
+            agentPlan={agentPlan}
+            agentSteps={agentSteps}
+            agentRouting={agentRouting}
+            agentApproval={agentApproval}
+            onApproveAgentAction={(id)=>{void decideAgentToolCall(id,'approve');}}
+            onRejectAgentAction={(id)=>{void decideAgentToolCall(id,'reject');}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
