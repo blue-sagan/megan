@@ -276,8 +276,12 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     : toText(payload.choices?.[0]?.message?.content);
   const toolCall = parseToolCall(payload, protocol, context.toolMap);
   const usage = payload.usage || {};
-  const promptTokens = Math.max(0, Number(usage.prompt_tokens ?? usage.input_tokens) || 0);
-  const completionTokens = Math.max(0, Number(usage.completion_tokens ?? usage.output_tokens) || 0);
+  const reportedPromptTokens = Math.max(0, Number(usage.prompt_tokens ?? usage.input_tokens) || 0);
+  const reportedCompletionTokens = Math.max(0, Number(usage.completion_tokens ?? usage.output_tokens) || 0);
+  const estimatedOutputChars = content.length + JSON.stringify(payload.choices?.[0]?.message?.tool_calls || payload.content || "").length;
+  const promptTokens = reportedPromptTokens || promptEstimate;
+  const completionTokens = reportedCompletionTokens || Math.ceil(estimatedOutputChars / 3.2);
+  if (tokenBudget) tokenBudget.usedInRun += promptTokens + completionTokens;
   if (context.ctx?.waitUntil && (promptTokens || completionTokens)) {
     const structuredLog = deps.dbRequest(env, auth, "usage_logs", {
       method: "POST",
@@ -327,8 +331,9 @@ async function callModelForAgent(profile, messages, context, tools = []) {
     modelId,
     profile: routedProfile,
     usage: {
-      prompt_tokens: Math.max(0, Number(usage.prompt_tokens ?? usage.input_tokens) || 0),
-      completion_tokens: Math.max(0, Number(usage.completion_tokens ?? usage.output_tokens) || 0)
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      estimated: !reportedPromptTokens || !reportedCompletionTokens
     },
     routing
   };
