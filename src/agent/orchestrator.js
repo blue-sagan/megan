@@ -133,6 +133,18 @@ export async function runPlanActObserveVerify({
     emit({ type: "agent_step", stepId: step.id, stepIndex: index, title: step.title, status: "running" });
 
     const approval = await approvalForStep(step, { goal: runGoal, stepIndex: index, completedSteps: completed });
+    if (approval?.blocked) {
+      const reason = String(approval.reason || "This action is outside the current autonomy policy.").slice(0, 500);
+      await persistStep({
+        step_index: index, step_type: "tool_call", title: step.title,
+        input_json: { action: step.toolHint, blocked: true },
+        output_json: { blocked: true, reason },
+        status: "blocked", latency_ms: Date.now() - startedAt
+      });
+      completed.push({ id: step.id, title: step.title, assignedProfile: step.assignedProfile, output: reason });
+      emit({ type: "agent_step", stepId: step.id, stepIndex: index, title: step.title, status: "blocked", reason });
+      continue;
+    }
     if (approval?.required) {
       const pendingCall = approval.pendingCall || null;
       await persistStep({
