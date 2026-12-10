@@ -2464,6 +2464,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
         (token, route) => runContext.emit?.({
           type: "agent_token",
           token,
+          phase: runContext.phase || "execution",
           taskProfile: profile,
           provider: route.provider,
           modelId: route.model
@@ -2501,8 +2502,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
             temperature: 0.2,
             max_tokens: 4096,
             stream: true,
-            stream_options: { include_usage: true },
-            messages: [
+              messages: [
               { role: "system", content: "You are Megan's " + profile + " specialist. Follow the user's task and return only the requested result. Never ask for or reveal provider credentials." },
               { role: "user", content: String(prompt).slice(0, 24000) }
             ]
@@ -2563,7 +2563,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       "USER MISSION:",
       goal
     ].join("\n\n");
-    const result = await invokeProfile("reasoning", prompt, context);
+    const result = await invokeProfile("reasoning", prompt, { ...context, phase: "planning" });
     return validateExecutionPlan(parseAgentJson(result.text), 8);
   }
 
@@ -2642,7 +2642,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       "COMPLETED STEP CONTEXT:",
       JSON.stringify(earlier.map(item => ({ title: item.title, output: item.output })).slice(-8))
     ].join("\n\n");
-    const result = await invokeProfile(step.assignedProfile || "reasoning", prompt, context);
+    const result = await invokeProfile(step.assignedProfile || "reasoning", prompt, { ...context, phase: "execution" });
     return { ok: true, data: result.text, provider: result.provider, modelId: result.modelId };
   }
 
@@ -2655,7 +2655,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       "FAILED STEP:", JSON.stringify(step),
       "ERROR:", JSON.stringify(result)
     ].join("\n\n");
-    const repaired = await invokeProfile("reasoning", prompt, context);
+    const repaired = await invokeProfile("reasoning", prompt, { ...context, phase: "reflection" });
     return parseAgentJson(repaired.text);
   }
 
@@ -2676,7 +2676,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       "MISSION GOAL:", context.goal,
       "COMPLETED EVIDENCE:", JSON.stringify(evidence)
     ].join("\n\n");
-    const extraction = await invokeProfile("fast", prompt, context);
+    const extraction = await invokeProfile("fast", prompt, { ...context, phase: "memory" });
     const parsed = parseAgentJson(extraction.text);
     const rawMemories = Array.isArray(parsed.memories) ? parsed.memories.slice(0, 5) : [];
     const categories = new Set(["preference", "project", "goal", "workflow", "general"]);
