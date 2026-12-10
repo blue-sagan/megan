@@ -803,15 +803,28 @@ function contentText(content) {
   if (!Array.isArray(content)) return "";
   return content.map((part) => typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : "").join(" ");
 }
-async function saveConversation(env, auth, conversationId, userContent, assistantContent, model, fileIds = []) {
+async function saveConversation(env, auth, conversationId, userContent, assistantContent, model, fileIds = [], projectId = null) {
   let id = conversationId;
   if (id) {
     const existing = await dbRequest(env, auth, "megan_conversations?select=id&id=eq." + encodeURIComponent(id) +
       "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
     if (!Array.isArray(existing) || !existing.length) throw new ApiError(404, "Conversation not found.");
+    if (projectId) {
+      const projectRows = await dbRequest(env, auth, "projects?select=id&id=eq." + encodeURIComponent(projectId) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1");
+      if (!Array.isArray(projectRows) || !projectRows.length) throw new ApiError(404, "Project not found in this account.");
+      await dbRequest(env, auth, "megan_conversations?id=eq." + encodeURIComponent(id) +
+        "&user_id=eq." + encodeURIComponent(auth.user.id), {
+        method: "PATCH", body: { project_id: projectId, updated_at: new Date().toISOString() }, prefer: "return=minimal"
+      });
+    }
   } else {
     const created = await dbRequest(env, auth, "megan_conversations?select=id", {
-      method: "POST", body: { user_id: auth.user.id, title: userContent.slice(0, 90) || "New conversation" },
+      method: "POST", body: {
+        user_id: auth.user.id,
+        title: userContent.slice(0, 90) || "New conversation",
+        ...(projectId ? { project_id: projectId } : {})
+      },
       prefer: "return=representation"
     });
     id = Array.isArray(created) && created[0] ? created[0].id : null;
@@ -1231,7 +1244,7 @@ async function chatApi(request, env) {
     let conversationId = null;
     let historySaved = false;
     try {
-      conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds);
+      conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds, body.project_id || null);
       historySaved = true;
     } catch { conversationId = body.conversation_id || null; }
     return json({
@@ -1255,7 +1268,7 @@ async function chatApi(request, env) {
 
   let historySaved = false;
   try {
-    conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds);
+    conversationId = await saveConversation(env, auth, body.conversation_id || null, taskText, assistantContent, model, requestedFileIds, body.project_id || null);
     historySaved = true;
   } catch { conversationId = body.conversation_id || null; }
   return json({ ...output, thread_id: conversationId, history_saved: historySaved,
