@@ -5,7 +5,8 @@ import worker, { encryptSecret } from "../worker.js";
 const env = {
   SUPABASE_URL: "https://project.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_example",
-  MEGAN_ENCRYPTION_KEY: "a".repeat(64)
+  MEGAN_ENCRYPTION_KEY: "a".repeat(64),
+  MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-example"
 };
 const authHeaders = { authorization: "Bearer supabase-user-token", "content-type": "application/json" };
 
@@ -21,6 +22,29 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
       provider: "agnes", display_name: "Agnes AI", base_url: "https://apihub.agnes-ai.com/v1",
       encrypted_secret: encrypted, enabled: true
     }]));
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "POST") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer service-role-example");
+      const saved = JSON.parse(init.body);
+      assert.equal(saved.user_id, "user-123");
+      assert.equal(saved.provider, "agnes");
+      assert.equal(saved.external_job_id, "agnes-123");
+      return new Response(JSON.stringify([{ id: "agnes-job-123" }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && !init.method) {
+      assert.match(url.search, /user_id=eq\.user-123/);
+      assert.match(url.search, /external_job_id=eq\.agnes-123/);
+      return new Response(JSON.stringify([{
+        id: "agnes-job-123", user_id: "user-123", provider: "agnes",
+        model_id: "agnes-video-2.5-flash", external_job_id: "agnes-123", status: "running"
+      }]));
+    }
+    if (url.pathname === "/rest/v1/video_jobs" && init.method === "PATCH") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer service-role-example");
+      const update = JSON.parse(init.body);
+      assert.equal(update.status, "completed");
+      assert.equal(update.video_url, "https://cdn.example.com/agnes.mp4");
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/v1/videos") {
       assert.equal(new Headers(init.headers).get("authorization"), "Bearer agnes-secret");
       const body = JSON.parse(init.body);
@@ -44,10 +68,12 @@ test("Agnes AI video generation submits and polls using video_id", async () => {
     const task = await submit.json();
     assert.equal(submit.status, 202);
     assert.equal(task.task_id, "agnes-123");
+    assert.equal(task.id, "agnes-job-123");
     const poll = await worker.fetch(new Request("https://megan.test/api/video/tasks/agnes-123", { headers: authHeaders }), env);
     const status = await poll.json();
     assert.equal(poll.status, 200);
     assert.equal(status.task_status, "SUCCEED");
+    assert.equal(status.id, "agnes-job-123");
     assert.equal(status.video_url, "https://cdn.example.com/agnes.mp4");
     assert.ok(calls.some((call) => call.url.pathname === "/v1/videos"));
   } finally { globalThis.fetch = originalFetch; }
