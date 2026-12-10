@@ -341,7 +341,7 @@ create or replace function public.enforce_agent_reference_ownership()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $$
 begin
   if new.conversation_id is not null and not exists (
     select 1 from public.megan_conversations c
@@ -357,7 +357,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists pending_tool_calls_tenant_ownership on public.pending_tool_calls;
 create trigger pending_tool_calls_tenant_ownership
