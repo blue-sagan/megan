@@ -2679,7 +2679,7 @@ async function api(request, env, url, ctx) {
     const auth = await requireUser(request, env);
     return startAgentRun(request, env, auth, ctx);
   }
-  const resumeAgentMatch = url.pathname.match(/^\\/api\\/agentic\\/runs\\/([0-9a-f-]{36})\\/resume$/i);
+  const resumeAgentMatch = url.pathname.match(/^\/api\/agentic\/runs\/([0-9a-f-]{36})\/resume$/i);
   if (resumeAgentMatch && request.method === "POST") {
     const auth = await requireUser(request, env);
     return startAgentRun(request, env, auth, ctx, resumeAgentMatch[1]);
