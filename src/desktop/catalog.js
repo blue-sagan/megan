@@ -31,7 +31,6 @@ export const PERMISSION_SCOPES = Object.freeze([
   "desktop.media",
   "browser.open",
   "browser.automate",
-  "shell.powershell",
   "software.install",
   "settings.system"
 ]);
@@ -359,29 +358,6 @@ export const DEVICE_ACTIONS = Object.freeze({
     required: ["text"], args: { text: STRING(8000) }, idempotent: true, timeoutMs: 30000
   },
 
-  // === Privileged operations =================================================
-  run_powershell: {
-    category: "shell", risk: RISK_SENSITIVE, scope: "shell.powershell", mutating: true,
-    label: "Run a PowerShell command",
-    description: "Run a reviewed PowerShell script as the signed-in user. No elevation.",
-    required: ["script"], args: { script: STRING(12000), timeout_seconds: INTEGER(5, 600) },
-    validate: (args) => {
-      const script = String(args.script || "");
-      const errors = [];
-      if (!script.trim()) errors.push("A PowerShell script is required.");
-      if (/(?:-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs)/i.test(script)) {
-        errors.push("Administrator elevation is blocked.");
-      }
-      if (/(?:^|[;|&\n])\s*(?:format|diskpart|bcdedit|cipher\s+\/w|vssadmin)\b/i.test(script)) {
-        errors.push("Destructive disk or boot operations are blocked.");
-      }
-      if (/(?:Set-MpPreference|Add-MpPreference|DisableRealtimeMonitoring|Set-ExecutionPolicy\s+Unrestricted)/i.test(script)) {
-        errors.push("Security-control changes are blocked.");
-      }
-      return errors;
-    },
-    idempotent: false, timeoutMs: 300000
-  },
   install_application: {
     category: "software", risk: RISK_SENSITIVE, scope: "software.install", mutating: true,
     label: "Install an application",
