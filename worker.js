@@ -944,18 +944,23 @@ async function appendComposioToolSchemas(env, context, searchResult) {
       const toolkit = normalizedToolkit(status.toolkit);
       if (toolkit) {
         context.connectedToolkits.add(toolkit);
-        const accountRows = Array.isArray(status.accounts) ? status.accounts : [];
-        const known = context.accountsByToolkit.get(toolkit) || [];
-        for (const account of accountRows) {
-          if (!account?.id) continue;
-          if (known.some((item) => String(item.id) === String(account.id))) continue;
-          known.push({
-            id: String(account.id),
-            alias: String(account.alias || account.id).slice(0, 120),
-            is_default: account.is_default === true
-          });
+        // Explicit account routing is disabled for this Composio project.
+        // Do not prompt for a selector the Router API cannot accept; let the
+        // session resolve its connected account using its configured default.
+        if (context.includeAccountSelection) {
+          const accountRows = Array.isArray(status.accounts) ? status.accounts : [];
+          const known = context.accountsByToolkit.get(toolkit) || [];
+          for (const account of accountRows) {
+            if (!account?.id) continue;
+            if (known.some((item) => String(item.id) === String(account.id))) continue;
+            known.push({
+              id: String(account.id),
+              alias: String(account.alias || account.id).slice(0, 120),
+              is_default: account.is_default === true
+            });
+          }
+          if (known.length) context.accountsByToolkit.set(toolkit, known);
         }
-        if (known.length) context.accountsByToolkit.set(toolkit, known);
       }
     }
   }
