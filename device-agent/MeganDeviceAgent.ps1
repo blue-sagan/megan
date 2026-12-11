@@ -94,21 +94,21 @@ function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) 
 }
 
 function Get-MeganJobStatus([string]$JobId) {
-  if ([string]::IsNullOrWhiteSpace($JobId)) { return "unknown" }
+  if ([string]::IsNullOrWhiteSpace($JobId)) { return "unavailable" }
   try {
     $status = Invoke-MeganApi ("/api/agent/jobs/" + [uri]::EscapeDataString($JobId) + "/status")
     return [string]$status.status
   } catch {
-    # Cancellation polling is best-effort if the device briefly loses its network.
-    return "unknown"
+    # Fail closed: a running script must not continue when it cannot verify its device authorization or task state.
+    return "unavailable"
   }
 }
 
 function Assert-MeganJobNotCancelled([string]$JobId) {
-  if ([string]::IsNullOrWhiteSpace($JobId)) { return }
-  if ((Get-MeganJobStatus $JobId) -eq "cancelled") {
-    throw "Cancelled by the user from Megan Execution Center."
-  }
+  if ([string]::IsNullOrWhiteSpace($JobId)) { throw "The running device task has no task ID; Megan stopped execution." }
+  $status = Get-MeganJobStatus $JobId
+  if ($status -eq "cancelled") { throw "Cancelled by the user from Megan Execution Center." }
+  if ($status -ne "running") { throw "Megan could not verify that this task is still running (status: " + $status + "). Execution stopped safely." }
 }
 
 function Resolve-MeganUserPath([string]$RelativePath) {
