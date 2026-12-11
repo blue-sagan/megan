@@ -2239,10 +2239,10 @@ async function chatFilesApi(request, env, url) {
 
 function sanitizeComposioDiagnostic(value, limit = 240) {
   return String(value || "")
-    .replace(/\\bBearer\\s+[^\\s,;]+/gi, "Bearer [redacted]")
-    .replace(/((?:x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|cookie|password|secret)\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^\\s,;]+)/gi, "$1[redacted]")
-    .replace(/\\bsk-[A-Za-z0-9_-]{12,}\\b/g, "[redacted]")
-    .replace(/\\b(?:trs|ca)_[A-Za-z0-9_-]{4,128}\\b/g, "[redacted]")
+    .replace(/((?:x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|cookie|password|secret)\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[redacted]")
+    .replace(/\b(?:trs|ca)_[A-Za-z0-9_-]{4,128}\b/g, "[redacted]")
     .slice(0, limit);
 }
 
@@ -2278,7 +2278,7 @@ export function formatComposioError(status, responseBody, method, path) {
   const requestId = String(providerError.request_id || payload.request_id || "")
     .replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
   const safePath = sanitizeComposioDiagnostic(path, 260)
-    .replace(/\\/tool_router\\/session\\/trs_[A-Za-z0-9_-]{4,128}/g, "/tool_router/session/[session redacted]");
+    .replace(/\/tool_router\/session\/trs_[A-Za-z0-9_-]{4,128}/g, "/tool_router/session/[session redacted]");
   const verb = String(method || "request").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 10) || "REQUEST";
   const parts = [
     "Composio rejected " + verb + " " + safePath + " (HTTP " + Number(status || 0) + ")",
