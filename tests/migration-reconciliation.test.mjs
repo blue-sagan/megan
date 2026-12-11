@@ -115,13 +115,13 @@ test("the read-only live history snapshot is complete and every row is mapped", 
   assert.deepEqual(counts, { exact: 12, mismatch: 23, missing: 30 });
   assert.deepEqual(inventory.source_recovery_counts, {
     live_rows: 65,
-    exact_repository_or_archive_sources: 23,
-    exact_sources_still_unrecovered: 42,
-    mismatch_candidate_rows_with_exact_archive: 11,
-    mismatch_candidate_rows_without_exact_archive: 12,
+    exact_repository_or_archive_sources: 26,
+    exact_sources_still_unrecovered: 39,
+    mismatch_candidate_rows_with_exact_archive: 14,
+    mismatch_candidate_rows_without_exact_archive: 9,
     large_seed_rows_without_export: 30,
   });
-  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 11);
+  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 14);
   assert.equal(inventory.repository_baseline_complete, false);
 });
 

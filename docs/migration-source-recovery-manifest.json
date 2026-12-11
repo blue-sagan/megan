@@ -1,11 +1,11 @@
 {
   "format": 1,
   "project_ref": "izikbvbjndjviljentqs",
-  "generated_at": "2026-12-11T11:39:30.011Z",
+  "generated_at": "2026-12-11T11:54:41.577Z",
   "inventory_rows": 65,
   "recovery_counts": {
-    "exact_sources_verified": 23,
-    "exact_sources_unrecovered": 42
+    "exact_sources_verified": 26,
+    "exact_sources_unrecovered": 39
   },
   "records": [
     {
@@ -144,15 +144,85 @@
         "chars": 1264,
         "md5": "1d3d80667515d2d4026622e2e9b7770e"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209222115_megan_github_skills.sql",
+        "md5": "1d3d80667515d2d4026622e2e9b7770e",
+        "chars": 1264,
+        "bytes": 1264
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261209222115_megan_github_skills.sql",
         "md5": "d772c2b460f25dd054b2896258843f72",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "1d3d80667515d2d4026622e2e9b7770e",
+        "chars": 1264,
+        "candidate_diff": "The repository candidate is 1265 characters and has one trailing LF byte absent from the 1264-character live statement; SQL tokens are identical (248 each). Both files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            900
+          ],
+          [
+            900,
+            1000
+          ],
+          [
+            1000,
+            1100
+          ],
+          [
+            1100,
+            1200
+          ],
+          [
+            1200,
+            1264
+          ]
+        ],
+        "chunk_count": 13,
+        "source_chars": 1264,
+        "source_bytes": 1264,
+        "source_md5": "1d3d80667515d2d4026622e2e9b7770e"
+      }
     },
     {
       "version": "20261209223345",
@@ -594,15 +664,69 @@
         "chars": 843,
         "md5": "0a0dc9bd0bac8e7385c0642728c17fa3"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231905_megan_composio_sessions.sql",
+        "md5": "0a0dc9bd0bac8e7385c0642728c17fa3",
+        "chars": 843,
+        "bytes": 843
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261209231500_megan_composio_sessions.sql",
         "md5": "05bccccc95621f24d9ef4ed84b1dc611",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "0a0dc9bd0bac8e7385c0642728c17fa3",
+        "chars": 843,
+        "candidate_diff": "The live statement has exactly one leading LF byte that is absent from the repository candidate; remaining SQL tokens are identical (145 tokens each). Candidate length is 842 characters; live length is 843. The files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            843
+          ]
+        ],
+        "chunk_count": 9,
+        "source_chars": 843,
+        "source_bytes": 843,
+        "source_md5": "0a0dc9bd0bac8e7385c0642728c17fa3"
+      }
     },
     {
       "version": "20261209232418",
@@ -924,15 +1048,69 @@
         "chars": 852,
         "md5": "5a84a1ca0de81fc073cb0ddd402e6130"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194632_megan_voice_preferences.sql",
+        "md5": "5a84a1ca0de81fc073cb0ddd402e6130",
+        "chars": 852,
+        "bytes": 852
+      },
       "repository_candidate": {
         "path": "supabase/migration-source-archive/20261210150000_megan_voice_preferences.sql",
         "md5": "f17dcb700688058aa2167ec502edc64c",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "5a84a1ca0de81fc073cb0ddd402e6130",
+        "chars": 852,
+        "candidate_diff": "The repository candidate is 868 characters and pretty-printed over 14 lines; live SQL is 852 characters in one line. A quote-preserving SQL-token comparison found identical 155-token sequences; only whitespace/layout differs. Both files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            852
+          ]
+        ],
+        "chunk_count": 9,
+        "source_chars": 852,
+        "source_bytes": 852,
+        "source_md5": "5a84a1ca0de81fc073cb0ddd402e6130"
+      }
     },
     {
       "version": "20261210194635",
