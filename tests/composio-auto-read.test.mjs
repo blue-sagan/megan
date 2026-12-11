@@ -135,7 +135,7 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
               tool_calls: [{
                 id: "call-gmail-list",
                 type: "function",
-                function: { name: "GMAIL_LIST_EMAILS", arguments: JSON.stringify({ composio_account: "Work Inbox" }) }
+                function: { name: "GMAIL_LIST_EMAILS", arguments: JSON.stringify({}) }
               }]
             },
             finish_reason: "tool_calls"
