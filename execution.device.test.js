@@ -80,3 +80,17 @@ test("typing can select one visible window by its title when a process ID is not
     arguments: { process_id: "1234", expected_title: "Spotify", text: "Hello" }
   }), /process ID/i);
 });
+
+
+test("typing can select one visible window by its title when a process ID is not known", () => {
+  const result = task({
+    action: "type_text_in_window",
+    arguments: { expected_title: "Spotify", text: "Search for jazz" }
+  });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+  assert.throws(() => task({
+    action: "type_text_in_window",
+    arguments: { process_id: "1234", expected_title: "Spotify", text: "Hello" }
+  }), /process ID/i);
+});
