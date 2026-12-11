@@ -94,7 +94,8 @@ Examples that execute directly:
 - "Set my volume to 40%."
 
 The agent runs as your signed-in Windows user with limited privileges. It never exposes
-an inbound port, never receives an administrator token, and cannot bypass UAC.
+an inbound port, never receives an administrator token, and cannot bypass UAC. Arbitrary
+model-supplied PowerShell scripts are not accepted or executed remotely.
 
 ### One-time connection and installation
 
@@ -102,8 +103,7 @@ an inbound port, never receives an administrator token, and cannot bypass UAC.
 2. Open **Desktop** (or **Execution Center**) and choose **Enroll Windows PC**. Copy the
    one-time enrollment token; Megan displays it only once. Keep it private and never
    paste it into a chat, issue or source file.
-3. Open **Windows PowerShell** as your normal user (administrator privileges are not
-   required) and run:
+3. **Security hold:** the Windows companion is being reviewed after Microsoft Defender\n   detected an earlier release. Do not restore a quarantined file, unblock a detected\n   file, create a Defender exclusion, disable Defender, or bypass execution policy. The\n   first submitted file was version 2.1.1; the hardened 2.1.3 release is a different file\n   and must be verified separately before installation. Wait for the approved release\n   instructions before running the companion.
 
 ```powershell
 $agent = "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1"
@@ -112,9 +112,8 @@ Invoke-WebRequest `
   "https://raw.githubusercontent.com/blue-sagan/megan/main/device-agent/MeganDeviceAgent.ps1" `
   -OutFile $agent
 
-Unblock-File $agent
-Set-ExecutionPolicy -Scope Process Bypass -Force
-& $agent -Install
+# Do not run the installer until Microsoft review and release verification are complete.
+
 ```
 
 4. Paste the one-time token when prompted. A successful installation prints
@@ -185,8 +184,9 @@ formats and sizes and blocks likely credential files. Deletes go to the Recycle 
 permanent deletion is not implemented. `open_app` resolves the exact Start-menu display
 name and fails closed when the name is ambiguous or missing. `type_text_in_window` focuses
 only one uniquely matched visible window, re-verifies that Windows granted it foreground
-focus, and sends nothing when focus is refused. PowerShell runs as your signed-in user
-with a time limit and no administrator token.
+focus, and sends nothing when focus is refused. The companion itself is written in
+PowerShell, but it accepts only structured catalogue actions and never executes arbitrary
+PowerShell code supplied by the model or server.
 
 ### Stop or remove the agent
 
