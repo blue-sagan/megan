@@ -51,8 +51,11 @@
       "repository_file": "supabase/migrations/20261209172939_megan_provider_protocols.sql",
       "repository_md5": "805239ef8536c32c06736a6c85c655ca",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261209172939_megan_provider_protocols.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261209172939_megan_provider_protocols.sql",
+      "source_archive_md5": "3ae1e63490e24b4c716d21c223080ec8",
+      "candidate_diff": "Live SQL is a compact single-line statement; the repository candidate is pretty-printed across 15 lines. Diff contains whitespace/layout changes, including spacing around operators and commas; the protocol default, constraint name and allowed values remain the same."
     },
     {
       "version": "20261209195312",
@@ -63,8 +66,11 @@
       "repository_file": "supabase/migrations/20261209195312_megan_custom_mcp_servers.sql",
       "repository_md5": "6ebf7adfde1c5a639a227f2032fd037c",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261209195312_megan_custom_mcp_servers.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261209195312_megan_custom_mcp_servers.sql",
+      "source_archive_md5": "20191803e5eba03ccaf07b798d1c7a8d",
+      "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
     },
     {
       "version": "20261209201637",
@@ -75,8 +81,11 @@
       "repository_file": "supabase/migrations/20261209201637_megan_voice_settings.sql",
       "repository_md5": "01eb311685e99573d8448131dbd3ab4b",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261209201637_megan_voice_settings.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261209201637_megan_voice_settings.sql",
+      "source_archive_md5": "de87b8eea4036382ad76fdc48e6fb28c",
+      "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
     },
     {
       "version": "20261209222115",
@@ -99,8 +108,11 @@
       "repository_file": "supabase/migrations/20261209223345_megan_composio_client_keys.sql",
       "repository_md5": "dcc971320a850359f9dd4202aa7dc561",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261209223345_megan_composio_client_keys.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261209223345_megan_composio_client_keys.sql",
+      "source_archive_md5": "c267a27b169276912bb80a33bb80ced4",
+      "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
     },
     {
       "version": "20261209230639",
@@ -108,7 +120,7 @@
       "statement_count": 1,
       "sql_chars": 1252,
       "live_md5": "cb1290ecf832429e3bd3e94713251819",
-      "repository_file": "supabase/migrations/20261210120000_megan_platform_skill_catalog.sql",
+      "repository_file": "supabase/migration-source-archive/20261210120000_megan_platform_skill_catalog.sql",
       "repository_md5": "c40014ef92c278e6d7cf4d70affb8611",
       "content_match": "mismatch",
       "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
@@ -540,7 +552,7 @@
       "statement_count": 1,
       "sql_chars": 175744,
       "live_md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c",
-      "repository_file": "supabase/migrations/20261210150000_seed_community_specialist_skills.sql",
+      "repository_file": "supabase/migration-source-archive/20261210150000_seed_community_specialist_skills.sql",
       "repository_md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c",
       "content_match": "exact",
       "source_recovery": "Exact SQL content is present in the repository.",
@@ -588,11 +600,14 @@
       "statement_count": 1,
       "sql_chars": 541,
       "live_md5": "23b1ce98195e648944fda3794d1e0282",
-      "repository_file": "supabase/migrations/20261210120000_megan_memory_conversation_controls.sql",
+      "repository_file": "supabase/migration-source-archive/20261210120000_megan_memory_conversation_controls.sql",
       "repository_md5": "0754c869e09273144897ec59597656be",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194618_megan_memory_conversation_controls.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194618_megan_memory_conversation_controls.sql",
+      "source_archive_md5": "23b1ce98195e648944fda3794d1e0282",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across 12 lines. Statements and identifiers are the same; line breaks and indentation differ."
     },
     {
       "version": "20261210194621",
@@ -603,8 +618,11 @@
       "repository_file": "supabase/migrations/20261210123000_megan_provider_key_lifecycle.sql",
       "repository_md5": "37dc228685c42a70f370a7bcf8bcc6cf",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194621_megan_provider_key_lifecycle.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194621_megan_provider_key_lifecycle.sql",
+      "source_archive_md5": "035401fdadc943d6c83625f156b5debc",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The ALTER TABLE and column definition are identical apart from whitespace."
     },
     {
       "version": "20261210194623",
@@ -615,8 +633,11 @@
       "repository_file": "supabase/migrations/20261210133000_megan_model_fallbacks.sql",
       "repository_md5": "55bb866ee61fee53b369486201225f13",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194623_megan_model_fallbacks.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194623_megan_model_fallbacks.sql",
+      "source_archive_md5": "642af314a449cd492c27f8404a9ba3de",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The ALTER TABLE and column definition are identical apart from whitespace."
     },
     {
       "version": "20261210194627",
@@ -639,8 +660,11 @@
       "repository_file": "supabase/migrations/20261210143000_megan_composio_execution_policies.sql",
       "repository_md5": "eb9342516fc34fbb9ac442e9748ec54f",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194630_megan_composio_execution_policies.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194630_megan_composio_execution_policies.sql",
+      "source_archive_md5": "9d2649d11f953a205fcc3c543fe32363",
+      "candidate_diff": "The candidate is pretty-printed across 16 lines; the live statement is one compact line. A SQL-aware token comparison, preserving quoted strings and dollar-quoted bodies, found identical tokens."
     },
     {
       "version": "20261210194632",
@@ -648,7 +672,7 @@
       "statement_count": 1,
       "sql_chars": 852,
       "live_md5": "5a84a1ca0de81fc073cb0ddd402e6130",
-      "repository_file": "supabase/migrations/20261210150000_megan_voice_preferences.sql",
+      "repository_file": "supabase/migration-source-archive/20261210150000_megan_voice_preferences.sql",
       "repository_md5": "f17dcb700688058aa2167ec502edc64c",
       "content_match": "mismatch",
       "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
@@ -663,8 +687,11 @@
       "repository_file": "supabase/migrations/20261210160000_megan_pinned_messages.sql",
       "repository_md5": "2c7f6f9210e2cd348e93a3d2fa8cc359",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194635_megan_pinned_messages.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194635_megan_pinned_messages.sql",
+      "source_archive_md5": "0001b2b740ff3148460a60c9396a7610",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across five lines. The column and index definitions are identical apart from whitespace."
     },
     {
       "version": "20261210194638",
@@ -675,8 +702,11 @@
       "repository_file": "supabase/migrations/20261210170000_megan_provider_circuit_breakers.sql",
       "repository_md5": "3801c55ef8d9f8739a753a8684177b01",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194638_megan_provider_circuit_breakers.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194638_megan_provider_circuit_breakers.sql",
+      "source_archive_md5": "c568286f29d98d2cba77da4a09487fbe",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across six lines. Column and index definitions are identical apart from whitespace."
     },
     {
       "version": "20261210194723",
@@ -699,8 +729,11 @@
       "repository_file": "supabase/migrations/20261210194803_megan_usage_conversation_index.sql",
       "repository_md5": "fdf5429ab10efb648a0ee9207ed2bfb3",
       "content_match": "mismatch",
-      "source_recovery": "A related repository file exists but does not match the recorded SQL fingerprint.",
-      "action": "Preserve the related file; retrieve the exact live SQL separately, verify its fingerprint, and keep execution history distinct."
+      "source_recovery": "Exact live SQL archived at supabase/migration-source-archive/live-applied/20261210194803_megan_usage_conversation_index.sql; archive MD5 matches the Supabase row.",
+      "action": "Keep the divergent candidate unchanged; use the archived exact source as the applied historical record. Do not replay either file or consolidate versions.",
+      "source_archive_file": "supabase/migration-source-archive/live-applied/20261210194803_megan_usage_conversation_index.sql",
+      "source_archive_md5": "42adaeddbfe60111c6f045911f87ed15",
+      "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The index definition is identical apart from whitespace."
     },
     {
       "version": "20261210203408",
@@ -797,5 +830,40 @@
     "max_sql_chars": 214086,
     "total_sql_chars": 3665190,
     "source_export_status": "not yet exported; recover each applied statement separately and verify its individual length and MD5"
+  },
+  "filename_collisions_resolved": [
+    {
+      "version_prefix": "20261210120000",
+      "original_filenames": [
+        "20261210120000_megan_memory_conversation_controls.sql",
+        "20261210120000_megan_platform_skill_catalog.sql"
+      ],
+      "archive_directory": "supabase/migration-source-archive/",
+      "active_cli_migration": false
+    },
+    {
+      "version_prefix": "20261210150000",
+      "original_filenames": [
+        "20261210150000_megan_voice_preferences.sql",
+        "20261210150000_seed_community_specialist_skills.sql"
+      ],
+      "archive_directory": "supabase/migration-source-archive/",
+      "active_cli_migration": false
+    }
+  ],
+  "github_history_search": {
+    "scope": "All GitHub branch and PR-head refs fetched locally; current live-history MD5s compared to SQL migration blobs in reachable commits.",
+    "reachable_commits": 1170,
+    "unique_migration_sql_blobs": 47,
+    "original_sql_hash_matches_for_23_fingerprint_mismatches": 0,
+    "unavailable_search": "GitHub code search had returned 404 in the prior audit; source check here is exact MD5 comparison across fetched migration SQL blobs."
+  },
+  "source_recovery_counts": {
+    "live_rows": 65,
+    "exact_repository_or_archive_sources": 23,
+    "exact_sources_still_unrecovered": 42,
+    "mismatch_candidate_rows_with_exact_archive": 11,
+    "mismatch_candidate_rows_without_exact_archive": 12,
+    "large_seed_rows_without_export": 30
   }
 }

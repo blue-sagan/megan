@@ -79,6 +79,19 @@ function validateInventory(snapshot, expectedCount = 65) {
     if (actualMd5 !== row.repository_md5) errors.push(`repository_fingerprint_mismatch:${row.version}`);
     const expectedMatch = actualMd5 === row.live_md5 ? "exact" : "mismatch";
     if (row.content_match !== expectedMatch) errors.push(`content_match_mismatch:${row.version}`);
+
+    if (row.source_archive_file) {
+      const archivePath = join(repoRoot, row.source_archive_file);
+      if (!existsSync(archivePath)) errors.push(`source_archive_missing:${row.version}`);
+      else {
+        const archiveBytes = readFileSync(archivePath);
+        if (md5(archiveBytes) !== row.source_archive_md5 || row.source_archive_md5 !== row.live_md5) {
+          errors.push(`source_archive_fingerprint_mismatch:${row.version}`);
+        }
+        if (archiveBytes.length !== row.sql_chars) errors.push(`source_archive_length_mismatch:${row.version}`);
+      }
+      if (!row.candidate_diff) errors.push(`candidate_diff_missing:${row.version}`);
+    }
   }
   return errors;
 }
@@ -100,6 +113,15 @@ test("the read-only live history snapshot is complete and every row is mapped", 
     ]),
   );
   assert.deepEqual(counts, { exact: 12, mismatch: 23, missing: 30 });
+  assert.deepEqual(inventory.source_recovery_counts, {
+    live_rows: 65,
+    exact_repository_or_archive_sources: 23,
+    exact_sources_still_unrecovered: 42,
+    mismatch_candidate_rows_with_exact_archive: 11,
+    mismatch_candidate_rows_without_exact_archive: 12,
+    large_seed_rows_without_export: 30,
+  });
+  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 11);
   assert.equal(inventory.repository_baseline_complete, false);
 });
 
@@ -182,10 +204,29 @@ test("all 30 platform-skill seed statements stay separate and are explicitly out
   assert.equal(rowFor("20261209235945").content_match, "exact");
 });
 
-test("duplicate repository timestamp versions and partial-baseline status are explicit", () => {
-  assert.deepEqual(duplicateTimestampVersions(migrationFiles), ["20261210120000", "20261210150000"]);
+test("duplicate repository timestamp versions are quarantined with an explicit mapping", () => {
+  assert.deepEqual(duplicateTimestampVersions(migrationFiles), []);
+  assert.deepEqual(duplicateTimestampVersions(["20261210120000_a.sql", "20261210120000_b.sql"]), ["20261210120000"]);
+  assert.deepEqual(inventory.filename_collisions_resolved.map((item) => item.version_prefix), ["20261210120000", "20261210150000"]);
+  assert.ok(inventory.filename_collisions_resolved.every((item) => item.active_cli_migration === false));
+
+  const archived = [
+    "supabase/migration-source-archive/20261210120000_megan_memory_conversation_controls.sql",
+    "supabase/migration-source-archive/20261210120000_megan_platform_skill_catalog.sql",
+    "supabase/migration-source-archive/20261210150000_megan_voice_preferences.sql",
+    "supabase/migration-source-archive/20261210150000_seed_community_specialist_skills.sql",
+  ];
+  for (const file of archived) {
+    assert.ok(existsSync(join(repoRoot, file)), `${file} must remain preserved outside the CLI scan`);
+    assert.ok(!migrationFiles.includes(file.split("/").at(-1)));
+    const row = inventoryRows.find((entry) => entry.repository_file === file);
+    assert.ok(row, `${file} must have a live-row mapping`);
+    assert.equal(md5(readFileSync(join(repoRoot, file))), row.repository_md5);
+  }
+
   assert.equal(inventory.repository_baseline_complete, false);
   const report = readFileSync(reportPath, "utf8");
+  assert.match(report, /Duplicate-prefix resolution map/);
   assert.match(report, /30 platform-skill seed records/);
   assert.match(report, /Composio pending-actions migration/);
   assert.match(report, /not yet a complete.*baseline/i);
