@@ -98,6 +98,10 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 The installer saves the token protected with Windows DPAPI for the current Windows user, registers a hidden Task Scheduler task, starts the agent immediately, and starts it again at the next sign-in. It checks in with Megan over HTTPS and polls for approved tasks. Do not run the script as a different Windows user from the one who enrolled the device.
 
+### Update an already enrolled PC
+
+After deploying a Megan release that changes device-agent capabilities, download the latest script from the command above again and run the same `& $agent -Install` command as the **same Windows user** who originally enrolled the PC. The installer reuses that user's DPAPI-protected device token, stops the old running agent, waits for it to exit, replaces the scheduled-task action with the newly downloaded script, and restarts the agent. A new enrollment is not normally required; if Windows cannot decrypt the saved token, the installer will ask for the original one-time token.
+
 ### Run tasks on the computer
 
 1. In **Execution Center**, create a persistent task and select **My Windows device**, or use the **Windows PC** task mode in chat.
