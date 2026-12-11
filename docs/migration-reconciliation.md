@@ -5,8 +5,7 @@
 This records the migration metadata and SQL-source fingerprints read from the
 `MEGAN-MEMORY` project (`izikbvbjndjviljentqs`). The database inspection queries
 were read-only. The active repository migration directory now contains all 66
-exact applied SQL sources, and the complete ordered baseline was replayed
-successfully in a disposable local Supabase 17 stack.
+exact applied SQL sources, and the complete ordered baseline replayed successfully in a disposable local Supabase 17 stack.
 
 **No production migration was executed and no production data or schema was changed.**
 The successful local replay does not authorize production changes. Do not run
