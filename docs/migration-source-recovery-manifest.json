@@ -32,7 +32,8 @@
         "md5": "5d527d90c36786fd9c20784d83dc86be",
         "chars": 4518,
         "bytes": 4518,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison found substantive token differences (candidate 841 tokens; exact live source 712 tokens). The candidate is not equivalent to the applied SQL; preserve both files and keep the exact live source authoritative. This is a lexical comparison, not a PostgreSQL parse or execution.",
+        "candidate_review": "material-token-difference"
       }
     },
     {
@@ -59,7 +60,8 @@
         "md5": "893736a2b7c6c4abc66a60824527e3b7",
         "chars": 4226,
         "bytes": 4226,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison found substantive token differences (candidate 709 tokens; exact live source 762 tokens). The candidate is not equivalent to the applied SQL; preserve both files and keep the exact live source authoritative. This is a lexical comparison, not a PostgreSQL parse or execution.",
+        "candidate_review": "material-token-difference"
       }
     },
     {
@@ -86,7 +88,8 @@
         "md5": "4831e84756c493190488e19e057a5a42",
         "chars": 5745,
         "bytes": 5745,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (915 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -304,7 +307,8 @@
         "md5": "cb1290ecf832429e3bd3e94713251819",
         "chars": 1252,
         "bytes": 1252,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (207 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -1427,7 +1431,8 @@
         "md5": "144ba40fe0502f9e02cd119ab4851163",
         "chars": 1111,
         "bytes": 1111,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (180 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -1582,7 +1587,8 @@
         "md5": "39a6ec61ca03e3edde95e329ae0b09c7",
         "chars": 1808,
         "bytes": 1808,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (314 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -1758,7 +1764,8 @@
         "md5": "c11fdc2cc58666f0a43e64e6065bd1fd",
         "chars": 1337,
         "bytes": 1337,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (273 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -1811,7 +1818,8 @@
         "md5": "85f70dab6772e2713f58254ad076d063",
         "chars": 960,
         "bytes": 960,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (90 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
@@ -1913,7 +1921,8 @@
         "md5": "a0cbce801eceab052d6d96cebf07791e",
         "chars": 2595,
         "bytes": 2595,
-        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+        "candidate_diff": "Quote-preserving SQL-token comparison, including tokenization inside dollar-quoted bodies, found identical token sequences (406 tokens each). Differences are formatting/comments only. This is a lexical comparison, not a PostgreSQL parse or execution; preserve both files and keep the exact live source authoritative.",
+        "candidate_review": "token-identical"
       }
     },
     {
