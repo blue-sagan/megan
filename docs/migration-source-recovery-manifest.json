@@ -1,0 +1,1370 @@
+{
+  "format": 1,
+  "project_ref": "izikbvbjndjviljentqs",
+  "generated_at": "2026-12-11T11:54:41.577Z",
+  "inventory_rows": 65,
+  "recovery_counts": {
+    "exact_sources_verified": 26,
+    "exact_sources_unrecovered": 39
+  },
+  "records": [
+    {
+      "version": "20261209170134",
+      "name": "megan_persistent_memory",
+      "live": {
+        "chars": 4518,
+        "md5": "5d527d90c36786fd9c20784d83dc86be"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209170134_megan_persistent_memory.sql",
+        "md5": "972284676401e27edb2a7f4b6b8293e0",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209172620",
+      "name": "megan_memory_workspace",
+      "live": {
+        "chars": 4226,
+        "md5": "893736a2b7c6c4abc66a60824527e3b7"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209172620_megan_memory_workspace.sql",
+        "md5": "2b46f1ebb4c19dd6997b163f589fbd4e",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209172825",
+      "name": "megan_provider_routing_and_rls_hardening",
+      "live": {
+        "chars": 5745,
+        "md5": "4831e84756c493190488e19e057a5a42"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209172825_megan_provider_routing_and_rls_hardening.sql",
+        "md5": "5aac54dbccebf623c60c3cb1bad7659c",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209172939",
+      "name": "megan_provider_protocols",
+      "live": {
+        "chars": 437,
+        "md5": "3ae1e63490e24b4c716d21c223080ec8"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209172939_megan_provider_protocols.sql",
+        "md5": "3ae1e63490e24b4c716d21c223080ec8",
+        "chars": 437,
+        "bytes": 437
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209172939_megan_provider_protocols.sql",
+        "md5": "805239ef8536c32c06736a6c85c655ca",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "3ae1e63490e24b4c716d21c223080ec8",
+        "chars": 437,
+        "candidate_diff": "Live SQL is a compact single-line statement; the repository candidate is pretty-printed across 15 lines. Diff contains whitespace/layout changes, including spacing around operators and commas; the protocol default, constraint name and allowed values remain the same."
+      }
+    },
+    {
+      "version": "20261209195312",
+      "name": "megan_custom_mcp_servers",
+      "live": {
+        "chars": 841,
+        "md5": "20191803e5eba03ccaf07b798d1c7a8d"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209195312_megan_custom_mcp_servers.sql",
+        "md5": "20191803e5eba03ccaf07b798d1c7a8d",
+        "chars": 841,
+        "bytes": 841
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209195312_megan_custom_mcp_servers.sql",
+        "md5": "6ebf7adfde1c5a639a227f2032fd037c",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "20191803e5eba03ccaf07b798d1c7a8d",
+        "chars": 841,
+        "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
+      }
+    },
+    {
+      "version": "20261209201637",
+      "name": "megan_voice_settings",
+      "live": {
+        "chars": 779,
+        "md5": "de87b8eea4036382ad76fdc48e6fb28c"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209201637_megan_voice_settings.sql",
+        "md5": "de87b8eea4036382ad76fdc48e6fb28c",
+        "chars": 779,
+        "bytes": 779
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209201637_megan_voice_settings.sql",
+        "md5": "01eb311685e99573d8448131dbd3ab4b",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "de87b8eea4036382ad76fdc48e6fb28c",
+        "chars": 779,
+        "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
+      }
+    },
+    {
+      "version": "20261209222115",
+      "name": "megan_github_skills",
+      "live": {
+        "chars": 1264,
+        "md5": "1d3d80667515d2d4026622e2e9b7770e"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209222115_megan_github_skills.sql",
+        "md5": "1d3d80667515d2d4026622e2e9b7770e",
+        "chars": 1264,
+        "bytes": 1264
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209222115_megan_github_skills.sql",
+        "md5": "d772c2b460f25dd054b2896258843f72",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "1d3d80667515d2d4026622e2e9b7770e",
+        "chars": 1264,
+        "candidate_diff": "The repository candidate is 1265 characters and has one trailing LF byte absent from the 1264-character live statement; SQL tokens are identical (248 each). Both files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            900
+          ],
+          [
+            900,
+            1000
+          ],
+          [
+            1000,
+            1100
+          ],
+          [
+            1100,
+            1200
+          ],
+          [
+            1200,
+            1264
+          ]
+        ],
+        "chunk_count": 13,
+        "source_chars": 1264,
+        "source_bytes": 1264,
+        "source_md5": "1d3d80667515d2d4026622e2e9b7770e"
+      }
+    },
+    {
+      "version": "20261209223345",
+      "name": "megan_composio_client_keys",
+      "live": {
+        "chars": 784,
+        "md5": "c267a27b169276912bb80a33bb80ced4"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209223345_megan_composio_client_keys.sql",
+        "md5": "c267a27b169276912bb80a33bb80ced4",
+        "chars": 784,
+        "bytes": 784
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209223345_megan_composio_client_keys.sql",
+        "md5": "dcc971320a850359f9dd4202aa7dc561",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "c267a27b169276912bb80a33bb80ced4",
+        "chars": 784,
+        "candidate_diff": "SQL tokens are identical; the repository candidate has one trailing newline byte that the live statement omits."
+      }
+    },
+    {
+      "version": "20261209230639",
+      "name": "megan_platform_skill_catalog",
+      "live": {
+        "chars": 1252,
+        "md5": "cb1290ecf832429e3bd3e94713251819"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migration-source-archive/20261210120000_megan_platform_skill_catalog.sql",
+        "md5": "c40014ef92c278e6d7cf4d70affb8611",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209230825",
+      "name": "seed_megan_platform_skills_0021_0030",
+      "live": {
+        "chars": 208792,
+        "md5": "22a00fbc482c85e9c447d6dc77a69123"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231034",
+      "name": "seed_megan_platform_skills_0031_0040",
+      "live": {
+        "chars": 209465,
+        "md5": "e09cf0c9db841df13fb218c99f18d9b8"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231044",
+      "name": "seed_megan_platform_skills_0041_0050",
+      "live": {
+        "chars": 174075,
+        "md5": "988f9600c58152146826de440da04ae0"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231052",
+      "name": "seed_megan_platform_skills_0051_0060",
+      "live": {
+        "chars": 156174,
+        "md5": "e8b545d6f1cbca0151292fb0a53750de"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231250",
+      "name": "seed_megan_platform_skills_0061_0070",
+      "live": {
+        "chars": 187147,
+        "md5": "dadb04da96a2a5ba2440572dbd0ffcce"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231259",
+      "name": "seed_megan_platform_skills_0071_0080",
+      "live": {
+        "chars": 144580,
+        "md5": "1633d0ac8410679cc2c716d417200a5d"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231308",
+      "name": "seed_megan_platform_skills_0081_0090",
+      "live": {
+        "chars": 107675,
+        "md5": "04f10b558eae3f6d98666188dfdae023"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231317",
+      "name": "seed_megan_platform_skills_0091_0100",
+      "live": {
+        "chars": 180400,
+        "md5": "39e97a3c989ba9e9eed70917636ecdf4"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231327",
+      "name": "seed_megan_platform_skills_0101_0110",
+      "live": {
+        "chars": 51155,
+        "md5": "2d19edb0cbd60ca0ae73ba11026f316a"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231336",
+      "name": "seed_megan_platform_skills_0111_0120",
+      "live": {
+        "chars": 22631,
+        "md5": "117c466b02c824c60e3e562ee964a8f4"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231346",
+      "name": "seed_megan_platform_skills_0121_0130",
+      "live": {
+        "chars": 20456,
+        "md5": "8ad18c6083597ffe9fcc822c09c71030"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231355",
+      "name": "seed_megan_platform_skills_0131_0140",
+      "live": {
+        "chars": 15606,
+        "md5": "b056619379f5cd149429a00999591bcb"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231404",
+      "name": "seed_megan_platform_skills_0141_0150",
+      "live": {
+        "chars": 62390,
+        "md5": "6e7ea891cb7f8cbca58b2f97f89ec34a"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231414",
+      "name": "seed_megan_platform_skills_0151_0160",
+      "live": {
+        "chars": 107212,
+        "md5": "30df4aef70fd5cfa569e7ca5f1445601"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231423",
+      "name": "seed_megan_platform_skills_0161_0170",
+      "live": {
+        "chars": 100508,
+        "md5": "71b053094b80124acff4e05c13f87ff1"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231433",
+      "name": "seed_megan_platform_skills_0171_0180",
+      "live": {
+        "chars": 100671,
+        "md5": "191b8bd551bb180f8acec70e3e82af6b"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231444",
+      "name": "seed_megan_platform_skills_0181_0190",
+      "live": {
+        "chars": 144757,
+        "md5": "c58bad9e93666c0d03e814e0860a4946"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231453",
+      "name": "seed_megan_platform_skills_0191_0200",
+      "live": {
+        "chars": 126450,
+        "md5": "21b017ed21ed75b9d68a3350c9a588a5"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231504",
+      "name": "seed_megan_platform_skills_0201_0210",
+      "live": {
+        "chars": 154322,
+        "md5": "5cabfcab443d2a1375f54386a6bfc8c9"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231514",
+      "name": "seed_megan_platform_skills_0211_0220",
+      "live": {
+        "chars": 142659,
+        "md5": "7ac1f444a40cfb9379bc509ecae72476"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231523",
+      "name": "seed_megan_platform_skills_0221_0230",
+      "live": {
+        "chars": 188028,
+        "md5": "4247be623d932e441d3138a5f84a98ef"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231533",
+      "name": "seed_megan_platform_skills_0231_0240",
+      "live": {
+        "chars": 127401,
+        "md5": "9efe6c65d79fc7db1916b61a925e9a0c"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231543",
+      "name": "seed_megan_platform_skills_0241_0250",
+      "live": {
+        "chars": 214086,
+        "md5": "a11169bb41af07c47677d82a8b61d54d"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231552",
+      "name": "seed_megan_platform_skills_0251_0260",
+      "live": {
+        "chars": 137283,
+        "md5": "c190468d81cc9ea0dc6a4eb0fbe2a416"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231637",
+      "name": "seed_megan_platform_skills_0261_0270",
+      "live": {
+        "chars": 64973,
+        "md5": "c8c3161cfd3c0f2181e821253ec54dd0"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231648",
+      "name": "seed_megan_platform_skills_0271_0280",
+      "live": {
+        "chars": 132679,
+        "md5": "b5b9b635ff848635a754fc2ad47b70e6"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231658",
+      "name": "seed_megan_platform_skills_0281_0290",
+      "live": {
+        "chars": 89790,
+        "md5": "f68b44790d664a65403c71753dbfc838"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231708",
+      "name": "seed_megan_platform_skills_0291_0300",
+      "live": {
+        "chars": 94554,
+        "md5": "9a357e49594e89b904fe895ed53e0c0f"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231718",
+      "name": "seed_megan_platform_skills_0301_0310",
+      "live": {
+        "chars": 146301,
+        "md5": "cce19321b12d43bfd5fb8873a0f6bcfa"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231728",
+      "name": "seed_megan_platform_skills_0311_0318",
+      "live": {
+        "chars": 52970,
+        "md5": "1359283f42ecb14079acaba2cacbc43d"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": null,
+      "verification": null,
+      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261209231905",
+      "name": "megan_composio_sessions",
+      "live": {
+        "chars": 843,
+        "md5": "0a0dc9bd0bac8e7385c0642728c17fa3"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231905_megan_composio_sessions.sql",
+        "md5": "0a0dc9bd0bac8e7385c0642728c17fa3",
+        "chars": 843,
+        "bytes": 843
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209231500_megan_composio_sessions.sql",
+        "md5": "05bccccc95621f24d9ef4ed84b1dc611",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "0a0dc9bd0bac8e7385c0642728c17fa3",
+        "chars": 843,
+        "candidate_diff": "The live statement has exactly one leading LF byte that is absent from the repository candidate; remaining SQL tokens are identical (145 tokens each). Candidate length is 842 characters; live length is 843. The files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            843
+          ]
+        ],
+        "chunk_count": 9,
+        "source_chars": 843,
+        "source_bytes": 843,
+        "source_md5": "0a0dc9bd0bac8e7385c0642728c17fa3"
+      }
+    },
+    {
+      "version": "20261209232418",
+      "name": "megan_composio_pending_actions",
+      "live": {
+        "chars": 1459,
+        "md5": "8c6f0d38e6d4ad6a54a2800d2248c911"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261209232418_megan_composio_pending_actions.sql",
+        "md5": "8c6f0d38e6d4ad6a54a2800d2248c911",
+        "chars": 1459,
+        "bytes": 1459
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209232418_megan_composio_pending_actions.sql",
+        "md5": "8c6f0d38e6d4ad6a54a2800d2248c911",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "8c6f0d38e6d4ad6a54a2800d2248c911",
+        "chars": 1459
+      }
+    },
+    {
+      "version": "20261209234706",
+      "name": "megan_execution_engine",
+      "live": {
+        "chars": 5803,
+        "md5": "d3a6bf06ec5dd80d97739b7617f877be"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261209234706_megan_execution_engine.sql",
+        "md5": "d3a6bf06ec5dd80d97739b7617f877be",
+        "chars": 5803,
+        "bytes": 5803
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209234706_megan_execution_engine.sql",
+        "md5": "d3a6bf06ec5dd80d97739b7617f877be",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "d3a6bf06ec5dd80d97739b7617f877be",
+        "chars": 5803
+      }
+    },
+    {
+      "version": "20261209234727",
+      "name": "megan_execution_engine_tuning",
+      "live": {
+        "chars": 765,
+        "md5": "82539a280429c0156000aac9802daec5"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261209234727_megan_execution_engine_tuning.sql",
+        "md5": "82539a280429c0156000aac9802daec5",
+        "chars": 765,
+        "bytes": 765
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261209234727_megan_execution_engine_tuning.sql",
+        "md5": "82539a280429c0156000aac9802daec5",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "82539a280429c0156000aac9802daec5",
+        "chars": 765
+      }
+    },
+    {
+      "version": "20261209235945",
+      "name": "seed_provider_platform_skill_catalog",
+      "live": {
+        "chars": 273009,
+        "md5": "9e6e3cc0073ad1427cf25566390d7298"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261210130000_seed_provider_skill_catalog.sql",
+        "md5": "9e6e3cc0073ad1427cf25566390d7298",
+        "chars": 273009,
+        "bytes": 273010
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210130000_seed_provider_skill_catalog.sql",
+        "md5": "9e6e3cc0073ad1427cf25566390d7298",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "9e6e3cc0073ad1427cf25566390d7298",
+        "chars": 273009
+      }
+    },
+    {
+      "version": "20261210001629",
+      "name": "seed_community_specialist_skills",
+      "live": {
+        "chars": 175744,
+        "md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/20261210150000_seed_community_specialist_skills.sql",
+        "md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c",
+        "chars": 175744,
+        "bytes": 176172
+      },
+      "repository_candidate": {
+        "path": "supabase/migration-source-archive/20261210150000_seed_community_specialist_skills.sql",
+        "md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "aaa4e6c58925cd74f43cbb4bb39c8c5c",
+        "chars": 175744
+      }
+    },
+    {
+      "version": "20261210004417",
+      "name": "megan_model_preferences",
+      "live": {
+        "chars": 1111,
+        "md5": "144ba40fe0502f9e02cd119ab4851163"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210004417_megan_model_preferences.sql",
+        "md5": "da599509c3a648cb1f692f87cb21f6b9",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261210005609",
+      "name": "megan_chat_file_storage",
+      "live": {
+        "chars": 11029,
+        "md5": "1810f51a83bda63da521c2d424bd6055"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261210180000_megan_chat_file_storage.sql",
+        "md5": "1810f51a83bda63da521c2d424bd6055",
+        "chars": 11029,
+        "bytes": 11029
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210180000_megan_chat_file_storage.sql",
+        "md5": "1810f51a83bda63da521c2d424bd6055",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "1810f51a83bda63da521c2d424bd6055",
+        "chars": 11029
+      }
+    },
+    {
+      "version": "20261210010326",
+      "name": "megan_keep_chat_file_in_chat",
+      "live": {
+        "chars": 1040,
+        "md5": "6c2354f6233cbe64c87fee18259f3507"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261210190000_megan_keep_chat_file_in_chat.sql",
+        "md5": "6c2354f6233cbe64c87fee18259f3507",
+        "chars": 1040,
+        "bytes": 1040
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210190000_megan_keep_chat_file_in_chat.sql",
+        "md5": "6c2354f6233cbe64c87fee18259f3507",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "6c2354f6233cbe64c87fee18259f3507",
+        "chars": 1040
+      }
+    },
+    {
+      "version": "20261210194618",
+      "name": "megan_memory_conversation_controls",
+      "live": {
+        "chars": 541,
+        "md5": "23b1ce98195e648944fda3794d1e0282"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194618_megan_memory_conversation_controls.sql",
+        "md5": "23b1ce98195e648944fda3794d1e0282",
+        "chars": 541,
+        "bytes": 541
+      },
+      "repository_candidate": {
+        "path": "supabase/migration-source-archive/20261210120000_megan_memory_conversation_controls.sql",
+        "md5": "0754c869e09273144897ec59597656be",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "23b1ce98195e648944fda3794d1e0282",
+        "chars": 541,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across 12 lines. Statements and identifiers are the same; line breaks and indentation differ."
+      }
+    },
+    {
+      "version": "20261210194621",
+      "name": "megan_provider_key_lifecycle",
+      "live": {
+        "chars": 93,
+        "md5": "035401fdadc943d6c83625f156b5debc"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194621_megan_provider_key_lifecycle.sql",
+        "md5": "035401fdadc943d6c83625f156b5debc",
+        "chars": 93,
+        "bytes": 93
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210123000_megan_provider_key_lifecycle.sql",
+        "md5": "37dc228685c42a70f370a7bcf8bcc6cf",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "035401fdadc943d6c83625f156b5debc",
+        "chars": 93,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The ALTER TABLE and column definition are identical apart from whitespace."
+      }
+    },
+    {
+      "version": "20261210194623",
+      "name": "megan_model_fallbacks",
+      "live": {
+        "chars": 119,
+        "md5": "642af314a449cd492c27f8404a9ba3de"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194623_megan_model_fallbacks.sql",
+        "md5": "642af314a449cd492c27f8404a9ba3de",
+        "chars": 119,
+        "bytes": 119
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210133000_megan_model_fallbacks.sql",
+        "md5": "55bb866ee61fee53b369486201225f13",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "642af314a449cd492c27f8404a9ba3de",
+        "chars": 119,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The ALTER TABLE and column definition are identical apart from whitespace."
+      }
+    },
+    {
+      "version": "20261210194627",
+      "name": "megan_usage_tracking",
+      "live": {
+        "chars": 1808,
+        "md5": "39a6ec61ca03e3edde95e329ae0b09c7"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210140000_megan_usage_tracking.sql",
+        "md5": "145db28d29f714956427c027c4d9a129",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261210194630",
+      "name": "megan_composio_execution_policies",
+      "live": {
+        "chars": 953,
+        "md5": "9d2649d11f953a205fcc3c543fe32363"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194630_megan_composio_execution_policies.sql",
+        "md5": "9d2649d11f953a205fcc3c543fe32363",
+        "chars": 953,
+        "bytes": 953
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210143000_megan_composio_execution_policies.sql",
+        "md5": "eb9342516fc34fbb9ac442e9748ec54f",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "9d2649d11f953a205fcc3c543fe32363",
+        "chars": 953,
+        "candidate_diff": "The candidate is pretty-printed across 16 lines; the live statement is one compact line. A SQL-aware token comparison, preserving quoted strings and dollar-quoted bodies, found identical tokens."
+      }
+    },
+    {
+      "version": "20261210194632",
+      "name": "megan_voice_preferences",
+      "live": {
+        "chars": 852,
+        "md5": "5a84a1ca0de81fc073cb0ddd402e6130"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194632_megan_voice_preferences.sql",
+        "md5": "5a84a1ca0de81fc073cb0ddd402e6130",
+        "chars": 852,
+        "bytes": 852
+      },
+      "repository_candidate": {
+        "path": "supabase/migration-source-archive/20261210150000_megan_voice_preferences.sql",
+        "md5": "f17dcb700688058aa2167ec502edc64c",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "5a84a1ca0de81fc073cb0ddd402e6130",
+        "chars": 852,
+        "candidate_diff": "The repository candidate is 868 characters and pretty-printed over 14 lines; live SQL is 852 characters in one line. A quote-preserving SQL-token comparison found identical 155-token sequences; only whitespace/layout differs. Both files are preserved separately."
+      },
+      "chunk_evidence": {
+        "method": "read-only Supabase SELECT with independently verified base64 UTF-8 chunks",
+        "chunk_ranges": [
+          [
+            0,
+            100
+          ],
+          [
+            100,
+            200
+          ],
+          [
+            200,
+            300
+          ],
+          [
+            300,
+            400
+          ],
+          [
+            400,
+            500
+          ],
+          [
+            500,
+            600
+          ],
+          [
+            600,
+            700
+          ],
+          [
+            700,
+            800
+          ],
+          [
+            800,
+            852
+          ]
+        ],
+        "chunk_count": 9,
+        "source_chars": 852,
+        "source_bytes": 852,
+        "source_md5": "5a84a1ca0de81fc073cb0ddd402e6130"
+      }
+    },
+    {
+      "version": "20261210194635",
+      "name": "megan_pinned_messages",
+      "live": {
+        "chars": 234,
+        "md5": "0001b2b740ff3148460a60c9396a7610"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194635_megan_pinned_messages.sql",
+        "md5": "0001b2b740ff3148460a60c9396a7610",
+        "chars": 234,
+        "bytes": 234
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210160000_megan_pinned_messages.sql",
+        "md5": "2c7f6f9210e2cd348e93a3d2fa8cc359",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "0001b2b740ff3148460a60c9396a7610",
+        "chars": 234,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across five lines. The column and index definitions are identical apart from whitespace."
+      }
+    },
+    {
+      "version": "20261210194638",
+      "name": "megan_provider_circuit_breakers",
+      "live": {
+        "chars": 325,
+        "md5": "c568286f29d98d2cba77da4a09487fbe"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194638_megan_provider_circuit_breakers.sql",
+        "md5": "c568286f29d98d2cba77da4a09487fbe",
+        "chars": 325,
+        "bytes": 325
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210170000_megan_provider_circuit_breakers.sql",
+        "md5": "3801c55ef8d9f8739a753a8684177b01",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "c568286f29d98d2cba77da4a09487fbe",
+        "chars": 325,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across six lines. Column and index definitions are identical apart from whitespace."
+      }
+    },
+    {
+      "version": "20261210194723",
+      "name": "megan_rls_policy_performance_and_file_indexes",
+      "live": {
+        "chars": 1337,
+        "md5": "c11fdc2cc58666f0a43e64e6065bd1fd"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210194723_megan_rls_policy_performance_and_file_indexes.sql",
+        "md5": "9725c6c228dd19583b5907fc8d4387dd",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261210194803",
+      "name": "megan_usage_conversation_index",
+      "live": {
+        "chars": 134,
+        "md5": "42adaeddbfe60111c6f045911f87ed15"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194803_megan_usage_conversation_index.sql",
+        "md5": "42adaeddbfe60111c6f045911f87ed15",
+        "chars": 134,
+        "bytes": 134
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210194803_megan_usage_conversation_index.sql",
+        "md5": "fdf5429ab10efb648a0ee9207ed2bfb3",
+        "content_match": "mismatch"
+      },
+      "verification": {
+        "method": "existing independently fingerprint-verified archive",
+        "md5": "42adaeddbfe60111c6f045911f87ed15",
+        "chars": 134,
+        "candidate_diff": "Live SQL is one compact line; the candidate is formatted across two lines. The index definition is identical apart from whitespace."
+      }
+    },
+    {
+      "version": "20261210203408",
+      "name": "add_sculta_platform_skill",
+      "live": {
+        "chars": 960,
+        "md5": "85f70dab6772e2713f58254ad076d063"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210195000_add_sculta_platform_skill.sql",
+        "md5": "38b4c713620c34a2dae3f79ff01815a4",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261210213446",
+      "name": "20261210_agentic_upgrade",
+      "live": {
+        "chars": 16838,
+        "md5": "b979ba51c75ef45b8dfbd8dd05810978"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261210_agentic_upgrade.sql",
+        "md5": "b979ba51c75ef45b8dfbd8dd05810978",
+        "chars": 16838,
+        "bytes": 16838
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261210_agentic_upgrade.sql",
+        "md5": "b979ba51c75ef45b8dfbd8dd05810978",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "b979ba51c75ef45b8dfbd8dd05810978",
+        "chars": 16838
+      }
+    },
+    {
+      "version": "20261210213513",
+      "name": "20261211_agentic_fk_indexes",
+      "live": {
+        "chars": 1518,
+        "md5": "2f4b2e3d33e6713e52aee560a6822367"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261211_agentic_fk_indexes.sql",
+        "md5": "2f4b2e3d33e6713e52aee560a6822367",
+        "chars": 1518,
+        "bytes": 1518
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211_agentic_fk_indexes.sql",
+        "md5": "2f4b2e3d33e6713e52aee560a6822367",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "2f4b2e3d33e6713e52aee560a6822367",
+        "chars": 1518
+      }
+    },
+    {
+      "version": "20261210215429",
+      "name": "20261211_agentic_routine_run_link",
+      "live": {
+        "chars": 839,
+        "md5": "2b2e359f826170e7f6e8d04330fa4c0e"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261211_agentic_routine_run_link.sql",
+        "md5": "2b2e359f826170e7f6e8d04330fa4c0e",
+        "chars": 839,
+        "bytes": 839
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211_agentic_routine_run_link.sql",
+        "md5": "2b2e359f826170e7f6e8d04330fa4c0e",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "2b2e359f826170e7f6e8d04330fa4c0e",
+        "chars": 839
+      }
+    },
+    {
+      "version": "20261211061316",
+      "name": "megan_execution_lease_recovery",
+      "live": {
+        "chars": 2595,
+        "md5": "a0cbce801eceab052d6d96cebf07791e"
+      },
+      "source_status": "unrecovered",
+      "exact_source": null,
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211061316_megan_execution_lease_recovery.sql",
+        "md5": "33ae634eeb5a8f0d420b8914dbeaf8a8",
+        "content_match": "mismatch"
+      },
+      "verification": null,
+      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+    },
+    {
+      "version": "20261211101538",
+      "name": "megan_desktop_agent",
+      "live": {
+        "chars": 16270,
+        "md5": "0e2b232566b958c163dd00c4132570db"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261211101538_megan_desktop_agent.sql",
+        "md5": "0e2b232566b958c163dd00c4132570db",
+        "chars": 16270,
+        "bytes": 16270
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211101538_megan_desktop_agent.sql",
+        "md5": "0e2b232566b958c163dd00c4132570db",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "0e2b232566b958c163dd00c4132570db",
+        "chars": 16270
+      }
+    },
+    {
+      "version": "20261211102440",
+      "name": "megan_desktop_agent_upgrade",
+      "live": {
+        "chars": 18070,
+        "md5": "0054d8bb41eae7f63a83a426bdcdd8ed"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261211102440_megan_desktop_agent_upgrade.sql",
+        "md5": "0054d8bb41eae7f63a83a426bdcdd8ed",
+        "chars": 18070,
+        "bytes": 18070
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211102440_megan_desktop_agent_upgrade.sql",
+        "md5": "0054d8bb41eae7f63a83a426bdcdd8ed",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "repository candidate independently fingerprint-verified",
+        "md5": "0054d8bb41eae7f63a83a426bdcdd8ed",
+        "chars": 18070
+      }
+    }
+  ]
+}
