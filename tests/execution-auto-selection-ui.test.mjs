@@ -90,3 +90,13 @@ test("Windows task routing and Execution Center expose approval-gated network di
   assert.match(taskModesSource, /get_network_status/);
   assert.match(source, /get_network_status/);
 });
+
+
+test("Windows PC routing and Execution Center include approved audio and media controls", () => {
+  assert.match(taskModesSource, /get_audio_status/);
+  assert.match(taskModesSource, /test_speaker/);
+  assert.match(taskModesSource, /media_control/);
+  assert.match(source, /get_audio_status/);
+  assert.match(source, /test_speaker/);
+  assert.match(source, /media_control/);
+});
