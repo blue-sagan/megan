@@ -32,7 +32,7 @@
 ## Setup
 1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
 2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
-3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
+3. Apply `supabase/migrations/20261211101538_megan_desktop_agent.sql` (task
    conversations, execution steps, approvals, capability columns, leased claims).
 4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
 5. Deploy the Worker with the cron trigger enabled (every minute).
