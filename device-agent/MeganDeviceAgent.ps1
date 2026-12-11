@@ -250,16 +250,29 @@ function Invoke-AllowListedAction($Job) {
       throw "Application was not found in the Windows Start-app catalogue. Run discover_applications and use an exact installed app name."
     }
     "type_text_in_window" {
-      $processId = 0
-      if (-not [int]::TryParse([string]$args.process_id, [ref]$processId) -or $processId -le 0) { throw "A valid target process ID is required." }
       $expectedTitle = ([string]$args.expected_title).Trim()
       $textToType = [string]$args.text
       if ([string]::IsNullOrWhiteSpace($expectedTitle) -or $expectedTitle.Length -gt 200) { throw "The expected visible window title is required." }
       if ([string]::IsNullOrWhiteSpace($textToType) -or $textToType.Length -gt 6000 -or $textToType -match '[\x00-\x08\x0B\x0C\x0E-\x1F]') { throw "Typing text must contain 1 to 6000 printable characters." }
-      $targetProcess = Get-Process -Id $processId -ErrorAction Stop
+      $processId = $null
+      if ($null -ne $args.process_id -and -not [string]::IsNullOrWhiteSpace([string]$args.process_id)) {
+        $parsedProcessId = 0
+        if (-not [int]::TryParse([string]$args.process_id, [ref]$parsedProcessId) -or $parsedProcessId -le 0) { throw "The supplied process ID must be a positive integer." }
+        $processId = $parsedProcessId
+      }
+      $matchingWindows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.MainWindowHandle -ne [IntPtr]::Zero -and
+        -not [string]::IsNullOrWhiteSpace([string]$_.MainWindowTitle) -and
+        $_.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+        ($null -eq $processId -or $_.Id -eq $processId)
+      })
+      if ($matchingWindows.Count -eq 0) { throw "No visible window matched the expected title and process ID. Refresh list_windows and retry." }
+      if ($matchingWindows.Count -gt 1) { throw "More than one visible window matches that title. Supply the process_id shown by list_windows." }
+      $targetProcess = $matchingWindows[0]
       $targetProcess.Refresh()
       $windowTitle = [string]$targetProcess.MainWindowTitle
       $windowHandle = $targetProcess.MainWindowHandle
+      $processId = $targetProcess.Id
       if ($windowHandle -eq [IntPtr]::Zero -or [string]::IsNullOrWhiteSpace($windowTitle) -or $windowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
         throw "The requested process no longer has a visible window matching the expected title. Refresh list_windows and retry."
       }
