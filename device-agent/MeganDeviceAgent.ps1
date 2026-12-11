@@ -131,6 +131,130 @@ function Assert-MeganTextFileIsSafe([string]$Path) {
   if ($extension -notin $allowed) { throw "This file type is not in Megan's approved text-file list." }
 }
 
+function Initialize-MeganDesktopNative {
+  if (-not ("MeganDesktopNative" -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MeganDesktopNative {
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool ShowWindowAsync(IntPtr hWnd, int command);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+}
+'@
+  }
+}
+
+function Get-MeganTargetWindow($WindowArguments) {
+  $expectedTitle = ([string]$WindowArguments.expected_title).Trim()
+  if ([string]::IsNullOrWhiteSpace($expectedTitle) -or $expectedTitle.Length -gt 200) {
+    throw "The expected visible window title is required."
+  }
+  $processId = $null
+  if ($null -ne $WindowArguments.process_id -and -not [string]::IsNullOrWhiteSpace([string]$WindowArguments.process_id)) {
+    $parsedProcessId = 0
+    if (-not [int]::TryParse([string]$WindowArguments.process_id, [ref]$parsedProcessId) -or $parsedProcessId -le 0) {
+      throw "The supplied process ID must be a positive integer."
+    }
+    $processId = $parsedProcessId
+  }
+  $matchingWindows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.MainWindowHandle -ne [IntPtr]::Zero -and
+    -not [string]::IsNullOrWhiteSpace([string]$_.MainWindowTitle) -and
+    $_.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+    ($null -eq $processId -or $_.Id -eq $processId)
+  })
+  if ($matchingWindows.Count -eq 0) { throw "No visible window matched the expected title and process ID. Refresh list_windows and retry." }
+  if ($matchingWindows.Count -gt 1) { throw "More than one visible window matches that title. Supply the process_id shown by list_windows." }
+  $target = $matchingWindows[0]
+  $target.Refresh()
+  if ($target.MainWindowHandle -eq [IntPtr]::Zero -or $target.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+    throw "The requested window changed before the action began. Refresh list_windows and retry."
+  }
+  return $target
+}
+
+function Focus-MeganTargetWindow($TargetProcess) {
+  Initialize-MeganDesktopNative
+  $TargetProcess.Refresh()
+  $handle = $TargetProcess.MainWindowHandle
+  if ($handle -eq [IntPtr]::Zero) { throw "The target app no longer has a visible window." }
+  [void][MeganDesktopNative]::SetForegroundWindow($handle)
+  $focused = $false
+  for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    Start-Sleep -Milliseconds 50
+    if ([MeganDesktopNative]::GetForegroundWindow() -eq $handle) { $focused = $true; break }
+  }
+  if (-not $focused) { throw "Windows did not grant focus to the requested app. No input was sent." }
+  return $handle
+}
+
+function Get-MeganScreenCaptureDataUrl {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  if ($bounds.Width -lt 1 -or $bounds.Height -lt 1) { throw "No interactive Windows desktop is available for screen capture." }
+  $source = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+  $graphics = $null
+  try {
+    $graphics = [System.Drawing.Graphics]::FromImage($source)
+    $graphics.CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $source.Size)
+    $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" } | Select-Object -First 1
+    if (-not $jpeg) { throw "Windows JPEG encoding is unavailable." }
+    $scale = [Math]::Min(1.0, 1024.0 / [Math]::Max($source.Width, $source.Height))
+    $width = [Math]::Max(320, [int][Math]::Floor($source.Width * $scale))
+    $height = [Math]::Max(180, [int][Math]::Floor($source.Height * $scale))
+    $bytes = $null
+    for ($attempt = 0; $attempt -lt 7; $attempt++) {
+      $target = [System.Drawing.Bitmap]::new($width, $height)
+      $targetGraphics = $null
+      $stream = [IO.MemoryStream]::new()
+      $parameters = [System.Drawing.Imaging.EncoderParameters]::new(1)
+      try {
+        $targetGraphics = [System.Drawing.Graphics]::FromImage($target)
+        $targetGraphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $targetGraphics.DrawImage($source, 0, 0, $width, $height)
+        $quality = [long][Math]::Max(18, 42 - ($attempt * 4))
+        $parameters.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, $quality)
+        $target.Save($stream, $jpeg, $parameters)
+        $bytes = $stream.ToArray()
+      } finally {
+        if ($targetGraphics) { $targetGraphics.Dispose() }
+        $parameters.Dispose()
+        $stream.Dispose()
+        $target.Dispose()
+      }
+      if ($bytes.Length -le 18000) { break }
+      $width = [Math]::Max(320, [int][Math]::Floor($width * 0.82))
+      $height = [Math]::Max(180, [int][Math]::Floor($height * 0.82))
+    }
+    if (-not $bytes -or $bytes.Length -gt 18000) { throw "The screenshot could not be compressed to the secure 18 KB transfer limit." }
+    return "MEGAN_SCREENSHOT_DATA_URL:data:image/jpeg;base64," + [Convert]::ToBase64String($bytes)
+  } finally {
+    if ($graphics) { $graphics.Dispose() }
+    $source.Dispose()
+  }
+}
+
+function ConvertTo-MeganSendKey([string]$Key) {
+  $normalized = $Key.ToUpperInvariant()
+  $keyMap = @{
+    ENTER = "{ENTER}"; ESC = "{ESC}"; TAB = "{TAB}"; SPACE = " "
+    BACKSPACE = "{BACKSPACE}"; DELETE = "{DELETE}"; HOME = "{HOME}"
+    END = "{END}"; PAGEUP = "{PGUP}"; PAGEDOWN = "{PGDN}"
+    UP = "{UP}"; DOWN = "{DOWN}"; LEFT = "{LEFT}"; RIGHT = "{RIGHT}"
+  }
+  if ($keyMap.ContainsKey($normalized)) { return $keyMap[$normalized] }
+  if ($normalized -match "^F([1-9]|1[0-2])$") { return "{" + $normalized + "}" }
+  if ($normalized -match "^[A-Z0-9]$") { return $normalized.ToLowerInvariant() }
+  throw "The requested keyboard key is not supported."
+}
+
 function Invoke-AllowListedAction($Job) {
   $args = $Job.arguments
   switch ($Job.action) {
@@ -293,16 +417,7 @@ function Invoke-AllowListedAction($Job) {
       if ($windowHandle -eq [IntPtr]::Zero -or [string]::IsNullOrWhiteSpace($windowTitle) -or $windowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
         throw "The requested process no longer has a visible window matching the expected title. Refresh list_windows and retry."
       }
-      if (-not ("MeganDesktopNative" -as [type])) {
-        Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class MeganDesktopNative {
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-}
-'@
-      }
+      Initialize-MeganDesktopNative
       [void][MeganDesktopNative]::SetForegroundWindow($windowHandle)
       $focused = $false
       for ($attempt = 0; $attempt -lt 30; $attempt++) {
