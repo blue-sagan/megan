@@ -1,0 +1,60 @@
+name: Supabase exact migration baseline
+
+on:
+  pull_request:
+    paths:
+      - "docs/migration-source-recovery-manifest.json"
+      - "supabase/migration-source-archive/**"
+      - "scripts/prepare-exact-migration-baseline.mjs"
+      - "tests/exact-migration-baseline.test.mjs"
+      - ".github/workflows/supabase-exact-baseline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay-exact-live-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Generate an isolated local Supabase project
+        env:
+          SUPABASE_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          baseline_dir="$(mktemp -d)"
+          echo "MEGAN_BASELINE_DIR=$baseline_dir" >> "$GITHUB_ENV"
+          cd "$baseline_dir"
+          supabase init
+          rm -f supabase/seed.sql
+          find supabase/migrations -maxdepth 1 -type f -name '*.sql' -delete
+          node "$GITHUB_WORKSPACE/scripts/prepare-exact-migration-baseline.mjs" \
+            --output-dir "$baseline_dir/supabase/migrations"
+
+      - name: Start Supabase and replay all 66 exact applied migrations
+        env:
+          SUPABASE_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          cd "$MEGAN_BASELINE_DIR"
+          supabase start
+          supabase db reset --local
+          supabase migration list --local
+
+      - name: Stop the disposable local Supabase stack
+        if: always()
+        env:
+          SUPABASE_TELEMETRY_DISABLED: "1"
+        run: |
+          if [ -n "${MEGAN_BASELINE_DIR:-}" ] && [ -d "$MEGAN_BASELINE_DIR" ]; then
+            cd "$MEGAN_BASELINE_DIR"
+            supabase stop --no-backup || true
+            rm -rf "$MEGAN_BASELINE_DIR"
+          fi
