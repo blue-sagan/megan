@@ -144,13 +144,13 @@ function toMessage(row: any): ChatMessage {
 }
 function App() {
   const screenshotObjectUrls = useRef(new Map<string, string>());
+  const [tokenReady, setTokenReady] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState(0);
   useEffect(() => () => {
     for (const objectUrl of screenshotObjectUrls.current.values()) URL.revokeObjectURL(objectUrl);
     screenshotObjectUrls.current.clear();
   }, [sessionRevision]);
 
-  const [tokenReady, setTokenReady] = useState(false);
-  const [sessionRevision, setSessionRevision] = useState(0);
   const sessionRevisionRef = useRef(0);
   const [userEmail, setUserEmail] = useState('');
   const [accountId, setAccountId] = useState('');
