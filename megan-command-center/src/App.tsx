@@ -716,7 +716,7 @@ function App() {
     if (accepted.length) setPendingFiles(previous => [...previous, ...accepted]);
   }, [pendingFiles, storageUsage.available_bytes]);
 
-  const attachScreenshotToChat = useCallback((dataUrl: string) => {
+  const attachScreenshotToChat = useCallback((dataUrl: string, screenInfo:{left:number;top:number;width:number;height:number;image_width:number;image_height:number}) => {
     const prefix = 'data:image/jpeg;base64,';
     if (!dataUrl.startsWith(prefix) || dataUrl.length > 26000) {
       setMessages(previous => [...previous, {
@@ -739,7 +739,8 @@ function App() {
         return;
       }
       setPendingFiles(previous => [...previous, { id: window.crypto.randomUUID(), file, previewDataUrl: dataUrl }]);
-      setInputValue('Please inspect this screenshot of my Windows desktop. Describe what is visible and help me complete the task.');
+      const coordinateGuide = 'This is a scaled screenshot of my Windows virtual desktop. Original desktop bounds: left=' + screenInfo.left + ', top=' + screenInfo.top + ', width=' + screenInfo.width + ', height=' + screenInfo.height + ' pixels. Screenshot image dimensions: width=' + screenInfo.image_width + ', height=' + screenInfo.image_height + ' pixels. To click a point in the screenshot, map image coordinates to desktop coordinates using desktop_x = left + round(image_x * width / image_width), desktop_y = top + round(image_y * height / image_height). Use the mapped desktop coordinates for click_screen and scroll_screen. Please inspect this screenshot, describe what is visible, and help me complete the task.';
+      setInputValue(coordinateGuide);
       setSelectedTaskMode('chat');
       setExecutionOpen(false);
     } catch {
