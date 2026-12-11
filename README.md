@@ -44,7 +44,7 @@ Open **Model settings** after signing in. Enter a provider ID, display name, API
 - `coding` — software engineering, debugging, tests, scripts, and SQL.
 - `vision` — image understanding for chat image attachments (up to 5 MB), when an OpenAI-compatible vision model is connected.
 
-Megan classifies each request and chooses the first connected provider with a matching profile, falling back to that provider's fast model. The assistant's model selector also supports manual overrides.
+Megan classifies each request as fast, reasoning, coding, or vision work and prioritizes the matching task profile over the global default model. If that specialist profile is unavailable, it falls back to a connected fast model. The global default applies to ordinary fast tasks; it cannot override a specialist profile. The assistant's model selector supports manual overrides. A model appears in the picker only when its provider has a saved, decryptable API key and the provider's authenticated model catalogue returns that model; providers without usable keys are excluded from automatic routing and model preferences.
 
 Supported protocols:
 - OpenAI-compatible chat completions (OpenAI, OpenRouter, Groq, Gemini's OpenAI-compatible endpoint, Mistral, and compatible gateways).
