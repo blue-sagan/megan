@@ -51,3 +51,18 @@ test("Windows PC task parser accepts only supported native actions and reviewed 
   assert.equal(parseWindowsTaskPlan(fence + 'json\nnot valid json\n' + fence), null);
   assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
+
+
+test("Windows PC task plans accept safe desktop interaction and screenshot actions", () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  for (const action of ["capture_screen", "click_screen", "press_key", "scroll_screen", "set_window_state", "close_window", "get_clipboard", "set_clipboard"]) {
+    const plan = parseWindowsTaskPlan(fence + 'json\\n' + JSON.stringify({action,arguments:{}}) + '\\n' + fence);
+    assert.equal(plan?.action, action);
+  }
+});
+
+test("execution center previews private screenshots and can attach them to the vision chat flow", () => {
+  assert.match(source, /MEGAN_SCREENSHOT_DATA_URL/);
+  assert.match(source, /onAttachScreenshot/);
+  assert.match(source, /Ask Megan about this screen/);
+});
