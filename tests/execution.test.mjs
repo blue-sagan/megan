@@ -106,7 +106,7 @@ const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const DURABLE_SESSION_ID = "trs_durable_test_session";
 const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
 
-function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
+function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true } = {}) {
   const state = { calls: [], executePayload: null, persisted: null, executed: 0, claimPayload: null };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -128,6 +128,7 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
         return new Response(JSON.stringify([{
           id: DURABLE_JOB_ID,
           user_id: DURABLE_USER_ID,
+          lease_owner: state.claimPayload.p_lease_owner,
           action: "composio_tool",
           arguments: { tool_slug: "GMAIL_GET_PROFILE", tool_arguments: {} }
         }]), { status: 200 });
@@ -137,8 +138,11 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
         return new Response(JSON.stringify([{ session_id: DURABLE_SESSION_ID }]), { status: 200 });
       }
       if (url.pathname === "/rest/v1/megan_execution_jobs" && init.method === "PATCH") {
-        state.persisted = JSON.parse(init.body);
-        return new Response(null, { status: 204 });
+        if (updateAccepted) {
+          state.persisted = JSON.parse(init.body);
+          return new Response(JSON.stringify([{ id: DURABLE_JOB_ID }]), { status: 200 });
+        }
+        return new Response("[]", { status: 200 });
       }
     }
 
@@ -204,6 +208,21 @@ test("cloud execution claims a unique lease and fences completion writes by that
   assert.ok(completion, "the claimed cloud job should be completed");
   assert.equal(completion.url.searchParams.get("lease_owner"), "eq." + state.claimPayload.p_lease_owner);
   assert.equal(completion.url.searchParams.get("status"), "eq.running");
+});
+
+test("a cloud worker cannot persist a result after its lease has been reassigned", async (t) => {
+  const state = mockDurableComposioFetch(t, { updateAccepted: false });
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(state.executed, 1);
+  assert.equal(result.completed, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.lease_lost, 1);
+  assert.equal(state.persisted, null);
 });
 
 test("durable Composio jobs fail closed when the stored session belongs to another user", async (t) => {
