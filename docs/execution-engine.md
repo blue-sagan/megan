@@ -31,16 +31,46 @@
 - Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
 
 ## Setup
-1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
-2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
-3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
-   conversations, execution steps, approvals, capability columns, leased claims).
-4. Apply `supabase/migrations/20261211200000_megan_execution_artifacts.sql` to create the private screenshot bucket and tenant-scoped metadata table. Verify the bucket is not public and no authenticated storage-object policy grants direct access.
-5. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-6. Deploy the Worker with the cron trigger enabled (every minute).
-7. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-8. **Installation is paused while Microsoft Defender review is pending.** The originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a different file and must be verified separately. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current release has been cleared and its source verified. The installer otherwise uses Windows DPAPI and a limited-privilege per-user scheduled task; it requires no administrator rights or inbound network ports.
-8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
+
+**Production safety:** This checklist is not permission to replay migrations or deploy. The
+existing Megan-Memory project has a separately verified live migration history; do not
+run `supabase db push`, reset, rollback, or manually replay the repository migration
+directory against it. Review [the migration reconciliation](migration-reconciliation.md)
+and PR [#82](https://github.com/blue-sagan/megan/pull/82) before any database action.
+For a new database, establish and test a complete ordered baseline in a disposable
+project before using it.
+
+1. Confirm the target database already has the execution-engine tables and the
+   desktop-agent `lease_owner` and `lease_expires_at` columns.
+2. Apply `supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
+   through the authorized manual database process. This adds the lease-fenced
+   cloud-claim RPC; it is not yet applied to production by this change.
+3. The production migration history already records
+   `megan_execution_artifacts` as applied version `20261211122152`. Its exact
+   SQL is currently stored under the different repository filename
+   `20261211200000_megan_execution_artifacts.sql`; do not apply that file as a
+   new migration or treat its filename prefix as the applied version. Resolve
+   the mapping through PR #82 before any fresh-database baseline or replay.
+   The live table and its private metadata schema are already present.
+4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using
+   the Supabase service-role key. Never put this key in browser code or the repository.
+5. Deploy the matching Worker with the cron trigger enabled (every minute), only
+   through the authorized manual Cloudflare deployment process. The Worker
+   intentionally fails closed if the lease-claim RPC is unavailable.
+6. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy
+   the one-time token.
+7. **Installation is paused while Microsoft Defender review is pending.** The
+   originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a
+   different file and must be verified separately. Do not restore or run a
+   quarantined file, create a Defender exclusion, disable Defender, unblock a
+   detected file, or bypass execution policy. Resume only after the current
+   release has been cleared and its source verified. The installer otherwise
+   uses Windows DPAPI and a limited-privilege per-user scheduled task; it
+   requires no administrator rights or inbound network ports.
+8. To remove automatic startup after an approved installation, run
+   `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled
+   task but retains the locally protected token; revoke the device in Megan to
+   invalidate server access.
 
 ## Universal task routing
 
@@ -116,3 +146,31 @@ Orchestration: `run_plan`.
 - `POST /api/execution-approvals/:id/(approve|reject)` — step-level approval.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`,
   `POST /api/agent/jobs/:id/progress`, `POST /api/agent/jobs/:id/result`.
+
+## Cloud execution lease fencing
+
+Cloud jobs are claimed by `megan_claim_cloud_executions_with_lease`, which
+requires a unique scheduler-invocation UUID and atomically records it as
+`lease_owner` with a 20-minute expiry. The Worker verifies the returned owner
+before invoking a cloud tool. Completion and failure updates are filtered by
+job ID, `running` status, and the same lease owner, and require a returned row;
+a stale Worker therefore cannot overwrite the state written by a later claimant.
+A lost lease is reported separately as `lease_lost`.
+
+**Delivery semantics:** Lease fencing prevents an old Worker from overwriting a
+new claimant's database state; it does not guarantee exactly-once execution of
+third-party side effects. If an external MCP/Composio action succeeds but the
+Worker loses its response before the completion write, a later retry may repeat
+that action. Non-idempotent integrations therefore need destination-supported
+idempotency keys or supervised retry/reconciliation. This change does not claim
+generic exactly-once delivery.
+
+The additive migration
+`supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
+depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
+columns. It has **not** been applied to production by this change. Before any
+rollout, reconcile the live migration history, verify the prerequisite columns
+in the target database, apply this migration through the authorized manual
+database process, and only then deploy the matching Worker version. Never
+deploy the Worker before the RPC exists; it intentionally fails closed if the
+lease-claim RPC is unavailable.

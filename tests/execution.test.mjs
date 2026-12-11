@@ -106,8 +106,8 @@ const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const DURABLE_SESSION_ID = "trs_durable_test_session";
 const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
 
-function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
-  const state = { calls: [], executePayload: null, persisted: null, executed: 0 };
+function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true, claimOwnerOverride = null, failClaim = false } = {}) {
+  const state = { calls: [], executePayload: null, persisted: null, executed: 0, claimPayload: null };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
@@ -123,10 +123,13 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
       if (url.pathname.endsWith("/rpc/megan_promote_scheduled_executions")) {
         return new Response(JSON.stringify({ promoted: 0 }), { status: 200 });
       }
-      if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions")) {
+      if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions_with_lease")) {
+        if (failClaim) return new Response(JSON.stringify({ message: "lease RPC unavailable" }), { status: 503 });
+        state.claimPayload = JSON.parse(init.body);
         return new Response(JSON.stringify([{
           id: DURABLE_JOB_ID,
           user_id: DURABLE_USER_ID,
+          lease_owner: claimOwnerOverride || state.claimPayload.p_lease_owner,
           action: "composio_tool",
           arguments: { tool_slug: "GMAIL_GET_PROFILE", tool_arguments: {} }
         }]), { status: 200 });
@@ -136,8 +139,11 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
         return new Response(JSON.stringify([{ session_id: DURABLE_SESSION_ID }]), { status: 200 });
       }
       if (url.pathname === "/rest/v1/megan_execution_jobs" && init.method === "PATCH") {
-        state.persisted = JSON.parse(init.body);
-        return new Response(null, { status: 204 });
+        if (updateAccepted) {
+          state.persisted = JSON.parse(init.body);
+          return new Response(JSON.stringify([{ id: DURABLE_JOB_ID }]), { status: 200 });
+        }
+        return new Response("[]", { status: 200 });
       }
     }
 
@@ -177,10 +183,79 @@ test("durable Composio jobs execute through the owner-verified Tool Router sessi
   assert.deepEqual(state.executePayload, { tool_slug: "GMAIL_GET_PROFILE", arguments: {} });
   assert.equal(Object.hasOwn(state.executePayload, "account"), false);
   assert.equal(state.persisted.status, "completed");
+  assert.equal(state.persisted.lease_owner, null);
+  assert.equal(state.persisted.lease_expires_at, null);
   const saved = JSON.parse(state.persisted.result);
   assert.equal(saved.profile.email, "user@example.com");
   assert.equal(saved.access_token, "[redacted]");
   assert.equal(JSON.stringify(state.persisted).includes("never-persist-this"), false);
+});
+
+test("cloud execution claims a unique lease and fences completion writes by that lease owner", async (t) => {
+  const state = mockDurableComposioFetch(t);
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(result.completed, 1);
+  assert.equal(typeof state.claimPayload?.p_lease_owner, "string");
+  assert.match(state.claimPayload.p_lease_owner, /^[0-9a-f-]{36}$/i);
+  assert.equal(state.claimPayload.p_limit, 5);
+  const completion = state.calls.find((call) =>
+    call.url.pathname === "/rest/v1/megan_execution_jobs" &&
+    call.init.method === "PATCH" &&
+    JSON.parse(call.init.body).status === "completed"
+  );
+  assert.ok(completion, "the claimed cloud job should be completed");
+  assert.equal(completion.url.searchParams.get("lease_owner"), "eq." + state.claimPayload.p_lease_owner);
+  assert.equal(completion.url.searchParams.get("status"), "eq.running");
+  assert.equal(completion.url.searchParams.get("select"), "id");
+});
+
+test("a cloud worker cannot persist a result after its lease has been reassigned", async (t) => {
+  const state = mockDurableComposioFetch(t, { updateAccepted: false });
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(state.executed, 1);
+  assert.equal(result.completed, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.lease_lost, 1);
+  assert.equal(state.persisted, null);
+});
+
+test("cloud scheduler surfaces lease-claim failures instead of silently skipping queued work", async (t) => {
+  const state = mockDurableComposioFetch(t, { failClaim: true });
+  await assert.rejects(
+    runExecutionScheduler({
+      SUPABASE_URL: "https://project.supabase.co",
+      MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+      COMPOSIO_API_KEY: "composio-project-test"
+    }),
+    /Execution storage rejected the operation \(503\)/
+  );
+  assert.equal(state.executed, 0);
+  assert.equal(state.persisted, null);
+});
+
+test("cloud scheduler refuses a claimed job returned with a different lease owner", async (t) => {
+  const state = mockDurableComposioFetch(t, { claimOwnerOverride: "00000000-0000-4000-8000-000000000000" });
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(state.executed, 0);
+  assert.equal(result.completed, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.lease_lost, 1);
+  assert.equal(state.persisted, null);
 });
 
 test("durable Composio jobs fail closed when the stored session belongs to another user", async (t) => {
@@ -195,6 +270,8 @@ test("durable Composio jobs fail closed when the stored session belongs to anoth
   assert.equal(result.failed, 1);
   assert.equal(state.executed, 0);
   assert.equal(state.persisted.status, "failed");
+  assert.equal(state.persisted.lease_owner, null);
+  assert.equal(state.persisted.lease_expires_at, null);
   assert.match(state.persisted.error, /does not belong to this Megan account/);
 });
 
