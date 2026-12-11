@@ -157,6 +157,14 @@ job ID, `running` status, and the same lease owner, and require a returned row;
 a stale Worker therefore cannot overwrite the state written by a later claimant.
 A lost lease is reported separately as `lease_lost`.
 
+**Delivery semantics:** Lease fencing prevents an old Worker from overwriting a
+new claimant's database state; it does not guarantee exactly-once execution of
+third-party side effects. If an external MCP/Composio action succeeds but the
+Worker loses its response before the completion write, a later retry may repeat
+that action. Non-idempotent integrations therefore need destination-supported
+idempotency keys or supervised retry/reconciliation. This change does not claim
+generic exactly-once delivery.
+
 The additive migration
 `supabase/migrations/20261211210000_megan_cloud_execution_leases.sql`
 depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
