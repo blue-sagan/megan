@@ -1120,7 +1120,10 @@ export async function runExecutionScheduler(env) {
       const saved = await serviceRequest(env, jobFilter, {
         method: "PATCH",
         prefer: "return=representation",
-        body: { status: "completed", result, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+        body: {
+          status: "completed", result, completed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(), lease_owner: null, lease_expires_at: null
+        }
       });
       if (!Array.isArray(saved) || saved.length !== 1) {
         leaseLost++;
@@ -1134,7 +1137,8 @@ export async function runExecutionScheduler(env) {
         body: {
           status: "failed",
           error: String(error?.message || "Cloud execution failed.").slice(0, 2000),
-          completed_at: new Date().toISOString(), updated_at: new Date().toISOString()
+          completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          lease_owner: null, lease_expires_at: null
         }
       });
       if (!Array.isArray(saved) || saved.length !== 1) {
