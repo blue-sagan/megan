@@ -1114,7 +1114,7 @@ export async function runExecutionScheduler(env) {
       continue;
     }
     const jobFilter = "megan_execution_jobs?id=eq." + encodeURIComponent(job.id) +
-      "&status=eq.running&lease_owner=eq." + encodeURIComponent(leaseOwner);
+      "&status=eq.running&lease_owner=eq." + encodeURIComponent(leaseOwner) + "&select=id";
     try {
       const result = await executeCloudJob(env, job);
       const saved = await serviceRequest(env, jobFilter, {
