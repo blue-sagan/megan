@@ -183,6 +183,8 @@ test("durable Composio jobs execute through the owner-verified Tool Router sessi
   assert.deepEqual(state.executePayload, { tool_slug: "GMAIL_GET_PROFILE", arguments: {} });
   assert.equal(Object.hasOwn(state.executePayload, "account"), false);
   assert.equal(state.persisted.status, "completed");
+  assert.equal(state.persisted.lease_owner, null);
+  assert.equal(state.persisted.lease_expires_at, null);
   const saved = JSON.parse(state.persisted.result);
   assert.equal(saved.profile.email, "user@example.com");
   assert.equal(saved.access_token, "[redacted]");
@@ -267,6 +269,8 @@ test("durable Composio jobs fail closed when the stored session belongs to anoth
   assert.equal(result.failed, 1);
   assert.equal(state.executed, 0);
   assert.equal(state.persisted.status, "failed");
+  assert.equal(state.persisted.lease_owner, null);
+  assert.equal(state.persisted.lease_expires_at, null);
   assert.match(state.persisted.error, /does not belong to this Megan account/);
 });
 
