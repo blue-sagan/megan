@@ -874,7 +874,10 @@ function App() {
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
   const runExecutionMission = useCallback(async (goal:string, onEvent:(event:Record<string,any>)=>void) => {
-    await runMission(goal, activeProjectId, onEvent);
+    setExecutionBusy(true);setExecutionError('');
+    try { await runMission(goal, activeProjectId, onEvent); }
+    catch(error) { setExecutionError(error instanceof Error?error.message:'Megan could not run this mission.'); throw error; }
+    finally { setExecutionBusy(false); }
   },[runMission,activeProjectId]);
   const resolveToolApproval = useCallback(async (id:string,decision:'approve'|'reject') => {
     const revision=sessionRevisionRef.current;
