@@ -1902,7 +1902,7 @@ export function normalizeMemoryPayload(body, partial = false) {
   }
   if (!partial || Object.prototype.hasOwnProperty.call(input, "category")) {
     const category = String(input.category || "general").trim().toLowerCase();
-    const allowed = new Set(["general", "work", "preference", "project", "workflow", "context", "directive"]);
+    const allowed = new Set(["general", "work", "preference", "project", "goal", "workflow", "context", "directive"]);
     if (!allowed.has(category)) throw new ApiError(400, "Choose a supported memory category.");
     output.category = category;
   }
