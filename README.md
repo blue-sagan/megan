@@ -176,7 +176,7 @@ limit. You can reopen any earlier task and continue or retry it.
 | Applications | `discover_applications`, `launch_app`, `open_app`, `close_app`, `list_windows`, `focus_window` |
 | Browser | `open_url`, `browser_search`, `browser_automate` |
 | Desktop | `keyboard_input`, `type_text_in_window`, `mouse_click`, `media_control`, `screenshot`, `clipboard_read`, `clipboard_write` |
-| Privileged | `run_powershell`, `install_application` (winget), `change_setting` (permitted user settings only) |
+| Sensitive | `install_application` (winget), `change_setting` (permitted user settings only). Arbitrary remote PowerShell execution is intentionally unsupported. |
 | Orchestration | `run_plan` (ordered multi-step plan) |
 
 File operations are confined to your Windows user profile and reject paths that escape it
