@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,53 @@ const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 function md5(bytes) {
   return createHash("md5").update(bytes).digest("hex");
+}
+
+function restorePrePromotionState(tempRoot) {
+  const activeDir = join(tempRoot, "supabase/migrations");
+  const candidateArchive = join(tempRoot, "supabase/migration-source-archive/repository-candidates/active-before-exact-baseline");
+  const oldCandidates = readdirSync(candidateArchive).filter((name) => name.endsWith(".sql"));
+
+  for (const filename of readdirSync(activeDir).filter((name) => name.endsWith(".sql"))) {
+    rmSync(join(activeDir, filename));
+  }
+  for (const filename of oldCandidates) {
+    copyFileSync(join(candidateArchive, filename), join(activeDir, filename));
+  }
+  rmSync(candidateArchive, { recursive: true, force: true });
+
+  const manifestPath = join(tempRoot, "docs/migration-source-recovery-manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.repository_baseline_complete = false;
+  delete manifest.repository_baseline;
+  for (const row of manifest.records) {
+    delete row.repository_baseline;
+    if (row.repository_candidate?.original_path) {
+      row.repository_candidate.path = row.repository_candidate.original_path;
+      delete row.repository_candidate.original_path;
+    }
+  }
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+
+  const inventoryPath = join(tempRoot, "docs/live-migration-inventory.json");
+  const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+  inventory.repository_baseline_complete = false;
+  inventory.repository_file_count = oldCandidates.length;
+  inventory.active_migration_files = oldCandidates.length;
+  delete inventory.repository_baseline;
+  const manifestByVersion = new Map(manifest.records.map((row) => [row.version, row]));
+  for (const row of inventory.rows) {
+    const source = manifestByVersion.get(row.version);
+    const candidate = source?.repository_candidate;
+    row.repository_file = candidate?.path || null;
+    row.repository_md5 = candidate?.md5 || null;
+    row.content_match = candidate?.content_match || "missing";
+    delete row.repository_candidate_file;
+    delete row.repository_candidate_md5;
+    delete row.repository_candidate_content_match;
+  }
+  writeFileSync(inventoryPath, JSON.stringify(inventory, null, 2) + "\n");
+  return oldCandidates;
 }
 
 test("promotion requires explicit confirmation and leaves the source repository untouched", () => {
@@ -55,8 +102,8 @@ test("promotion archives every old candidate and installs the 66 exact replay-ve
     cpSync(join(repoRoot, "scripts"), join(tempRoot, "scripts"), { recursive: true });
 
     const activeDir = join(tempRoot, "supabase/migrations");
-    const oldActive = readdirSync(activeDir)
-      .filter((name) => name.endsWith(".sql"))
+    const restoredCandidates = restorePrePromotionState(tempRoot);
+    const oldActive = restoredCandidates
       .map((name) => ({ name, hash: md5(readFileSync(join(activeDir, name))) }));
     const originalManifest = JSON.parse(readFileSync(join(tempRoot, "docs/migration-source-recovery-manifest.json"), "utf8"));
     const originalCandidatePaths = new Map(originalManifest.records.map((row) => [row.version, row.repository_candidate?.path]));
