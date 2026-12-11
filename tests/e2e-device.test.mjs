@@ -38,6 +38,8 @@ async function harness(t, { deviceOnline = true } = {}) {
     approvals: [],
     conversations: [],
     messages: [],
+    artifacts: [],
+    storageObjects: new Map(),
     heartbeats: [],
     claims: 0
   };
@@ -45,7 +47,7 @@ async function harness(t, { deviceOnline = true } = {}) {
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const method = (init.method || "GET").toUpperCase();
-    const body = init.body ? JSON.parse(init.body) : null;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : (init.body ?? null);
     if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: USER_ID, email: "u@example.com" }), { status: 200 });
     if (url.hostname === "api.openai.com") {
       const payload = JSON.parse(init.body);
@@ -53,6 +55,24 @@ async function harness(t, { deviceOnline = true } = {}) {
       return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }), { status: 200 });
     }
     if (url.hostname !== "project.supabase.co") throw new Error("Unexpected host " + url.hostname);
+
+    if (url.pathname.startsWith("/storage/v1/object/megan-execution-artifacts/")) {
+      const objectPath = decodeURIComponent(url.pathname.slice("/storage/v1/object/megan-execution-artifacts/".length));
+      if (method === "POST") {
+        db.storageObjects.set(objectPath, new Uint8Array(init.body));
+        return new Response(JSON.stringify({ Key: "megan-execution-artifacts/" + objectPath }), { status: 200 });
+      }
+      if (method === "DELETE") {
+        db.storageObjects.delete(objectPath);
+        return new Response(JSON.stringify({ message: "Object removed" }), { status: 200 });
+      }
+      if (method === "GET") {
+        const bytes = db.storageObjects.get(objectPath);
+        return bytes
+          ? new Response(bytes, { status: 200, headers: { "content-type": "image/jpeg" } })
+          : new Response("not found", { status: 404 });
+      }
+    }
 
     const path = url.pathname.replace("/rest/v1/", "");
 
@@ -137,6 +157,22 @@ async function harness(t, { deviceOnline = true } = {}) {
         rows = rows.filter((job) => allowed.includes(job.status));
       }
       return new Response(JSON.stringify(rows), { status: 200 });
+    }
+    if (path === "megan_execution_artifacts") {
+      if (method === "POST") {
+        const existing = db.artifacts.find((item) => item.job_id === body.job_id && item.artifact_type === body.artifact_type);
+        const row = existing ? Object.assign(existing, body) : { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...body };
+        if (!existing) db.artifacts.push(row);
+        return new Response(JSON.stringify([row]), { status: 201 });
+      }
+      const jobFilter = (url.searchParams.get("job_id") || "").replace("eq.", "");
+      const idFilter = (url.searchParams.get("id") || "").replace("eq.", "");
+      const ownerFilter = (url.searchParams.get("user_id") || "").replace("eq.", "");
+      return new Response(JSON.stringify(db.artifacts.filter((item) =>
+        (!jobFilter || item.job_id === jobFilter) &&
+        (!idFilter || item.id === idFilter) &&
+        (!ownerFilter || item.user_id === ownerFilter)
+      )), { status: 200 });
     }
     if (path === "megan_execution_steps") {
       const idFilter = (url.searchParams.get("job_id") || "").replace("eq.", "");
@@ -289,10 +325,21 @@ test("E2E: an approved screenshot task returns a primary-display image artifact 
   const [run] = await deviceAgent(db, {
     screenshot: { status: "completed", output: "Captured the primary display at 1280x720.",
       evidence: { width: 1280, height: 720, bytes: 51234 } },
-    __artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64,AAAA" }]
+    __artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x10, 0x20, 0x30, 0xff, 0xd9]).toString("base64") }]
   });
   assert.equal(run.final.status, "completed");
   assert.equal(db.jobs.get(task.id).progress.receipt.verified, true);
+  assert.equal(db.artifacts.length, 1);
+  assert.equal(db.artifacts[0].user_id, USER_ID);
+  assert.equal(db.storageObjects.has(USER_ID + "/" + task.id + "/screenshot.jpg"), true);
+
+  const detail = await worker.fetch(call("/api/executions/" + task.id), ENV);
+  const detailData = await detail.json();
+  assert.equal(detailData.artifacts.length, 1);
+  const image = await worker.fetch(call("/api/executions/" + task.id + "/artifacts/" + db.artifacts[0].id), ENV);
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/jpeg");
+  assert.equal(image.headers.get("cache-control"), "private, no-store");
 });
 test("E2E: a document task is verified by the saved bytes", async (t) => {
   const db = await harness(t);
