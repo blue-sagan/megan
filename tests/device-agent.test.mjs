@@ -146,3 +146,19 @@ test("Windows agent checks cancellation before and during waits and long PowerSh
   assert.match(agent, /WaitOne\(2000\)/);
   assert.match(agent, /\$engine\.Stop\(\)/);
 });
+
+
+test("mouse and scroll coordinates must remain inside the verified target application's window", () => {
+  assert.match(agent, /GetWindowRect/i);
+  assert.match(agent, /function Assert-MeganPointInsideWindow/i);
+  assert.match(agent, /Assert-MeganPointInsideWindow \$targetProcess \$x \$y/i);
+  assert.match(agent, /outside the verified target window/i);
+});
+
+test("Windows network diagnostics return bounded interface configuration without hardware identifiers", () => {
+  assert.match(agent, /"get_network_status"/i);
+  assert.match(agent, /Get-NetAdapter -Physical/i);
+  assert.match(agent, /Get-NetIPConfiguration/i);
+  assert.doesNotMatch(agent, /PhysicalAddress\s*=/i);
+  assert.doesNotMatch(agent, /WiFiPassword|WirelessKey/i);
+});
