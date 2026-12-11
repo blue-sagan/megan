@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildTaskPrompt, CHAT_TASK_MODES } from "./taskModes.js";
+
+test("ordinary chat prompts are passed through unchanged", () => {
+  assert.equal(buildTaskPrompt("chat", "Hello Megan"), "Hello Megan");
+});
+
+test("connected-app tasks explicitly request the signed-in connected-app tools and approval for writes", () => {
+  const prompt = buildTaskPrompt("apps", "Find my latest invoice");
+  assert.match(prompt, /connected apps/i);
+  assert.match(prompt, /approval before external changes/i);
+  assert.ok(prompt.endsWith("Find my latest invoice"));
+});
+
+test("research and coding buttons select distinct task instructions", () => {
+  assert.match(buildTaskPrompt("research", "Compare providers"), /reliable sources/i);
+  assert.match(buildTaskPrompt("coding", "Fix the bug"), /software engineering task/i);
+});
+
+test("unknown task modes safely fall back to ordinary chat", () => {
+  assert.equal(buildTaskPrompt("unknown", "Hello"), "Hello");
+  assert.deepEqual(CHAT_TASK_MODES.map(mode => mode.id), ["chat", "apps", "research", "coding", "create"]);
+});

@@ -13,6 +13,7 @@ import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
+import { buildTaskPrompt } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -162,6 +163,7 @@ function App() {
   const [videoJobs, setVideoJobs] = useState<VideoJob[]>([]);
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
+  const [selectedTaskMode, setSelectedTaskMode] = useState('chat');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
   const [storageUsage, setStorageUsage] = useState<ChatStorageUsage>({
     used_bytes: 0, quota_bytes: CHAT_FILE_MAX_BYTES, available_bytes: CHAT_FILE_MAX_BYTES
@@ -356,7 +358,7 @@ function App() {
       const loaded=rows.map(toMessage);setMessages(loaded);
       setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||''),id:String(row.id),is_pinned:Boolean(row.is_pinned)})));
       if(accountIdRef.current)saveOfflineConversation(accountIdRef.current,threadId,loaded);
-      setPendingFiles([]);setCurrentThreadId(threadId);
+      setPendingFiles([]);setSelectedTaskMode('chat');setCurrentThreadId(threadId);
     } catch (error) {
       const cached=accountIdRef.current?readOfflineSnapshot(accountIdRef.current).conversations[threadId]:null;
       if(cached&&cached.length){setMessages(cached as ChatMessage[]);setHistory(cached.map(row=>({role:row.sender==='USER'?'user' as const:'assistant' as const,content:String(row.content||''),id:row.id,is_pinned:Boolean((row as any).isPinned)})));setCurrentThreadId(threadId);return;}
@@ -365,7 +367,7 @@ function App() {
   }, []);
 
   const startNewChat = useCallback(() => {
-    setCurrentThreadId(null); setHistory([]); setMessages([]);
+    setCurrentThreadId(null); setHistory([]); setMessages([]);setSelectedTaskMode('chat');
     setPendingFiles([]);
     setInputValue('');
   }, []);
@@ -376,7 +378,8 @@ function App() {
     const filesToUpload = pendingFiles.slice();
     if ((!text && filesToUpload.length === 0) || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     if (voiceEnabled && !muted) jarvisAudio.unlock();
-    const messageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
+    const rawMessageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
+    const messageText = buildTaskPrompt(selectedTaskMode, rawMessageText);
     if(!navigator.onLine){
       if(filesToUpload.length){setMessages(previous=>[...previous,{id:'offline-file-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'File attachments cannot be queued offline. Reconnect and send them again.'}]);return;}
       if(!accountIdRef.current)return;
@@ -386,6 +389,7 @@ function App() {
       setInputValue('');setCoreState('IDLE');return;
     }
     setInputValue('');
+    setSelectedTaskMode('chat');
     setCoreState('REASONING');
     const reservedFileIds: string[] = [];
     const uploadedPendingIds: string[] = [];
@@ -402,7 +406,7 @@ function App() {
         if (!conversationId) throw new Error('Megan could not create a new conversation.');
         if (requestRevision !== sessionRevisionRef.current) return;
         setCurrentThreadId(conversationId);
-        setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 50));
+        setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 200));
       }
 
       if (filesToUpload.length) setUploadingFiles(true);
@@ -549,7 +553,7 @@ function App() {
         setCoreState('IDLE');
       }
     }
-  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage]);
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
@@ -1082,7 +1086,7 @@ function App() {
             onRemovePendingFile={removePendingFile}
             onDownloadAttachment={(file) => { void downloadChatAttachment(file).catch(error => setMessages(previous => [...previous, { id: 'attachment-download-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: error instanceof Error ? error.message : 'Download failed.' }])); }}
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
-            currentThreadId={currentThreadId} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
+            currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onOpenPcTasks={()=>{setExecutionOpen(true);setExecutionError('');}} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
