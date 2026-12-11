@@ -168,7 +168,8 @@ test("Megan automatically reads relevant connected-app data and uses it in the s
     assert.equal(calls.model.length, 2, "Megan should call the model again with the automatically read data");
     assert.equal(calls.composioExecute.length, 1, "one relevant read-only tool should be executed");
     assert.equal(calls.composioExecute[0].tool_slug, "GMAIL_LIST_EMAILS");
-    assert.equal(calls.composioExecute[0].account, "ca_work_gmail");
+    assert.equal(calls.composioExecute[0].account, undefined,
+      "Composio Router projects without multi-account routing must not receive an account selector");
     assert.deepEqual(calls.composioExecute[0].arguments, {});
     assert.equal(data.choices[0].message.content, "Your inbox includes a message titled Quarterly invoice is ready.");
     assert.equal(data.pending_actions.length, 1);
@@ -432,10 +433,11 @@ test("Megan discovers additional connected-app tools mid-task and completes a mu
     assert.equal(calls.searches.length, 2);
     assert.equal(calls.executions.length, 1);
     assert.equal(calls.executions[0].tool_slug, "GCAL_LIST_EVENTS");
-    assert.equal(calls.executions[0].account, "ca_team_calendar");
+    assert.equal(calls.executions[0].account, undefined,
+      "Composio Router execution must not send the unsupported account selector");
     assert.equal(calls.pendingWrites, 1);
-    assert.equal(calls.pendingPayloads[0].tool_arguments.composio_account, "ca_team_calendar",
-      "the approval record must keep the canonical connected-account ID for execution after approval");
+    assert.equal(Object.hasOwn(calls.pendingPayloads[0].tool_arguments, "composio_account"), false,
+      "approval records must not persist an account selector unsupported by this Composio project");
     assert.match(data.choices[0].message.content, /waiting for your approval/i);
     assert.equal(data.pending_actions.length, 2);
     assert.equal(data.pending_actions[0].tool_slug, "GCAL_LIST_EVENTS");

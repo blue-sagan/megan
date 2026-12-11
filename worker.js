@@ -1407,7 +1407,7 @@ async function chatApi(request, env) {
   let composioToolContext = { session: null, tools: [], toolMap: new Map() };
   let composioWarning = "";
   if (String(env.COMPOSIO_API_KEY || "").trim()) {
-    try { composioToolContext = await composioToolsForTask(env, auth, taskText, { includeDiscoveryTool: true, includeAccountSelection: true }); }
+    try { composioToolContext = await composioToolsForTask(env, auth, taskText, { includeDiscoveryTool: true }); }
     catch (error) { composioWarning = error instanceof Error ? error.message : "Connected-app tools are temporarily unavailable."; }
   }
   const toolPolicy = composioToolContext.tools.length
@@ -1651,7 +1651,6 @@ async function chatApi(request, env) {
                     "/tool_router/session/" + encodeURIComponent(composioToolContext.session.session_id) + "/execute", {
                       tool_slug: toolSlug,
                       arguments: executionArguments,
-                      ...(accountResolution.account ? { account: accountResolution.account.id } : {})
                     });
                   if (executed && executed.error) throw new ApiError(502, "Composio reported that the connected-app tool failed.");
                   const summary = safeComposioOutput(
@@ -1689,7 +1688,6 @@ async function chatApi(request, env) {
                       tool_slug: toolSlug,
                       tool_arguments: {
                         ...executionArguments,
-                        ...(accountResolution.account ? { composio_account: accountResolution.account.id } : {})
                       },
                       description: allowed.description || "Review this connected-app action.",
                       status: "pending",
@@ -2407,13 +2405,11 @@ async function composioApi(request, env, url) {
     const pending = rows[0];
     try {
       const approvedArguments = parseComposioToolArguments(pending.tool_arguments || {});
-      const approvedAccount = String(approvedArguments.composio_account || "").trim();
       delete approvedArguments.composio_account;
       const executed = await composioRequest(env, "POST",
         "/tool_router/session/" + sessionId + "/execute", {
           tool_slug: pending.tool_slug,
           arguments: approvedArguments,
-          ...(approvedAccount ? { account: approvedAccount } : {})
         });
       if (executed && executed.error) throw new ApiError(502, "Composio could not complete the approved app action.");
       await dbRequest(env, auth, "megan_composio_pending_actions?id=eq." + encodeURIComponent(actionId) +
