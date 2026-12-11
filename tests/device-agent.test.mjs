@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 
 const agent = readFileSync(new URL("../device-agent/MeganDeviceAgent.ps1", import.meta.url), "utf8");
 
+test("DPAPI token ciphertext is trimmed before decryption to tolerate file terminators", () => {
+  assert.match(agent, /Get-Content\s+-Raw\s+\$TokenFile\)\.Trim\(\)/i);
+});
+
 test("Windows agent supports explicit per-user installation and uninstallation", () => {
   assert.match(agent, /\[switch\]\$Install/i);
   assert.match(agent, /\[switch\]\$Uninstall/i);
