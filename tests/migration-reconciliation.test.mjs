@@ -190,7 +190,14 @@ function validateInventory(snapshot, expectedCount = 66) {
         if (md5(archiveBytes) !== row.source_archive_md5 || row.source_archive_md5 !== row.live_md5) {
           errors.push(`source_archive_fingerprint_mismatch:${row.version}`);
         }
-        if (archiveBytes.length !== row.sql_chars) errors.push(`source_archive_length_mismatch:${row.version}`);
+        if (archiveBytes.length !== row.source_archive_bytes) errors.push(`source_archive_length_mismatch:${row.version}`);
+      }
+      if (row.repository_candidate_file) {
+        const candidatePath = join(repoRoot, row.repository_candidate_file);
+        if (!existsSync(candidatePath)) errors.push(`repository_candidate_missing:${row.version}`);
+        else if (row.repository_candidate_md5 && md5(readFileSync(candidatePath)) !== row.repository_candidate_md5) {
+          errors.push(`repository_candidate_fingerprint_mismatch:${row.version}`);
+        }
       }
       if (!row.candidate_diff) errors.push(`candidate_diff_missing:${row.version}`);
     }
@@ -206,7 +213,7 @@ test("the read-only live history snapshot is complete and every row is mapped", 
   assert.equal(new Set(inventoryRows.map((row) => row.version)).size, 66);
   assert.deepEqual(validateInventory(inventory), []);
   assert.ok(inventoryRows.every((row) => row.statement_count === 1));
-  assert.ok(inventoryRows.filter((row) => row.content_match === "exact").every((row) => /do not replay or consolidate/i.test(row.action)));
+  assert.ok(inventoryRows.every((row) => row.content_match === "exact" && /promoted the exact applied SQL/i.test(row.action)));
 
   const counts = Object.fromEntries(
     ["exact", "mismatch", "missing"].map((status) => [
@@ -214,7 +221,7 @@ test("the read-only live history snapshot is complete and every row is mapped", 
       inventoryRows.filter((row) => row.content_match === status).length,
     ]),
   );
-  assert.deepEqual(counts, { exact: 13, mismatch: 23, missing: 30 });
+  assert.deepEqual(counts, { exact: 66, mismatch: 0, missing: 0 });
   assert.deepEqual(inventory.source_recovery_counts, {
     live_rows: 66,
     exact_repository_or_archive_sources: 66,
@@ -223,8 +230,11 @@ test("the read-only live history snapshot is complete and every row is mapped", 
     mismatch_candidate_rows_without_exact_archive: 0,
     large_seed_rows_without_export: 0,
   });
-  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 53);
-  assert.equal(inventory.repository_baseline_complete, false);
+  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 66);
+  assert.equal(inventoryRows.filter((row) => row.repository_candidate_file).length, 31);
+  assert.equal(inventory.repository_baseline_complete, true);
+  assert.equal(inventory.repository_file_count, 66);
+  assert.equal(inventory.active_migration_files, 66);
 });
 
 test("missing files, duplicate versions, and fingerprint drift are reported by the validator", () => {
@@ -264,7 +274,11 @@ test("Composio sessions export preserves the exact 843-byte applied statement", 
   assert.equal(live.includes(0x0d), false);
   assert.equal(md5(live), row.live_md5);
 
-  const candidate = readFileSync(join(repoRoot, row.repository_file));
+  const active = readFileSync(join(repoRoot, row.repository_file));
+  assert.equal(active.length, 843);
+  assert.equal(md5(active), row.live_md5);
+
+  const candidate = readFileSync(join(repoRoot, row.repository_candidate_file));
   assert.equal(candidate.length, 842);
   assert.notEqual(md5(candidate), row.live_md5);
   assert.notEqual(candidate[0], 0x0a);
@@ -306,7 +320,7 @@ test("Composio pending-actions SQL was recovered from its applied row without ch
 test("all 30 platform-skill seed statements stay separate and have exact archived sources", () => {
   const seeds = inventoryRows.filter((row) => row.name.startsWith("seed_megan_platform_skills_"));
   assert.equal(seeds.length, 30);
-  assert.ok(seeds.every((row) => row.content_match === "missing" && row.repository_file === null));
+  assert.ok(seeds.every((row) => row.content_match === "exact" && row.repository_file !== null));
   assert.ok(seeds.every((row) => row.source_archive_file && row.source_archive_md5 === row.live_md5 && row.source_archive_bytes > 0));
   assert.ok(seeds.every((row) => row.statement_count === 1 && row.sql_chars > 0 && /^[a-f0-9]{32}$/.test(row.live_md5)));
   for (const row of seeds) {
@@ -338,8 +352,8 @@ test("recently recovered candidates are checked with quote-preserving SQL tokeni
 
   for (const version of tokenIdentical) {
     const row = rowFor(version);
-    assert.ok(row.repository_file && row.source_archive_file, version);
-    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_file), "utf8"));
+    assert.ok(row.repository_candidate_file && row.source_archive_file, version);
+    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_candidate_file), "utf8"));
     const applied = sqlTokens(readFileSync(join(repoRoot, row.source_archive_file), "utf8"));
     assert.deepEqual(candidate, applied, version);
 
@@ -350,8 +364,8 @@ test("recently recovered candidates are checked with quote-preserving SQL tokeni
 
   for (const version of materiallyDifferent) {
     const row = rowFor(version);
-    assert.ok(row.repository_file && row.source_archive_file, version);
-    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_file), "utf8"));
+    assert.ok(row.repository_candidate_file && row.source_archive_file, version);
+    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_candidate_file), "utf8"));
     const applied = sqlTokens(readFileSync(join(repoRoot, row.source_archive_file), "utf8"));
     assert.notDeepEqual(candidate, applied, version);
 
@@ -376,24 +390,26 @@ test("duplicate repository timestamp versions are quarantined with an explicit m
   for (const file of archived) {
     assert.ok(existsSync(join(repoRoot, file)), `${file} must remain preserved outside the CLI scan`);
     assert.ok(!migrationFiles.includes(file.split("/").at(-1)));
-    const row = inventoryRows.find((entry) => entry.repository_file === file);
-    assert.ok(row, `${file} must have a live-row mapping`);
-    assert.equal(md5(readFileSync(join(repoRoot, file))), row.repository_md5);
+    const row = inventoryRows.find((entry) => entry.repository_candidate_file === file);
+    assert.ok(row, `${file} must have a live-row candidate mapping`);
+    assert.equal(md5(readFileSync(join(repoRoot, file))), row.repository_candidate_md5);
   }
 
-  assert.equal(inventory.repository_baseline_complete, false);
+  assert.equal(inventory.repository_baseline_complete, true);
   const report = readFileSync(reportPath, "utf8");
   assert.match(report, /Duplicate-prefix resolution map/);
   assert.match(report, /30 platform-skill seed records/);
   assert.match(report, /Composio pending-actions migration/);
-  assert.match(report, /not yet a complete.*baseline/i);
+  assert.match(report, /66-file exact migration baseline/i);
+  assert.match(report, /replayed successfully in a disposable local Supabase/i);
 });
 
 test("setup distinguishes existing production from fresh databases and prevents replay", () => {
   const docs = readFileSync(setupPath, "utf8");
   assert.match(docs, /Do not reapply them/);
   assert.match(docs, /supabase db push/);
-  assert.match(docs, /not a complete\s+fresh-database migration baseline/);
+  assert.match(docs, /66-file exact migration baseline/);
+  assert.match(docs, /disposable local Supabase replay/i);
   assert.match(docs, /production/);
   assert.match(docs, /\.\/device-agent\/MeganDeviceAgent\.ps1 -Install/);
   assert.match(docs, /\.\/device-agent\/MeganDeviceAgent\.ps1 -Uninstall/);
