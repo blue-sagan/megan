@@ -39,12 +39,13 @@ const MICROPHONE_STORAGE_PREFIX = "megan.microphone.enabled.";
 
 export function readMicrophonePreference(userId, storage) {
   const target = resolveStorage(storage);
-  if (!target || !String(userId || "").trim()) return true;
+  if (!target || !String(userId || "").trim()) return false;
   try {
-    // Microphone is on by default; only an explicit user opt-out disables it.
-    return target.getItem(MICROPHONE_STORAGE_PREFIX + String(userId).trim()) !== "false";
+    // Microphone input is opt-in. Only an explicit saved "true" enables listening.
+    return target.getItem(MICROPHONE_STORAGE_PREFIX + String(userId).trim()) === "true";
   } catch {
-    return true;
+    // Storage failures must never turn the microphone on without consent.
+    return false;
   }
 }
 
