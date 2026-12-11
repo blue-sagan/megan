@@ -133,3 +133,14 @@ test("Windows screenshot metadata includes the original virtual-screen bounds an
   assert.match(agent, /image_width/);
   assert.match(agent, /coordinate_mapping/);
 });
+
+
+test("Windows agent checks cancellation before and during waits and long PowerShell tasks", () => {
+  assert.match(agent, /function Get-MeganJobStatus/i);
+  assert.match(agent, /\/api\/agent\/jobs\//);
+  assert.match(agent, /function Assert-MeganJobNotCancelled/i);
+  assert.match(agent, /Cancelled by the user from Megan Execution Center/i);
+  assert.match(agent, /Assert-MeganJobNotCancelled \(\[string\]\$Job\.id\)/);
+  assert.match(agent, /WaitOne\(1000\)/);
+  assert.match(agent, /\$engine\.Stop\(\)/);
+});
