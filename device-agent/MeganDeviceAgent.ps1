@@ -78,7 +78,7 @@ function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) 
 
 function Resolve-MeganUserPath([string]$RelativePath) {
   if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
-      $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath.IndexOf([char]0) -ge 0) {
+      $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath -match '[<>:"|?*]' -or $RelativePath.IndexOf([char]0) -ge 0) {
     throw "Use a relative path inside your Windows user profile."
   }
   $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\', '/')
@@ -106,7 +106,7 @@ function Get-MeganRelativePath([string]$Path) {
 }
 
 function Assert-MeganTextFileIsSafe([string]$Path) {
-  if ([IO.Path]::GetFileName($Path) -match '(?i)(^\.env|secret|credential|token|id_rsa|private.?key|password)') {
+  if ($Path -match '(?i)(^|[\\/])(?:\.env[^\\/]*|[^\\/]*(?:secret|credential|token|id_rsa|private.?key|password)[^\\/]*)($|[\\/])') {
     throw "Megan will not read or write files that look like credential or secret stores."
   }
   $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
