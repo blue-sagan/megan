@@ -45,10 +45,13 @@ project before using it.
 2. Apply `supabase/migrations/20261211210000_megan_cloud_execution_leases.sql`
    through the authorized manual database process. This adds the lease-fenced
    cloud-claim RPC; it is not yet applied to production by this change.
-3. Apply `supabase/migrations/20261211200000_megan_execution_artifacts.sql`
-   only if the private screenshot bucket and tenant-scoped metadata table are
-   not already present. Verify the bucket is not public and no authenticated
-   storage-object policy grants direct access.
+3. The production migration history already records
+   `megan_execution_artifacts` as applied version `20261211122152`. Its exact
+   SQL is currently stored under the different repository filename
+   `20261211200000_megan_execution_artifacts.sql`; do not apply that file as a
+   new migration or treat its filename prefix as the applied version. Resolve
+   the mapping through PR #82 before any fresh-database baseline or replay.
+   The live table and its private metadata schema are already present.
 4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using
    the Supabase service-role key. Never put this key in browser code or the repository.
 5. Deploy the matching Worker with the cron trigger enabled (every minute), only
