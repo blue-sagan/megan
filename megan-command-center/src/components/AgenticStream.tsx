@@ -14,7 +14,14 @@ import {
   Terminal,
   Wrench,
   Pin,
+  Laptop,
+  PlugZap,
+  Search,
+  Code2,
+  WandSparkles,
+  MessageSquare,
 } from 'lucide-react';
+import { CHAT_TASK_MODES } from '../data/taskModes.js';
 import { SLASH_COMMANDS } from '../data/initialState';
 import type { ChatAttachment, ChatMessage, CoreState } from '../types/megan';
 
@@ -37,6 +44,9 @@ interface AgenticStreamProps {
   onCancelAction: (id:string) => void;
   currentThreadId: string | null;
   onTogglePin: (id:string,isPinned:boolean) => void;
+  selectedTaskMode: string;
+  onTaskModeChange: (mode:string) => void;
+  onOpenPcTasks: () => void;
 }
 
 export function AgenticStream({
@@ -58,6 +68,9 @@ export function AgenticStream({
   onCancelAction,
   currentThreadId,
   onTogglePin,
+  selectedTaskMode,
+  onTaskModeChange,
+  onOpenPcTasks,
 }: AgenticStreamProps) {
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
@@ -314,6 +327,14 @@ export function AgenticStream({
             ))}
           </div>
         )}
+        <div className="mb-2 flex flex-wrap items-center gap-1.5" aria-label="Start a task">
+          {CHAT_TASK_MODES.map((mode) => {
+            const Icon = mode.id === 'chat' ? MessageSquare : mode.id === 'apps' ? PlugZap : mode.id === 'research' ? Search : mode.id === 'coding' ? Code2 : WandSparkles;
+            const active = selectedTaskMode === mode.id;
+            return <button key={mode.id} type="button" onClick={() => onTaskModeChange(mode.id)} aria-pressed={active} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium transition ${active ? 'border-cyan-300/50 bg-cyan-500/15 text-cyan-100' : 'border-sky-400/15 bg-slate-900/70 text-slate-400 hover:border-cyan-400/35 hover:text-sky-100'}`}><Icon className="h-3 w-3"/>{mode.label}</button>;
+          })}
+          <button type="button" onClick={onOpenPcTasks} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-medium text-amber-100 hover:border-amber-300/50"><Laptop className="h-3 w-3"/>Windows PC</button>
+        </div>
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
           <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => { if(event.currentTarget.files?.length) onSelectFiles(event.currentTarget.files); event.currentTarget.value=''; }} />
           <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach any file, including images. Image understanding requires a vision-capable model to be selected or automatically routed." className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/25 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200"><Paperclip className="h-4 w-4"/></button>
