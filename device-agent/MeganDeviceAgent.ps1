@@ -24,7 +24,7 @@ if (-not (Test-Path $TokenFile)) {
   $secure = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
   $secure | ConvertFrom-SecureString | Set-Content -Encoding ascii $TokenFile
 }
-$encrypted = Get-Content -Raw $TokenFile
+$encrypted = (Get-Content -Raw $TokenFile).Trim()
 $secureToken = ConvertTo-SecureString $encrypted
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
 try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
