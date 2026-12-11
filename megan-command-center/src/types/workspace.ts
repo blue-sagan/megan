@@ -6,7 +6,8 @@ export type WorkspaceView =
   | "video"
   | "models"
   | "memory"
-  | "apps";
+  | "apps"
+  | "desktop";
 
 export type Project = {
   id: string;

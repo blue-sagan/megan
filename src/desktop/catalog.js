@@ -1,0 +1,424 @@
+// Megan desktop capability catalogue.
+//
+// Every action the enrolled Windows agent can perform is described here with an
+// explicit risk tier, permission scope and argument contract. The catalogue is the
+// single source of truth used by:
+//   - the universal task router (what can be done, and how risky it is),
+//   - the Worker API (input validation before a job is persisted),
+//   - the Windows agent (allow-list guard before an action runs),
+//   - the dashboard (human-readable capability discovery).
+//
+// Nothing in this file executes anything. It is pure data plus validation helpers
+// so it can be unit tested outside Cloudflare.
+
+export const RISK_ROUTINE = "routine";
+export const RISK_SENSITIVE = "sensitive";
+
+/** Permission scopes a device reports as part of its registration handshake. */
+export const PERMISSION_SCOPES = Object.freeze([
+  "system.info",
+  "process.list",
+  "process.control",
+  "files.read",
+  "files.create",
+  "files.modify",
+  "files.delete",
+  "desktop.launch",
+  "desktop.input",
+  "desktop.capture",
+  "desktop.clipboard",
+  "desktop.windows",
+  "desktop.media",
+  "browser.open",
+  "browser.automate",
+  "shell.powershell",
+  "software.install",
+  "settings.system"
+]);
+
+const STRING = (max = 512) => ({ type: "string", max });
+const BOOLEAN = { type: "boolean" };
+const INTEGER = (min, max) => ({ type: "integer", min, max });
+const RELATIVE_PATH = STRING(400);
+
+function normalizeActionName(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+/**
+ * Resolve whether a specific invocation is routine or sensitive.
+ * A single action can escalate based on its arguments (for example creating a new
+ * document is routine, overwriting an existing one is sensitive).
+ */
+export function resolveActionRisk(action, args = {}) {
+  const entry = DEVICE_ACTIONS[normalizeActionName(action)];
+  if (!entry) return RISK_SENSITIVE;
+  const override = typeof entry.riskWhen === "function" ? entry.riskWhen(args || {}) : null;
+  return override || entry.risk;
+}
+
+export function actionRequiresApproval(action, args = {}, { mode = "supervised" } = {}) {
+  if (mode === "supervised" || mode === "x") return true;
+  if (resolveActionRisk(action, args) === RISK_SENSITIVE) return true;
+  return resolveActionRisk(action, args) === RISK_SENSITIVE;
+}
+
+function validateField(name, spec, value, errors) {
+  if (value === undefined || value === null) return;
+  if (spec.type === "string") {
+    if (typeof value !== "string") { errors.push(name + " must be text."); return; }
+    if (value.length > spec.max) errors.push(name + " exceeds " + spec.max + " characters.");
+  } else if (spec.type === "boolean") {
+    if (typeof value !== "boolean") errors.push(name + " must be true or false.");
+  } else if (spec.type === "integer") {
+    if (!Number.isInteger(value)) { errors.push(name + " must be a whole number."); return; }
+    if (spec.min !== undefined && value < spec.min) errors.push(name + " must be at least " + spec.min + ".");
+    if (spec.max !== undefined && value > spec.max) errors.push(name + " must be at most " + spec.max + ".");
+  }
+}
+
+/**
+ * Validate device action arguments against the catalogue contract.
+ * Returns { ok, errors } instead of throwing so callers can format their own error.
+ */
+export function validateDeviceActionArguments(action, args = {}) {
+  const name = normalizeActionName(action);
+  const entry = DEVICE_ACTIONS[name];
+  if (!entry) return { ok: false, errors: ["This action is not part of Megan's device catalogue."] };
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return { ok: false, errors: ["Device action arguments must be a JSON object."] };
+  }
+  const errors = [];
+  const fields = entry.args || {};
+  for (const [field, spec] of Object.entries(fields)) validateField(field, spec, args[field], errors);
+  for (const field of entry.required || []) {
+    const value = args[field];
+    if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
+      errors.push(field.replace(/_/g, " ") + " is required.");
+    }
+  }
+  if (typeof entry.validate === "function") {
+    const extra = entry.validate(args);
+    if (Array.isArray(extra)) errors.push(...extra);
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * The device action catalogue.
+ *
+ * `timeoutMs` is the per-action budget used by the Windows agent. `longRunning`
+ * actions are allowed a larger budget and stream progress between steps.
+ */
+export const DEVICE_ACTIONS = Object.freeze({
+  // === System information (read-only, routine) =================================
+  get_system_info: {
+    category: "system", risk: RISK_ROUTINE, scope: "system.info", mutating: false,
+    label: "Read system information",
+    description: "Computer name, Windows edition, uptime and signed-in user.",
+    args: {}, idempotent: true, timeoutMs: 30000
+  },
+  get_disk_usage: {
+    category: "system", risk: RISK_ROUTINE, scope: "system.info", mutating: false,
+    label: "Read disk usage",
+    description: "Capacity and free space for fixed drives.",
+    args: {}, idempotent: true, timeoutMs: 30000
+  },
+  get_processes: {
+    category: "system", risk: RISK_ROUTINE, scope: "process.list", mutating: false,
+    label: "List running applications",
+    description: "Top processes by CPU and memory.",
+    args: { limit: INTEGER(1, 250) }, idempotent: true, timeoutMs: 30000
+  },
+  get_device_health: {
+    category: "system", risk: RISK_ROUTINE, scope: "system.info", mutating: false,
+    label: "Report device health",
+    description: "Battery, network, session and permission status for the agent.",
+    args: {}, idempotent: true, timeoutMs: 30000
+  },
+
+  // === Files ==================================================================
+  list_user_files: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.read", mutating: false,
+    label: "List a folder",
+    description: "List files inside the signed-in user's profile.",
+    args: { relative_path: RELATIVE_PATH }, idempotent: true, timeoutMs: 30000
+  },
+  search_files: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.read", mutating: false,
+    label: "Find files",
+    description: "Search the user profile by name pattern and return matching paths.",
+    required: ["query"],
+    args: { query: STRING(120), relative_path: RELATIVE_PATH, limit: INTEGER(1, 200) },
+    validate: (args) => (String(args.query || "").includes("..") ? ["The search pattern cannot contain parent-directory segments."] : []),
+    idempotent: true, timeoutMs: 60000
+  },
+  read_text_file: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.read", mutating: false,
+    label: "Read a text file",
+    description: "Read an approved text file from the user profile.",
+    required: ["relative_path"], args: { relative_path: RELATIVE_PATH },
+    idempotent: true, timeoutMs: 30000
+  },
+  write_text_file: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.create", mutating: true,
+    label: "Create or edit a document",
+    description: "Write a UTF-8 text document. Overwriting an existing file is treated as sensitive.",
+    required: ["relative_path", "content"],
+    args: { relative_path: RELATIVE_PATH, content: STRING(65536), overwrite: BOOLEAN, append: BOOLEAN },
+    // Creating a document is routine. Replacing an existing one is sensitive, and
+    // the agent additionally refuses to replace anything without `overwrite: true`.
+    riskWhen: (args) => (args.overwrite === true ? RISK_SENSITIVE : RISK_ROUTINE),
+    idempotent: false, timeoutMs: 30000
+  },
+  create_folder: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.create", mutating: true,
+    label: "Create a folder",
+    description: "Create a folder inside the user profile.",
+    required: ["relative_path"], args: { relative_path: RELATIVE_PATH },
+    idempotent: true, timeoutMs: 30000
+  },
+  copy_user_file: {
+    category: "files", risk: RISK_SENSITIVE, scope: "files.modify", mutating: true,
+    label: "Copy a file",
+    description: "Copy a file inside the user profile.",
+    required: ["source_relative_path", "destination_relative_path"],
+    args: { source_relative_path: RELATIVE_PATH, destination_relative_path: RELATIVE_PATH, overwrite: BOOLEAN },
+    idempotent: true, timeoutMs: 60000
+  },
+  move_user_file: {
+    category: "files", risk: RISK_SENSITIVE, scope: "files.modify", mutating: true,
+    label: "Move a file",
+    description: "Move a file inside the user profile.",
+    required: ["source_relative_path", "destination_relative_path"],
+    args: { source_relative_path: RELATIVE_PATH, destination_relative_path: RELATIVE_PATH, overwrite: BOOLEAN },
+    idempotent: false, timeoutMs: 60000
+  },
+  organize_folder: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.modify", mutating: true,
+    label: "Organize a folder",
+    description: "Group loose files into category subfolders (Images, Documents, Audio, Video, Archives, Installers) without deleting anything.",
+    args: { relative_path: RELATIVE_PATH, apply: BOOLEAN, categories: { type: "string", max: 200 } },
+    riskWhen: (args) => (args.apply === false ? RISK_ROUTINE : RISK_SENSITIVE),
+    idempotent: false, timeoutMs: 120000, longRunning: true
+  },
+  delete_file: {
+    category: "files", risk: RISK_SENSITIVE, scope: "files.delete", mutating: true,
+    label: "Delete a file",
+    description: "Send one file to the Recycle Bin. Permanent deletion is not supported.",
+    required: ["relative_path"], args: { relative_path: RELATIVE_PATH },
+    idempotent: false, timeoutMs: 30000
+  },
+
+  // === Desktop / application control ==========================================
+  launch_app: {
+    category: "apps", risk: RISK_ROUTINE, scope: "desktop.launch", mutating: true,
+    label: "Open an application",
+    description: "Launch an installed application by its known name or executable.",
+    required: ["application"], args: { application: STRING(200), arguments_text: STRING(2000) },
+    validate: (args) => (/[;&|`$]/.test(String(args.application || "")) ? ["The application name contains unsupported characters."] : []),
+    idempotent: true, timeoutMs: 45000
+  },
+  close_app: {
+    category: "apps", risk: RISK_SENSITIVE, scope: "process.control", mutating: true,
+    label: "Close an application",
+    description: "Close a running application by process name.",
+    required: ["process_name"], args: { process_name: STRING(200) },
+    idempotent: true, timeoutMs: 30000
+  },
+  list_windows: {
+    category: "apps", risk: RISK_ROUTINE, scope: "desktop.windows", mutating: false,
+    label: "List open windows",
+    description: "Enumerate visible top-level windows and their titles.",
+    args: {}, idempotent: true, timeoutMs: 30000
+  },
+  focus_window: {
+    category: "apps", risk: RISK_SENSITIVE, scope: "desktop.windows", mutating: true,
+    label: "Focus a window",
+    description: "Bring a matching window to the foreground.",
+    required: ["title"], args: { title: STRING(200) },
+    idempotent: true, timeoutMs: 30000
+  },
+  open_url: {
+    category: "browser", risk: RISK_ROUTINE, scope: "browser.open", mutating: true,
+    label: "Open a web page",
+    description: "Open a public HTTPS URL in the default browser.",
+    required: ["url"], args: { url: STRING(2000) },
+    validate: (args) => {
+      const value = String(args.url || "");
+      if (!/^https:\/\//i.test(value)) return ["Only public HTTPS URLs can be opened."];
+      return [];
+    },
+    idempotent: true, timeoutMs: 45000
+  },
+  browser_search: {
+    category: "browser", risk: RISK_ROUTINE, scope: "browser.open", mutating: true,
+    label: "Search the web in a browser",
+    description: "Open a search engine query in Chrome, Edge or the default browser.",
+    required: ["query"], args: { query: STRING(500), browser: STRING(40) },
+    idempotent: true, timeoutMs: 45000
+  },
+  browser_automate: {
+    category: "browser", risk: RISK_SENSITIVE, scope: "browser.automate", mutating: true,
+    label: "Drive the browser",
+    description: "Type into and submit a page in the focused browser window using keyboard input.",
+    required: ["keys"], args: { keys: STRING(2000), title: STRING(200), wait_ms: INTEGER(0, 30000) },
+    idempotent: false, timeoutMs: 90000
+  },
+  keyboard_input: {
+    category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.input", mutating: true,
+    label: "Type into the active window",
+    description: "Send keystrokes or a text string to the foreground application.",
+    required: ["text"], args: { text: STRING(4000), title: STRING(200), submit: BOOLEAN },
+    idempotent: false, timeoutMs: 60000
+  },
+  mouse_click: {
+    category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.input", mutating: true,
+    label: "Click",
+    description: "Move the pointer and click at screen coordinates, or click a named window.",
+    args: { x: INTEGER(0, 20000), y: INTEGER(0, 20000), button: STRING(10), title: STRING(200) },
+    idempotent: false, timeoutMs: 30000
+  },
+  media_control: {
+    category: "desktop", risk: RISK_ROUTINE, scope: "desktop.media", mutating: true,
+    label: "Control media playback",
+    description: "Play, pause, skip, or change volume for the current media session.",
+    required: ["command"],
+    args: { command: STRING(24), level: INTEGER(0, 100) },
+    validate: (args) => {
+      const allowed = ["play_pause", "play", "pause", "next", "previous", "stop", "volume_up", "volume_down", "mute", "set_volume"];
+      return allowed.includes(String(args.command || "")) ? [] : ["Unsupported media command."];
+    },
+    idempotent: false, timeoutMs: 30000
+  },
+  screenshot: {
+    category: "desktop", risk: RISK_ROUTINE, scope: "desktop.capture", mutating: false,
+    label: "Take a screenshot",
+    description: "Capture the primary screen and return a compressed image preview.",
+    args: { maximize_width: INTEGER(320, 1920) },
+    idempotent: true, timeoutMs: 45000
+  },
+  clipboard_read: {
+    category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.clipboard", mutating: false,
+    label: "Read the clipboard",
+    description: "Read short text from the Windows clipboard.",
+    args: { max_characters: INTEGER(1, 4000) }, idempotent: true, timeoutMs: 30000
+  },
+  clipboard_write: {
+    category: "desktop", risk: RISK_ROUTINE, scope: "desktop.clipboard", mutating: true,
+    label: "Copy text to the clipboard",
+    description: "Place text on the Windows clipboard.",
+    required: ["text"], args: { text: STRING(8000) }, idempotent: true, timeoutMs: 30000
+  },
+
+  // === Privileged operations =================================================
+  run_powershell: {
+    category: "shell", risk: RISK_SENSITIVE, scope: "shell.powershell", mutating: true,
+    label: "Run a PowerShell command",
+    description: "Run a reviewed PowerShell script as the signed-in user. No elevation.",
+    required: ["script"], args: { script: STRING(12000), timeout_seconds: INTEGER(5, 600) },
+    validate: (args) => {
+      const script = String(args.script || "");
+      const errors = [];
+      if (!script.trim()) errors.push("A PowerShell script is required.");
+      if (/(?:-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs)/i.test(script)) {
+        errors.push("Administrator elevation is blocked.");
+      }
+      if (/(?:^|[;|&\n])\s*(?:format|diskpart|bcdedit|cipher\s+\/w|vssadmin)\b/i.test(script)) {
+        errors.push("Destructive disk or boot operations are blocked.");
+      }
+      if (/(?:Set-MpPreference|Add-MpPreference|DisableRealtimeMonitoring|Set-ExecutionPolicy\s+Unrestricted)/i.test(script)) {
+        errors.push("Security-control changes are blocked.");
+      }
+      return errors;
+    },
+    idempotent: false, timeoutMs: 300000
+  },
+  install_application: {
+    category: "software", risk: RISK_SENSITIVE, scope: "software.install", mutating: true,
+    label: "Install an application",
+    description: "Install an application from a trusted package manager (winget).",
+    required: ["package_id"], args: { package_id: STRING(200), source: STRING(40), silent: BOOLEAN },
+    validate: (args) => (/[;&|`$]/.test(String(args.package_id || "")) ? ["The package identifier contains unsupported characters."] : []),
+    idempotent: false, timeoutMs: 900000, longRunning: true
+  },
+  change_setting: {
+    category: "settings", risk: RISK_SENSITIVE, scope: "settings.system", mutating: true,
+    label: "Change a Windows setting",
+    description: "Apply one explicitly permitted user-level Windows setting.",
+    required: ["setting", "value"],
+    args: { setting: STRING(60), value: STRING(200) },
+    validate: (args) => (PERMITTED_SETTINGS.includes(String(args.setting || "")) ? [] : ["That Windows setting is not in Megan's permitted list."]),
+    idempotent: true, timeoutMs: 45000
+  },
+
+  // === Orchestration =========================================================
+  run_plan: {
+    category: "orchestration", risk: RISK_ROUTINE, scope: "desktop.launch", mutating: true,
+    label: "Run a coordinated desktop plan",
+    description: "Execute an ordered list of catalogue actions on the device and report each step.",
+    required: ["steps"],
+    args: {},
+    validate: (args) => {
+      const steps = Array.isArray(args.steps) ? args.steps : [];
+      const errors = [];
+      if (!steps.length) errors.push("A plan needs at least one step.");
+      if (steps.length > 12) errors.push("A plan can contain at most 12 steps.");
+      steps.forEach((step, index) => {
+        const name = String(step?.action || "");
+        if (name === "run_plan") { errors.push("Plans cannot nest another plan."); return; }
+        if (!DEVICE_ACTIONS[name]) { errors.push("Step " + (index + 1) + " uses an unknown action."); return; }
+        const result = validateDeviceActionArguments(name, step.arguments || {});
+        for (const message of result.errors) errors.push("Step " + (index + 1) + ": " + message);
+      });
+      return errors;
+    },
+    idempotent: false, timeoutMs: 900000, longRunning: true
+  }
+});
+
+/** User-level Windows settings Megan may change, and nothing else. */
+export const PERMITTED_SETTINGS = Object.freeze([
+  "volume",
+  "mute",
+  "brightness",
+  "dark_mode",
+  "night_light",
+  "wallpaper_mode",
+  "default_browser_hint",
+  "taskbar_autohide"
+]);
+
+export const DEVICE_ACTION_NAMES = Object.freeze(Object.keys(DEVICE_ACTIONS));
+
+export function isDeviceAction(action) {
+  return Boolean(DEVICE_ACTIONS[normalizeActionName(action)]);
+}
+
+export function describeDeviceCapabilities() {
+  return DEVICE_ACTION_NAMES.map((name) => {
+    const entry = DEVICE_ACTIONS[name];
+    return {
+      action: name,
+      label: entry.label,
+      category: entry.category,
+      risk: entry.risk,
+      scope: entry.scope,
+      description: entry.description,
+      long_running: Boolean(entry.longRunning)
+    };
+  });
+}
+
+/** Actions that can safely be retried by the agent after a transient failure. */
+export function isIdempotentAction(action) {
+  return DEVICE_ACTIONS[normalizeActionName(action)]?.idempotent === true;
+}
+
+export function isLongRunningAction(action) {
+  return DEVICE_ACTIONS[normalizeActionName(action)]?.longRunning === true;
+}
+
+export function actionTimeoutMs(action) {
+  return DEVICE_ACTIONS[normalizeActionName(action)]?.timeoutMs || 120000;
+}

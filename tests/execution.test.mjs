@@ -2,10 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateExecutionInput, canTransitionExecution, SAFE_ACTIONS, runExecutionScheduler } from "../execution.js";
 
-test("device task defaults to supervised approval", () => {
+test("device task defaults to automatic routing with routine actions running without friction", () => {
   const task = validateExecutionInput({ title: "Research", instructions: "Compare options.", target: "device", action: "get_system_info" });
   assert.equal(task.target, "device");
-  assert.equal(task.mode, "supervised");
+  assert.equal(task.mode, "autonomous");
+  assert.equal(task.status, "queued");
+  assert.equal(task.approval_required, false);
+});
+
+test("supervised mode remains available for users who want to approve every action", () => {
+  const task = validateExecutionInput({
+    title: "Research", instructions: "Compare options.", target: "device",
+    action: "get_system_info", mode: "supervised"
+  });
   assert.equal(task.status, "awaiting_approval");
   assert.equal(task.approval_required, true);
 });
@@ -24,7 +33,7 @@ test("rejects unknown device shell actions", () => {
   assert.throws(() => validateExecutionInput({
     title: "Run command", instructions: "run arbitrary code", target: "device",
     mode: "x", action: "run_shell"
-  }), /approved device catalogue/);
+  }), /capability catalogue/);
 });
 
 test("scheduled tasks must be valid and in the future", () => {
@@ -47,13 +56,22 @@ test("scheduled approval remains required when task reaches its scheduled time",
 });
 
 test("cloud jobs accept only MCP and Composio adapters", () => {
-  assert.throws(() => validateExecutionInput({ title: "Bad", instructions: "Run", target: "cloud", action: "shell" }), /MCP or Composio/);
+  assert.throws(() => validateExecutionInput({ title: "Bad", instructions: "Run", target: "cloud", action: "shell" }), /capability catalogue/);
   const task = validateExecutionInput({ title: "Tool call", instructions: "Run tool", target: "cloud", mode: "autonomous", approval_required: false, action: "mcp_tool", arguments: { server_id: "00000000-0000-4000-8000-000000000001", tool_name: "search" } });
   assert.equal(task.status, "queued");
 });
 
-test("device tasks cannot be queued without an approved action", () => {
-  assert.throws(() => validateExecutionInput({ title: "Missing action", instructions: "Run", target: "device" }), /Select an action/);
+test("a desktop task without an explicit action is accepted for automatic planning", () => {
+  const task = validateExecutionInput({ title: "Open Chrome", instructions: "Open Chrome and search for flights", target: "device" });
+  assert.equal(task.target, "device");
+  assert.equal(task.action, null);
+  assert.equal(task.mode, "autonomous");
+});
+
+test("an unknown cloud action is rejected rather than silently executed", () => {
+  assert.throws(() => validateExecutionInput({
+    title: "Bad", instructions: "Run", target: "cloud", action: "shell"
+  }), /capability catalogue/);
 });
 
 test("Composio cloud jobs use the user's session without requiring an unsupported account selector", () => {
@@ -180,20 +198,40 @@ test("durable Composio jobs fail closed when the stored session belongs to anoth
   assert.match(state.persisted.error, /does not belong to this Megan account/);
 });
 
-test("device task catalogue includes reviewed file and desktop operations", () => {
-  for (const action of ["read_text_file", "write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app"]) {
-    assert.equal(SAFE_ACTIONS.has(action), true, action + " should be allow-listed");
+test("device task catalogue covers the full autonomous desktop surface", () => {
+  for (const action of [
+    "read_text_file", "write_text_file", "create_folder", "copy_user_file", "move_user_file",
+    "open_url", "launch_app", "media_control", "screenshot", "clipboard_write", "browser_search",
+    "keyboard_input", "list_windows", "organize_folder", "search_files", "get_device_health"
+  ]) {
+    assert.equal(SAFE_ACTIONS.has(action), true, action + " should be in the catalogue");
   }
 });
 
-test("device file mutations always require approval even in autonomous mode", () => {
-  for (const action of ["write_text_file", "create_folder", "copy_user_file", "move_user_file"]) {
+test("routine creation runs automatically while destructive or overwriting file work needs approval", () => {
+  const routine = validateExecutionInput({
+    title: "Create note", instructions: "Create a note", target: "device",
+    mode: "autonomous", approval_required: false, action: "write_text_file",
+    arguments: { relative_path: "Documents/example.txt", content: "hello" }
+  });
+  assert.equal(routine.approval_required, false);
+  assert.equal(routine.status, "queued");
+
+  for (const action of ["delete_file", "move_user_file", "copy_user_file"]) {
     const task = validateExecutionInput({
       title: "Modify files", instructions: "Make the requested change", target: "device",
       mode: "autonomous", approval_required: false, action,
-      arguments: { relative_path: "Documents/example.txt", content: "hello" }
+      arguments: { relative_path: "Documents/example.txt", content: "hello",
+        source_relative_path: "Documents/example.txt", destination_relative_path: "Downloads/example.txt" }
     });
     assert.equal(task.approval_required, true, action);
     assert.equal(task.status, "awaiting_approval", action);
   }
+
+  const overwrite = validateExecutionInput({
+    title: "Overwrite", instructions: "Replace the file", target: "device",
+    mode: "autonomous", approval_required: false, action: "write_text_file",
+    arguments: { relative_path: "Documents/example.txt", content: "hello", overwrite: true }
+  });
+  assert.equal(overwrite.approval_required, true);
 });

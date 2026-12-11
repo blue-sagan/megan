@@ -49,6 +49,7 @@ export interface PendingAction {
   expires_at: string;
   status?: string;
   result?: unknown;
+  task_id?: string;
 }
 
 export interface ChatMessage {

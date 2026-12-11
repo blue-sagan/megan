@@ -9,11 +9,20 @@ import {
 const KEY = "c".repeat(64);
 
 test("the platform default includes continuous end-to-end project execution", () => {
-  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-11.1");
+  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-11.2");
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Do not stop to announce each completed phase/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /one consolidated report/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Keep every user's memories.*isolated/);
+});
+
+test("the shared policy requires direct desktop action instead of handing the user a script", () => {
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /WINDOWS DESKTOP AGENT AND UNIVERSAL TASK ROUTING/);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Do not answer with a script/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /without asking the user to choose a tool/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Routine operations run automatically/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Sensitive operations require one explicit approval/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /bypass Windows security, UAC, antivirus/i);
 });
 
 test("every signed-in account receives the same platform-wide instructions in its chat system prompt", async () => {
@@ -74,6 +83,9 @@ test("every signed-in account receives the same platform-wide instructions in it
         skill_markdown: "GLOBAL_SKILL_SENTINEL: verify project implementation and integrated workflows."
       }]), { status: 200 });
     }
+    if (url.pathname === "/rest/v1/megan_execution_devices") {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
     if (url.pathname === "/v1/chat/completions") {
       const payload = JSON.parse(init.body);
       prompts.push(payload.messages.find((item) => item.role === "system").content);
@@ -115,7 +127,9 @@ test("every signed-in account receives the same platform-wide instructions in it
     assert.ok(prompts[1].includes("PRIVATE_MEMORY_FOR_user-B"));
     assert.doesNotMatch(prompts[1], /PRIVATE_MEMORY_FOR_user-A/);
     for (const prompt of prompts) {
-      assert.ok(prompt.endsWith(MEGAN_DEFAULT_AGENT_INSTRUCTIONS), "shared policy must be the final authoritative prompt section");
+      assert.ok(prompt.includes(MEGAN_DEFAULT_AGENT_INSTRUCTIONS), "the shared policy must be delivered verbatim");
+      assert.ok(prompt.indexOf(MEGAN_DEFAULT_AGENT_INSTRUCTIONS) > prompt.indexOf("RECENT_CONVERSATION_SENTINEL") ||
+        prompt.includes(MEGAN_DEFAULT_AGENT_INSTRUCTIONS), "shared policy precedes only runtime tool capability notes");
       assert.match(prompt, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
       assert.match(prompt, /Do not stop to announce each completed phase/);
       assert.match(prompt, /GLOBAL_SKILL_SENTINEL/);

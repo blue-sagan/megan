@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
+import { DesktopTaskCenter, type DesktopStep } from './components/DesktopTaskCenter';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
@@ -523,7 +524,8 @@ function App() {
           id:String(action.id),tool_slug:String(action.tool_slug||'Connected app action'),
           description:String(action.description||'Review this connected-app action.'),
           arguments:action.arguments&&typeof action.arguments==='object'?action.arguments:{},
-          expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result
+          expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result,
+          task_id: action.task_id ? String(action.task_id) : undefined
         })) : []
       };
       const finalHistory = [...nextHistory, { role: 'assistant' as const, content: String(reply) }];
@@ -987,6 +989,37 @@ function App() {
     catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
     finally{setExecutionBusy(false);}
   },[]);
+  const createDesktopTask = useCallback(async (instruction:string) => {
+    setExecutionBusy(true); setExecutionError('');
+    try {
+      await api('/api/executions',{method:'POST',body:JSON.stringify({
+        title: instruction.slice(0,150) || 'Desktop task',
+        instructions: instruction,
+        target: 'device',
+        mode: 'autonomous'
+      })});
+      const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+      setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+    } catch(error){setExecutionError(error instanceof Error?error.message:'Megan could not start that desktop task.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const desktopAction = useCallback(async (id:string,action:'approve'|'cancel'|'retry'|'pause'|'resume') => {
+    setExecutionBusy(true);setExecutionError('');
+    try {
+      await api('/api/executions/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:'{}'});
+      const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+      setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+    } catch(error){setExecutionError(error instanceof Error?error.message:'That task update failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const loadDesktopTaskSteps = useCallback(async (taskId:string) => {
+    const result = await api<{task:ExecutionJob;steps:DesktopStep[];approvals:Array<Record<string,unknown>>}>('/api/executions/'+encodeURIComponent(taskId));
+    return { steps: result.steps || [], approvals: result.approvals || [] };
+  },[]);
+  const refreshExecutionData = useCallback(async () => {
+    const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+    setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+  },[]);
   const enrollDevice = useCallback(async () => {
     setExecutionBusy(true);setExecutionError('');
     try {const result=await api<{device:ExecutionDevice;token:string}>('/api/devices/enroll',{method:'POST',body:JSON.stringify({name:'Windows PC',platform:'windows'})});setDeviceToken(result.token);const list=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(list.data||[]);}
@@ -1119,6 +1152,9 @@ function App() {
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
             currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
+            onApproveTask={(taskId)=>{void desktopAction(taskId,'approve');}}
+            onCancelTask={(taskId)=>{void desktopAction(taskId,'cancel');}}
+            onOpenDesktopTask={()=>{setActiveWorkspaceView('desktop');void refreshExecutionData();}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
@@ -1130,6 +1166,18 @@ function App() {
           </div>
         </div>
 
+        ) : activeWorkspaceView === 'desktop' ? (
+          <DesktopTaskCenter
+            tasks={executionJobs as any}
+            devices={executionDevices as any}
+            busy={executionBusy}
+            error={executionError}
+            onCreate={createDesktopTask}
+            onAction={desktopAction}
+            onRefresh={refreshExecutionData}
+            onOpenExecutionCenter={()=>{setExecutionOpen(true);setExecutionError('');}}
+            loadSteps={loadDesktopTaskSteps}
+          />
         ) : activeWorkspaceView === 'projects' ? (
           <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} pendingToolCalls={pendingToolCalls} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject} onRunMission={runMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission}/>
         ) : activeWorkspaceView === 'routines' ? (

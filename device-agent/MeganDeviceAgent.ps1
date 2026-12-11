@@ -1,25 +1,61 @@
-# Megan Windows Device Agent (allow-listed actions only)
-# Run from PowerShell 7 or Windows PowerShell 5.1. The enrollment token is DPAPI-protected
-# for the current Windows user. This agent does NOT accept arbitrary shell/code from Megan.
+# Megan Windows Desktop Agent
+#
+# A persistent, outbound-only desktop agent for Megan AI.
+#
+# Design guarantees:
+#   * Outbound HTTPS only. No inbound port, no listener, no public exposure.
+#   * The enrollment token is DPAPI-protected for the signed-in Windows user.
+#   * Every action is validated against Megan's action catalogue before it runs.
+#   * Sensitive actions are approved in Megan before the agent receives them.
+#   * Never requests elevation, never disables security controls, never reads
+#     credential stores, never deletes permanently (Recycle Bin only).
+#
+# Run:
+#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Install
+#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1
+#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Uninstall
+#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Capabilities
 
 param(
   [string]$BaseUrl = "https://megan.melyqratech.site",
   [string]$DeviceName = $env:COMPUTERNAME,
   [switch]$Install,
-  [switch]$Uninstall
+  [switch]$Uninstall,
+  [switch]$Capabilities,
+  [int]$PollSeconds = 5,
+  [switch]$VerboseLog
 )
+
 $ErrorActionPreference = "Stop"
+$AgentVersion = "2.0.0"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
+$LogFile = Join-Path $StateDir "agent.log"
 $TaskName = "Megan AI Device Agent"
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
+# === Logging =================================================================
+function Write-MeganLog([string]$Message, [string]$Level = "INFO") {
+  try {
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format "yyyy-MM-ddTHH:mm:ss"), $Level, $Message
+    if ($VerboseLog -or $Level -ne "DEBUG") { [System.IO.File]::AppendAllText($LogFile, $line + "`r`n") }
+    $info = Get-Item -LiteralPath $LogFile -ErrorAction SilentlyContinue
+    if ($info -and $info.Length -gt 2MB) {
+      $archive = Join-Path $StateDir "agent.log.1"
+      Move-Item -LiteralPath $LogFile -Destination $archive -Force -ErrorAction SilentlyContinue
+    }
+  } catch { }
+}
+
+# === Uninstall ===============================================================
 if ($Uninstall) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
   Write-Host "Megan device agent startup task removed. The locally protected enrollment token was retained."
+  Write-Host "Revoke the device in Megan to invalidate its server access."
   exit 0
 }
 
+# === Token handling ==========================================================
 function Save-MeganToken([Security.SecureString]$SecureToken) {
   $ciphertext = ConvertFrom-SecureString -SecureString $SecureToken
   if ([string]::IsNullOrWhiteSpace($ciphertext) -or -not $ciphertext.StartsWith("01000000")) {
@@ -28,21 +64,70 @@ function Save-MeganToken([Security.SecureString]$SecureToken) {
   [System.IO.File]::WriteAllText($TokenFile, $ciphertext, [System.Text.Encoding]::ASCII)
 }
 
-if (Test-Path $TokenFile) {
-  $encrypted = (Get-Content -Raw $TokenFile).Trim()
-  try {
-    $secureToken = ConvertTo-SecureString -String $encrypted -ErrorAction Stop
-  } catch {
-    $backup = "$TokenFile.invalid-$(Get-Date -Format yyyyMMddHHmmss)"
-    Move-Item -LiteralPath $TokenFile -Destination $backup -Force
-    Write-Warning "The locally saved token could not be decrypted. Its damaged ciphertext was backed up; please paste the same unused enrollment token again."
-    $secureToken = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
-    Save-MeganToken $secureToken
+function Read-MeganToken() {
+  if (Test-Path $TokenFile) {
+    $encrypted = (Get-Content -Raw $TokenFile).Trim()
+    try {
+      return ConvertTo-SecureString -String $encrypted -ErrorAction Stop
+    } catch {
+      $backup = "$TokenFile.invalid-$(Get-Date -Format yyyyMMddHHmmss)"
+      Move-Item -LiteralPath $TokenFile -Destination $backup -Force
+      Write-Warning "The locally saved token could not be decrypted. Its damaged ciphertext was backed up; paste the same unused enrollment token again."
+    }
   }
-} else {
-  $secureToken = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
-  Save-MeganToken $secureToken
+  $secure = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
+  Save-MeganToken $secure
+  return $secure
 }
+
+# === Capability reporting ====================================================
+function Get-MeganPermissionScopes {
+  # Everything below is user-level. The agent never requests administrator rights.
+  return @(
+    "system.info", "process.list", "files.read", "files.create", "files.modify",
+    "desktop.launch", "desktop.input", "desktop.capture", "desktop.clipboard",
+    "desktop.windows", "desktop.media", "browser.open"
+  )
+}
+
+function Get-MeganCapabilities {
+  $battery = $null
+  try {
+    $battery = Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop | Select-Object -First 1
+  } catch { }
+  $os = $null
+  try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } catch { }
+  $osVersion = $null
+  if ($os) { $osVersion = "$($os.Caption) $($os.Version)" } else { $osVersion = [Environment]::OSVersion.VersionString }
+  $displayWidth = $null
+  try { $displayWidth = (Get-CimInstance Win32_VideoController -ErrorAction Stop | Select-Object -First 1).CurrentHorizontalResolution } catch { }
+  return [ordered]@{
+    agent_version = $AgentVersion
+    permission_scopes = Get-MeganPermissionScopes
+    capabilities = [ordered]@{
+      powershell = $true
+      clipboard = $true
+      screenshot = $true
+      keyboard_input = $true
+      mouse_input = $true
+      media_keys = $true
+      winget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
+      recycle_bin_delete = [bool]("Microsoft.VisualBasic.FileIO.FileSystem" -as [type])
+      session_id = [Diagnostics.Process]::GetCurrentProcess().SessionId
+      has_battery = [bool]$battery
+      display = $displayWidth
+    }
+    os_version = $osVersion
+  }
+}
+
+if ($Capabilities) {
+  Get-MeganCapabilities | ConvertTo-Json -Depth 6
+  exit 0
+}
+
+# === Installation ============================================================
+$secureToken = Read-MeganToken
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
 try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
@@ -55,30 +140,40 @@ if ($Install) {
   $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
   $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   $powerShellExe = (Get-Process -Id $PID).Path
-  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
+  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}" -DeviceName "{2}"' -f $scriptPath, $BaseUrl, $DeviceName
   $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
   $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
   $taskPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
-  $taskSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
+  $taskSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+    -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
 
-  Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal -Settings $taskSettings -Description "Megan AI outbound-only, allow-listed Windows device agent." -Force | Out-Null
+  Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal `
+    -Settings $taskSettings -Description "Megan AI outbound-only Windows desktop agent." -Force | Out-Null
   Start-ScheduledTask -TaskName $TaskName
-  Write-Host "Megan device agent installed. It starts at your next sign-in and restarts automatically after unexpected exits."
-  Write-Host "The task runs as your current Windows user with limited privileges."
+  Write-Host "Megan device agent $AgentVersion installed."
+  Write-Host "It starts at your next sign-in and restarts automatically after unexpected exits."
+  Write-Host "The task runs as your current Windows user with limited privileges. No administrator rights are used."
   exit 0
 }
 
+# === HTTP helpers ============================================================
+$script:ConsecutiveFailures = 0
 function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) {
-  $headers = @{ Authorization = "Bearer $Token"; Accept = "application/json" }
+  $headers = @{ Authorization = "Bearer $Token"; Accept = "application/json"; "User-Agent" = "MeganAgent/$AgentVersion" }
+  $uri = $BaseUrl.TrimEnd("/") + $Path
   if ($null -ne $Body) {
-    return Invoke-RestMethod -Uri ($BaseUrl.TrimEnd("/") + $Path) -Method $Method -Headers $headers -ContentType "application/json" -Body ($Body | ConvertTo-Json -Depth 8 -Compress)
+    return Invoke-RestMethod -Uri $uri -Method $Method -Headers $headers -ContentType "application/json" `
+      -Body ($Body | ConvertTo-Json -Depth 10 -Compress) -TimeoutSec 45
   }
-  return Invoke-RestMethod -Uri ($BaseUrl.TrimEnd("/") + $Path) -Method $Method -Headers $headers
+  return Invoke-RestMethod -Uri $uri -Method $Method -Headers $headers -TimeoutSec 45
 }
 
+# === Path safety =============================================================
 function Resolve-MeganUserPath([string]$RelativePath) {
   if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
-      $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath -match '[<>:"|?*]' -or $RelativePath.IndexOf([char]0) -ge 0) {
+      $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath -match '[<>:"|?*]' -or
+      $RelativePath.IndexOf([char]0) -ge 0) {
     throw "Use a relative path inside your Windows user profile."
   }
   $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\', '/')
@@ -101,8 +196,8 @@ function Resolve-MeganUserPath([string]$RelativePath) {
 }
 
 function Get-MeganRelativePath([string]$Path) {
-  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd([char[]]@(92,47))
-  return $Path.Substring($root.Length).TrimStart([char[]]@(92,47))
+  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd([char[]]@(92, 47))
+  return $Path.Substring($root.Length).TrimStart([char[]]@(92, 47))
 }
 
 function Assert-MeganTextFileIsSafe([string]$Path) {
@@ -110,142 +205,679 @@ function Assert-MeganTextFileIsSafe([string]$Path) {
     throw "Megan will not read or write files that look like credential or secret stores."
   }
   $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
-  $allowed = @(".txt", ".md", ".csv", ".json", ".log", ".xml", ".yaml", ".yml", ".ini", ".ps1", ".js", ".ts", ".tsx", ".html", ".css", ".sql", ".py")
+  $allowed = @(".txt", ".md", ".csv", ".json", ".log", ".xml", ".yaml", ".yml", ".ini", ".ps1",
+                ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sql", ".py", ".sh", ".bat", ".toml",
+                ".config", ".env.example")
   if ($extension -notin $allowed) { throw "This file type is not in Megan's approved text-file list." }
 }
 
-function Invoke-AllowListedAction($Job) {
-  $args = $Job.arguments
-  switch ($Job.action) {
+# === Win32 interop ==========================================================
+if (-not ("Megan.Native" -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace Megan {
+  public static class Native {
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool SetCursorPos(int X, int Y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder text, int count);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    public static List<string[]> ListWindows() {
+      List<string[]> found = new List<string[]>();
+      EnumWindows(delegate(IntPtr handle, IntPtr state) {
+        if (!IsWindowVisible(handle)) return true;
+        StringBuilder buffer = new StringBuilder(512);
+        GetWindowTextW(handle, buffer, 512);
+        string title = buffer.ToString();
+        if (title != null && title.Trim().Length > 0) {
+          uint pid = 0;
+          GetWindowThreadProcessId(handle, out pid);
+          found.Add(new string[] { handle.ToInt64().ToString(), title, pid.ToString() });
+        }
+        return true;
+      }, IntPtr.Zero);
+      return found;
+    }
+  }
+}
+'@
+}
+
+$VK = @{
+  MEDIA_PLAY_PAUSE = 0xB3; MEDIA_NEXT = 0xB0; MEDIA_PREV = 0xB1; MEDIA_STOP = 0xB2
+  VOLUME_MUTE = 0xAD; VOLUME_DOWN = 0xAE; VOLUME_UP = 0xAF
+  ENTER = 0x0D; TAB = 0x09; ESC = 0x1B; SPACE = 0x20; BACKSPACE = 0x08
+}
+
+function Invoke-MeganKey([byte]$VirtualKey) {
+  [Megan.Native]::keybd_event($VirtualKey, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 40
+  [Megan.Native]::keybd_event($VirtualKey, 0, 2, [UIntPtr]::Zero)
+}
+
+function Get-MeganWindows {
+  $results = New-Object System.Collections.ArrayList
+  foreach ($row in [Megan.Native]::ListWindows()) {
+    [void]$results.Add([ordered]@{ handle = [long]$row[0]; title = $row[1]; process_id = [int]$row[2] })
+  }
+  return $results
+}
+
+function Focus-MeganWindow([string]$TitlePattern) {
+  if ([string]::IsNullOrWhiteSpace($TitlePattern)) { return $false }
+  $match = Get-MeganWindows | Where-Object { $_.title -like "*$TitlePattern*" } | Select-Object -First 1
+  if (-not $match) { return $false }
+  $handle = [IntPtr]$match.handle
+  [void][Megan.Native]::ShowWindow($handle, 9)
+  [void][Megan.Native]::SetForegroundWindow($handle)
+  Start-Sleep -Milliseconds 250
+  return $true
+}
+
+function Send-MeganText([string]$Text, [switch]$Submit) {
+  Add-Type -AssemblyName System.Windows.Forms
+  if ($Text.Length -gt 0) { [System.Windows.Forms.SendKeys]::SendWait($Text) }
+  if ($Submit) { Invoke-MeganKey $VK.ENTER }
+}
+
+# === Action implementations =================================================
+function Get-MeganSearchRoot([string]$RelativePath) {
+  if ([string]::IsNullOrWhiteSpace($RelativePath)) { return (Resolve-MeganUserPath ".") }
+  return (Resolve-MeganUserPath $RelativePath)
+}
+
+function Invoke-MeganScreenshot($Cfg) {
+  Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+  $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $maxWidth = if ($Cfg.maximize_width) { [int]$Cfg.maximize_width } else { 1280 }
+  $scale = [Math]::Min(1.0, $maxWidth / [double][Math]::Max(1, $bounds.Width))
+  $width = [int][Math]::Round($bounds.Width * $scale)
+  $height = [int][Math]::Round($bounds.Height * $scale)
+  $bitmap = New-Object System.Drawing.Bitmap $width, $height
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  try {
+    $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+    $resized = New-Object System.Drawing.Bitmap $width, $height
+    $rg = [System.Drawing.Graphics]::FromImage($resized)
+    $rg.DrawImage($bitmap, 0, 0, $width, $height)
+    $rg.Dispose()
+    $stream = New-Object System.IO.MemoryStream
+    $encoder = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+    $params = New-Object System.Drawing.Imaging.EncoderParameters 1
+    $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]72)
+    $resized.Save($stream, $encoder, $params)
+    $bytes = $stream.ToArray()
+    $stream.Dispose()
+    $resized.Dispose()
+    $dataUrl = "data:image/jpeg;base64," + [Convert]::ToBase64String($bytes)
+    return [ordered]@{
+      status = "completed"
+      output = "Captured the primary screen at ${width}x${height}."
+      artifacts = @([ordered]@{ type = "image"; mime = "image/jpeg"; data_url = $dataUrl })
+      evidence = [ordered]@{ width = $width; height = $height; bytes = $bytes.Length }
+    }
+  } finally {
+    $graphics.Dispose(); $bitmap.Dispose()
+  }
+}
+
+function Invoke-MeganOrganizeFolder($Cfg) {
+  $target = Resolve-MeganUserPath ([string]$Cfg.relative_path)
+  if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw "The folder does not exist." }
+  $apply = [bool]$Cfg.apply
+  $categories = @{
+    Images = @(".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".heic", ".tiff")
+    Documents = @(".pdf", ".doc", ".docx", ".txt", ".md", ".rtf", ".odt", ".xls", ".xlsx", ".csv", ".ppt", ".pptx")
+    Audio = @(".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".wma")
+    Video = @(".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm")
+    Archives = @(".zip", ".rar", ".7z", ".tar", ".gz", ".iso")
+    Installers = @(".exe", ".msi", ".msix", ".appx")
+  }
+  $moves = New-Object System.Collections.ArrayList
+  $files = Get-ChildItem -LiteralPath $target -File -ErrorAction Stop
+  foreach ($file in $files) {
+    $extension = $file.Extension.ToLowerInvariant()
+    $category = $null
+    foreach ($name in $categories.Keys) {
+      if ($categories[$name] -contains $extension) { $category = $name; break }
+    }
+    if (-not $category) { continue }
+    [void]$moves.Add([ordered]@{ file = $file.Name; category = $category })
+  }
+  if (-not $apply) {
+    return [ordered]@{
+      status = "completed"
+      output = "Preview: " + $moves.Count + " file(s) in " + (Get-MeganRelativePath $target) + " would be sorted.`n" +
+        (($moves | ForEach-Object { "  " + $_.file + " -> " + $_.category }) -join "`n")
+      evidence = [ordered]@{ planned = $moves.Count; applied = $false }
+    }
+  }
+  $moved = 0
+  foreach ($move in $moves) {
+    $destinationDir = Join-Path $target $move.category
+    if (-not (Test-Path -LiteralPath $destinationDir)) { New-Item -ItemType Directory -Path $destinationDir -Force | Out-Null }
+    $source = Join-Path $target $move.file
+    $destination = Join-Path $destinationDir $move.file
+    if (Test-Path -LiteralPath $destination) {
+      $base = [IO.Path]::GetFileNameWithoutExtension($move.file)
+      $extension = [IO.Path]::GetExtension($move.file)
+      $destination = Join-Path $destinationDir ("{0}-{1}{2}" -f $base, (Get-Date -Format "HHmmss"), $extension)
+    }
+    Move-Item -LiteralPath $source -Destination $destination -ErrorAction Stop
+    $moved++
+  }
+  return [ordered]@{
+    status = "completed"
+    output = "Organized " + (Get-MeganRelativePath $target) + ": moved " + $moved + " file(s) into category folders. Nothing was deleted."
+    evidence = [ordered]@{ moved = $moved; applied = $true }
+  }
+}
+
+function Invoke-MeganSearchFiles($Cfg) {
+  $root = Get-MeganSearchRoot ([string]$Cfg.relative_path)
+  $pattern = [string]$Cfg.query
+  $limit = if ($Cfg.limit) { [int]$Cfg.limit } else { 40 }
+  $results = Get-ChildItem -LiteralPath $root -Recurse -File -Filter ("*" + $pattern + "*") -ErrorAction SilentlyContinue |
+    Select-Object -First $limit
+  if (-not $results) {
+    return [ordered]@{ status = "completed"; output = "No files matching '" + $pattern + "' were found."; evidence = [ordered]@{ matches = 0 } }
+  }
+  $lines = $results | ForEach-Object {
+    "  " + (Get-MeganRelativePath $_.FullName) + "  (" + [math]::Round($_.Length / 1KB, 1) + " KB)"
+  }
+  return [ordered]@{
+    status = "completed"
+    output = "Found " + @($results).Count + " match(es):`n" + ($lines -join "`n")
+    evidence = [ordered]@{ matches = @($results).Count; sample = @($results | Select-Object -First 10 | ForEach-Object { Get-MeganRelativePath $_.FullName }) }
+  }
+}
+
+function Invoke-MeganMediaControl($Cfg) {
+  $command = [string]$Cfg.command
+  switch ($command) {
+    "play_pause" { Invoke-MeganKey $VK.MEDIA_PLAY_PAUSE }
+    "play" { Invoke-MeganKey $VK.MEDIA_PLAY_PAUSE }
+    "pause" { Invoke-MeganKey $VK.MEDIA_PLAY_PAUSE }
+    "next" { Invoke-MeganKey $VK.MEDIA_NEXT }
+    "previous" { Invoke-MeganKey $VK.MEDIA_PREV }
+    "stop" { Invoke-MeganKey $VK.MEDIA_STOP }
+    "mute" { Invoke-MeganKey $VK.VOLUME_MUTE }
+    "volume_up" {
+      for ($i = 0; $i -lt 5; $i++) { Invoke-MeganKey $VK.VOLUME_UP }
+    }
+    "volume_down" {
+      for ($i = 0; $i -lt 5; $i++) { Invoke-MeganKey $VK.VOLUME_DOWN }
+    }
+    "set_volume" {
+      $level = if ($Cfg.level) { [int]$Cfg.level } else { 50 }
+      for ($i = 0; $i -lt 50; $i++) { Invoke-MeganKey $VK.VOLUME_DOWN }
+      $steps = [int][Math]::Round($level / 2)
+      for ($i = 0; $i -lt $steps; $i++) { Invoke-MeganKey $VK.VOLUME_UP }
+    }
+    default { throw "Unsupported media command." }
+  }
+  return [ordered]@{ status = "completed"; output = "Media command applied: " + $command; evidence = [ordered]@{ command = $command } }
+}
+
+function Invoke-MeganChangeSetting($Cfg) {
+  $setting = [string]$Cfg.setting
+  $value = [string]$Cfg.value
+  switch ($setting) {
+    "volume" {
+      $level = [Math]::Max(0, [Math]::Min(100, [int]$value))
+      for ($i = 0; $i -lt 50; $i++) { Invoke-MeganKey $VK.VOLUME_DOWN }
+      for ($i = 0; $i -lt [int][Math]::Round($level / 2); $i++) { Invoke-MeganKey $VK.VOLUME_UP }
+      return [ordered]@{ status = "completed"; output = "System volume set to approximately $level%." }
+    }
+    "mute" {
+      Invoke-MeganKey $VK.VOLUME_MUTE
+      return [ordered]@{ status = "completed"; output = "Toggled system mute ($value)." }
+    }
+    "brightness" {
+      $level = [Math]::Max(0, [Math]::Min(100, [int]$value))
+      try {
+        (Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop) |
+          Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 0; Brightness = [byte]$level } | Out-Null
+        return [ordered]@{ status = "completed"; output = "Display brightness set to $level%." }
+      } catch {
+        throw "This display does not expose software brightness control. Use the monitor's physical buttons."
+      }
+    }
+    "dark_mode" {
+      $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+      if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+      $numeric = if ($value -eq "off") { 0 } else { 1 }
+      Set-ItemProperty -Path $path -Name AppsUseLightTheme -Value (1 - $numeric) -Type DWord
+      Set-ItemProperty -Path $path -Name SystemUsesLightTheme -Value (1 - $numeric) -Type DWord
+      return [ordered]@{ status = "completed"; output = "Dark mode set to $value for apps and Windows." }
+    }
+    "taskbar_autohide" {
+      $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3"
+      $settings = (Get-ItemProperty -Path $path -Name Settings -ErrorAction Stop).Settings
+      $settings[8] = if ($value -eq "on") { $settings[8] -bor 0x01 } else { $settings[8] -band 0xFE }
+      Set-ItemProperty -Path $path -Name Settings -Value $settings
+      return [ordered]@{ status = "completed"; output = "Taskbar auto-hide set to $value. Sign out and back in to apply fully." }
+    }
+    default { throw "That Windows setting is not in Megan's permitted list." }
+  }
+}
+
+function Invoke-MeganInstallApplication($Cfg) {
+  $packageId = [string]$Cfg.package_id
+  $winget = Get-Command winget -ErrorAction SilentlyContinue
+  if (-not $winget) { throw "winget is not available on this PC, so Megan cannot install software automatically." }
+  $source = if ($Cfg.source) { [string]$Cfg.source } else { "winget" }
+  $arguments = @("install", "--id", $packageId, "--exact", "--accept-package-agreements", "--accept-source-agreements", "--source", $source)
+  if ($Cfg.silent -ne $false) { $arguments += "--silent" }
+  $output = & $winget.Source @arguments 2>&1 | Out-String
+  $code = $LASTEXITCODE
+  if ($code -ne 0) {
+    # Fall back to a name search when the exact id does not resolve.
+    $search = & $winget.Source search $packageId --accept-source-agreements 2>&1 | Out-String
+    throw ("Installer exited with code {0}. Search result: {1}" -f $code, ($search.Substring(0, [Math]::Min(600, $search.Length))))
+  }
+  return [ordered]@{
+    status = "completed"
+    output = "Installed $packageId with winget.`n" + $output.Substring(0, [Math]::Min(4000, $output.Length))
+    evidence = [ordered]@{ package_id = $packageId; exit_code = $code }
+  }
+}
+
+function Invoke-MeganPowershell($Cfg) {
+  $script = [string]$Cfg.script
+  if ([string]::IsNullOrWhiteSpace($script)) { throw "A PowerShell script is required." }
+  if ($script.Length -gt 12000) { throw "PowerShell scripts are limited to 12000 characters." }
+  $blocked = @(
+    '(?i)-Verb\s+RunAs',
+    '(?i)Start-Process\s+.*-Verb\s+RunAs',
+    '(?i)(?:^|[;|&\n])\s*(?:format|diskpart|bcdedit|vssadmin)\b',
+    '(?i)Set-MpPreference',
+    '(?i)Add-MpPreference',
+    '(?i)DisableRealtimeMonitoring',
+    '(?i)Set-ExecutionPolicy\s+Unrestricted',
+    '(?i)Remove-Item\s+.*-Recurse\s+.*(?:C:\\Windows|Program Files)',
+    '(?i)Invoke-WebRequest\s+.*\|\s*Invoke-Expression',
+    '(?i)\bIEX\b',
+    '(?i)Invoke-Expression'
+  )
+  foreach ($pattern in $blocked) {
+    if ($script -match $pattern) {
+      throw "Administrator elevation, security-control changes and destructive disk operations are blocked by the Megan agent."
+    }
+  }
+  $timeout = if ($Cfg.timeout_seconds) { [Math]::Max(5, [Math]::Min(600, [int]$Cfg.timeout_seconds)) } else { 120 }
+  $engine = [PowerShell]::Create()
+  try {
+    $null = $engine.AddScript($script)
+    $async = $engine.BeginInvoke()
+    if (-not $async.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($timeout))) {
+      $engine.Stop()
+      throw "PowerShell task exceeded the ${timeout}-second execution limit."
+    }
+    $output = @($engine.EndInvoke($async) | ForEach-Object { [string]$_ })
+    $errors = @($engine.Streams.Error | ForEach-Object { [string]$_ })
+    $combined = @($output + $errors) -join "`n"
+    if ([string]::IsNullOrWhiteSpace($combined)) { $combined = "PowerShell task completed with no output." }
+    return [ordered]@{
+      status = "completed"
+      output = $combined.Substring(0, [Math]::Min($combined.Length, 28000))
+      evidence = [ordered]@{ exit = "completed"; lines = $output.Count; errors = $errors.Count }
+    }
+  } finally {
+    $engine.Dispose()
+  }
+}
+
+# === Action dispatcher ======================================================
+function Invoke-MeganAction([string]$Action, $Cfg) {
+  if ($null -eq $Cfg) { $Cfg = @{} }
+  switch ($Action) {
     "get_system_info" {
       $os = Get-CimInstance Win32_OperatingSystem
-      return [ordered]@{ computer = $env:COMPUTERNAME; os = $os.Caption; version = $os.Version; user = $env:USERNAME; uptime = ((Get-Date) - $os.LastBootUpTime).ToString() } | ConvertTo-Json -Depth 4
+      return [ordered]@{
+        status = "completed"
+        output = ("{0} · {1} {2} · user {3} · uptime {4}" -f $env:COMPUTERNAME, $os.Caption, $os.Version, $env:USERNAME, ((Get-Date) - $os.LastBootUpTime).ToString("d' days 'hh' hours 'mm' minutes'"))
+        evidence = [ordered]@{ computer = $env:COMPUTERNAME; os = $os.Caption; version = $os.Version; user = $env:USERNAME }
+      }
     }
     "get_disk_usage" {
-      return Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Select-Object DeviceID,Size,FreeSpace,@{n="UsedPercent";e={[math]::Round((1-($_.FreeSpace/$_.Size))*100,1)}} | ConvertTo-Json -Depth 4
+      $lines = Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" |
+        ForEach-Object { "{0} {1:N1} GB free of {2:N1} GB ({3}% used)" -f $_.DeviceID, ($_.FreeSpace / 1GB), ($_.Size / 1GB), [math]::Round((1 - ($_.FreeSpace / $_.Size)) * 100, 0) }
+      return [ordered]@{ status = "completed"; output = ($lines -join "`n") }
     }
     "get_processes" {
-      return Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 Name,Id,CPU,WorkingSet64 | ConvertTo-Json -Depth 4
+      $limit = if ($Cfg.limit) { [int]$Cfg.limit } else { 25 }
+      $rows = Get-Process | Sort-Object CPU -Descending | Select-Object -First $limit
+      $lines = $rows | ForEach-Object { "{0} (PID {1}) · {2:N0} MB · {3:N1}s CPU" -f $_.ProcessName, $_.Id, ($_.WorkingSet64 / 1MB), [math]::Round($_.CPU, 1) }
+      return [ordered]@{ status = "completed"; output = ($lines -join "`n") }
+    }
+    "get_device_health" {
+      $caps = Get-MeganCapabilities
+      $battery = try { (Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1) } catch { $null }
+      $network = try { (Get-NetAdapter | Where-Object Status -eq "Up" | Select-Object -First 1).Name } catch { $null }
+      $lines = @(
+        "Agent version: $AgentVersion",
+        "Session: interactive (id $($caps.capabilities.session_id))",
+        "Permissions: " + ($caps.permission_scopes -join ", "),
+        "Network adapter: " + ($(if ($network) { $network } else { "none detected" })),
+        "Battery: " + ($(if ($battery) { "$($battery.EstimatedChargeRemaining)%" } else { "AC powered" })),
+        "winget available: $($caps.capabilities.winget)"
+      )
+      return [ordered]@{ status = "completed"; output = ($lines -join "`n"); evidence = [ordered]@{ capabilities = $caps.capabilities } }
     }
     "list_user_files" {
-      $relative = if ($args.relative_path) { [string]$args.relative_path } else { "." }
+      $relative = if ($Cfg.relative_path) { [string]$Cfg.relative_path } else { "." }
       $target = Resolve-MeganUserPath $relative
       if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw "The requested folder does not exist." }
-      return Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop | Select-Object Name,Length,Mode,LastWriteTime | ConvertTo-Json -Depth 4
+      $items = Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop | Select-Object -First 200
+      $lines = $items | ForEach-Object {
+        $kind = if ($_.PSIsContainer) { "DIR " } else { "{0,8:N1} KB " -f ($_.Length / 1KB) }
+        $kind + $_.Name
+      }
+      return [ordered]@{ status = "completed"; output = ($lines -join "`n"); evidence = [ordered]@{ path = (Get-MeganRelativePath $target); count = @($items).Count } }
     }
+    "search_files" { return Invoke-MeganSearchFiles $Cfg }
     "read_text_file" {
-      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      $target = Resolve-MeganUserPath ([string]$Cfg.relative_path)
       Assert-MeganTextFileIsSafe $target
       if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "The requested file does not exist." }
       $item = Get-Item -LiteralPath $target
       if ($item.Length -gt 262144) { throw "Megan can read text files up to 256 KB per task." }
-       $text = [IO.File]::ReadAllText($target)
-      return $text.Substring(0, [Math]::Min($text.Length, 20000))
+      $text = [IO.File]::ReadAllText($target)
+      return [ordered]@{
+        status = "completed"
+        output = $text.Substring(0, [Math]::Min($text.Length, 20000))
+        evidence = [ordered]@{ path = (Get-MeganRelativePath $target); bytes = $item.Length }
+      }
     }
     "write_text_file" {
-      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      $target = Resolve-MeganUserPath ([string]$Cfg.relative_path)
       Assert-MeganTextFileIsSafe $target
-      $content = [string]$args.content
+      $content = [string]$Cfg.content
       if ($content.Length -gt 65536) { throw "Text content is limited to 64 KB per task." }
       $parent = [IO.Path]::GetDirectoryName($target)
-      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
-      if ((Test-Path -LiteralPath $target) -and -not [bool]$args.overwrite) { throw "The destination already exists. Set overwrite=true only when you intend to replace it." }
-      [IO.File]::WriteAllText($target, $content, [Text.Encoding]::UTF8)
-      return "Saved " + ((Get-MeganRelativePath $target))
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+      }
+      if ((Test-Path -LiteralPath $target) -and -not [bool]$Cfg.overwrite -and -not [bool]$Cfg.append) {
+        throw "The destination already exists. Set overwrite=true only when you intend to replace it."
+      }
+      $encoding = New-Object System.Text.UTF8Encoding($false)
+      if ([bool]$Cfg.append -and (Test-Path -LiteralPath $target)) {
+        [IO.File]::AppendAllText($target, $content, $encoding)
+      } else {
+        [IO.File]::WriteAllText($target, $content, $encoding)
+      }
+      return [ordered]@{
+        status = "completed"
+        output = "Saved " + (Get-MeganRelativePath $target) + " (" + $content.Length + " characters)"
+        evidence = [ordered]@{ path = (Get-MeganRelativePath $target); characters = $content.Length }
+      }
     }
     "create_folder" {
-      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      $target = Resolve-MeganUserPath ([string]$Cfg.relative_path)
       if (Test-Path -LiteralPath $target) { throw "The folder or file already exists." }
       New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
-      return "Created folder " + ((Get-MeganRelativePath $target))
+      return [ordered]@{ status = "completed"; output = "Created folder " + (Get-MeganRelativePath $target) }
     }
     "copy_user_file" {
-      $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
-      $destination = Resolve-MeganUserPath ([string]$args.destination_relative_path)
+      $source = Resolve-MeganUserPath ([string]$Cfg.source_relative_path)
+      $destination = Resolve-MeganUserPath ([string]$Cfg.destination_relative_path)
       if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "The source file does not exist." }
-      if (Test-Path -LiteralPath $destination) {
-        if (-not [bool]$args.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
-      }
+      if ((Test-Path -LiteralPath $destination) -and -not [bool]$Cfg.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
       $parent = [IO.Path]::GetDirectoryName($destination)
-      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
-      Copy-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
-      return "Copied file to " + ((Get-MeganRelativePath $destination))
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+      Copy-Item -LiteralPath $source -Destination $destination -Force:$([bool]$Cfg.overwrite) -ErrorAction Stop
+      return [ordered]@{ status = "completed"; output = "Copied file to " + (Get-MeganRelativePath $destination) }
     }
     "move_user_file" {
-      $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
-      $destination = Resolve-MeganUserPath ([string]$args.destination_relative_path)
+      $source = Resolve-MeganUserPath ([string]$Cfg.source_relative_path)
+      $destination = Resolve-MeganUserPath ([string]$Cfg.destination_relative_path)
       if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "The source file does not exist." }
-      if (Test-Path -LiteralPath $destination) {
-        if (-not [bool]$args.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
-      }
+      if ((Test-Path -LiteralPath $destination) -and -not [bool]$Cfg.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
       $parent = [IO.Path]::GetDirectoryName($destination)
-      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
-      Move-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
-      return "Moved file to " + ((Get-MeganRelativePath $destination))
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+      Move-Item -LiteralPath $source -Destination $destination -Force:$([bool]$Cfg.overwrite) -ErrorAction Stop
+      return [ordered]@{ status = "completed"; output = "Moved file to " + (Get-MeganRelativePath $destination) }
+    }
+    "organize_folder" { return Invoke-MeganOrganizeFolder $Cfg }
+    "delete_file" {
+      $target = Resolve-MeganUserPath ([string]$Cfg.relative_path)
+      if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "The requested file does not exist." }
+      Add-Type -AssemblyName Microsoft.VisualBasic
+      [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
+        $target,
+        [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+        [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
+      return [ordered]@{ status = "completed"; output = "Moved to the Recycle Bin: " + (Get-MeganRelativePath $target) }
+    }
+    "launch_app" {
+      $application = [string]$Cfg.application
+      if ($application -notmatch '^[A-Za-z0-9 ._+-]+$') { throw "The application name contains unsupported characters." }
+      $argumentsText = [string]$Cfg.arguments_text
+      if ($argumentsText) {
+        Start-Process -FilePath $application -ArgumentList $argumentsText -ErrorAction Stop
+      } else {
+        Start-Process -FilePath $application -ErrorAction Stop
+      }
+      Start-Sleep -Milliseconds 800
+      return [ordered]@{ status = "completed"; output = "Launched $application" }
+    }
+    "close_app" {
+      $processName = ([string]$Cfg.process_name) -replace '\.exe$', ''
+      $processes = Get-Process -Name $processName -ErrorAction SilentlyContinue
+      if (-not $processes) { throw "No running process named $processName was found." }
+      $processes | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+      Start-Sleep -Milliseconds 600
+      $remaining = Get-Process -Name $processName -ErrorAction SilentlyContinue
+      return [ordered]@{ status = "completed"; output = "Requested a graceful close of $processName. Remaining windows: " + @($remaining).Count }
+    }
+    "list_windows" {
+      $windows = Get-MeganWindows | Select-Object -First 60
+      $lines = $windows | ForEach-Object { $_.title + "  [pid " + $_.process_id + "]" }
+      return [ordered]@{ status = "completed"; output = ($lines -join "`n"); evidence = [ordered]@{ count = @($windows).Count } }
+    }
+    "focus_window" {
+      if (-not (Focus-MeganWindow ([string]$Cfg.title))) { throw "No visible window matched that title." }
+      return [ordered]@{ status = "completed"; output = "Focused the window matching '" + $Cfg.title + "'." }
     }
     "open_url" {
       $uri = $null
-      if (-not [Uri]::TryCreate([string]$args.url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne "https" -or $uri.UserInfo) {
+      if (-not [Uri]::TryCreate([string]$Cfg.url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne "https" -or $uri.UserInfo) {
         throw "Only public HTTPS URLs can be opened."
       }
       Start-Process -FilePath $uri.AbsoluteUri -ErrorAction Stop
-      return "Opened HTTPS page in the default browser."
+      return [ordered]@{ status = "completed"; output = "Opened the HTTPS page in the default browser." }
     }
-    "run_powershell" {
-      $script = [string]$args.script
-      if ([string]::IsNullOrWhiteSpace($script) -or $script.Length -gt 12000) { throw "PowerShell script must contain 1 to 12000 characters." }
-      if ($script -match '(?i)-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs|(?:^|[;|&])\s*(?:format|diskpart)\b') { throw "Administrator elevation and destructive disk operations are blocked." }
-      $engine = [PowerShell]::Create()
-      try {
-        $null = $engine.AddScript($script)
-        $async = $engine.BeginInvoke()
-        if (-not $async.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds(120))) {
-          $engine.Stop()
-          throw "PowerShell task exceeded the 120-second execution limit."
-        }
-        $output = @($engine.EndInvoke($async) | ForEach-Object { [string]$_ })
-        $errors = @($engine.Streams.Error | ForEach-Object { [string]$_ })
-        $combined = @($output + $errors) -join "`n"
-        if ([string]::IsNullOrWhiteSpace($combined)) { $combined = "PowerShell task completed with no output." }
-        return $combined.Substring(0, [Math]::Min($combined.Length, 28000))
-      } finally {
-        $engine.Dispose()
+    "browser_search" {
+      $query = [System.Uri]::EscapeDataString([string]$Cfg.query)
+      $browser = [string]$Cfg.browser
+      $url = "https://www.google.com/search?q=" + $query
+      if ($browser -eq "edge" -or $browser -eq "chrome") {
+        try { Start-Process -FilePath $url -ErrorAction Stop }
+        catch { Start-Process -FilePath $url -ErrorAction Stop }
+      } else {
+        Start-Process -FilePath $url -ErrorAction Stop
       }
+      Start-Sleep -Milliseconds 1200
+      return [ordered]@{ status = "completed"; output = "Opened a search for '" + $Cfg.query + "' in the browser." }
     }
-    "open_app" {
-      $applications = @{
-        notepad = "notepad.exe"
-        calculator = "calc.exe"
-        file_explorer = "explorer.exe"
-        edge = "msedge.exe"
-        chrome = "chrome.exe"
-        vscode = "code.exe"
+    "browser_automate" {
+      if ($Cfg.title) {
+        if (-not (Focus-MeganWindow ([string]$Cfg.title))) { throw "The requested browser window was not found." }
       }
-      $app = [string]$args.application
-      if (-not $applications.ContainsKey($app)) { throw "Choose an approved application: notepad, calculator, file_explorer, edge, chrome, or vscode." }
-      Start-Process -FilePath $applications[$app] -ErrorAction Stop
-      return "Opened approved application: " + $app
+      if ($Cfg.wait_ms) { Start-Sleep -Milliseconds ([Math]::Max(0, [Math]::Min(30000, [int]$Cfg.wait_ms))) }
+      Send-MeganText ([string]$Cfg.keys)
+      return [ordered]@{ status = "completed"; output = "Sent keystrokes to the focused window." }
     }
+    "keyboard_input" {
+      if ($Cfg.title) {
+        if (-not (Focus-MeganWindow ([string]$Cfg.title))) { throw "The requested window was not found." }
+      }
+      Add-Type -AssemblyName System.Windows.Forms
+      Start-Sleep -Milliseconds 250
+      [System.Windows.Forms.SendKeys]::SendWait([string]$Cfg.text)
+      if ($Cfg.submit) { Invoke-MeganKey $VK.ENTER }
+      return [ordered]@{ status = "completed"; output = "Typed into the active window (" + (if ($Cfg.submit) { "submitted" } else { "not submitted" }) + ")." }
+    }
+    "mouse_click" {
+      if ($Cfg.title) {
+        if (-not (Focus-MeganWindow ([string]$Cfg.title))) { throw "The requested window was not found." }
+        return [ordered]@{ status = "completed"; output = "Focused the requested window. No coordinates were supplied, so nothing was clicked." }
+      }
+      $x = if ($Cfg.x) { [int]$Cfg.x } else { 0 }
+      $y = if ($Cfg.y) { [int]$Cfg.y } else { 0 }
+      [void][Megan.Native]::SetCursorPos($x, $y)
+      Start-Sleep -Milliseconds 120
+      $flags = switch ([string]$Cfg.button) { "right" { 0x0008, 0x0010 } "middle" { 0x0020, 0x0040 } default { 0x0002, 0x0004 } }
+      [Megan.Native]::mouse_event($flags[0], 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 60
+      [Megan.Native]::mouse_event($flags[1], 0, 0, 0, [UIntPtr]::Zero)
+      return [ordered]@{ status = "completed"; output = "Clicked at ($x, $y)." }
+    }
+    "media_control" { return Invoke-MeganMediaControl $Cfg }
+    "screenshot" { return Invoke-MeganScreenshot $Cfg }
+    "clipboard_read" {
+      Add-Type -AssemblyName System.Windows.Forms
+      $limit = if ($Cfg.max_characters) { [Math]::Max(1, [Math]::Min(4000, [int]$Cfg.max_characters)) } else { 2000 }
+      if (-not [System.Windows.Forms.Clipboard]::ContainsText()) { throw "The clipboard does not contain text." }
+      $text = [System.Windows.Forms.Clipboard]::GetText()
+      return [ordered]@{ status = "completed"; output = $text.Substring(0, [Math]::Min($text.Length, $limit)) }
+    }
+    "clipboard_write" {
+      Add-Type -AssemblyName System.Windows.Forms
+      [System.Windows.Forms.Clipboard]::SetText([string]$Cfg.text)
+      return [ordered]@{ status = "completed"; output = "Copied " + ([string]$Cfg.text).Length + " characters to the clipboard." }
+    }
+    "run_powershell" { return Invoke-MeganPowershell $Cfg }
+    "install_application" { return Invoke-MeganInstallApplication $Cfg }
+    "change_setting" { return Invoke-MeganChangeSetting $Cfg }
     default { throw "Action is not allow-listed on this device." }
   }
 }
 
-Write-Host "Megan device agent connected. Press Ctrl+C to stop."
+function Invoke-MeganPlan($Job) {
+  $steps = @()
+  if ($Job.plan -and @($Job.plan).Count -gt 0) {
+    $steps = @($Job.plan)
+  } elseif ($Job.arguments -and $Job.arguments.steps) {
+    $steps = @($Job.arguments.steps)
+  } else {
+    $steps = @([ordered]@{ action = $Job.action; arguments = $Job.arguments })
+  }
+  if ($steps.Count -eq 0) { $steps = @([ordered]@{ action = $Job.action; arguments = $Job.arguments }) }
+
+  $reports = New-Object System.Collections.ArrayList
+  $index = 0
+  $failure = $null
+  $lastArtifacts = @()
+  foreach ($step in $steps) {
+    $action = [string]$step.action
+    $actionArgs = if ($step.arguments) { $step.arguments } else { @{} }
+    try {
+      Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
+        step_index = $index; action = $action; status = "running"
+      } | Out-Null
+    } catch { Write-MeganLog "Progress reporting failed for step $index : $($_.Exception.Message)" "DEBUG" }
+
+    try {
+      $result = Invoke-MeganAction $action $actionArgs
+      $outputText = if ($result.output) { [string]$result.output } else { "" }
+      if ($result.artifacts) { $lastArtifacts = @($result.artifacts) }
+      [void]$reports.Add([ordered]@{ action = $action; status = "completed"; output = $outputText })
+      $evidence = @{ step_index = $index }
+      if ($result.evidence) { $evidence = $result.evidence }
+      try {
+        Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
+          step_index = $index; action = $action; status = "completed";
+          result = $outputText.Substring(0, [Math]::Min(8000, $outputText.Length)); evidence = $evidence
+        } | Out-Null
+      } catch { Write-MeganLog "Completion report failed for step $index" "DEBUG" }
+    } catch {
+      $message = $_.Exception.Message
+      $failure = $message
+      [void]$reports.Add([ordered]@{ action = $action; status = "failed"; error = $message })
+      try {
+        Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
+          step_index = $index; action = $action; status = "failed"; error = $message
+        } | Out-Null
+      } catch { }
+      break
+    }
+    $index++
+  }
+
+  $summary = ($reports | ForEach-Object {
+    $marker = if ($_.status -eq "completed") { "OK " } else { "ERR " }
+    $marker + $_.action + ": " + ($(if ($_.output) { $_.output } else { $_.error })).Split("`n")[0]
+  }) -join "`n"
+
+  $finalStatus = "completed"
+  if ($failure) { $finalStatus = "failed" }
+  $payload = @{
+    status = $finalStatus
+    result = $summary.Substring(0, [Math]::Min(28000, $summary.Length))
+    step_index = [Math]::Max(0, $index)
+  }
+  if ($failure) { $payload.error = $failure }
+  if ($lastArtifacts.Count -gt 0) { $payload.artifacts = $lastArtifacts }
+  return $payload
+}
+
+# === Main loop ==============================================================
+Write-MeganLog "Megan desktop agent $AgentVersion starting (poll ${PollSeconds}s)."
+Write-Host "Megan device agent $AgentVersion connected to $BaseUrl."
+Write-Host "This agent only performs Megan-approved actions. Press Ctrl+C to stop."
+
 while ($true) {
   try {
-    Invoke-MeganApi "/api/agent/heartbeat" "POST" @{} | Out-Null
+    $caps = Get-MeganCapabilities
+    Invoke-MeganApi "/api/agent/heartbeat" "POST" @{
+      agent_version = $AgentVersion
+      permission_scopes = $caps.permission_scopes
+      capabilities = $caps.capabilities
+      device_name = $DeviceName
+      os_version = $caps.os_version
+    } | Out-Null
+    $script:ConsecutiveFailures = 0
+
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
+      if ($null -eq $job) { continue }
+      Write-MeganLog "Dispatching job $($job.id) action $($job.action)"
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell")) { throw "Action is not allow-listed on this device." }
-        $result = Invoke-AllowListedAction $job
-        Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
+        $payload = Invoke-MeganPlan $job
+        Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" $payload | Out-Null
+        Write-MeganLog "Job $($job.id) finished: $($payload.status)"
       } catch {
-        Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "failed"; error = $_.Exception.Message } | Out-Null
+        Write-MeganLog "Job $($job.id) crashed: $($_.Exception.Message)" "ERROR"
+        try {
+          Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{
+            status = "failed"; error = $_.Exception.Message
+          } | Out-Null
+        } catch { }
       }
     }
   } catch {
+    $script:ConsecutiveFailures++
+    $delay = [Math]::Min(60, [Math]::Pow(2, [Math]::Min(5, $script:ConsecutiveFailures))) * 2
+    Write-MeganLog ("Connection issue ($($script:ConsecutiveFailures)): " + $_.Exception.Message) "WARN"
     Write-Warning ("Megan connection issue: " + $_.Exception.Message)
+    Start-Sleep -Seconds $delay
+    continue
   }
-  Start-Sleep -Seconds 8
+  Start-Sleep -Seconds ([Math]::Max(2, $PollSeconds))
 }
