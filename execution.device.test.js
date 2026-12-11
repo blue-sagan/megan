@@ -23,7 +23,7 @@ test("ordinary read-only device diagnostics run automatically in autonomous mode
   assert.equal(result.status, "queued");
 });
 
-test("routine desktop actions such as launching an app and screenshotting need no approval", () => {
+test("routine desktop actions such as launching apps and searching need no approval", () => {
   for (const [action, args] of [
     ["launch_app", { application: "chrome.exe" }],
     ["media_control", { command: "play" }],
