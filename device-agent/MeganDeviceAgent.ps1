@@ -313,7 +313,7 @@ function Invoke-AllowListedAction($Job) {
       $deadline = (Get-Date).AddSeconds([int]$args.seconds)
       while ((Get-Date) -lt $deadline) {
         Assert-MeganJobNotCancelled ([string]$Job.id)
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 1000
       }
       Assert-MeganJobNotCancelled ([string]$Job.id)
       return ("Waited " + [string]$args.seconds + " second(s).")
@@ -403,7 +403,7 @@ function Invoke-AllowListedAction($Job) {
         $async = $engine.BeginInvoke()
         $deadline = (Get-Date).AddSeconds(120)
         while (-not $async.IsCompleted -and (Get-Date) -lt $deadline) {
-          if ($async.AsyncWaitHandle.WaitOne(1000)) { break }
+          if ($async.AsyncWaitHandle.WaitOne(2000)) { break }
           Assert-MeganJobNotCancelled ([string]$Job.id)
         }
         if (-not $async.IsCompleted) {
@@ -640,6 +640,7 @@ while ($true) {
     foreach ($job in @($response.data)) {
       try {
         if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
+        Assert-MeganJobNotCancelled ([string]$job.id)
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
       } catch {
