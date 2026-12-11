@@ -93,6 +93,24 @@ function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) 
   return Invoke-RestMethod -Uri ($BaseUrl.TrimEnd("/") + $Path) -Method $Method -Headers $headers
 }
 
+function Get-MeganJobStatus([string]$JobId) {
+  if ([string]::IsNullOrWhiteSpace($JobId)) { return "unknown" }
+  try {
+    $status = Invoke-MeganApi ("/api/agent/jobs/" + [uri]::EscapeDataString($JobId) + "/status")
+    return [string]$status.status
+  } catch {
+    # Cancellation polling is best-effort if the device briefly loses its network.
+    return "unknown"
+  }
+}
+
+function Assert-MeganJobNotCancelled([string]$JobId) {
+  if ([string]::IsNullOrWhiteSpace($JobId)) { return }
+  if ((Get-MeganJobStatus $JobId) -eq "cancelled") {
+    throw "Cancelled by the user from Megan Execution Center."
+  }
+}
+
 function Resolve-MeganUserPath([string]$RelativePath) {
   if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
       $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath -match '[<>:"|?*]' -or $RelativePath.IndexOf([char]0) -ge 0) {
@@ -272,8 +290,9 @@ function Invoke-AllowListedAction($Job) {
       $steps = @($args.steps)
       $stepResults = @()
       for ($index = 0; $index -lt $steps.Count; $index++) {
+        Assert-MeganJobNotCancelled ([string]$Job.id)
         $step = $steps[$index]
-        $stepJob = [pscustomobject]@{ action = [string]$step.action; arguments = $step.arguments }
+        $stepJob = [pscustomobject]@{ id = [string]$Job.id; action = [string]$step.action; arguments = $step.arguments }
         try {
           $stepResult = Invoke-AllowListedAction $stepJob
         } catch {
@@ -291,7 +310,12 @@ function Invoke-AllowListedAction($Job) {
       return ("Desktop sequence completed " + $steps.Count + " step(s)." + [Environment]::NewLine + ($stepResults -join [Environment]::NewLine))
     }
     "wait" {
-      Start-Sleep -Seconds ([int]$args.seconds)
+      $deadline = (Get-Date).AddSeconds([int]$args.seconds)
+      while ((Get-Date) -lt $deadline) {
+        Assert-MeganJobNotCancelled ([string]$Job.id)
+        Start-Sleep -Milliseconds 500
+      }
+      Assert-MeganJobNotCancelled ([string]$Job.id)
       return ("Waited " + [string]$args.seconds + " second(s).")
     }
     "get_system_info" {
@@ -372,14 +396,21 @@ function Invoke-AllowListedAction($Job) {
       $script = [string]$args.script
       if ([string]::IsNullOrWhiteSpace($script) -or $script.Length -gt 12000) { throw "PowerShell script must contain 1 to 12000 characters." }
       if ($script -match '(?i)-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs|(?:^|[;|&])\s*(?:format|diskpart)\b') { throw "Administrator elevation and destructive disk operations are blocked." }
+      Assert-MeganJobNotCancelled ([string]$Job.id)
       $engine = [PowerShell]::Create()
       try {
         $null = $engine.AddScript($script)
         $async = $engine.BeginInvoke()
-        if (-not $async.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds(120))) {
+        $deadline = (Get-Date).AddSeconds(120)
+        while (-not $async.IsCompleted -and (Get-Date) -lt $deadline) {
+          if ($async.AsyncWaitHandle.WaitOne(1000)) { break }
+          Assert-MeganJobNotCancelled ([string]$Job.id)
+        }
+        if (-not $async.IsCompleted) {
           $engine.Stop()
           throw "PowerShell task exceeded the 120-second execution limit."
         }
+        Assert-MeganJobNotCancelled ([string]$Job.id)
         $output = @($engine.EndInvoke($async) | ForEach-Object { [string]$_ })
         $errors = @($engine.Streams.Error | ForEach-Object { [string]$_ })
         $combined = @($output + $errors) -join "`n"
