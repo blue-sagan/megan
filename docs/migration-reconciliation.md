@@ -168,3 +168,34 @@ The active `supabase/migrations` directory now has 31 SQL files and no duplicate
 3. The two prefix collisions are now resolved by the documented archival mapping above. Keep archived candidates outside the CLI migration scan; do not restore them under duplicate active prefixes or infer new order.
 4. Extend/keep regression checks for the 66-row inventory, exact hashes, missing/duplicate versions, wrong desktop rename, and production replay prevention. The directory remains incomplete and is not a safe fresh-database baseline.
 5. Any future production migration or deployment requires separate authorization. This reconciliation included no production write.
+
+## Disposable exact-source baseline replay (2026-12-11)
+
+A reproducible generator now builds a temporary, correctly ordered 66-file migration
+directory from the exact live-source paths in
+`docs/migration-source-recovery-manifest.json`:
+
+`node scripts/prepare-exact-migration-baseline.mjs --output-dir <disposable-directory>`
+
+The generator verifies each source's MD5, PostgreSQL character count, and byte count
+before writing it. It refuses to overwrite the repository's active
+`supabase/migrations` directory and refuses a non-empty output directory.
+
+GitHub Actions workflow **Supabase exact migration baseline** successfully:
+1. generated all 66 files in a temporary directory;
+2. initialized an isolated local Supabase project;
+3. ran `supabase start` and `supabase db reset --local`;
+4. ran `supabase migration list --local`, which showed all 66 local versions matched
+   the local database history; and
+5. stopped and removed the disposable local stack.
+
+This verifies that the 66 exact applied SQL sources can be replayed in order against
+a clean local Supabase stack. The workflow used no linked production credentials and
+made no production database changes.
+
+**Important distinction:** this is a verified generated baseline, not a promotion of
+the current repository's active migration directory. The active directory remains a
+partial candidate set and is still not safe for `supabase db push`. Promotion of the
+66-file baseline, with every prior candidate preserved separately, remains a distinct
+reviewed repository change.
+
