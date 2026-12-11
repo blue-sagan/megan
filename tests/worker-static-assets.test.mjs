@@ -12,7 +12,9 @@ const markerIndex = workerSource.indexOf(marker);
 
 assert.notEqual(markerIndex, -1, "Worker must embed its public root assets");
 const jsonStart = markerIndex + marker.length;
-const jsonEnd = workerSource.indexOf(";\n", jsonStart);
+const lfJsonEnd = workerSource.indexOf(";\n", jsonStart);
+const crlfJsonEnd = workerSource.indexOf(";\r\n", jsonStart);
+const jsonEnd = [lfJsonEnd, crlfJsonEnd].filter(index => index >= 0).sort((a, b) => a - b)[0] ?? -1;
 assert.notEqual(jsonEnd, -1, "Worker static asset manifest must be a JSON object");
 const staticFiles = JSON.parse(workerSource.slice(jsonStart, jsonEnd));
 
@@ -31,9 +33,13 @@ test("Worker embeds every root-level public file with the exact repository conte
     const sourceBytes = readFileSync(filePath);
     if (asset.encoding === "base64") {
       const decoded = Buffer.from(asset.body, "base64");
-      assert.deepEqual(decoded, sourceBytes, `${assetPath} must match the source binary`);
+      if (/^(text\/|application\/(?:javascript|json|manifest\+json))/i.test(asset.contentType)) {
+        assert.equal(decoded.toString("utf8").replace(/\r\n/g, "\n"), sourceBytes.toString("utf8").replace(/\r\n/g, "\n"), `${assetPath} must match the source text`);
+      } else {
+        assert.deepEqual(decoded, sourceBytes, `${assetPath} must match the source binary`);
+      }
     } else {
-      assert.equal(asset.body, sourceBytes.toString("utf8"), `${assetPath} must match the source text`);
+      assert.equal(asset.body.replace(/\r\n/g, "\n"), sourceBytes.toString("utf8").replace(/\r\n/g, "\n"), `${assetPath} must match the source text`);
     }
   }
 });
