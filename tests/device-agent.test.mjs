@@ -52,3 +52,19 @@ test("Windows agent implements reviewed file and desktop actions without arbitra
   assert.match(agent, /approved application/i);
   assert.doesNotMatch(agent, /Invoke-Expression|\biex\b|powershell\s+-command/i);
 });
+
+
+test("Windows agent discovers installed apps and visible windows", () => {
+  assert.match(agent, /Get-StartApps/i);
+  assert.match(agent, /"discover_applications"/i);
+  assert.match(agent, /"list_windows"/i);
+});
+
+test("Windows agent launches catalogue apps and types only into a verified target window", () => {
+  assert.match(agent, /"type_text_in_window"/i);
+  assert.match(agent, /SetForegroundWindow/i);
+  assert.match(agent, /GetForegroundWindow/i);
+  assert.match(agent, /SendKeys]::SendWait/i);
+  assert.match(agent, /expected_title/i);
+  assert.match(agent, /process_id/i);
+});
