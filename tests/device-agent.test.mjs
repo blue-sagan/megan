@@ -162,3 +162,28 @@ test("Windows network diagnostics return bounded interface configuration without
   assert.doesNotMatch(agent, /PhysicalAddress\s*=/i);
   assert.doesNotMatch(agent, /WiFiPassword|WirelessKey/i);
 });
+
+
+test("Windows audio diagnostics enumerate devices without claiming capture or audibility", () => {
+  assert.match(agent, /"get_audio_status"/i);
+  assert.match(agent, /Get-PnpDevice -Class AudioEndpoint/i);
+  assert.match(agent, /Audiosrv,AudioEndpointBuilder/i);
+  assert.match(agent, /does not prove that a microphone can capture audio or a speaker is audible/i);
+});
+
+test("Windows media controls use bounded standard media and volume virtual keys", () => {
+  assert.match(agent, /"media_control"/i);
+  assert.match(agent, /play_pause = \[byte\]0xB3/i);
+  assert.match(agent, /next = \[byte\]0xB0/i);
+  assert.match(agent, /previous = \[byte\]0xB1/i);
+  assert.match(agent, /volume_up = \[byte\]0xAF/i);
+  assert.match(agent, /volume_down = \[byte\]0xAE/i);
+  assert.match(agent, /mute = \[byte\]0xAD/i);
+  assert.match(agent, /keybd_event/);
+});
+
+test("speaker testing reports an issued tone request instead of claiming the user heard it", () => {
+  assert.match(agent, /"test_speaker"/i);
+  assert.match(agent, /MessageBeep/i);
+  assert.match(agent, /Confirm that you can hear it/i);
+});
