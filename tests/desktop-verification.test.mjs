@@ -278,3 +278,19 @@ test("screenshot verification cannot be satisfied by unpersisted bytes or a clie
   assert.equal(receipt.verified, false);
   assert.match(receipt.unverified.join(" "), /no stored screenshot artifact/i);
 });
+
+
+test("one persisted screenshot cannot verify a plan containing multiple screenshot captures", () => {
+  const receipt = buildVerificationReceipt({
+    stepResults: [
+      { action: "screenshot", status: "completed" },
+      { action: "screenshot", status: "completed" }
+    ],
+    artifacts: [{
+      stored: true, artifact_type: "screenshot", mime_type: "image/jpeg",
+      byte_size: 40000, width: 1280, height: 720
+    }]
+  });
+  assert.equal(receipt.verified, false);
+  assert.match(receipt.unverified.join(" "), /one screenshot per task/i);
+});
