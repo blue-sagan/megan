@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { parseWindowsTaskPlan } from "../megan-command-center/src/data/taskModes.js";
 
 const source = await readFile(new URL("../megan-command-center/src/components/ExecutionCenter.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
@@ -33,4 +34,19 @@ test("Windows PC chat dispatches supported action plans through the approval-awa
   assert.match(appSource, /approval_required:\s*false/);
   assert.match(appSource, /mode:\s*'autonomous'/);
   assert.match(appSource, /\/api\/executions/);
+});
+
+
+test("Windows PC task parser accepts only supported native actions and reviewed PowerShell plans", () => {
+  assert.deepEqual(parseWindowsTaskPlan('\\x60\\x60\\x60json\\n{"action":"open_app","arguments":{"application":"Spotify"}}\\n\\x60\\x60\\x60'), {
+    action: "open_app",
+    arguments: { application: "Spotify" }
+  });
+  assert.deepEqual(parseWindowsTaskPlan('\\x60\\x60\\x60powershell\\nStart-Process notepad.exe\\n\\x60\\x60\\x60'), {
+    action: "run_powershell",
+    arguments: { script: "Start-Process notepad.exe" }
+  });
+  assert.equal(parseWindowsTaskPlan('\\x60\\x60\\x60json\\n{"action":"run_shell","arguments":{"command":"whoami"}}\\n\\x60\\x60\\x60'), null);
+  assert.equal(parseWindowsTaskPlan('\\x60\\x60\\x60json\\nnot valid json\\n\\x60\\x60\\x60'), null);
+  assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
