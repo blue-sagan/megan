@@ -190,7 +190,7 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
     throw new Error("The existing screenshot object path failed its ownership check.");
   }
 
-  const url = env.SUPABASE_URL.replace(/\\/+$/, "") +
+  const url = env.SUPABASE_URL.replace(/\/+$/, "") +
     "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
     objectPath.split("/").map(encodeURIComponent).join("/");
   const uploaded = await fetch(url, {
