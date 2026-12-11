@@ -57,7 +57,7 @@ After the baseline is independently validated and the deployment is authorized:
 1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
 2. Deploy the Worker with the cron trigger enabled (every minute), only through the authorized Cloudflare deployment process.
 3. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-4. **Windows agent installation remains paused pending Microsoft Defender clearance.** Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current hardened release has been independently verified and cleared. Once cleared, install from `device-agent/MeganDeviceAgent.ps1` in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
+4. **Installation is paused while Microsoft Defender review is pending.** Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current hardened release has been independently verified and cleared. Once cleared, run `./device-agent/MeganDeviceAgent.ps1 -Install` from the repository root in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
 5. To remove automatic startup after installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. Revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
