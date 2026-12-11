@@ -1,3 +1,4 @@
+import { buildChatMessageRows } from "./src/chat/persistence.js";
 import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } from "./agent-instructions.js";
 import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { createAgentRunSseResponse } from "./src/agent/runApi.js";
@@ -1615,10 +1616,13 @@ async function saveConversation(env, auth, conversationId, userContent, assistan
   if (!id) throw new ApiError(502, "Megan could not save this conversation.");
   const savedMessages = await dbRequest(env, auth, "megan_messages", {
     method: "POST",
-    body: [
-      { user_id: auth.user.id, conversation_id: id, role: "user", content: userContent },
-      { user_id: auth.user.id, conversation_id: id, role: "assistant", content: assistantContent, model }
-    ],
+    body: buildChatMessageRows({
+      userId: auth.user.id,
+      conversationId: id,
+      userContent,
+      assistantContent,
+      model
+    }),
     prefer: "return=representation"
   });
   if (fileIds.length) {
