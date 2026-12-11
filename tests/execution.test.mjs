@@ -106,7 +106,7 @@ const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const DURABLE_SESSION_ID = "trs_durable_test_session";
 const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
 
-function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true, claimOwnerOverride = null } = {}) {
+function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true, claimOwnerOverride = null, failClaim = false } = {}) {
   const state = { calls: [], executePayload: null, persisted: null, executed: 0, claimPayload: null };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -124,6 +124,7 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAcc
         return new Response(JSON.stringify({ promoted: 0 }), { status: 200 });
       }
       if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions_with_lease")) {
+        if (failClaim) return new Response(JSON.stringify({ message: "lease RPC unavailable" }), { status: 503 });
         state.claimPayload = JSON.parse(init.body);
         return new Response(JSON.stringify([{
           id: DURABLE_JOB_ID,
@@ -222,6 +223,20 @@ test("a cloud worker cannot persist a result after its lease has been reassigned
   assert.equal(result.completed, 0);
   assert.equal(result.failed, 0);
   assert.equal(result.lease_lost, 1);
+  assert.equal(state.persisted, null);
+});
+
+test("cloud scheduler surfaces lease-claim failures instead of silently skipping queued work", async (t) => {
+  const state = mockDurableComposioFetch(t, { failClaim: true });
+  await assert.rejects(
+    runExecutionScheduler({
+      SUPABASE_URL: "https://project.supabase.co",
+      MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+      COMPOSIO_API_KEY: "composio-project-test"
+    }),
+    /Execution storage rejected the operation \(503\)/
+  );
+  assert.equal(state.executed, 0);
   assert.equal(state.persisted, null);
 });
 
