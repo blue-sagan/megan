@@ -6,6 +6,8 @@ import { parseWindowsTaskPlan } from "../megan-command-center/src/data/taskModes
 const source = await readFile(new URL("../megan-command-center/src/components/ExecutionCenter.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
 const taskModesSource = await readFile(new URL("../megan-command-center/src/data/taskModes.js", import.meta.url), "utf8");
+const readmeSource = await readFile(new URL("../README.md", import.meta.url), "utf8");
+const executionDocsSource = await readFile(new URL("../docs/execution-engine.md", import.meta.url), "utf8");
 
 test("cloud task creation delegates to Megan's automatic agent tool discovery", () => {
   assert.match(source, /onRunMission/);
@@ -70,4 +72,16 @@ test("Execution Center describes screenshot approval and offers no remote PowerS
   assert.match(source, /approval[^<]{0,100}screenshot|screenshot[^<]{0,100}approval/i);
   assert.doesNotMatch(source, /value="run_powershell"|j\.action==='run_powershell'/);
   assert.doesNotMatch(appSource, /run_powershell|reviewable PowerShell task/i);
+});
+
+
+test("desktop documentation matches the sensitive screenshot and no-remote-shell policy", () => {
+  assert.match(readmeSource, /Capture a screenshot[^\n]*One explicit approval/i);
+  assert.match(readmeSource, /Arbitrary model-supplied PowerShell scripts are not accepted/i);
+  assert.match(readmeSource, /Installation is temporarily paused/i);
+  assert.doesNotMatch(readmeSource, /\| Routine \|[^\n]*screenshots/i);
+  assert.doesNotMatch(executionDocsSource, /run_powershell/i);
+  assert.doesNotMatch(executionDocsSource, /Routine[^\n]*screenshots/i);
+  assert.match(executionDocsSource, /screenshot capture/i);
+  assert.match(executionDocsSource, /Installation is paused while Microsoft Defender review is pending/i);
 });
