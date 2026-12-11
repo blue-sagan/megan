@@ -32,6 +32,21 @@ test("promotion requires explicit confirmation and leaves the source repository 
   }
 });
 
+test("promotion refuses to run without a successful disposable Supabase replay", () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), "megan-baseline-replay-guard-"));
+  try {
+    cpSync(join(repoRoot, "supabase"), join(tempRoot, "supabase"), { recursive: true });
+    cpSync(join(repoRoot, "docs"), join(tempRoot, "docs"), { recursive: true });
+    cpSync(join(repoRoot, "scripts"), join(tempRoot, "scripts"), { recursive: true });
+    assert.throws(
+      () => promoteExactMigrationBaseline({ repoRoot: tempRoot, confirm: true }),
+      /successful disposable Supabase replay is required/i
+    );
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test("promotion archives every old candidate and installs the 66 exact replay-verified migrations", () => {
   const tempRoot = mkdtempSync(join(tmpdir(), "megan-baseline-promotion-"));
   try {
@@ -46,7 +61,7 @@ test("promotion archives every old candidate and installs the 66 exact replay-ve
     const originalManifest = JSON.parse(readFileSync(join(tempRoot, "docs/migration-source-recovery-manifest.json"), "utf8"));
     const originalCandidatePaths = new Map(originalManifest.records.map((row) => [row.version, row.repository_candidate?.path]));
 
-    const summary = promoteExactMigrationBaseline({ repoRoot: tempRoot, confirm: true });
+    const summary = promoteExactMigrationBaseline({ repoRoot: tempRoot, confirm: true, replayVerified: true });
     const manifest = JSON.parse(readFileSync(join(tempRoot, "docs/migration-source-recovery-manifest.json"), "utf8"));
     const inventory = JSON.parse(readFileSync(join(tempRoot, "docs/live-migration-inventory.json"), "utf8"));
     const activeFiles = readdirSync(activeDir).filter((name) => name.endsWith(".sql")).sort();
