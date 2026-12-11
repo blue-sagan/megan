@@ -101,8 +101,8 @@ function Resolve-MeganUserPath([string]$RelativePath) {
 }
 
 function Get-MeganRelativePath([string]$Path) {
-  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\\', '/')
-  return $Path.Substring($root.Length).TrimStart('\\', '/')
+  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd([char[]]@(92,47))
+  return $Path.Substring($root.Length).TrimStart([char[]]@(92,47))
 }
 
 function Assert-MeganTextFileIsSafe([string]$Path) {
