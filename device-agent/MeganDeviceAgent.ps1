@@ -55,6 +55,23 @@ if ($Install) {
   $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
   $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   $powerShellExe = (Get-Process -Id $PID).Path
+
+  # A running task uses MultipleInstances=IgnoreNew. Stop the previous companion
+  # before replacing its task definition, otherwise Start-ScheduledTask may leave
+  # the old script process in control and silently ignore the updated launch.
+  $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($existingTask -and [string]$existingTask.State -eq "Running") {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+    $stopDeadline = (Get-Date).AddSeconds(10)
+    do {
+      Start-Sleep -Milliseconds 200
+      $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    } while ($existingTask -and [string]$existingTask.State -eq "Running" -and (Get-Date) -lt $stopDeadline)
+    if ($existingTask -and [string]$existingTask.State -eq "Running") {
+      throw "The previous Megan device agent did not stop within 10 seconds. The replacement was not started."
+    }
+  }
+
   $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
   $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
   $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
