@@ -72,3 +72,42 @@ test("typing into a visible window requires a title and approval, with an option
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, text: "Hello" } }), /window title/i);
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, expected_title: "Spotify", text: "" } }), /text/i);
 });
+
+
+test("desktop capture and clipboard inspection require approval because they expose private screen content", () => {
+  for (const action of ["capture_screen", "get_clipboard"]) {
+    const result = task({ action, arguments: {} });
+    assert.equal(result.approval_required, true, action);
+    assert.equal(result.status, "awaiting_approval", action);
+  }
+});
+
+test("mouse, keyboard, window and clipboard changes are allow-listed and approval-gated", () => {
+  const cases = [
+    ["click_screen", { expected_title: "Spotify", x: 120, y: 240, button: "left", clicks: 1 }],
+    ["press_key", { expected_title: "Spotify", key: "L", modifiers: ["CTRL"] }],
+    ["scroll_screen", { expected_title: "Spotify", x: 120, y: 240, direction: "down", ticks: 3 }],
+    ["set_window_state", { expected_title: "Spotify", state: "minimize" }],
+    ["close_window", { expected_title: "Spotify" }],
+    ["set_clipboard", { text: "copied note" }]
+  ];
+  for (const [action, argumentsValue] of cases) {
+    const result = task({ action, arguments: argumentsValue });
+    assert.equal(result.approval_required, true, action);
+    assert.equal(result.status, "awaiting_approval", action);
+  }
+});
+
+test("mouse and keyboard actions reject unsafe coordinates and unrecognized keys", () => {
+  assert.throws(() => task({ action: "click_screen", arguments: { expected_title: "Spotify", x: 999999, y: 20 } }), /screen coordinate/i);
+  assert.throws(() => task({ action: "click_screen", arguments: { expected_title: "Spotify", x: 20, y: 20, button: "launch" } }), /mouse button/i);
+  assert.throws(() => task({ action: "press_key", arguments: { expected_title: "Spotify", key: "POWERSHELL", modifiers: [] } }), /keyboard key/i);
+  assert.throws(() => task({ action: "press_key", arguments: { expected_title: "Spotify", key: "L", modifiers: ["WIN"] } }), /modifier/i);
+  assert.throws(() => task({ action: "scroll_screen", arguments: { expected_title: "Spotify", direction: "sideways", ticks: 3 } }), /scroll direction/i);
+  assert.throws(() => task({ action: "set_window_state", arguments: { expected_title: "Spotify", state: "kill" } }), /window state/i);
+});
+
+test("clipboard writes are size-limited and require non-empty content", () => {
+  assert.throws(() => task({ action: "set_clipboard", arguments: { text: "" } }), /clipboard text/i);
+  assert.throws(() => task({ action: "set_clipboard", arguments: { text: "x".repeat(8001) } }), /clipboard text/i);
+});
