@@ -72,7 +72,7 @@ if ($Install) {
     }
   }
 
-  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
+  $taskArguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
   $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
   $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
   $taskPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
@@ -517,18 +517,16 @@ function Invoke-AllowListedAction($Job) {
       return ("Verified that the requested " + $targetProcess.ProcessName + " window is no longer visible. The process may remain in the background.")
     }
     "get_clipboard" {
-      Add-Type -AssemblyName System.Windows.Forms
-      if (-not [System.Windows.Forms.Clipboard]::ContainsText()) { return "The Windows clipboard does not currently contain text." }
-      $clipboardText = [System.Windows.Forms.Clipboard]::GetText()
+      $clipboardText = Get-Clipboard -Raw -ErrorAction Stop
+      if ($null -eq $clipboardText) { return "The Windows clipboard does not currently contain text." }
       if ($clipboardText.Length -gt 6000) { return $clipboardText.Substring(0, 6000) + [Environment]::NewLine + "[Clipboard text truncated at 6000 characters.]" }
       return $clipboardText
     }
     "set_clipboard" {
-      Add-Type -AssemblyName System.Windows.Forms
       $clipboardText = [string]$args.text
       if ([string]::IsNullOrWhiteSpace($clipboardText) -or $clipboardText.Length -gt 6000) { throw "Clipboard text must contain 1 to 6000 characters." }
-      [System.Windows.Forms.Clipboard]::SetText($clipboardText)
-      $verified = [System.Windows.Forms.Clipboard]::GetText()
+      Set-Clipboard -Value $clipboardText -ErrorAction Stop
+      $verified = Get-Clipboard -Raw -ErrorAction Stop
       if ($verified -cne $clipboardText) { throw "Windows did not verify the clipboard contents after writing." }
       return ("Verified " + $clipboardText.Length + " character(s) on the Windows text clipboard.")
     }
