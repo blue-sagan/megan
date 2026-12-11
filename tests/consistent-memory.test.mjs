@@ -59,3 +59,45 @@ test("once durable memories exist, new capture focuses on the current conversati
   });
   assert.deepEqual(seeded, currentMessages);
 });
+
+
+test("memory retrieval ranks a relevant project fact above unrelated high-importance memories", async () => {
+  const { rankChatMemories } = await import("../worker.js");
+  const now = Date.parse("2026-12-11T10:00:00Z");
+  const memories = [
+    { id: "unrelated", content: "The user prefers concise answers in general discussions.", category: "preference", importance: 5, updated_at: "2026-12-10T10:00:00Z" },
+    { id: "project", content: "The user is building MCRM WhatsApp automation for customer conversations.", category: "project", importance: 2, updated_at: "2026-11-01T10:00:00Z" },
+    { id: "old", content: "The user once planned a birthday trip.", category: "general", importance: 5, updated_at: "2026-10-01T10:00:00Z" }
+  ];
+  const ranked = rankChatMemories(memories, "Continue MCRM WhatsApp automation", 3, now);
+  assert.equal(ranked[0].id, "project");
+  assert.equal(ranked.length, 3);
+});
+
+test("memory retrieval uses importance and recency when a request has no useful topic terms", async () => {
+  const { rankChatMemories } = await import("../worker.js");
+  const now = Date.parse("2026-12-11T10:00:00Z");
+  const memories = [
+    { id: "old", content: "A stable business preference.", category: "preference", importance: 5, updated_at: "2025-01-01T10:00:00Z" },
+    { id: "recent", content: "A current project note.", category: "project", importance: 3, updated_at: "2026-12-10T10:00:00Z" },
+    { id: "important", content: "An important ongoing goal.", category: "goal", importance: 5, updated_at: "2026-12-01T10:00:00Z" }
+  ];
+  const ranked = rankChatMemories(memories, "help me", 3, now);
+  assert.equal(ranked[0].id, "important");
+  assert.equal(ranked[1].id, "recent");
+});
+
+test("memory retrieval caps results and does not modify source memory rows", async () => {
+  const { rankChatMemories } = await import("../worker.js");
+  const memories = Array.from({ length: 40 }, (_, index) => ({
+    id: "memory-" + index,
+    content: "MCRM project note " + index,
+    category: "project",
+    importance: 3,
+    updated_at: "2026-12-10T10:00:00Z"
+  }));
+  const before = JSON.stringify(memories);
+  const ranked = rankChatMemories(memories, "MCRM project", 100, Date.parse("2026-12-11T10:00:00Z"));
+  assert.equal(ranked.length, 24);
+  assert.equal(JSON.stringify(memories), before);
+});
