@@ -93,7 +93,9 @@ function mockSupabase(t, { devices = [], planJson = null } = {}) {
           (!url.searchParams.get("job_id") || url.searchParams.get("job_id") === "eq." + item.job_id) &&
           (!url.searchParams.get("user_id") || url.searchParams.get("user_id") === "eq." + item.user_id)
         );
-        return new Response(JSON.stringify(rows), { status: 200 });
+        const selected = (url.searchParams.get("select") || "").split(",").filter(Boolean);
+        const projected = selected.length ? rows.map((item) => Object.fromEntries(selected.map((key) => [key, item[key]]))) : rows;
+        return new Response(JSON.stringify(projected), { status: 200 });
       }
       if (path === "megan_execution_artifacts" && method === "POST") {
         const existing = state.artifacts.find((item) => item.job_id === body.job_id && item.artifact_type === body.artifact_type);
