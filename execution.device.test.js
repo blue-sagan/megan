@@ -103,11 +103,38 @@ test("mouse and keyboard actions reject unsafe coordinates and unrecognized keys
   assert.throws(() => task({ action: "click_screen", arguments: { expected_title: "Spotify", x: 20, y: 20, button: "launch" } }), /mouse button/i);
   assert.throws(() => task({ action: "press_key", arguments: { expected_title: "Spotify", key: "POWERSHELL", modifiers: [] } }), /keyboard key/i);
   assert.throws(() => task({ action: "press_key", arguments: { expected_title: "Spotify", key: "L", modifiers: ["WIN"] } }), /modifier/i);
-  assert.throws(() => task({ action: "scroll_screen", arguments: { expected_title: "Spotify", direction: "sideways", ticks: 3 } }), /scroll direction/i);
+  assert.throws(() => task({ action: "scroll_screen", arguments: { expected_title: "Spotify", x: 10, y: 10, direction: "sideways", ticks: 3 } }), /scroll direction/i);
   assert.throws(() => task({ action: "set_window_state", arguments: { expected_title: "Spotify", state: "kill" } }), /window state/i);
 });
 
 test("clipboard writes are size-limited and require non-empty content", () => {
   assert.throws(() => task({ action: "set_clipboard", arguments: { text: "" } }), /clipboard text/i);
   assert.throws(() => task({ action: "set_clipboard", arguments: { text: "x".repeat(8001) } }), /clipboard text/i);
+});
+
+
+test("desktop sequences validate each native step and always require approval", () => {
+  const result = task({
+    action: "desktop_sequence",
+    arguments: {
+      steps: [
+        { action: "open_app", arguments: { application: "Spotify" } },
+        { action: "wait", arguments: { seconds: 2 } },
+        { action: "press_key", arguments: { expected_title: "Spotify", key: "SPACE", modifiers: [] } }
+      ]
+    }
+  });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+  assert.throws(() => task({ action: "desktop_sequence", arguments: { steps: [] } }), /between 1 and 12/i);
+  assert.throws(() => task({ action: "desktop_sequence", arguments: { steps: Array.from({length:13},()=>({action:"wait",arguments:{seconds:1}})) } }), /between 1 and 12/i);
+  assert.throws(() => task({ action: "desktop_sequence", arguments: { steps: [{ action: "run_powershell", arguments: { script: "Get-Process" } }] } }), /PowerShell must be submitted as a separate/i);
+  assert.throws(() => task({ action: "desktop_sequence", arguments: { steps: [{ action: "capture_screen", arguments: {} }, { action: "wait", arguments: { seconds: 1 } }] } }), /final sequence step/i);
+});
+
+test("desktop waits are bounded", () => {
+  const result = task({ action: "wait", arguments: { seconds: 3 } });
+  assert.equal(result.status, "queued");
+  assert.equal(result.approval_required, false);
+  assert.throws(() => task({ action: "wait", arguments: { seconds: 30 } }), /1 to 15 seconds/i);
 });
