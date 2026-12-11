@@ -16,7 +16,6 @@
 
 import {
   DEVICE_ACTIONS,
-  PERMISSION_SCOPES,
   resolveActionRisk,
   RISK_SENSITIVE
 } from "./catalog.js";
