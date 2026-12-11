@@ -96,6 +96,11 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
   if (target === "device" && action === "set_window_state" && !["minimize", "maximize", "restore"].includes(taskArguments.state)) {
     throw new Error("Window state must be minimize, maximize, or restore.");
   }
+  if (target === "device" && action === "media_control") {
+    if (!["play_pause", "next", "previous", "volume_up", "volume_down", "mute"].includes(taskArguments.command)) {
+      throw new Error("Media command must be play_pause, next, previous, volume_up, volume_down, or mute.");
+    }
+  }
   if (target === "device" && action === "set_clipboard") {
     const text = String(taskArguments.text || "");
     if (!text.trim() || text.length > 6000) throw new Error("Clipboard text must contain 1 to 6000 characters.");
