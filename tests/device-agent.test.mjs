@@ -90,3 +90,30 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
   assert.ok(stopIndex >= 0 && stopIndex < registerIndex);
   assert.ok(registerIndex >= 0 && startIndex > registerIndex);
 });
+
+
+test("Windows agent captures a bounded JPEG screenshot for private vision review", () => {
+  assert.match(agent, /"capture_screen"/i);
+  assert.match(agent, /CopyFromScreen/i);
+  assert.match(agent, /MEGAN_SCREENSHOT_DATA_URL:/i);
+  assert.match(agent, /18000/);
+});
+
+test("Windows agent targets one verified visible window before mouse, keyboard or window changes", () => {
+  for (const action of ["click_screen", "press_key", "scroll_screen", "set_window_state", "close_window"]) {
+    assert.match(agent, new RegExp('"' + action + '"'));
+  }
+  assert.match(agent, /MeganDesktopNative/);
+  assert.match(agent, /SetCursorPos/i);
+  assert.match(agent, /GetForegroundWindow/i);
+  assert.match(agent, /PostMessage/i);
+  assert.match(agent, /ShowWindowAsync/i);
+});
+
+test("Windows clipboard operations stay text-only and bounded", () => {
+  assert.match(agent, /"get_clipboard"/i);
+  assert.match(agent, /"set_clipboard"/i);
+  assert.match(agent, /Get-Clipboard/i);
+  assert.match(agent, /Set-Clipboard/i);
+  assert.match(agent, /clipboard.*6000|6000.*clipboard/i);
+});
