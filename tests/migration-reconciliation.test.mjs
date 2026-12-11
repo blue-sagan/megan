@@ -52,6 +52,106 @@ function duplicateTimestampVersions(names) {
   return [...counts].filter(([, count]) => count > 1).map(([version]) => version).sort();
 }
 
+function sqlTokens(sql) {
+  const tokens = [];
+  let index = 0;
+  while (index < sql.length) {
+    const char = sql[index];
+    const next = sql[index + 1];
+
+    if (/\s/.test(char)) {
+      index++;
+      continue;
+    }
+    if (char === "-" && next === "-") {
+      index += 2;
+      while (index < sql.length && sql[index] !== "\n") index++;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      index += 2;
+      let depth = 1;
+      while (index < sql.length && depth > 0) {
+        if (sql[index] === "/" && sql[index + 1] === "*") {
+          depth++;
+          index += 2;
+        } else if (sql[index] === "*" && sql[index + 1] === "/") {
+          depth--;
+          index += 2;
+        } else {
+          index++;
+        }
+      }
+      continue;
+    }
+
+    if (char === "$") {
+      const delimiter = sql.slice(index).match(/^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/)?.[0];
+      if (delimiter) {
+        const close = sql.indexOf(delimiter, index + delimiter.length);
+        const bodyEnd = close < 0 ? sql.length : close;
+        tokens.push("dollar-open:" + delimiter);
+        tokens.push(...sqlTokens(sql.slice(index + delimiter.length, bodyEnd)));
+        tokens.push("dollar-close:" + delimiter);
+        index = close < 0 ? sql.length : close + delimiter.length;
+        continue;
+      }
+    }
+
+    if (char === "'" || char === '"') {
+      const quote = char;
+      let end = index + 1;
+      while (end < sql.length) {
+        if (sql[end] === quote) {
+          if (sql[end + 1] === quote) {
+            end += 2;
+            continue;
+          }
+          end++;
+          break;
+        }
+        if (sql[end] === "\\" && quote === "'" && end + 1 < sql.length) {
+          end += 2;
+          continue;
+        }
+        end++;
+      }
+      tokens.push((quote === "'" ? "string:" : "identifier:") + sql.slice(index, end));
+      index = end;
+      continue;
+    }
+
+    if (/[A-Za-z_]/.test(char)) {
+      let end = index + 1;
+      while (end < sql.length && /[A-Za-z0-9_$]/.test(sql[end])) end++;
+      tokens.push(sql.slice(index, end).toLowerCase());
+      index = end;
+      continue;
+    }
+
+    if (/[0-9]/.test(char) || (char === "." && /[0-9]/.test(next || ""))) {
+      const number = sql.slice(index).match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/)?.[0];
+      if (number) {
+        tokens.push(number.toLowerCase());
+        index += number.length;
+        continue;
+      }
+    }
+
+    const operators = ["->>", "#>>", "!~~*", "~~*", "!~~", "::", "->", "#>", "<=", ">=", "<>", "!=", "||", "&&", "@>", "<@", "=>", ":=", "!~*", "!~", "~*"];
+    const operator = operators.find((candidate) => sql.startsWith(candidate, index));
+    if (operator) {
+      tokens.push(operator);
+      index += operator.length;
+      continue;
+    }
+
+    tokens.push(char);
+    index++;
+  }
+  return tokens;
+}
+
 function validateInventory(snapshot, expectedCount = 66) {
   const errors = [];
   if (!snapshot.inventory_complete) errors.push("incomplete_inventory");
@@ -229,8 +329,7 @@ test("all 30 platform-skill seed statements stay separate and have exact archive
   assert.equal(rowFor("20261209235945").content_match, "exact");
 });
 
-test("recently recovered candidate mismatches are classified by quote-preserving SQL token review", () => {
-  const reviewed = new Map(recoveryManifest.records.map((row) => [row.version, row.verification?.candidate_review]));
+test("recently recovered candidates are checked with quote-preserving SQL tokenization", () => {
   const tokenIdentical = [
     "20261209172825", "20261209230639", "20261210004417",
     "20261210194627", "20261210194723", "20261210203408", "20261211061316",
@@ -238,16 +337,27 @@ test("recently recovered candidate mismatches are classified by quote-preserving
   const materiallyDifferent = ["20261209170134", "20261209172620"];
 
   for (const version of tokenIdentical) {
-    assert.equal(reviewed.get(version), "token-identical", version);
-    const row = recoveryManifest.records.find((entry) => entry.version === version);
-    assert.match(row.verification.candidate_diff, /identical token sequences/i);
-    assert.match(row.verification.candidate_diff, /not a PostgreSQL parse or execution/i);
+    const row = rowFor(version);
+    assert.ok(row.repository_file && row.source_archive_file, version);
+    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_file), "utf8"));
+    const applied = sqlTokens(readFileSync(join(repoRoot, row.source_archive_file), "utf8"));
+    assert.deepEqual(candidate, applied, version);
+
+    const manifestRow = recoveryManifest.records.find((entry) => entry.version === version);
+    assert.equal(manifestRow.verification.candidate_review, "token-identical");
+    assert.match(manifestRow.verification.candidate_diff, /identical token sequences/i);
   }
+
   for (const version of materiallyDifferent) {
-    assert.equal(reviewed.get(version), "material-token-difference", version);
-    const row = recoveryManifest.records.find((entry) => entry.version === version);
-    assert.match(row.verification.candidate_diff, /substantive token differences/i);
-    assert.match(row.verification.candidate_diff, /not equivalent to the applied SQL/i);
+    const row = rowFor(version);
+    assert.ok(row.repository_file && row.source_archive_file, version);
+    const candidate = sqlTokens(readFileSync(join(repoRoot, row.repository_file), "utf8"));
+    const applied = sqlTokens(readFileSync(join(repoRoot, row.source_archive_file), "utf8"));
+    assert.notDeepEqual(candidate, applied, version);
+
+    const manifestRow = recoveryManifest.records.find((entry) => entry.version === version);
+    assert.equal(manifestRow.verification.candidate_review, "material-token-difference");
+    assert.match(manifestRow.verification.candidate_diff, /substantive token differences/i);
   }
 });
 
