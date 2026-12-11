@@ -98,6 +98,15 @@ test("Cloudflare Workers AI Test Key verifies the API token without calling the 
     if (url.pathname === `/client/v4/accounts/${ACCOUNT_ID}/ai/models/search`) {
       return new Response(JSON.stringify(cloudflareModelResponse), { status: 200 });
     }
+    if (url.pathname === `/client/v4/accounts/${ACCOUNT_ID}/ai/v1/chat/completions` && init.method === "POST") {
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, MODEL_ID);
+      assert.equal(body.messages[0].content, "Reply with OK.");
+      assert.equal(init.headers.authorization, "Bearer cloudflare-token");
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: "assistant", content: "OK" } }]
+      }), { status: 200 });
+    }
     if (url.pathname === "/rest/v1/megan_model_credentials" && init.method === "PATCH") {
       return new Response(null, { status: 204 });
     }
@@ -120,4 +129,12 @@ test("Cloudflare Workers AI Test Key verifies the API token without calling the 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Megan exposes Cloudflare Workers AI as a first-class provider with an Account ID field", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const component = await readFile(new URL("../megan-command-center/src/components/RightRail.tsx", import.meta.url), "utf8");
+  assert.match(component, /cloudflare:\{name:'Cloudflare Workers AI',protocol:'openai'/);
+  assert.match(component, /Cloudflare Account ID/);
+  assert.match(component, /\/client\/v4\/accounts\/\s*'\+accountId\+'\/ai\/v1/);
 });
