@@ -35,7 +35,7 @@ test("Composio diagnostics redact credentials echoed in provider messages", () =
   });
   const result = formatComposioError(400, body, "POST", "/tool_router/session/trs_session1234/execute");
 
-  assert.match(result, /Authorization: \\[redacted\\]/i);
+  assert.match(result, /Authorization: \[redacted\]/i);
   assert.match(result, /api_key=\[redacted\]/i);
   assert.doesNotMatch(result, /secret-token-value|sk-private-key-value|trs_session1234/);
 });
