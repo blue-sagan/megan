@@ -66,7 +66,7 @@ test("agent keeps destructive and privileged operations guarded", () => {
   assert.match(agent, /SendToRecycleBin/);
   assert.doesNotMatch(agent, /Remove-Item\s+-Recurse\s+-Force/);
   assert.match(agent, /Never requests elevation/i);
-  assert.match(agent, /-Verb\\s\+RunAs/i);
+  assert.doesNotMatch(agent, /-Verb\s+RunAs/i);
 });
 
 test("agent reports progress, heartbeats capabilities and survives reconnect", () => {
