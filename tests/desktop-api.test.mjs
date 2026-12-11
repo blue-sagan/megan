@@ -184,7 +184,7 @@ test("universal routing explains itself for a real device inventory", async (t) 
   assert.match(data.capabilityBrief, /WINDOWS DESKTOP EXECUTION: available/);
 });
 
-test("a routine desktop task is planned and queued without any approval", async (t) => {
+test("a screenshot task is gated behind explicit approval before capture", async (t) => {
   const state = mockSupabase(t, {
     devices: [{ id: DEVICE_ID, name: "Studio PC", platform: "windows", status: "active", last_seen_at: new Date().toISOString() }]
   });
@@ -194,15 +194,20 @@ test("a routine desktop task is planned and queued without any approval", async 
   }), ENV);
   const data = await response.json();
   assert.equal(response.status, 201);
-  assert.equal(data.task.status, "queued");
-  assert.equal(data.task.approval_required, false);
+  assert.equal(data.task.status, "awaiting_approval");
+  assert.equal(data.task.approval_required, true);
   assert.equal(data.task.action, "screenshot");
-  assert.equal(data.task.plan[0].action, "screenshot");
+  assert.equal(data.task.plan[0].risk, "sensitive");
   assert.equal(data.task.device_id, DEVICE_ID);
-  // The task gets its own conversation so it can be revisited.
   assert.equal(state.conversations.length, 1);
-});
 
+  const approved = await worker.fetch(request("/api/executions/" + data.task.id + "/approve", {
+    method: "POST", body: {}
+  }), ENV);
+  const approvedData = await approved.json();
+  assert.equal(approvedData.task.status, "queued");
+  assert.equal(approvedData.task.approval_required, false);
+});
 test("a sensitive desktop task pauses for exactly one approval before running", async (t) => {
   const state = mockSupabase(t, {
     devices: [{ id: DEVICE_ID, name: "Studio PC", platform: "windows", status: "active", last_seen_at: new Date().toISOString() }]

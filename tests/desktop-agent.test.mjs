@@ -65,10 +65,10 @@ test("the catalogue covers every desktop capability named in the product brief",
 });
 
 test("routine actions are auto-runnable while sensitive actions are flagged", () => {
-  for (const action of ["launch_app", "media_control", "screenshot", "open_url", "get_system_info", "search_files"]) {
+  for (const action of ["launch_app", "media_control", "open_url", "get_system_info", "search_files"]) {
     assert.equal(resolveActionRisk(action, {}), "routine", action + " should be routine");
   }
-  for (const action of ["delete_file", "install_application", "change_setting", "clipboard_read", "keyboard_input"]) {
+  for (const action of ["delete_file", "install_application", "change_setting", "clipboard_read", "keyboard_input", "screenshot"]) {
     assert.equal(resolveActionRisk(action, {}), "sensitive", action + " should be sensitive");
   }
 });
@@ -219,7 +219,7 @@ test("derived plans carry the correct risk classification", () => {
   assert.equal(organize.steps[0].risk, "sensitive");
 
   const screenshot = derivePlan("Take a screenshot.");
-  assert.equal(screenshot.steps[0].risk, "routine");
+  assert.equal(screenshot.steps[0].risk, "sensitive");
 });
 
 test("document creation asks for content instead of inventing it", () => {
@@ -284,9 +284,9 @@ test("model-authored plans are re-validated before they can run", () => {
   assert.equal(fenced.steps[0].action, "screenshot");
 });
 
-test("prepareTask decides automatically when a task can run unattended", () => {
+test("prepareTask requires approval before capturing a desktop screenshot", () => {
   const routine = prepareTask("Take a screenshot", { device: onlineDevice(), mode: "autonomous" });
-  assert.equal(routine.requiresApproval, false);
+  assert.equal(routine.requiresApproval, true);
   assert.equal(routine.plan.steps[0].action, "screenshot");
 
   const sensitive = prepareTask("Organize my downloads folder", { device: onlineDevice(), mode: "autonomous" });
@@ -363,4 +363,11 @@ test("desktop action catalogue and Windows agent contain no arbitrary PowerShell
   assert.doesNotMatch(script, /\$engine\.AddScript\(/);
   assert.doesNotMatch(script, /"run_powershell"/);
   assert.doesNotMatch(script, /\bshell\.powershell\b/);
+});
+
+
+test("autonomous screenshot capture requires explicit approval", () => {
+  assert.equal(resolveActionRisk("screenshot", {}), "sensitive");
+  const task = prepareTask("Take a screenshot", { device: onlineDevice(), mode: "autonomous" });
+  assert.equal(task.requiresApproval, true);
 });

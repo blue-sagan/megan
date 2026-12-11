@@ -118,7 +118,7 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
 });
 
 test("Windows agent advertises the security-hardened release version", () => {
-  assert.match(agent, /\$AgentVersion = "2\.1\.2"/);
+  assert.match(agent, /\$AgentVersion = "2\.1\.3"/);
 });
 
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
@@ -133,4 +133,11 @@ test("Windows agent cannot execute arbitrary remotely supplied PowerShell", () =
   assert.doesNotMatch(agent, /function Invoke-MeganPowershell/);
   assert.doesNotMatch(agent, /\$engine\.AddScript\(/);
   assert.doesNotMatch(agent, /"run_powershell"/);
+});
+
+
+test("screenshot capture is limited to the primary display, not the entire virtual desktop", () => {
+  assert.match(agent, /\[System\.Windows\.Forms\.Screen\]::PrimaryScreen/);
+  assert.match(agent, /\$bounds = \$primaryScreen\.Bounds/);
+  assert.doesNotMatch(agent, /SystemInformation\]::VirtualScreen/);
 });
