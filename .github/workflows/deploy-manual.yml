@@ -1,0 +1,57 @@
+name: Megan manual Cloudflare deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Select yes to deploy the tested main branch to production"
+        required: true
+        type: choice
+        default: "no"
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: megan-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_deploy == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: eb434b85f9078cd715f8970dbb66d97e
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker tooling
+        run: npm install --no-audit --no-fund
+
+      - name: Build Megan command centre
+        run: npm run build
+
+      - name: Run Megan tests
+        run: npm test
+
+      - name: Check browser application syntax
+        run: node --check public/app.js
+
+      - name: Validate Cloudflare deployment bundle
+        run: npx wrangler deploy --dry-run
+
+      - name: Deploy Megan to Cloudflare Workers
+        run: npx wrangler deploy
