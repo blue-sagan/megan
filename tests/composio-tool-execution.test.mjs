@@ -163,6 +163,8 @@ async function withMocks(t, handler, { protocol = "openai" } = {}) {
         const payload = JSON.parse(init.body);
         assert.equal(payload.tool_slug, "GMAIL_SEND_EMAIL");
         assert.equal(payload.arguments.to, "customer@example.com");
+        assert.equal(Object.hasOwn(payload, "account"), false,
+          "Composio projects without multi-account routing must not receive the unsupported account parameter");
         return new Response(JSON.stringify({
           data: {
             status: "success",
@@ -271,8 +273,7 @@ test("chat offers only tools for apps with active user connections and requests 
     assert.equal(state.pendingInserted.user_id, USER_ID);
     assert.equal(state.pendingInserted.tool_slug, "GMAIL_SEND_EMAIL");
     assert.deepEqual(state.pendingInserted.tool_arguments, {
-      to: "customer@example.com", subject: "Your booking", body: "Confirmed",
-      composio_account: "ca_gmail_1"
+      to: "customer@example.com", subject: "Your booking", body: "Confirmed"
     });
     assert.equal(state.providerPayload.tools.length, 2);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GMAIL_SEND_EMAIL"), true);
