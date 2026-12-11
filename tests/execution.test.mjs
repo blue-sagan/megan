@@ -107,7 +107,7 @@ const DURABLE_SESSION_ID = "trs_durable_test_session";
 const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
 
 function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
-  const state = { calls: [], executePayload: null, persisted: null, executed: 0 };
+  const state = { calls: [], executePayload: null, persisted: null, executed: 0, claimPayload: null };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
@@ -123,7 +123,8 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
       if (url.pathname.endsWith("/rpc/megan_promote_scheduled_executions")) {
         return new Response(JSON.stringify({ promoted: 0 }), { status: 200 });
       }
-      if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions")) {
+      if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions_with_lease")) {
+        state.claimPayload = JSON.parse(init.body);
         return new Response(JSON.stringify([{
           id: DURABLE_JOB_ID,
           user_id: DURABLE_USER_ID,
@@ -181,6 +182,28 @@ test("durable Composio jobs execute through the owner-verified Tool Router sessi
   assert.equal(saved.profile.email, "user@example.com");
   assert.equal(saved.access_token, "[redacted]");
   assert.equal(JSON.stringify(state.persisted).includes("never-persist-this"), false);
+});
+
+test("cloud execution claims a unique lease and fences completion writes by that lease owner", async (t) => {
+  const state = mockDurableComposioFetch(t);
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(result.completed, 1);
+  assert.equal(typeof state.claimPayload?.p_lease_owner, "string");
+  assert.match(state.claimPayload.p_lease_owner, /^[0-9a-f-]{36}$/i);
+  assert.equal(state.claimPayload.p_limit, 5);
+  const completion = state.calls.find((call) =>
+    call.url.pathname === "/rest/v1/megan_execution_jobs" &&
+    call.init.method === "PATCH" &&
+    JSON.parse(call.init.body).status === "completed"
+  );
+  assert.ok(completion, "the claimed cloud job should be completed");
+  assert.equal(completion.url.searchParams.get("lease_owner"), "eq." + state.claimPayload.p_lease_owner);
+  assert.equal(completion.url.searchParams.get("status"), "eq.running");
 });
 
 test("durable Composio jobs fail closed when the stored session belongs to another user", async (t) => {
