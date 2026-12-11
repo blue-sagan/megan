@@ -1930,7 +1930,7 @@ async function threadsApi(request, env, url) {
   const auth = await requireUser(request, env);
   if (url.pathname === "/api/threads" && request.method === "GET") {
     const rows = await dbRequest(env, auth, "megan_conversations?select=id,title,is_pinned,folder_name,created_at,updated_at&user_id=eq." +
-      encodeURIComponent(auth.user.id) + "&order=is_pinned.desc,updated_at.desc&limit=100");
+      encodeURIComponent(auth.user.id) + "&order=is_pinned.desc,updated_at.desc&limit=200");
     return json({ data: rows || [] });
   }
   if (url.pathname === "/api/threads" && request.method === "POST") {
