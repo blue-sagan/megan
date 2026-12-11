@@ -2,9 +2,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const SAFE_ACTIONS = new Set([
   "get_system_info", "get_disk_usage", "get_processes", "list_user_files",
   "read_text_file", "write_text_file", "create_folder", "copy_user_file",
-  "move_user_file", "open_url", "open_app", "run_powershell"
+  "move_user_file", "open_url", "open_app", "run_powershell",
+  "discover_applications", "list_windows", "type_text_in_window"
 ]);
-const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app", "run_powershell"]);
+const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app", "run_powershell", "type_text_in_window"]);
 const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
 
 export function validateExecutionInput(input = {}, now = Date.now()) {
@@ -26,6 +27,21 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     const script = String(taskArguments.script || "");
     if (!script.trim() || script.length > 12000) throw new Error("PowerShell tasks require a script between 1 and 12000 characters.");
     if (/(?:-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs|(?:^|[;|&])\s*(?:format|diskpart)\b)/im.test(script)) throw new Error("This task requests administrator elevation or destructive disk operations, which Megan will not run.");
+  }
+  if (target === "device" && action === "open_app") {
+    const application = String(taskArguments.application || "").trim();
+    if (!application || application.length > 120) throw new Error("Enter an installed Windows application name (1 to 120 characters).");
+  }
+  if (target === "device" && action === "type_text_in_window") {
+    const rawProcessId = taskArguments.process_id;
+    const processId = rawProcessId === undefined || rawProcessId === null || rawProcessId === "" ? null : rawProcessId;
+    const expectedTitle = String(taskArguments.expected_title || "").trim();
+    const text = String(taskArguments.text || "");
+    if (processId !== null && (typeof processId !== "number" || !Number.isSafeInteger(processId) || processId <= 0 || processId > 2147483647)) throw new Error("Typing requires a valid numeric process ID when one is supplied.");
+    if (!expectedTitle || expectedTitle.length > 200) throw new Error("Typing requires the expected visible window title (1 to 200 characters).");
+    if (!text.trim() || text.length > 6000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
+      throw new Error("Typing text must contain 1 to 6000 printable characters.");
+    }
   }
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");

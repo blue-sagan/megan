@@ -13,7 +13,7 @@ import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
-import { buildTaskPrompt } from './data/taskModes.js';
+import { buildTaskPrompt, parseWindowsTaskPlan } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -482,21 +482,20 @@ function App() {
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
       let taskNotice = '';
       if (taskMode === 'pc') {
-        const scriptMatch = String(reply).match(/```(?:powershell|pwsh)?\s*\n([\s\S]*?)```/i);
-        if (!scriptMatch || !scriptMatch[1].trim()) {
-          taskNotice = '\\n\\nI could not safely extract a PowerShell script from that response, so nothing was sent to your PC.';
+        const plan = parseWindowsTaskPlan(reply);
+        if (!plan) {
+          taskNotice = '\n\nMegan did not return a supported Windows action or a reviewable PowerShell task, so nothing was queued to your PC.';
         } else {
-          const script = scriptMatch[1].trim();
           const created = await api<{task:{id:string;status:string}}>('/api/executions', {
             method: 'POST',
             body: JSON.stringify({
               title: rawMessageText.slice(0, 160) || 'Windows PC task',
               instructions: rawMessageText,
               target: 'device',
-              mode: 'supervised',
-              action: 'run_powershell',
-              arguments: { script },
-              approval_required: true
+              mode: 'autonomous',
+              action: plan.action,
+              arguments: plan.arguments,
+              approval_required: false
             })
           });
           const [jobs, devices] = await Promise.all([
@@ -507,7 +506,15 @@ function App() {
           setExecutionDevices(devices.data || []);
           setExecutionOpen(true);
           setExecutionError('');
-          taskNotice = '\\n\\nWindows PC task created (' + created.task.id.slice(0, 8) + '). It is waiting for your approval. Review the exact script in the task queue before approving it.';
+          const needsApproval = created.task.status === 'awaiting_approval';
+          const actionLabel = plan.action === 'run_powershell' ? 'PowerShell task' : plan.action.replaceAll('_', ' ');
+          const deviceOnline = (devices.data || []).some(device => device.status === 'active');
+          const taskState = needsApproval
+            ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
+            : deviceOnline
+              ? 'has been queued for your connected Windows PC. Check the task queue for its actual result; queueing is not completion.'
+              : 'has been queued and will run when your enrolled Windows PC reconnects. Queueing is not completion.';
+          taskNotice = '\n\nWindows PC ' + actionLabel + ' (' + created.task.id.slice(0, 8) + ') ' + taskState;
         }
       }
       const assistantMessage: ChatMessage = {
