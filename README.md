@@ -9,7 +9,7 @@ Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.s
 - **Companion continuity** uses private saved memories and recent conversation context to keep ongoing projects and preferences in view.
 - **Shared provider and community skill library** includes 1,398 enabled platform skills across Google, Anthropic, Cloudflare, Vercel, Supabase, Netlify, Grok, Perplexity, Microsoft, independent software engineers, marketing authors, video/audio providers, and governed medical/scientific collections. It selects relevant playbooks per task and loads upstream `SKILL.md` files plus a bounded number of trusted local Markdown references on demand. User-imported skills remain private in Supabase.
 - **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
-- **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media, settings, PowerShell) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
+- **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media and approved settings) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
 - **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
 - No service-role key or provider API key is exposed to browser code.
 
@@ -94,7 +94,8 @@ Examples that execute directly:
 - "Set my volume to 40%."
 
 The agent runs as your signed-in Windows user with limited privileges. It never exposes
-an inbound port, never receives an administrator token, and cannot bypass UAC.
+an inbound port, never receives an administrator token, and cannot bypass UAC. Arbitrary
+model-supplied PowerShell scripts are not accepted or executed remotely.
 
 ### One-time connection and installation
 
@@ -102,37 +103,23 @@ an inbound port, never receives an administrator token, and cannot bypass UAC.
 2. Open **Desktop** (or **Execution Center**) and choose **Enroll Windows PC**. Copy the
    one-time enrollment token; Megan displays it only once. Keep it private and never
    paste it into a chat, issue or source file.
-3. Open **Windows PowerShell** as your normal user (administrator privileges are not
-   required) and run:
+3. **Installation is temporarily paused.** Microsoft Defender detected an earlier
+   companion release and the sample was submitted for analysis. The submitted file was
+   version 2.1.1; the hardened 2.1.3 release is a different file and must be verified
+   separately. Do not restore or run a quarantined file, unblock a detected file, create
+   a Defender exclusion, disable Defender, or bypass execution policy. Resume only after
+   the current release has been cleared and its source verified.
 
-```powershell
-$agent = "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1"
+The companion is not ready for installation while this review is pending. Do not
+paste the enrollment token into a terminal or source file. After Microsoft has reviewed
+the current release and its source has been verified, the install instructions will be
+updated. The intended installer protects the token with Windows DPAPI and registers a
+per-user Task Scheduler task; it does not require administrator rights or inbound
+network access.
 
-Invoke-WebRequest `
-  "https://raw.githubusercontent.com/blue-sagan/megan/main/device-agent/MeganDeviceAgent.ps1" `
-  -OutFile $agent
-
-Unblock-File $agent
-Set-ExecutionPolicy -Scope Process Bypass -Force
-& $agent -Install
-```
-
-4. Paste the one-time token when prompted. A successful installation prints
-   **Megan device agent installed**. Return to Megan and confirm the device is **Active**
-   with a live last-seen time.
-
-The installer protects the token with Windows DPAPI for the current user, registers a
-hidden Task Scheduler task that starts at logon and restarts after an unexpected exit,
-and keeps the agent connected over outbound HTTPS only. The agent persists across
-browser refreshes and conversations — you do not need to keep a Megan page open for it
-to work.
-
-Useful switches: `-Capabilities` prints the local capability report without connecting,
-`-Uninstall` removes automatic startup while keeping the protected token.
-
-### Update an already enrolled PC
-
-After deploying a Megan release that changes device-agent capabilities, download the latest script from the command above again and run the same `& $agent -Install` command as the **same Windows user** who originally enrolled the PC. The installer reuses that user's DPAPI-protected device token, stops the old running agent, waits for it to exit, replaces the scheduled-task action with the newly downloaded script, and restarts the agent. A new enrollment is not normally required; if Windows cannot decrypt the saved token, the installer will ask for the original one-time token.
+Updates to an already enrolled PC are paused for the same reason. Do not replace the
+installed script or run the installer with version 2.1.3 until its separate security
+review is complete.
 
 ### Run tasks on the computer
 
@@ -150,8 +137,8 @@ editor, terminal or manual action selection for ordinary operations.
 
 | Tier | Actions | Behaviour |
 |---|---|---|
-| Routine | Open/close apps, browse, media control, screenshots, system information, list/search/read files, create a document or folder, copy text to the clipboard, focus a window, permitted Windows settings previews | Run automatically inside the granted permissions |
-| Sensitive | Delete (Recycle Bin only), overwrite a file, move/copy files, apply folder organization, install software, change settings, read the clipboard, type or click, drive the browser, run PowerShell | One explicit approval before the step starts |
+| Routine | Open/close apps, browse, media control, system information, list/search/read files, create a document or folder, copy text to the clipboard, focus a window, permitted Windows settings previews | Run automatically inside the granted permissions |
+| Sensitive | Capture a screenshot, delete (Recycle Bin only), overwrite a file, move/copy files, apply folder organization, install software, change settings, read the clipboard, type or click, drive the browser | One explicit approval before the step starts |
 
 Approving a sensitive step approves the whole plan once; routine steps inside it do not
 ask again. Nothing runs before that approval. Megan never bypasses UAC, antivirus,
@@ -185,8 +172,9 @@ formats and sizes and blocks likely credential files. Deletes go to the Recycle 
 permanent deletion is not implemented. `open_app` resolves the exact Start-menu display
 name and fails closed when the name is ambiguous or missing. `type_text_in_window` focuses
 only one uniquely matched visible window, re-verifies that Windows granted it foreground
-focus, and sends nothing when focus is refused. PowerShell runs as your signed-in user
-with a time limit and no administrator token.
+focus, and sends nothing when focus is refused. The companion itself is written in
+PowerShell, but it accepts only structured catalogue actions and never executes arbitrary
+PowerShell code supplied by the model or server.
 
 ### Stop or remove the agent
 

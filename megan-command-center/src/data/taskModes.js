@@ -37,7 +37,5 @@ export function parseWindowsTaskPlan(response) {
     return { action: plan.action, arguments: args };
   }
 
-  const powershellMatch = source.match(/\x60{3}(?:powershell|pwsh)\s*\r?\n([\s\S]*?)\x60{3}/i);
-  if (!powershellMatch || !powershellMatch[1].trim()) return null;
-  return { action: "run_powershell", arguments: { script: powershellMatch[1].trim() } };
+  return null;
 }

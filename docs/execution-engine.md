@@ -37,7 +37,7 @@
 4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
 5. Deploy the Worker with the cron trigger enabled (every minute).
 6. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-7. Run `./MeganDeviceAgent.ps1 -Install` in the signed-in Windows user's PowerShell session and paste the one-time token when prompted. The installer protects the token with Windows DPAPI and registers a hidden, per-user Task Scheduler task that starts at logon and restarts after unexpected exits. No administrator rights or inbound network ports are required.
+7. **Installation is paused while Microsoft Defender review is pending.** The originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a different file and must be verified separately. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current release has been cleared and its source verified. The installer otherwise uses Windows DPAPI and a limited-privilege per-user scheduled task; it requires no administrator rights or inbound network ports.
 8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
@@ -76,24 +76,25 @@ Applications: `launch_app`, `close_app`, `list_windows`, `focus_window`.
 Browser: `open_url`, `browser_search`, `browser_automate`.
 Desktop: `keyboard_input`, `mouse_click`, `media_control`, `screenshot`,
 `clipboard_read`, `clipboard_write`.
-Privileged: `run_powershell`, `install_application` (winget),
-`change_setting` (permitted user-level settings only).
+Sensitive: `install_application` (winget), `change_setting` (permitted user-level settings only).
+Arbitrary remote PowerShell execution is not part of the device catalogue.
 Orchestration: `run_plan`.
 
 ## Permission model
 
 - **Routine** — opening applications, browsing, media control, creating documents,
-  reading permitted files, screenshots, system information: execute automatically
-  inside the granted scopes.
-- **Sensitive** — deleting or overwriting files, moving/copying, installing software,
-  changing settings, shell commands, clipboard reads, driving the keyboard/mouse,
-  folder reorganization: one explicit approval before the step starts.
+  reading permitted files, system information: execute automatically inside the granted
+  scopes.
+- **Sensitive** — screenshot capture, deleting or overwriting files, moving/copying,
+  installing software, changing settings, clipboard reads, driving the keyboard/mouse,
+  browser automation and folder reorganization: one explicit approval before the step starts.
 - Risk is resolved per invocation: `write_text_file` is routine when creating and
   sensitive when overwriting. `organize_folder` is routine for a preview and
   sensitive when applied.
 - The agent refuses UAC elevation, security-control changes, destructive disk
   operations, credential-store access and permanently destructive deletes. It never
-  receives administrator rights.
+  receives administrator rights or arbitrary model-supplied shell scripts. The companion
+  is implemented in PowerShell, but remote jobs are limited to structured catalogue actions.
 
 ## API
 - `GET /api/desktop/capabilities` — devices, online state, permission scopes, catalogue.

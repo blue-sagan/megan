@@ -488,7 +488,7 @@ function App() {
       if (taskMode === 'pc') {
         const plan = parseWindowsTaskPlan(reply);
         if (!plan) {
-          taskNotice = '\n\nMegan did not return a supported Windows action or a reviewable PowerShell task, so nothing was queued to your PC.';
+          taskNotice = '\n\nMegan did not return a supported Windows action, so nothing was queued to your PC.';
         } else {
           const created = await api<{task:{id:string;status:string}}>('/api/executions', {
             method: 'POST',
@@ -511,7 +511,7 @@ function App() {
           setExecutionOpen(true);
           setExecutionError('');
           const needsApproval = created.task.status === 'awaiting_approval';
-          const actionLabel = plan.action === 'run_powershell' ? 'PowerShell task' : plan.action.replaceAll('_', ' ');
+          const actionLabel = plan.action.replaceAll('_', ' ');
           const deviceOnline = (devices.data || []).some(device => device.status === 'active');
           const taskState = needsApproval
             ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
