@@ -43,7 +43,8 @@ test("Spotify: the request is detected as a Windows desktop task", () => {
 test("Spotify: offline detection is reported instead of a fake success", () => {
   const offline = { ...onlineDevice(), last_seen_at: new Date(Date.now() - 30 * 60 * 1000).toISOString() };
   const decision = routeTask("Play music on Spotify.", { devices: [offline] });
-  assert.equal(decision.surface, "device");
+  assert.equal(decision.surface, "device-offline");
+  assert.match(decision.limitation, /recent heartbeat|online/i);
   const none = routeTask("Play music on Spotify.", { devices: [] });
   assert.equal(none.surface, "device-offline");
   assert.match(none.limitation, /No enrolled Windows PC is online/);

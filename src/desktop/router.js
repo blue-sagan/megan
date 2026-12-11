@@ -127,10 +127,11 @@ const PERMISSION_BY_SCOPE = new Map([
 
 /** Normalise a device row from the database into the router's capability model. */
 export function describeDeviceCapability(device = {}) {
-  const scopes = Array.isArray(device.permission_scopes) && device.permission_scopes.length
+  const scopes = Array.isArray(device.permission_scopes)
     ? device.permission_scopes.filter((scope) => PERMISSION_BY_SCOPE.has(scope))
-    : [...PERMISSION_SCOPES];
-  const lastSeen = device.last_seen_at ? Date.parse(device.last_seen_at) : null;
+    : [];
+  const heartbeat = device.last_heartbeat_at || device.last_seen_at;
+  const lastSeen = heartbeat ? Date.parse(heartbeat) : null;
   return {
     id: device.id || null,
     name: device.name || "Windows PC",
@@ -157,7 +158,7 @@ export function missingScopesForAction(action, capability) {
 export function selectBestDevice(devices = []) {
   const described = (Array.isArray(devices) ? devices : [])
     .map(describeDeviceCapability)
-    .filter((device) => device.status === "active");
+    .filter((device) => device.status === "active" && device.online);
   if (!described.length) return null;
   return described.sort((left, right) => Number(right.online) - Number(left.online))[0];
 }
@@ -242,10 +243,11 @@ const INTENT_RULES = [
   { action: "read_text_file", patterns: [/read (the |my )?file/, /open and read/, /summar(y|ise|ize) (the |my )?file/] },
   { action: "write_text_file", patterns: [/create (a )?(document|file|note)/, /write (a )?(document|file|note)/, /save (it|this|that) to (my )?(desktop|documents|downloads)/, /make a (document|note)/] },
   { action: "install_application", patterns: [/install (an |the )?(app|application|software|program)/, /set up (an |the )?app/] },
+  { action: "launch_app", patterns: [/open (chrome|edge|notepad|vscode|vs code|spotify|excel|word|outlook|teams|explorer|media player)/, /launch (the )?app/, /start (chrome|edge|notepad|vscode|spotify)/, /play (music|something|a song|.+?) (on|in) (spotify|youtube music|media player)/] },
   { action: "media_control", patterns: [/play (music|a song|something)/, /play .* on (spotify|youtube music|media player)/, /pause (the )?(music|song|playback)/, /skip (the )?(song|track)/, /volume (up|down)/, /mute/] },
   { action: "browser_search", patterns: [/search (the web|online|google)/, /google (for )?/, /look up /] },
   { action: "open_url", patterns: [/open (the )?(website|page|url|link)/, /go to https?:\/\//, /navigate to/] },
-  { action: "launch_app", patterns: [/open (chrome|edge|notepad|vscode|vs code|spotify|excel|word|outlook|teams|explorer|media player)/, /launch (the )?app/, /start (chrome|edge|notepad|vscode|spotify)/, /play (music|something|a song|.+?) (on|in) (spotify|youtube music|media player)/] },
+
   { action: "list_windows", patterns: [/open windows/, /what('s| is) open/] },
   { action: "close_app", patterns: [/close (the )?(app|window|chrome|edge|notepad|vscode|spotify)/, /quit (the )?app/] },
   { action: "clipboard_write", patterns: [/copy (this|that) to (the )?clipboard/, /put .* on (the )?clipboard/] },
@@ -278,12 +280,11 @@ export function suggestDeviceActions(taskText = "") {
  */
 export function buildCapabilityBrief({ devices = [], connectedApps = [], cloudQueueAvailable = false } = {}) {
   const lines = [];
-  if (devices.length) {
-    const online = devices.filter((device) => describeDeviceCapability(device).online);
+  const online = devices.filter((device) => describeDeviceCapability(device).online);
+  if (online.length) {
     lines.push(
-      "WINDOWS DESKTOP EXECUTION: available. " + devices.length + " enrolled device(s), " +
-      online.length + " online now" + (online.length ? " (" + online.map((d) => d.name).join(", ") + ")" : "") +
-      ". Routine desktop actions run automatically; sensitive actions need one approval."
+      "WINDOWS DESKTOP EXECUTION: available. " + online.length + " enrolled device(s) online now (" +
+      online.map((d) => d.name).join(", ") + "). Routine desktop actions run automatically; sensitive actions need one approval."
     );
     lines.push(
       "Device action catalogue: " +
@@ -294,8 +295,11 @@ export function buildCapabilityBrief({ devices = [], connectedApps = [], cloudQu
     );
   } else {
     lines.push(
-      "WINDOWS DESKTOP EXECUTION: unavailable right now. No Windows device is enrolled. " +
-      "Do not tell the user to run PowerShell manually as the primary answer; explain that a device must be enrolled in Execution Center, and continue with any cloud or browser work that is possible."
+      "WINDOWS DESKTOP EXECUTION: unavailable right now. " +
+      (devices.length
+        ? "The enrolled Windows device has not sent a recent heartbeat, so no enrolled Windows PC is online."
+        : "No enrolled Windows PC is online. Enroll a device from Execution Center to enable desktop actions.") +
+      " Do not claim desktop actions are available. Explain the limitation in plain English and continue with any cloud or browser work that is possible."
     );
   }
   if (connectedApps.length) {
