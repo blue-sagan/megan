@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AgentVersion = "2.1.2"
+$AgentVersion = "2.1.3"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
 $LogFile = Join-Path $StateDir "agent.log"
@@ -381,7 +381,9 @@ function Get-MeganSearchRoot([string]$RelativePath) {
 
 function Invoke-MeganScreenshot($Cfg) {
   Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-  $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $primaryScreen = [System.Windows.Forms.Screen]::PrimaryScreen
+  if (-not $primaryScreen) { throw "Windows did not report a primary display." }
+  $bounds = $primaryScreen.Bounds
   $maxWidth = if ($Cfg.maximize_width) { [int]$Cfg.maximize_width } else { 1280 }
   $scale = [Math]::Min(1.0, $maxWidth / [double][Math]::Max(1, $bounds.Width))
   $width = [int][Math]::Round($bounds.Width * $scale)
