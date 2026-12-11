@@ -145,3 +145,17 @@ test("network diagnostics expose local addressing only after explicit approval",
   assert.equal(result.approval_required, true);
   assert.equal(result.status, "awaiting_approval");
 });
+
+
+test("audio diagnostics, speaker test and media controls require approval", () => {
+  for (const [action, args] of [
+    ["get_audio_status", {}],
+    ["test_speaker", {}],
+    ["media_control", { command: "play_pause" }]
+  ]) {
+    const result = task({ action, arguments: args });
+    assert.equal(result.approval_required, true, action);
+    assert.equal(result.status, "awaiting_approval", action);
+  }
+  assert.throws(() => task({ action: "media_control", arguments: { command: "shutdown" } }), /media command/i);
+});
