@@ -61,6 +61,7 @@ test("microphone starts off until the user grants explicit opt-in", async () => 
   const { readFile } = await import("node:fs/promises");
   const app = await readFile(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
   const preferences = await readFile(new URL("../megan-command-center/src/utils/voicePreferences.js", import.meta.url), "utf8");
-  assert.match(app, /useState\\(false\\);\\n  const micEnabledRef = useRef\\(false\\)/);
+  assert.match(app, /const \\[micEnabled, setMicEnabled\\] = useState\\(false\\)/);
+  assert.match(app, /const micEnabledRef = useRef\\(false\\)/);
   assert.match(preferences, /MICROPHONE_STORAGE_PREFIX[\\s\\S]*?return target\\.getItem\\([^\\n]+\\) === "true"/);
 });
