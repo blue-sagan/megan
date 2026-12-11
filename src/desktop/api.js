@@ -700,6 +700,52 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
     return json({ task: job }, 201);
   }
 
+  const artifactDownloadMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/artifacts\/([0-9a-f-]+)$/i);
+  if (artifactDownloadMatch && request.method === "GET") {
+    const [, jobId, artifactId] = artifactDownloadMatch;
+    if (!uuid(jobId) || !uuid(artifactId)) throw new ApiError(400, "Invalid screenshot identifier.");
+    const jobs = await deps.dbRequest(env, auth,
+      "megan_execution_jobs?select=id&id=eq." + jobId + "&user_id=eq." + userId + "&limit=1");
+    if (!Array.isArray(jobs) || !jobs[0]) throw new ApiError(404, "Screenshot not found.");
+
+    const rows = await deps.dbRequest(env, auth,
+      "megan_execution_artifacts?select=id,job_id,user_id,artifact_type,mime_type,object_path,byte_size,width,height" +
+      "&id=eq." + artifactId + "&job_id=eq." + jobId + "&user_id=eq." + userId + "&artifact_type=eq.screenshot&limit=1");
+    const artifact = Array.isArray(rows) ? rows[0] : null;
+    if (!artifact || artifact.mime_type !== "image/jpeg") throw new ApiError(404, "Screenshot not found.");
+
+    const expectedPath = screenshotObjectPath(auth.user.id, jobId);
+    if (artifact.object_path !== expectedPath) throw new ApiError(404, "Screenshot not found.");
+    const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
+    if (!serviceKey || !env.SUPABASE_URL) throw new ApiError(503, "Private screenshot storage is not configured.");
+    const storageUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
+      "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+      expectedPath.split("/").map(encodeURIComponent).join("/");
+    let stored;
+    try {
+      stored = await fetch(storageUrl, {
+        method: "GET",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      });
+    } catch {
+      throw new ApiError(502, "Megan could not retrieve the private screenshot.");
+    }
+    if (!stored.ok || !stored.body) {
+      throw new ApiError(stored.status === 404 ? 404 : 502, "Screenshot image is unavailable.");
+    }
+    return new Response(stored.body, {
+      status: 200,
+      headers: {
+        "content-type": "image/jpeg",
+        "content-length": String(artifact.byte_size),
+        "content-disposition": 'inline; filename="megan-screenshot.jpg"',
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  }
+
   const taskMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)$/i);
   if (taskMatch && request.method === "GET") {
     const id = taskMatch[1];
@@ -708,11 +754,14 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
       "megan_execution_jobs?select=*&id=eq." + id + "&user_id=eq." + userId + "&limit=1");
     const task = Array.isArray(rows) ? rows[0] : null;
     if (!task) throw new ApiError(404, "Task not found.");
-    const [steps, approvals] = await Promise.all([
+    const [steps, approvals, artifacts] = await Promise.all([
       deps.dbRequest(env, auth, "megan_execution_steps?select=*&job_id=eq." + id + "&order=step_index.asc&limit=200").catch(() => []),
-      deps.dbRequest(env, auth, "megan_execution_approvals?select=*&job_id=eq." + id + "&order=requested_at.desc&limit=50").catch(() => [])
+      deps.dbRequest(env, auth, "megan_execution_approvals?select=*&job_id=eq." + id + "&order=requested_at.desc&limit=50").catch(() => []),
+      deps.dbRequest(env, auth,
+        "megan_execution_artifacts?select=id,job_id,artifact_type,mime_type,byte_size,width,height,created_at" +
+        "&job_id=eq." + id + "&user_id=eq." + userId + "&order=created_at.desc&limit=10").catch(() => [])
     ]);
-    return json({ task, steps: steps || [], approvals: approvals || [] });
+    return json({ task, steps: steps || [], approvals: approvals || [], artifacts: artifacts || [] });
   }
 
   const actionMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/(approve|cancel|retry|pause|resume)$/i);
