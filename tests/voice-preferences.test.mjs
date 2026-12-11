@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   readVoiceReplyPreference,
-  writeVoiceReplyPreference
+  writeVoiceReplyPreference,
+  readMicrophonePreference,
+  writeMicrophonePreference
 } from "../megan-command-center/src/utils/voicePreferences.js";
 
 function createStorage(initial = {}) {
@@ -57,4 +59,26 @@ test("neural voice profile defaults to George and is isolated per signed-in user
   assert.equal(readJarvisVoicePreference("user-b", storage), "bm_george");
   writeJarvisVoicePreference("user-b", "am_onyx", storage);
   assert.equal(readJarvisVoicePreference("user-b", storage), "bm_george");
+});
+
+
+test("microphone input defaults to OFF until a user explicitly enables it", () => {
+  const storage = createStorage();
+  assert.equal(readMicrophonePreference("user-a", storage), false);
+  assert.equal(readMicrophonePreference("user-a", null), false);
+  const brokenStorage = {
+    getItem() { throw new Error("storage disabled"); },
+    setItem() { throw new Error("storage disabled"); }
+  };
+  assert.equal(readMicrophonePreference("user-a", brokenStorage), false);
+});
+
+test("microphone consent persists separately for each signed-in user", () => {
+  const storage = createStorage();
+  assert.equal(readMicrophonePreference("user-a", storage), false);
+  writeMicrophonePreference("user-a", true, storage);
+  assert.equal(readMicrophonePreference("user-a", storage), true);
+  assert.equal(readMicrophonePreference("user-b", storage), false);
+  writeMicrophonePreference("user-a", false, storage);
+  assert.equal(readMicrophonePreference("user-a", storage), false);
 });
