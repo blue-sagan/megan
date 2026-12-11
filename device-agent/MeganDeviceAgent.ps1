@@ -76,11 +76,45 @@ function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) 
   return Invoke-RestMethod -Uri ($BaseUrl.TrimEnd("/") + $Path) -Method $Method -Headers $headers
 }
 
+function Resolve-MeganUserPath([string]$RelativePath) {
+  if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
+      $RelativePath -match '(^|[\\/])\.\.([\\/]|$)' -or $RelativePath.IndexOf([char]0) -ge 0) {
+    throw "Use a relative path inside your Windows user profile."
+  }
+  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\', '/')
+  $target = [IO.Path]::GetFullPath((Join-Path $root $RelativePath))
+  if ($target -ne $root -and -not $target.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Path escapes the current user's profile."
+  }
+  $cursor = $target
+  while ($cursor -and ($cursor -eq $root -or $cursor.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))) {
+    if (Test-Path -LiteralPath $cursor) {
+      $item = Get-Item -LiteralPath $cursor -Force
+      if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Paths through Windows symbolic links or reparse points are not allowed."
+      }
+    }
+    if ($cursor -eq $root) { break }
+    $cursor = [IO.Path]::GetDirectoryName($cursor)
+  }
+  return $target
+}
+
+function Assert-MeganTextFileIsSafe([string]$Path) {
+  if ([IO.Path]::GetFileName($Path) -match '(?i)(^\.env|secret|credential|token|id_rsa|private.?key|password)') {
+    throw "Megan will not read or write files that look like credential or secret stores."
+  }
+  $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+  $allowed = @(".txt", ".md", ".csv", ".json", ".log", ".xml", ".yaml", ".yml", ".ini", ".ps1", ".js", ".ts", ".tsx", ".html", ".css", ".sql", ".py")
+  if ($extension -notin $allowed) { throw "This file type is not in Megan's approved text-file list." }
+}
+
 function Invoke-AllowListedAction($Job) {
   $args = $Job.arguments
   switch ($Job.action) {
     "get_system_info" {
-      return [ordered]@{ computer = $env:COMPUTERNAME; os = (Get-CimInstance Win32_OperatingSystem).Caption; version = (Get-CimInstance Win32_OperatingSystem).Version; user = $env:USERNAME; uptime = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToString() } | ConvertTo-Json -Depth 4
+      $os = Get-CimInstance Win32_OperatingSystem
+      return [ordered]@{ computer = $env:COMPUTERNAME; os = $os.Caption; version = $os.Version; user = $env:USERNAME; uptime = ((Get-Date) - $os.LastBootUpTime).ToString() } | ConvertTo-Json -Depth 4
     }
     "get_disk_usage" {
       return Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Select-Object DeviceID,Size,FreeSpace,@{n="UsedPercent";e={[math]::Round((1-($_.FreeSpace/$_.Size))*100,1)}} | ConvertTo-Json -Depth 4
@@ -89,12 +123,81 @@ function Invoke-AllowListedAction($Job) {
       return Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 Name,Id,CPU,WorkingSet64 | ConvertTo-Json -Depth 4
     }
     "list_user_files" {
-      $relative = [string]$args.relative_path
-      if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)') { throw "Path must stay inside the current user's profile." }
-      $root = [IO.Path]::GetFullPath($env:USERPROFILE)
-      $target = [IO.Path]::GetFullPath((Join-Path $root $relative))
-      if (-not $target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "Path escapes the user profile." }
+      $relative = if ($args.relative_path) { [string]$args.relative_path } else { "." }
+      $target = Resolve-MeganUserPath $relative
+      if (-not (Test-Path -LiteralPath $target -PathType Container)) { throw "The requested folder does not exist." }
       return Get-ChildItem -LiteralPath $target -Force -ErrorAction Stop | Select-Object Name,Length,Mode,LastWriteTime | ConvertTo-Json -Depth 4
+    }
+    "read_text_file" {
+      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      Assert-MeganTextFileIsSafe $target
+      if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "The requested file does not exist." }
+      $item = Get-Item -LiteralPath $target
+      if ($item.Length -gt 262144) { throw "Megan can read text files up to 256 KB per task." }
+      return [IO.File]::ReadAllText($target).Substring(0, [Math]::Min([IO.File]::ReadAllText($target).Length, 20000))
+    }
+    "write_text_file" {
+      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      Assert-MeganTextFileIsSafe $target
+      $content = [string]$args.content
+      if ($content.Length -gt 65536) { throw "Text content is limited to 64 KB per task." }
+      $parent = [IO.Path]::GetDirectoryName($target)
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
+      if ((Test-Path -LiteralPath $target) -and -not [bool]$args.overwrite) { throw "The destination already exists. Set overwrite=true only when you intend to replace it." }
+      [IO.File]::WriteAllText($target, $content, [Text.Encoding]::UTF8)
+      return "Saved " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $target))
+    }
+    "create_folder" {
+      $target = Resolve-MeganUserPath ([string]$args.relative_path)
+      if (Test-Path -LiteralPath $target) { throw "The folder or file already exists." }
+      New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
+      return "Created folder " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $target))
+    }
+    "copy_user_file" {
+      $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
+      $destination = Resolve-MeganUserPath ([string]$args.destination_relative_path)
+      if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "The source file does not exist." }
+      if (Test-Path -LiteralPath $destination) {
+        if (-not [bool]$args.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
+      }
+      $parent = [IO.Path]::GetDirectoryName($destination)
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
+      Copy-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
+      return "Copied file to " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $destination))
+    }
+    "move_user_file" {
+      $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
+      $destination = Resolve-MeganUserPath ([string]$args.destination_relative_path)
+      if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "The source file does not exist." }
+      if (Test-Path -LiteralPath $destination) {
+        if (-not [bool]$args.overwrite) { throw "The destination already exists; set overwrite=true only when intended." }
+      }
+      $parent = [IO.Path]::GetDirectoryName($destination)
+      if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
+      Move-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
+      return "Moved file to " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $destination))
+    }
+    "open_url" {
+      $uri = $null
+      if (-not [Uri]::TryCreate([string]$args.url, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne "https" -or $uri.UserInfo) {
+        throw "Only public HTTPS URLs can be opened."
+      }
+      Start-Process -FilePath $uri.AbsoluteUri -ErrorAction Stop
+      return "Opened HTTPS page in the default browser."
+    }
+    "open_app" {
+      $applications = @{
+        notepad = "notepad.exe"
+        calculator = "calc.exe"
+        file_explorer = "explorer.exe"
+        edge = "msedge.exe"
+        chrome = "chrome.exe"
+        vscode = "code.exe"
+      }
+      $app = [string]$args.application
+      if (-not $applications.ContainsKey($app)) { throw "Choose an approved application: notepad, calculator, file_explorer, edge, chrome, or vscode." }
+      Start-Process -FilePath $applications[$app] -ErrorAction Stop
+      return "Opened approved application: " + $app
     }
     default { throw "Action is not allow-listed on this device." }
   }
