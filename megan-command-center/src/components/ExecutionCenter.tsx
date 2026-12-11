@@ -20,7 +20,8 @@ function getScreenshotDataUrl(result?:string|null):string|null {
  const marker='MEGAN_SCREENSHOT_DATA_URL:';
  if(!result?.startsWith(marker))return null;
  const value=result.slice(marker.length);
- return /^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)&&value.length<=26000?value:null;
+ const dataPrefix='data:image/jpeg;base64,';
+ return value.startsWith(dataPrefix)&&/^[A-Za-z0-9+/=]+$/.test(value.slice(dataPrefix.length))&&value.length<=26000?value:null;
 }
 export function ExecutionCenter({open,jobs,devices,mcpServers,connectedApps,deviceToken,busy,error,onClose,onCreate,onRunMission,onResolveApproval,onResumeRun,onAction,onEnroll,onAddMcpServer,onRevokeDevice,onClearToken,onAttachScreenshot}:Props){
  const [title,setTitle]=useState(''); const [instructions,setInstructions]=useState(''); const [target,setTarget]=useState<'device'|'cloud'>('device');
