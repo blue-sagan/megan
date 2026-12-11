@@ -116,6 +116,7 @@ Available Windows actions:
 | System information | `{}` |
 | Disk usage | `{}` |
 | Running processes | `{}` |
+| Network status (approval required; reveals local IPv4, gateway and DNS details) | `{}` |
 | Discover installed applications | `{"query":"Spotify"}` (query optional) |
 | List visible application windows | `{}` |
 | List a folder | `{"relative_path":"Documents"}` |
