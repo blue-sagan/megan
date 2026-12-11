@@ -103,23 +103,15 @@ model-supplied PowerShell scripts are not accepted or executed remotely.
 2. Open **Desktop** (or **Execution Center**) and choose **Enroll Windows PC**. Copy the
    one-time enrollment token; Megan displays it only once. Keep it private and never
    paste it into a chat, issue or source file.
-3. **Security hold:** the Windows companion is being reviewed after Microsoft Defender\n   detected an earlier release. Do not restore a quarantined file, unblock a detected\n   file, create a Defender exclusion, disable Defender, or bypass execution policy. The\n   first submitted file was version 2.1.1; the hardened 2.1.3 release is a different file\n   and must be verified separately before installation. Wait for the approved release\n   instructions before running the companion.
+3. **Installation is temporarily paused.** Microsoft Defender detected an earlier
+   companion release and the sample was submitted for analysis. The submitted file was
+   version 2.1.1; the hardened 2.1.3 release is a different file and must be verified
+   separately. Do not restore or run a quarantined file, unblock a detected file, create
+   a Defender exclusion, disable Defender, or bypass execution policy. Resume only after
+   the current release has been cleared and its source verified.
 
-```powershell
-$agent = "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1"
-
-Invoke-WebRequest `
-  "https://raw.githubusercontent.com/blue-sagan/megan/main/device-agent/MeganDeviceAgent.ps1" `
-  -OutFile $agent
-
-# Do not run the installer until Microsoft review and release verification are complete.
-
-```
-
-4. Paste the one-time token when prompted. A successful installation prints
-   **Megan device agent installed**. Return to Megan and confirm the device is **Active**
-   with a live last-seen time.
-
+The companion is not ready for installation while this review is pending. Do not paste
+the enrollment token into a terminal or source file.
 The installer protects the token with Windows DPAPI for the current user, registers a
 hidden Task Scheduler task that starts at logon and restarts after an unexpected exit,
 and keeps the agent connected over outbound HTTPS only. The agent persists across
