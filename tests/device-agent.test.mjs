@@ -68,3 +68,11 @@ test("Windows agent launches catalogue apps and types only into a verified targe
   assert.match(agent, /expected_title/i);
   assert.match(agent, /process_id/i);
 });
+
+
+test("Windows text entry resolves one matching visible window and fails closed on ambiguity", () => {
+  assert.match(agent, /matchingWindows/);
+  assert.match(agent, /More than one visible window matches that title/i);
+  assert.match(agent, /No visible window matched the expected title/i);
+  assert.match(agent, /Windows did not grant focus to the requested app\. No keystrokes were sent/i);
+});
