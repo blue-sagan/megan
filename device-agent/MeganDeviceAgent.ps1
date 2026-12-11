@@ -212,8 +212,23 @@ function Invoke-AllowListedAction($Job) {
         $engine.Dispose()
       }
     }
+    "discover_applications" {
+      $query = [string]$args.query
+      $matches = @(Get-StartApps | Where-Object {
+        [string]::IsNullOrWhiteSpace($query) -or $_.Name.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -ge 0
+      } | Sort-Object Name | Select-Object -First 80 Name,AppID)
+      return ConvertTo-Json -InputObject $matches -Depth 4
+    }
+    "list_windows" {
+      $windows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($_.MainWindowTitle)
+      } | Sort-Object MainWindowTitle | Select-Object -First 80 @{n="process_id";e={$_.Id}},@{n="process_name";e={$_.ProcessName}},@{n="window_title";e={$_.MainWindowTitle}})
+      return ConvertTo-Json -InputObject $windows -Depth 4
+    }
     "open_app" {
-      $applications = @{
+      $app = ([string]$args.application).Trim()
+      if ([string]::IsNullOrWhiteSpace($app) -or $app.Length -gt 120) { throw "Enter an installed Windows application name." }
+      $legacyApplications = @{
         notepad = "notepad.exe"
         calculator = "calc.exe"
         file_explorer = "explorer.exe"
@@ -221,10 +236,70 @@ function Invoke-AllowListedAction($Job) {
         chrome = "chrome.exe"
         vscode = "code.exe"
       }
-      $app = [string]$args.application
-      if (-not $applications.ContainsKey($app)) { throw "Choose an approved application: notepad, calculator, file_explorer, edge, chrome, or vscode." }
-      Start-Process -FilePath $applications[$app] -ErrorAction Stop
-      return "Opened approved application: " + $app
+      $catalogueMatches = @(Get-StartApps | Where-Object { $_.Name.Equals($app, [StringComparison]::OrdinalIgnoreCase) })
+      if ($catalogueMatches.Count -gt 1) { throw "More than one installed app has that exact name. Use a more specific name from application discovery." }
+      if ($catalogueMatches.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace([string]$catalogueMatches[0].AppID)) {
+        Start-Process -FilePath (Join-Path $env:WINDIR "explorer.exe") -ArgumentList @("shell:AppsFolder\" + [string]$catalogueMatches[0].AppID) -ErrorAction Stop
+        return ("Launch requested for installed application: " + $catalogueMatches[0].Name + ". Use list_windows to verify its visible window.")
+      }
+      $legacyKey = $app.ToLowerInvariant().Replace(" ", "_")
+      if ($legacyApplications.ContainsKey($legacyKey)) {
+        Start-Process -FilePath $legacyApplications[$legacyKey] -ErrorAction Stop
+        return "Launch requested for approved application: " + $app + ". Use list_windows to verify its visible window."
+      }
+      throw "Application was not found in the Windows Start-app catalogue. Run discover_applications and use an exact installed app name."
+    }
+    "type_text_in_window" {
+      $processId = 0
+      if (-not [int]::TryParse([string]$args.process_id, [ref]$processId) -or $processId -le 0) { throw "A valid target process ID is required." }
+      $expectedTitle = ([string]$args.expected_title).Trim()
+      $textToType = [string]$args.text
+      if ([string]::IsNullOrWhiteSpace($expectedTitle) -or $expectedTitle.Length -gt 200) { throw "The expected visible window title is required." }
+      if ([string]::IsNullOrWhiteSpace($textToType) -or $textToType.Length -gt 6000 -or $textToType -match '[\x00-\x08\x0B\x0C\x0E-\x1F]') { throw "Typing text must contain 1 to 6000 printable characters." }
+      $targetProcess = Get-Process -Id $processId -ErrorAction Stop
+      $targetProcess.Refresh()
+      $windowTitle = [string]$targetProcess.MainWindowTitle
+      $windowHandle = $targetProcess.MainWindowHandle
+      if ($windowHandle -eq [IntPtr]::Zero -or [string]::IsNullOrWhiteSpace($windowTitle) -or $windowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        throw "The requested process no longer has a visible window matching the expected title. Refresh list_windows and retry."
+      }
+      if (-not ("MeganDesktopNative" -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MeganDesktopNative {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@
+      }
+      [void][MeganDesktopNative]::SetForegroundWindow($windowHandle)
+      $focused = $false
+      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        Start-Sleep -Milliseconds 50
+        if ([MeganDesktopNative]::GetForegroundWindow() -eq $windowHandle) { $focused = $true; break }
+      }
+      if (-not $focused) { throw "Windows did not grant focus to the requested app. No keystrokes were sent." }
+      Add-Type -AssemblyName System.Windows.Forms
+      $sendKeys = New-Object System.Text.StringBuilder
+      foreach ($character in $textToType.ToCharArray()) {
+        switch ([string]$character) {
+          "`r" { }
+          "`n" { [void]$sendKeys.Append("{ENTER}") }
+          "`t" { [void]$sendKeys.Append("{TAB}") }
+          "+" { [void]$sendKeys.Append("{+}") }
+          "^" { [void]$sendKeys.Append("{^}") }
+          "%" { [void]$sendKeys.Append("{%}") }
+          "~" { [void]$sendKeys.Append("{~}") }
+          "(" { [void]$sendKeys.Append("{(}") }
+          ")" { [void]$sendKeys.Append("{)}") }
+          "{" { [void]$sendKeys.Append("{{}") }
+          "}" { [void]$sendKeys.Append("{}}") }
+          default { [void]$sendKeys.Append([string]$character) }
+        }
+      }
+      [System.Windows.Forms.SendKeys]::SendWait($sendKeys.ToString())
+      return ("Typed " + $textToType.Length + " character(s) into the verified window for process " + $processId + ".")
     }
     default { throw "Action is not allow-listed on this device." }
   }
@@ -237,7 +312,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window")) { throw "Action is not allow-listed on this device." }
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
       } catch {
