@@ -292,5 +292,5 @@ test("one persisted screenshot cannot verify a plan containing multiple screensh
     }]
   });
   assert.equal(receipt.verified, false);
-  assert.match(receipt.unverified.join(" "), /one screenshot per task/i);
+  assert.match(receipt.unverified.join(" "), /one screenshot can be stored per task/i);
 });
