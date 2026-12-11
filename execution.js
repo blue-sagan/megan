@@ -1,5 +1,10 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SAFE_ACTIONS = new Set(["get_system_info", "get_disk_usage", "get_processes", "list_user_files"]);
+const SAFE_ACTIONS = new Set([
+  "get_system_info", "get_disk_usage", "get_processes", "list_user_files",
+  "read_text_file", "write_text_file", "create_folder", "copy_user_file",
+  "move_user_file", "open_url", "open_app"
+]);
+const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app"]);
 const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
 
 export function validateExecutionInput(input = {}, now = Date.now()) {
@@ -20,7 +25,7 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
   if (target === "cloud" && action === "composio_tool" && !/^[A-Z0-9_]{2,128}$/.test(String(taskArguments.tool_slug || ""))) throw new Error("Composio tasks need a valid Composio tool slug.");
-  const approvalRequired = input.approval_required !== false || mode === "supervised" || mode === "x";
+  const approvalRequired = input.approval_required !== false || mode === "supervised" || mode === "x" || (target === "device" && DEVICE_MUTATING_ACTIONS.has(action));
   return {
     title, instructions, target, mode, action,
     arguments: taskArguments,

@@ -123,3 +123,28 @@ test("clients can explicitly use a selected model even when automatic profiles a
     globalThis.fetch = originalFetch;
   }
 });
+
+test("chat does not route to a provider model when its API credential is missing", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: "user-123" }), { status: 200 });
+    if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
+      provider: "custom", display_name: "Custom", base_url: "https://api.example.com/v1",
+      protocol: "openai", model_profiles: { fast: "model-without-key" },
+      encrypted_secret: null, enabled: true, is_enabled: true
+    }]), { status: 200 });
+    throw new Error("Unexpected fetch: " + url.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/chat", {
+      method: "POST",
+      headers: { authorization: "Bearer supabase-user-token", "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }], model: "auto" })
+    }), env);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /connect an AI provider/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

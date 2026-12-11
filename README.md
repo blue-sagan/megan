@@ -44,7 +44,7 @@ Open **Model settings** after signing in. Enter a provider ID, display name, API
 - `coding` — software engineering, debugging, tests, scripts, and SQL.
 - `vision` — image understanding for chat image attachments (up to 5 MB), when an OpenAI-compatible vision model is connected.
 
-Megan classifies each request and chooses the first connected provider with a matching profile, falling back to that provider's fast model. The assistant's model selector also supports manual overrides.
+Megan classifies each request as fast, reasoning, coding, or vision work and prioritizes the matching task profile over the global default model. If that specialist profile is unavailable, it falls back to a connected fast model. The global default applies to ordinary fast tasks; it cannot override a specialist profile. The assistant's model selector supports manual overrides. A model appears in the picker only when its provider has a saved, decryptable API key and the provider's authenticated model catalogue returns that model; providers without usable keys are excluded from automatic routing and model preferences.
 
 Supported protocols:
 - OpenAI-compatible chat completions (OpenAI, OpenRouter, Groq, Gemini's OpenAI-compatible endpoint, Mistral, and compatible gateways).
@@ -71,6 +71,67 @@ Each authenticated Megan user receives a dedicated Composio session whose `user_
 **Access and approvals:** Newly connected apps default to `read_only_auto`, allowing narrowly scoped, platform-classified read-only lookups to run automatically when relevant. The App connections screen lets each user change an app to `ask` (approval before every tool call). Mutating, ambiguous, and write actions create a short-lived approval card; they are not executed until the user approves them. After a successful approval, Megan resumes the original task with the verified result and can continue with further steps. The existing `full_auto` setting is honored only when the account owner explicitly configured it and the project is in Autopilot. Credentials remain in the Composio session and are never returned to the model. This is on-demand tool use, not continuous background synchronization of private app data.
 
 The legacy `megan_composio_credentials` table is retained for backward compatibility but is no longer read or written by the shared-project integration. Megan does not ask users for Composio project API keys. When the model proposes a connected-app tool call, Megan stores it as a short-lived pending action. The user sees the tool name, description, and arguments and must explicitly approve it in chat before the Worker executes it. Pending actions expire after 10 minutes, are bound to the authenticated user with RLS, and are claimed once to prevent replay. Returned credential-like fields are redacted before being sent to the browser. Connected-app tool calling is supported through both OpenAI-compatible chat providers and Anthropic's native tool-use interface.
+
+## Connect and use your Windows PC
+
+Megan can run a reviewed set of tasks on your enrolled Windows computer through its outbound-only device agent. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or accept arbitrary PowerShell, command-line, or downloaded code.
+
+### One-time connection and installation
+
+1. Sign in at `https://megan.melyqrate.site/app`.
+2. Open **Execution Center** and choose **Enroll Windows PC**. Copy the one-time enrollment token; Megan displays it only once. Keep it private and do not paste it into a chat, issue, or source file.
+3. Open **Windows PowerShell** as your normal user (administrator privileges are not required) and run:
+
+```powershell
+$agent = "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1"
+
+Invoke-WebRequest `
+  "https://raw.githubusercontent.com/blue-sagan/megan/main/device-agent/MeganDeviceAgent.ps1" `
+  -OutFile $agent
+
+Unblock-File $agent
+Set-ExecutionPolicy -Scope Process Bypass -Force
+& $agent -Install
+```
+
+4. When prompted, paste the one-time token from Megan. PowerShell accepts it as a secure input. A successful installation prints **Megan device agent installed**. Return to Execution Center and confirm that the device status is **Active** and that its last-seen time updates.
+
+The installer saves the token protected with Windows DPAPI for the current Windows user, registers a hidden Task Scheduler task, starts the agent immediately, and starts it again at the next sign-in. It checks in with Megan over HTTPS and polls for approved tasks. Do not run the script as a different Windows user from the one who enrolled the device.
+
+### Run tasks on the computer
+
+1. In **Execution Center**, create a persistent task and select **My Windows device**.
+2. Give it a clear title and instructions, choose an allowed device action, and enter that action's JSON arguments.
+3. Keep **Require my approval before execution** enabled. Megan also enforces approval for file changes, copying/moving files, opening URLs, and launching applications even if an autonomous mode is selected.
+4. Approve the task in the task queue. The result or error appears on the same task card.
+
+Available Windows actions:
+
+| Action | JSON arguments example |
+|---|---|
+| System information | `{}` |
+| Disk usage | `{}` |
+| Running processes | `{}` |
+| List a folder | `{"relative_path":"Documents"}` |
+| Read a text file | `{"relative_path":"Documents/notes.md"}` |
+| Write a text file | `{"relative_path":"Documents/notes.md","content":"Meeting notes","overwrite":false}` |
+| Create a folder | `{"relative_path":"Documents/Project"}` |
+| Copy a file | `{"source_relative_path":"Documents/notes.md","destination_relative_path":"Documents/notes-copy.md","overwrite":false}` |
+| Move a file | `{"source_relative_path":"Documents/draft.md","destination_relative_path":"Documents/Project/draft.md","overwrite":false}` |
+| Open an HTTPS page | `{"url":"https://example.com"}` |
+| Open an approved app | `{"application":"notepad"}` |
+
+File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. App launching is limited to Notepad, Calculator, File Explorer, Edge, Chrome, and VS Code. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
+
+### Stop or remove the agent
+
+To remove its automatic startup task, run:
+
+```powershell
+& "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1" -Uninstall
+```
+
+Then, in Megan's **Execution Center**, revoke the Windows device to invalidate its enrollment token. To remove the locally protected token and its backup files from this Windows profile, delete `$env:LOCALAPPDATA\MeganAgent` after revoking the device.
 
 ## Worker configuration
 

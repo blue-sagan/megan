@@ -83,8 +83,8 @@ export async function decryptSecret(value, env) {
 export function chooseModelProfile(task, hasImage = false) {
   if (hasImage) return "vision";
   const text = String(task || "").toLowerCase();
-  if (/\b(code|coding|program|debug|bug|function|script|sql|test suite|unit test|compile|refactor|repository|pull request)\b/.test(text)) return "coding";
-  if (/\b(analy[sz]e|analysis|compare|tradeoff|architecture|strategy|reason|complex|research|plan|evaluate|design|investigate|summari[sz]e)\b/.test(text)) return "reasoning";
+  if (/\b(code|coding|program|debug|bug|function|script|sql|test suite|unit test|compile|refactor|repository|pull request|typescript|javascript|python|html|css|deploy|commit|migration|api endpoint|database query|fix this)\b/.test(text)) return "coding";
+  if (/\b(analy[sz]e|analysis|compare|tradeoff|architecture|strategy|reason|complex|research|plan|evaluate|design|investigate|summari[sz]e|explain|audit|security review|troubleshoot|estimate|forecast|assess|due diligence)\b/.test(text)) return "reasoning";
   return "fast";
 }
 export function inferModelProfiles(models) {
@@ -730,9 +730,15 @@ function splitModelPreference(value) {
 }
 
 function resolvePreferredModel(preferences, profile, providers) {
-  const configured = preferences && preferences.profile_models && preferences.profile_models[profile] !== "auto"
+  // A task-specific profile always wins. The global default is only a last-resort
+  // preference for ordinary fast tasks, never a reason to route coding/research/vision
+  // work to a model assigned for a different class of work.
+  const profileChoice = preferences && preferences.profile_models
     ? preferences.profile_models[profile]
-    : preferences && preferences.default_model_id;
+    : "auto";
+  const configured = profileChoice && profileChoice !== "auto"
+    ? profileChoice
+    : profile === "fast" ? preferences && preferences.default_model_id : "auto";
   const parsed = splitModelPreference(configured);
   if (!parsed) return null;
   const provider = providers.find((row) => row.provider === parsed.provider);
@@ -758,7 +764,8 @@ async function modelPreferencesApi(request, env) {
   if (selections.some((value) => value !== "auto" && (value.length > 300 || !splitModelPreference(value)))) {
     throw new ApiError(400, "Choose a valid model from your connected providers.");
   }
-  const providers = await listProviderRows(env, auth, false);
+  const providers = (await listProviderRows(env, auth, true))
+    .filter((provider) => typeof provider.encrypted_secret === "string" && provider.encrypted_secret.startsWith("v1."));
   for (const selection of selections) {
     const parsed = splitModelPreference(selection);
     if (parsed && !providers.some((provider) => provider.provider === parsed.provider)) {
@@ -787,6 +794,9 @@ async function modelsApi(request, env) {
   const errors = [];
   const seen = new Set(["auto"]);
   for (const row of rows) {
+    // A model is selectable only when this account has an encrypted credential.
+    // Never surface provider catalogue entries that are not backed by a saved key.
+    if (typeof row.encrypted_secret !== "string" || !row.encrypted_secret.startsWith("v1.")) continue;
     let available = [];
     try {
       const apiKey = await decryptSecret(row.encrypted_secret, env);
@@ -1293,8 +1303,9 @@ async function chatApi(request, env) {
       throw new ApiError(400, "An attachment is not ready or does not belong to this chat.");
     }
   }
-  const rows = await listProviderRows(env, auth, true);
-  if (!rows.length) throw new ApiError(400, "Connect an AI provider in Model settings before chatting.");
+  const rows = (await listProviderRows(env, auth, true))
+    .filter((row) => typeof row.encrypted_secret === "string" && row.encrypted_secret.startsWith("v1."));
+  if (!rows.length) throw new ApiError(400, "Connect an AI provider with a saved API key in Model settings before chatting.");
   let selected = null;
   let model = "";
   let profile = "";
@@ -3069,7 +3080,8 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
     if (!["fast", "reasoning", "coding", "vision"].includes(profile)) {
       throw new ApiError(400, "Unsupported agent model profile.");
     }
-    const providers = await listProviderRows(env, auth, true);
+    const providers = (await listProviderRows(env, auth, true))
+      .filter((row) => typeof row.encrypted_secret === "string" && row.encrypted_secret.startsWith("v1."));
     const candidates = resolveProviderCandidates(providers, profile, { now: new Date() });
     if (!candidates.length) throw new ApiError(400, "Connect an enabled model for the " + profile + " profile before running this mission.");
 

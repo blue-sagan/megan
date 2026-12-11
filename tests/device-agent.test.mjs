@@ -42,3 +42,13 @@ test("device execution remains restricted to the reviewed action catalogue", () 
   assert.match(agent, /Action is not allow-listed on this device/i);
   assert.doesNotMatch(agent, /Invoke-Expression|\biex\b|powershell\s+-command/i);
 });
+
+test("Windows agent implements reviewed file and desktop actions without arbitrary shell execution", () => {
+  for (const action of ["read_text_file", "write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app"]) {
+    assert.match(agent, new RegExp('"' + action + '"'));
+  }
+  assert.match(agent, /GetFullPath/i);
+  assert.match(agent, /StartsWith\(\$root \+ \[IO\.Path\]::DirectorySeparatorChar,\s*\[StringComparison\]::OrdinalIgnoreCase\)/i);
+  assert.match(agent, /approved application/i);
+  assert.doesNotMatch(agent, /Invoke-Expression|\biex\b|powershell\s+-command/i);
+});
