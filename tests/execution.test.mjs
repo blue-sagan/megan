@@ -197,3 +197,84 @@ test("device file mutations always require approval even in autonomous mode", ()
     assert.equal(task.status, "awaiting_approval", action);
   }
 });
+
+
+const DEVICE_API_USER_ID = "11111111-1111-4111-8111-111111111111";
+const DEVICE_API_DEVICE_ID = "33333333-3333-4333-8333-333333333333";
+const DEVICE_API_JOB_ID = "44444444-4444-4444-8444-444444444444";
+const DEVICE_API_TOKEN = "test-device-token-that-is-long-enough-to-be-valid";
+
+class DeviceApiTestError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function callDeviceApi(t, { route, method = "GET", jobStatus = "running", body = undefined }) {
+  const originalFetch = globalThis.fetch;
+  const patches = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/megan_execution_devices")) {
+      return new Response(JSON.stringify([{
+        id: DEVICE_API_DEVICE_ID, user_id: DEVICE_API_USER_ID, status: "active"
+      }]), { status: 200 });
+    }
+    if (url.pathname.endsWith("/megan_execution_jobs") && init.method === "PATCH") {
+      patches.push(JSON.parse(init.body));
+      if (jobStatus === "running") {
+        return new Response(JSON.stringify([{ id: DEVICE_API_JOB_ID, status: "completed" }]), { status: 200 });
+      }
+      return new Response("[]", { status: 200 });
+    }
+    if (url.pathname.endsWith("/megan_execution_jobs") && (init.method || "GET") === "GET") {
+      return new Response(JSON.stringify(jobStatus ? [{ status: jobStatus }] : []), { status: 200 });
+    }
+    throw new Error("Unexpected device API request: " + url.pathname + url.search);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const url = new URL("https://megan.test" + route);
+  const request = new Request(url, {
+    method,
+    headers: { authorization: "Bearer " + DEVICE_API_TOKEN, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const { handleExecutionApi } = await import("../execution.js");
+  const response = await handleExecutionApi(request, url, {
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test"
+  }, null, {
+    ApiError: DeviceApiTestError,
+    dbRequest: async () => [],
+    encryptSecret: async value => value
+  });
+  return { response, patches };
+}
+
+test("a paired Windows device can read only the status of its own claimed task", async t => {
+  const { response } = await callDeviceApi(t, {
+    route: "/api/agent/jobs/" + DEVICE_API_JOB_ID + "/status",
+    jobStatus: "cancelled"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: DEVICE_API_JOB_ID, status: "cancelled" });
+});
+
+test("a Windows device cannot read task status for a missing or other-device task", async t => {
+  const { response } = await callDeviceApi(t, {
+    route: "/api/agent/jobs/" + DEVICE_API_JOB_ID + "/status",
+    jobStatus: null
+  });
+  assert.equal(response.status, 404);
+});
+
+test("a late device result cannot overwrite a task already cancelled by the user", async t => {
+  const { response, patches } = await callDeviceApi(t, {
+    route: "/api/agent/jobs/" + DEVICE_API_JOB_ID + "/result",
+    method: "POST",
+    jobStatus: "cancelled",
+    body: { status: "completed", result: "This must not overwrite cancellation." }
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, id: DEVICE_API_JOB_ID, status: "cancelled", ignored: true });
+  assert.equal(patches.length, 1);
+  assert.equal(patches[0].status, "completed");
+});
