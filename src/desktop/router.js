@@ -296,7 +296,9 @@ export function buildCapabilityBrief({ devices = [], connectedApps = [], cloudQu
   } else {
     lines.push(
       "WINDOWS DESKTOP EXECUTION: unavailable right now. " +
-      (devices.length ? "The enrolled Windows device has not sent a recent heartbeat." : "No Windows device is enrolled.") +
+      (devices.length
+        ? "The enrolled Windows device has not sent a recent heartbeat, so no enrolled Windows PC is online."
+        : "No enrolled Windows PC is online. Enroll a device from Execution Center to enable desktop actions.") +
       " Do not claim desktop actions are available. Explain the limitation in plain English and continue with any cloud or browser work that is possible."
     );
   }
