@@ -358,7 +358,7 @@ function App() {
       const loaded=rows.map(toMessage);setMessages(loaded);
       setHistory(rows.filter((row:any)=>row.role==='user'||row.role==='assistant').map((row:any)=>({role:row.role as 'user'|'assistant',content:String(row.content||''),id:String(row.id),is_pinned:Boolean(row.is_pinned)})));
       if(accountIdRef.current)saveOfflineConversation(accountIdRef.current,threadId,loaded);
-      setPendingFiles([]);setCurrentThreadId(threadId);
+      setPendingFiles([]);setSelectedTaskMode('chat');setCurrentThreadId(threadId);
     } catch (error) {
       const cached=accountIdRef.current?readOfflineSnapshot(accountIdRef.current).conversations[threadId]:null;
       if(cached&&cached.length){setMessages(cached as ChatMessage[]);setHistory(cached.map(row=>({role:row.sender==='USER'?'user' as const:'assistant' as const,content:String(row.content||''),id:row.id,is_pinned:Boolean((row as any).isPinned)})));setCurrentThreadId(threadId);return;}
@@ -367,7 +367,7 @@ function App() {
   }, []);
 
   const startNewChat = useCallback(() => {
-    setCurrentThreadId(null); setHistory([]); setMessages([]);
+    setCurrentThreadId(null); setHistory([]); setMessages([]);setSelectedTaskMode('chat');
     setPendingFiles([]);
     setInputValue('');
   }, []);
@@ -406,7 +406,7 @@ function App() {
         if (!conversationId) throw new Error('Megan could not create a new conversation.');
         if (requestRevision !== sessionRevisionRef.current) return;
         setCurrentThreadId(conversationId);
-        setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 50));
+        setThreads(previous => [created.data, ...previous.filter(thread => thread.id !== created.data.id)].slice(0, 200));
       }
 
       if (filesToUpload.length) setUploadingFiles(true);
