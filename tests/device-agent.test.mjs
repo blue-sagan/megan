@@ -134,3 +134,10 @@ test("Windows agent cannot execute arbitrary remotely supplied PowerShell", () =
   assert.doesNotMatch(agent, /\$engine\.AddScript\(/);
   assert.doesNotMatch(agent, /"run_powershell"/);
 });
+
+
+test("screenshot capture is limited to the primary display, not the entire virtual desktop", () => {
+  assert.match(agent, /\[System\.Windows\.Forms\.Screen\]::PrimaryScreen/);
+  assert.match(agent, /\$bounds = \$primaryScreen\.Bounds/);
+  assert.doesNotMatch(agent, /SystemInformation\]::VirtualScreen/);
+});
