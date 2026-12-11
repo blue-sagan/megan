@@ -502,7 +502,7 @@ test("approved screenshot results persist in private storage and download only t
   assert.equal(state.artifacts.length, 1);
   assert.equal(state.artifacts[0].user_id, USER_ID);
   assert.equal(state.artifacts[0].job_id, id);
-  assert.equal(state.artifacts[0].object_path, USER_ID + "/" + id + "/screenshot.jpg");
+  assert.match(state.artifacts[0].object_path, new RegExp("^" + USER_ID + "/" + id + "/[0-9a-f-]{36}\\.jpg$"));
   assert.deepEqual([...state.storageObjects.get(state.artifacts[0].object_path)], [...bytes]);
   assert.equal(state.jobs[0].progress.receipt.verified, true);
 
