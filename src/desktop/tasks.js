@@ -614,15 +614,25 @@ export const VERIFIERS = Object.freeze({
   screenshot_captured({ steps = [], evidence = {}, artifacts = [] }) {
     const captured = steps.filter((item) => item.action === "screenshot");
     if (!captured.length) return { required: false, satisfied: true, evidence: {}, detail: "No screenshot was requested." };
-    const image = (Array.isArray(artifacts) ? artifacts : []).find((item) => String(item?.mime || "").startsWith("image/") || item?.data_url);
-    if (image || Number(evidence.bytes) > 0) {
+    const image = (Array.isArray(artifacts) ? artifacts : []).find((item) =>
+      item?.stored === true &&
+      item?.artifact_type === "screenshot" &&
+      item?.mime_type === "image/jpeg" &&
+      Number.isSafeInteger(Number(item?.byte_size)) &&
+      Number(item.byte_size) > 0
+    );
+    if (image) {
       return {
         required: true, satisfied: true,
-        evidence: { width: evidence.width ?? null, height: evidence.height ?? null, bytes: evidence.bytes ?? null },
-        detail: "Captured a " + (evidence.width ? evidence.width + "x" + evidence.height + " " : "") + "screenshot."
+        evidence: {
+          width: Number(image.width) || null,
+          height: Number(image.height) || null,
+          bytes: Number(image.byte_size)
+        },
+        detail: "Captured and saved a " + (image.width ? image.width + "x" + image.height + " " : "") + "primary-display screenshot."
       };
     }
-    return { required: true, satisfied: false, evidence, detail: "The capture step returned no image data." };
+    return { required: true, satisfied: false, evidence: {}, detail: "Screenshot capture returned no stored image artifact." };
   }
 });
 
