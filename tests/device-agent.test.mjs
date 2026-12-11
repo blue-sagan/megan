@@ -48,7 +48,7 @@ test("Windows agent implements reviewed file and desktop actions without arbitra
     assert.match(agent, new RegExp('"' + action + '"'));
   }
   assert.match(agent, /GetFullPath/i);
-  assert.match(agent, /StartsWith\(\$root,\s*\[StringComparison\]::OrdinalIgnoreCase\)/i);
+  assert.match(agent, /StartsWith\(\$root \+ \[IO\.Path\]::DirectorySeparatorChar,\s*\[StringComparison\]::OrdinalIgnoreCase\)/i);
   assert.match(agent, /approved application/i);
   assert.doesNotMatch(agent, /Invoke-Expression|\biex\b|powershell\s+-command/i);
 });
