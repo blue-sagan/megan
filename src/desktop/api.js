@@ -175,19 +175,24 @@ async function serviceRequest(env, path, options = {}) {
 
 async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact, evidence }) {
   const decoded = decodeScreenshotArtifact(artifact, evidence);
-  const artifactId = crypto.randomUUID();
-  const objectPath = screenshotObjectPath(userId, jobId, artifactId);
   const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
   if (!serviceKey) throw new Error("Screenshot storage is not configured.");
 
-  const url = env.SUPABASE_URL.replace(/\/+$/, "") +
+  // Reuse a task's existing artifact UUID/path on retry. This avoids abandoned
+  // objects and ensures account deletion always has one authoritative object path.
+  const previousRows = await serviceRequest(env,
+    "megan_execution_artifacts?select=id,object_path&job_id=eq." + jobId +
+    "&user_id=eq." + encodeURIComponent(userId) + "&artifact_type=eq.screenshot&limit=1");
+  const existing = Array.isArray(previousRows) ? previousRows[0] : null;
+  const artifactId = existing ? String(existing.id || "") : crypto.randomUUID();
+  const objectPath = screenshotObjectPath(userId, jobId, artifactId);
+  if (existing && existing.object_path !== objectPath) {
+    throw new Error("The existing screenshot object path failed its ownership check.");
+  }
+
+  const url = env.SUPABASE_URL.replace(/\\/+$/, "") +
     "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
     objectPath.split("/").map(encodeURIComponent).join("/");
-  const previousRows = await serviceRequest(env,
-    "megan_execution_artifacts?select=object_path&job_id=eq." + jobId +
-    "&user_id=eq." + encodeURIComponent(userId) + "&artifact_type=eq.screenshot&limit=1");
-  const previousPath = Array.isArray(previousRows) ? String(previousRows[0]?.object_path || "") : "";
-
   const uploaded = await fetch(url, {
     method: "POST",
     headers: {
@@ -225,16 +230,6 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
       });
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (!row || !row.id) throw new Error("Screenshot metadata could not be saved.");
-    if (previousPath && previousPath !== objectPath && previousPath.startsWith(userId + "/" + jobId + "/") && /^[0-9a-f-]{36}\.jpg$/i.test(previousPath.slice((userId + "/" + jobId + "/").length))) {
-      const previousUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
-        "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
-        previousPath.split("/").map(encodeURIComponent).join("/");
-      await fetch(previousUrl, {
-        method: "DELETE",
-        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
-        redirect: "error"
-      }).catch(() => {});
-    }
     return {
       stored: true,
       id: row.id,
@@ -246,12 +241,15 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
       created_at: row.created_at || now
     };
   } catch (error) {
-    // Keep storage free of unreferenced objects if metadata persistence fails.
-    await fetch(url, {
-      method: "DELETE",
-      headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
-      redirect: "error"
-    }).catch(() => {});
+    // For a first upload, remove its newly-created object if metadata persistence fails.
+    // On retry, retain the existing object: its database path remains authoritative.
+    if (!existing) {
+      await fetch(url, {
+        method: "DELETE",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      }).catch(() => {});
+    }
     throw error;
   }
 }
