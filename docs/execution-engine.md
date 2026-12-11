@@ -76,24 +76,25 @@ Applications: `launch_app`, `close_app`, `list_windows`, `focus_window`.
 Browser: `open_url`, `browser_search`, `browser_automate`.
 Desktop: `keyboard_input`, `mouse_click`, `media_control`, `screenshot`,
 `clipboard_read`, `clipboard_write`.
-Privileged: `run_powershell`, `install_application` (winget),
-`change_setting` (permitted user-level settings only).
+Sensitive: `install_application` (winget), `change_setting` (permitted user-level settings only).
+Arbitrary remote PowerShell execution is not part of the device catalogue.
 Orchestration: `run_plan`.
 
 ## Permission model
 
 - **Routine** — opening applications, browsing, media control, creating documents,
-  reading permitted files, screenshots, system information: execute automatically
-  inside the granted scopes.
-- **Sensitive** — deleting or overwriting files, moving/copying, installing software,
-  changing settings, shell commands, clipboard reads, driving the keyboard/mouse,
-  folder reorganization: one explicit approval before the step starts.
+  reading permitted files, system information: execute automatically inside the granted
+  scopes.
+- **Sensitive** — screenshot capture, deleting or overwriting files, moving/copying,
+  installing software, changing settings, clipboard reads, driving the keyboard/mouse,
+  browser automation and folder reorganization: one explicit approval before the step starts.
 - Risk is resolved per invocation: `write_text_file` is routine when creating and
   sensitive when overwriting. `organize_folder` is routine for a preview and
   sensitive when applied.
 - The agent refuses UAC elevation, security-control changes, destructive disk
   operations, credential-store access and permanently destructive deletes. It never
-  receives administrator rights.
+  receives administrator rights or arbitrary model-supplied shell scripts. The companion
+  is implemented in PowerShell, but remote jobs are limited to structured catalogue actions.
 
 ## API
 - `GET /api/desktop/capabilities` — devices, online state, permission scopes, catalogue.
