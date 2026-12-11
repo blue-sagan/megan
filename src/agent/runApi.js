@@ -1,4 +1,4 @@
-import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan } from "./orchestrator.js";
+import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan, MAX_AGENT_PLAN_STEPS } from "./orchestrator.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -8,11 +8,18 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
-function latestRunSteps(rows) {
+function configuredMaxSteps(env) {
+  const value = Number(env?.AGENT_MAX_STEPS);
+  return Number.isFinite(value) && value > 0
+    ? Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(value)))
+    : 8;
+}
+
+function latestRunSteps(rows, maxSteps) {
   const byIndex = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const index = Number(row.step_index);
-    if (!Number.isInteger(index) || index < 0 || index > 7) continue;
+    if (!Number.isInteger(index) || index < 0 || index >= maxSteps) continue;
     const previous = byIndex.get(index);
     if (!previous || String(row.created_at || "") >= String(previous.created_at || "")) byIndex.set(index, row);
   }
@@ -32,6 +39,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     persistConversation
   } = dependencies;
   const body = await request.json().catch(() => ({}));
+  const maxSteps = configuredMaxSteps(env);
   const resumeRunId = options.resumeRunId || body.run_id || null;
 
   let run = null;
@@ -55,7 +63,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     goal = String(run.goal || "");
     conversationId = run.conversation_id || null;
     projectId = run.project_id || null;
-    plan = validateExecutionPlan(run.plan_json, 8);
+    plan = validateExecutionPlan(run.plan_json, maxSteps);
 
     const pending = await serviceDbRequest(env,
       "pending_tool_calls?select=id,status,expires_at&run_id=eq." + encodeURIComponent(run.id) +
@@ -66,8 +74,8 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     const stepRows = await serviceDbRequest(env,
       "agent_steps?select=id,step_index,step_type,title,input_json,output_json,status,created_at" +
       "&run_id=eq." + encodeURIComponent(run.id) +
-      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&order=created_at.asc&limit=100");
-    const latestSteps = latestRunSteps(stepRows);
+      "&user_id=eq." + encodeURIComponent(auth.user.id) + "&order=created_at.asc&limit=512");
+    const latestSteps = latestRunSteps(stepRows, maxSteps);
     for (const step of latestSteps) {
       if (step.status !== "completed") break;
       alreadyCompleted.push({
@@ -192,7 +200,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
         const row = {
           run_id: run.id,
           user_id: auth.user.id,
-          step_index: Math.max(0, Math.min(7, Number(step.step_index) || 0)),
+          step_index: Math.max(0, Math.min(maxSteps - 1, Number(step.step_index) || 0)),
           step_type: stepType,
           title: String(step.title || "Agent step").slice(0, 240),
           input_json: isPlainObject(step.input_json) ? step.input_json : {},
@@ -230,7 +238,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
           persistRun,
           persistStep,
           emit,
-          maxIterations: 8
+          maxIterations: maxSteps
         });
         if (result.status === "completed" && typeof extractMemories === "function") {
           emit({ type: "memory_extraction_started" });
@@ -238,7 +246,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
             const saved = await extractMemories(result, runContext);
             if (Array.isArray(saved) && saved.length) {
               await persistStep({
-                step_index: Math.min(7, Math.max(0, result.steps.length - 1)),
+                step_index: Math.min(maxSteps - 1, Math.max(0, result.steps.length - 1)),
                 step_type: "memory_write",
                 title: "Saved " + saved.length + " durable memory item(s)",
                 input_json: { count: saved.length },

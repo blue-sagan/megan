@@ -55,6 +55,19 @@ test("execution plan validation accepts supported profiles and caps plans at eig
   }), /maximum of 8/);
 });
 
+test("execution plan step ceiling can be configured up to the platform hard limit", () => {
+  const steps = Array.from({ length: 12 }, (_, index) => ({
+    id: "long-step-" + index, title: "Long mission step " + index, assignedProfile: "fast"
+  }));
+  assert.equal(validateExecutionPlan({ steps }, 12).steps.length, 12);
+  assert.throws(() => validateExecutionPlan({ steps }, 11), /maximum of 11 steps/);
+  assert.throws(() => validateExecutionPlan({
+    steps: Array.from({ length: 129 }, (_, index) => ({
+      id: "too-long-" + index, title: "Step " + index, assignedProfile: "fast"
+    }))
+  }, 129), /maximum of 128 steps/);
+});
+
 test("execution plan validation rejects unknown model profiles", () => {
   assert.throws(() => validateExecutionPlan({
     steps: [{ id: "step-1", title: "Do unsafe routing", assignedProfile: "untrusted" }]
