@@ -120,8 +120,8 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
 });
 
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
-  const installBlock = agent.slice(agent.indexOf("if ($Install) {"), agent.indexOf("\\nfunction Invoke-MeganApi"));
-  assert.match(installBlock, /-STA\\b/i);
-  assert.match(installBlock, /-NoProfile[^\\n]*-STA[^\\n]*-File/i);
-  assert.match(agent, /\\[System\\.Windows\\.Forms\\.Clipboard\\]::(?:GetText|SetText)/);
+  const installBlock = agent.slice(agent.indexOf("if ($Install) {"), agent.indexOf("\nfunction Invoke-MeganApi"));
+  assert.match(installBlock, /-STA\b/i);
+  assert.match(installBlock, /-NoProfile[^\n]*-STA[^\n]*-File/i);
+  assert.match(agent, /\[System\.Windows\.Forms\.Clipboard\]::(?:GetText|SetText)/);
 });
