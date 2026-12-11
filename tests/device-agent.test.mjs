@@ -119,6 +119,10 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
   assert.ok(registerIndex >= 0 && startIndex > registerIndex);
 });
 
+test("Windows agent advertises the updated STA-capable release version", () => {
+  assert.match(agent, /\$AgentVersion = "2\\.1\\.1"/);
+});
+
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
   const installBlock = agent.slice(agent.indexOf("if ($Install) {"), agent.indexOf("\nfunction Invoke-MeganApi"));
   assert.match(installBlock, /-STA\b/i);
