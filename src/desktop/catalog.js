@@ -341,7 +341,7 @@ export const DEVICE_ACTIONS = Object.freeze({
   screenshot: {
     category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.capture", mutating: false,
     label: "Take a screenshot",
-    description: "Capture the primary screen and return a compressed image preview.",
+    description: "Capture the primary display and return a compressed image preview after explicit approval.",
     args: { maximize_width: INTEGER(320, 1920) },
     idempotent: true, timeoutMs: 45000
   },
