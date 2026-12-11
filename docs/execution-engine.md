@@ -84,7 +84,7 @@ Orchestration: `run_plan`.
 
 ## Screenshot artifacts
 
-- Screenshot plans are sensitive and require explicit approval before device dispatch.
+- Screenshot plans are sensitive and require explicit approval before device dispatch. One screenshot is stored per task; create separate approved tasks for multiple captures.
 - The companion captures the primary display only and returns a JPEG image.
 - The Worker validates JPEG signatures, dimensions and byte count; images larger than 2 MiB are rejected.
 - The Worker stores screenshots in the private `megan-execution-artifacts` bucket. The object path includes the authenticated user, task and artifact UUIDs; metadata is readable only by its owner through RLS.
