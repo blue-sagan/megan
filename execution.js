@@ -209,7 +209,7 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
       });
       return json({ data: Array.isArray(rows) ? rows : [] });
     }
-    const jobStatusMatch = path.match(/^\\/api\\/agent\\/jobs\\/([0-9a-f-]+)\\/status$/i);
+    const jobStatusMatch = path.match(/^\/api\/agent\/jobs\/([0-9a-f-]+)\/status$/i);
     if (jobStatusMatch && request.method === "GET") {
       const id = jobStatusMatch[1];
       if (!uuid(id)) apiError(ApiError, 400, "Invalid task ID.");
