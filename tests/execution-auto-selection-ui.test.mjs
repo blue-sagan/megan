@@ -61,7 +61,7 @@ test("Execution Center describes screenshot approval and offers no remote PowerS
 
 test("desktop documentation matches the sensitive screenshot and no-remote-shell policy", () => {
   assert.match(readmeSource, /Capture a screenshot[^\n]*One explicit approval/i);
-  assert.match(readmeSource, /Arbitrary model-supplied PowerShell scripts are not accepted/i);
+  assert.match(readmeSource, /model-supplied PowerShell scripts are not accepted or executed remotely/i);
   assert.match(readmeSource, /Installation is temporarily paused/i);
   assert.doesNotMatch(readmeSource, /\| Routine \|[^\n]*screenshots/i);
   assert.doesNotMatch(executionDocsSource, /run_powershell/i);
