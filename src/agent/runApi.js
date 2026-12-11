@@ -223,6 +223,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
           conversationId,
           projectId,
           autonomyMode,
+          maxSteps,
           goal,
           emit
         };

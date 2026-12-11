@@ -3185,6 +3185,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
   }
 
   async function createPlan(goal, context) {
+    const maxSteps = Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(Number(context.maxSteps) || configuredAgentMaxSteps(env))));
     const tools = await getToolContext(goal);
     const toolDescriptions = tools.tools.map(tool => ({
       name: tool.function.name,
@@ -3193,7 +3194,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
     const prompt = [
       "Create a safe, concise execution plan for the user's mission.",
       "Return JSON only in this exact shape: {\"steps\":[{\"id\":\"step-1\",\"title\":\"...\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact connected tool name\",\"toolArguments\":{}}]}.",
-      "Use 1 to 8 steps. Use a connected tool only when it is listed below and genuinely required. Never invent a tool name.",
+      "Use 1 to " + maxSteps + " steps. Use a connected tool only when it is listed below and genuinely required. Never invent a tool name.",
       "For any mutating or external action, include the exact arguments to review; the runtime may pause for approval. Do not claim that an action has been completed during planning.",
       "Keep each step independently verifiable. Prefer the fast profile for concise formatting, reasoning for research/synthesis, coding for code/data work, and vision for image understanding.",
       "AVAILABLE CONNECTED TOOLS:",
@@ -3202,7 +3203,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       goal
     ].join("\n\n");
     const result = await invokeProfile("reasoning", prompt, { ...context, phase: "planning" });
-    return validateExecutionPlan(parseAgentJson(result.text), 8);
+    return validateExecutionPlan(parseAgentJson(result.text), maxSteps);
   }
 
   async function approvalForStep(step, context) {
@@ -3459,6 +3460,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
     projectId: routine.project_id || null,
     routineId: routine.id,
     autonomyMode,
+    maxSteps: configuredAgentMaxSteps(env),
     goal: routine.prompt,
     emit: () => {}
   };
