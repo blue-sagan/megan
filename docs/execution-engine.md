@@ -116,3 +116,23 @@ Orchestration: `run_plan`.
 - `POST /api/execution-approvals/:id/(approve|reject)` — step-level approval.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`,
   `POST /api/agent/jobs/:id/progress`, `POST /api/agent/jobs/:id/result`.
+
+## Cloud execution lease fencing
+
+Cloud jobs are claimed by `megan_claim_cloud_executions_with_lease`, which
+requires a unique scheduler-invocation UUID and atomically records it as
+`lease_owner` with a 20-minute expiry. The Worker verifies the returned owner
+before invoking a cloud tool. Completion and failure updates are filtered by
+job ID, `running` status, and the same lease owner, and require a returned row;
+a stale Worker therefore cannot overwrite the state written by a later claimant.
+A lost lease is reported separately as `lease_lost`.
+
+The additive migration
+`supabase/migrations/20261211210000_megan_cloud_execution_leases.sql`
+depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
+columns. It has **not** been applied to production by this change. Before any
+rollout, reconcile the live migration history, verify the prerequisite columns
+in the target database, apply this migration through the authorized manual
+database process, and only then deploy the matching Worker version. Never
+deploy the Worker before the RPC exists; it intentionally fails closed if the
+lease-claim RPC is unavailable.
