@@ -334,11 +334,74 @@ async function listProviderRows(env, auth, includeSecret = false, includeDisable
   }
   return rows;
 }
+function cloudflareWorkersAiAccountId(baseUrl) {
+  let parsed;
+  try { parsed = new URL(baseUrl); } catch { return ""; }
+  if (parsed.hostname.toLowerCase() !== "api.cloudflare.com") return "";
+  const match = parsed.pathname.match(/^\/client\/v4\/accounts\/([a-f0-9]{32})\/ai\/v1$/i);
+  return match ? match[1] : "";
+}
+
+async function discoverCloudflareWorkersAiModels(accountId, apiKey) {
+  const models = [];
+  let totalPages = 1;
+  for (let page = 1; page <= Math.min(20, totalPages) && models.length < 2000; page++) {
+    const endpoint = new URL("/client/v4/accounts/" + accountId + "/ai/models/search", "https://api.cloudflare.com");
+    endpoint.searchParams.set("task", "Text Generation");
+    endpoint.searchParams.set("per_page", "100");
+    endpoint.searchParams.set("page", String(page));
+    endpoint.searchParams.set("hide_experimental", "true");
+    let response;
+    try {
+      response = await fetch(endpoint.toString(), {
+        headers: { authorization: "Bearer " + apiKey, accept: "application/json" },
+        redirect: "error"
+      });
+    } catch {
+      throw new ApiError(502, "Megan could not reach the Cloudflare Workers AI model catalogue.");
+    }
+    if (!response.ok) throw new ApiError(502, providerFailureMessage(response.status, await response.text()));
+    let payload;
+    try { payload = await response.json(); }
+    catch { throw new ApiError(502, "Cloudflare returned an unreadable Workers AI model catalogue."); }
+    const errors = Array.isArray(payload.errors)
+      ? payload.errors.map((item) => item && (item.message || item.code)).filter(Boolean).join("; ")
+      : "";
+    if (payload.success === false || !Array.isArray(payload.result)) {
+      throw new ApiError(502, errors || "Cloudflare could not list Workers AI models. Check the account ID and Workers AI Read permission.");
+    }
+    for (const item of payload.result) {
+      const id = item && (typeof item.name === "string" ? item.name : typeof item.id === "string" ? item.id : "");
+      if (id && id.trim()) {
+        models.push({
+          id: id.trim(),
+          owned_by: typeof item.author === "string" ? item.author :
+            item.source && typeof item.source.name === "string" ? item.source.name : "Cloudflare Workers AI"
+        });
+      }
+    }
+    const reportedPages = Number(payload.result_info && payload.result_info.total_pages);
+    totalPages = Number.isInteger(reportedPages) && reportedPages > 0
+      ? Math.min(20, reportedPages)
+      : (payload.result.length >= 100 ? page + 1 : page);
+    if (payload.result.length < 100 && page >= totalPages) break;
+  }
+  const unique = new Map();
+  for (const model of models) unique.set(model.id, model);
+  const discovered = [...unique.values()].slice(0, 2000);
+  if (!discovered.length) {
+    throw new ApiError(502, "Cloudflare returned no text-generation models. Check the account ID and Workers AI Read permission.");
+  }
+  return discovered;
+}
+
 async function discoverModels(body) {
   const baseUrl = validateProviderBaseUrl(body.base_url);
   const apiKey = String(body.api_key || "").trim();
   const protocol = body.protocol === "anthropic" ? "anthropic" : "openai";
   if (!apiKey) throw new ApiError(400, "Enter the provider API key to discover models.");
+  const cloudflareAccountId = protocol === "openai" ? cloudflareWorkersAiAccountId(baseUrl) : "";
+  if (cloudflareAccountId) return discoverCloudflareWorkersAiModels(cloudflareAccountId, apiKey);
   const headers = protocol === "anthropic"
     ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
     : { authorization: "Bearer " + apiKey };
@@ -633,6 +696,20 @@ async function providerApi(request, env, url) {
     if (action === "test") {
       const key = await decryptSecret(row.encrypted_secret, env);
       const discovered = await discoverModels({ base_url: row.base_url, api_key: key, protocol: row.protocol });
+      const cloudflareAccountId = row.protocol !== "anthropic" ? cloudflareWorkersAiAccountId(validateProviderBaseUrl(row.base_url)) : "";
+      let verifiedModel = "";
+      if (cloudflareAccountId) {
+        verifiedModel = (row.model_profiles && row.model_profiles.fast && discovered.some((model) => model.id === row.model_profiles.fast)
+          ? row.model_profiles.fast : discovered[0].id);
+        await requestChatModelWithTools({
+          provider: row,
+          model: verifiedModel,
+          apiKey: key,
+          messages: [{ role: "user", content: "Reply with OK." }],
+          systemPrompt: "",
+          tools: []
+        });
+      }
       const verifiedAt = new Date().toISOString();
       await dbRequest(env, auth, "megan_model_credentials?provider=eq." + encodeURIComponent(providerId) +
         "&user_id=eq." + encodeURIComponent(auth.user.id), {
@@ -645,7 +722,7 @@ async function providerApi(request, env, url) {
           },
           prefer: "return=minimal"
         });
-      return json({ ok: true, provider: providerId, model_count: discovered.length, checked_at: verifiedAt });
+      return json({ ok: true, provider: providerId, model_count: discovered.length, checked_at: verifiedAt, ...(verifiedModel ? { test_model: verifiedModel } : {}) });
     }
     const body = await request.json();
     const apiKey = String(body.api_key || "").trim();
