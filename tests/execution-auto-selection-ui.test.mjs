@@ -34,13 +34,13 @@ test("Windows PC mode prefers structured allow-listed desktop actions with no ar
 
 test("Windows PC task parser accepts only native JSON actions and rejects PowerShell scripts", () => {
   const fence = String.fromCharCode(96).repeat(3);
-  assert.deepEqual(parseWindowsTaskPlan(fence + 'json\\n{"action":"open_app","arguments":{"application":"Spotify"}}\\n' + fence), {
+  assert.deepEqual(parseWindowsTaskPlan(fence + 'json\n{"action":"open_app","arguments":{"application":"Spotify"}}\n' + fence), {
     action: "open_app",
     arguments: { application: "Spotify" }
   });
-  assert.equal(parseWindowsTaskPlan(fence + 'powershell\\nStart-Process notepad.exe\\n' + fence), null);
-  assert.equal(parseWindowsTaskPlan(fence + 'json\\n{"action":"run_shell","arguments":{"command":"whoami"}}\\n' + fence), null);
-  assert.equal(parseWindowsTaskPlan(fence + 'json\\nnot valid json\\n' + fence), null);
+  assert.equal(parseWindowsTaskPlan(fence + 'powershell\nStart-Process notepad.exe\n' + fence), null);
+  assert.equal(parseWindowsTaskPlan(fence + 'json\n{"action":"run_shell","arguments":{"command":"whoami"}}\n' + fence), null);
+  assert.equal(parseWindowsTaskPlan(fence + 'json\nnot valid json\n' + fence), null);
   assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
 
@@ -49,22 +49,6 @@ test("Windows PC chat dispatches supported action plans through the approval-awa
   assert.match(appSource, /approval_required:\s*false/);
   assert.match(appSource, /mode:\s*'autonomous'/);
   assert.match(appSource, /\/api\/executions/);
-});
-
-
-test("Windows PC task parser accepts only supported native actions and reviewed PowerShell plans", () => {
-  const fence = String.fromCharCode(96).repeat(3);
-  assert.deepEqual(parseWindowsTaskPlan(fence + 'json\n{"action":"open_app","arguments":{"application":"Spotify"}}\n' + fence), {
-    action: "open_app",
-    arguments: { application: "Spotify" }
-  });
-  assert.deepEqual(parseWindowsTaskPlan(fence + 'powershell\nStart-Process notepad.exe\n' + fence), {
-    action: "run_powershell",
-    arguments: { script: "Start-Process notepad.exe" }
-  });
-  assert.equal(parseWindowsTaskPlan(fence + 'json\n{"action":"run_shell","arguments":{"command":"whoami"}}\n' + fence), null);
-  assert.equal(parseWindowsTaskPlan(fence + 'json\nnot valid json\n' + fence), null);
-  assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
 
 
