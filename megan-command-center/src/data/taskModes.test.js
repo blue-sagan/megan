@@ -13,11 +13,11 @@ test("connected-app tasks explicitly request the signed-in connected-app tools a
   assert.ok(prompt.endsWith("Find my latest invoice"));
 });
 
-test("Windows PC mode asks for a safe reviewable script without elevation or destructive actions", () => {
+test("Windows PC mode requests direct desktop execution instead of a script to run manually", () => {
   const prompt = buildTaskPrompt("pc", "Organize my Downloads folder");
-  assert.match(prompt, /fenced powershell code block/i);
-  assert.match(prompt, /administrator elevation/i);
-  assert.match(prompt, /explicitly approve/i);
+  assert.match(prompt, /directly on my enrolled Windows PC/i);
+  assert.match(prompt, /Do not return a script/i);
+  assert.match(prompt, /sensitive actions will pause for my approval/i);
   assert.ok(prompt.endsWith("Organize my Downloads folder"));
 });
 

@@ -38,9 +38,11 @@ test("Worker embeds every root-level public file with the exact repository conte
   }
 });
 
-test("Worker retains the persistent execution engine module", () => {
-  assert.match(workerSource, /from ["']\.\/execution\.js["']/);
+test("Worker retains the persistent desktop execution engine", () => {
+  assert.match(workerSource, /from ["']\.\/src\/desktop\/api\.js["']/);
   assert.match(workerSource, /runExecutionScheduler/);
+  assert.match(workerSource, /handleDesktopApi/);
+  assert.match(workerSource, /run_desktop_task/);
 });
 
 test("Worker decodes base64 binary assets before returning embedded override files", () => {

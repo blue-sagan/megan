@@ -20,24 +20,62 @@ test("PowerShell device tasks always require explicit approval, even in autonomo
 });
 
 test("PowerShell device tasks reject empty scripts", () => {
-  assert.throws(() => task({ arguments: { script: "  " } }), /script between 1 and 12000 characters/i);
+  assert.throws(() => task({ arguments: { script: "  " } }), /script is required|script between 1 and 12000/i);
 });
 
 test("PowerShell device tasks reject oversized scripts", () => {
-  assert.throws(() => task({ arguments: { script: "x".repeat(12001) } }), /script between 1 and 12000 characters/i);
+  assert.throws(() => task({ arguments: { script: "x".repeat(12001) } }), /exceeds 12000 characters/i);
 });
 
 test("PowerShell device tasks reject UAC elevation and destructive disk commands", () => {
-  assert.throws(() => task({ arguments: { script: 'Start-Process powershell -Verb RunAs' } }), /administrator elevation/i);
-  assert.throws(() => task({ arguments: { script: 'diskpart' } }), /administrator elevation/i);
+  assert.throws(() => task({ arguments: { script: 'Start-Process powershell -Verb RunAs' } }), /Administrator elevation is blocked/i);
+  assert.throws(() => task({ arguments: { script: 'diskpart' } }), /Destructive disk or boot operations are blocked/i);
 });
 
-test("ordinary read-only device diagnostics remain eligible for autonomous execution", () => {
+test("PowerShell device tasks reject security-control tampering", () => {
+  assert.throws(() => task({ arguments: { script: 'Set-MpPreference -DisableRealtimeMonitoring $true' } }),
+    /Security-control changes are blocked/i);
+});
+
+test("ordinary read-only device diagnostics run automatically in autonomous mode", () => {
   const result = task({ action: "get_system_info", arguments: {} });
   assert.equal(result.approval_required, false);
   assert.equal(result.status, "queued");
 });
 
+test("routine desktop actions such as launching an app and screenshotting need no approval", () => {
+  for (const [action, args] of [
+    ["launch_app", { application: "chrome.exe" }],
+    ["screenshot", {}],
+    ["media_control", { command: "play" }],
+    ["write_text_file", { relative_path: "Desktop/note.md", content: "hello" }],
+    ["search_files", { query: "invoice" }]
+  ]) {
+    const result = task({ action, arguments: args });
+    assert.equal(result.approval_required, false, action + " should run automatically");
+    assert.equal(result.status, "queued");
+  }
+});
+
+test("sensitive desktop actions are gated behind one approval", () => {
+  for (const [action, args] of [
+    ["install_application", { package_id: "Notion.Notion" }],
+    ["delete_file", { relative_path: "Downloads/old.zip" }],
+    ["write_text_file", { relative_path: "Desktop/note.md", content: "x", overwrite: true }],
+    ["change_setting", { setting: "volume", value: "20" }],
+    ["run_powershell", { script: "Get-Date" }]
+  ]) {
+    const result = task({ action, arguments: args });
+    assert.equal(result.approval_required, true, action + " must require approval");
+    assert.equal(result.status, "awaiting_approval");
+  }
+});
+
+test("supervised mode still requires approval for every desktop action", () => {
+  const result = task({ action: "screenshot", arguments: {}, mode: "supervised" });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+});
 
 test("desktop discovery actions are allow-listed and remain read-only", () => {
   for (const action of ["discover_applications", "list_windows"]) {

@@ -1,4 +1,4 @@
-# Megan Persistent Execution Engine
+# Megan Persistent Desktop Execution Engine
 
 ## Architecture
 - Supabase Postgres stores tenant-scoped execution jobs and device registrations.
@@ -32,16 +32,75 @@
 ## Setup
 1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
 2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
-3. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-4. Deploy the Worker with the cron trigger enabled (every minute).
-5. In Megan, open Tasks / Execution Center, enroll a Windows device, and copy the one-time token.
-6. Run `./MeganDeviceAgent.ps1 -Install` in the signed-in Windows user's PowerShell session and paste the one-time token when prompted. The installer protects the token with Windows DPAPI and registers a hidden, per-user Task Scheduler task that starts at logon and restarts after unexpected exits. No administrator rights or inbound network ports are required.
-7. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
+3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
+   conversations, execution steps, approvals, capability columns, leased claims).
+4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
+5. Deploy the Worker with the cron trigger enabled (every minute).
+6. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
+7. Run `./MeganDeviceAgent.ps1 -Install` in the signed-in Windows user's PowerShell session and paste the one-time token when prompted. The installer protects the token with Windows DPAPI and registers a hidden, per-user Task Scheduler task that starts at logon and restarts after unexpected exits. No administrator rights or inbound network ports are required.
+8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
 
-## Initial device action catalogue
-- `get_system_info`
-- `get_disk_usage`
-- `get_processes`
-- `list_user_files` (restricted to the current user's profile)
+## Universal task routing
 
-Arbitrary PowerShell, downloads, software installation, credential access, destructive file operations and unrestricted desktop control are deliberately not remotely executable in this initial release. Add new actions through reviewed code, tests and explicit permission scopes.
+Users never select a tool, execution target, Composio account, action slug or execution
+method. `src/desktop/router.js` inspects the request together with the device
+inventory, permission scopes and active app connections and returns an explainable
+decision (`device`, `cloud`, `browser`, `answer`, or an honest limitation such as
+`device-offline`). The chat model receives the same capability brief, so it acts
+instead of suggesting a script.
+
+## Desktop task lifecycle
+
+1. A request arrives through chat (`run_desktop_task`) or `POST /api/executions`.
+2. Megan derives a plan deterministically for everyday intents, and falls back to a
+   reasoning-model planner only when the request is genuinely ambiguous
+   (`src/desktop/tasks.js`).
+3. The plan is validated against the catalogue, the device's permission scopes and
+   the risk policy. Invalid or over-privileged steps are rejected before persistence.
+4. Routine-only plans queue immediately in autonomous mode. Any sensitive step forces
+   a single approval before the plan starts; routine steps inside the approved plan
+   do not ask again.
+5. The Windows agent claims the job, reports `running`/`completed` per step through
+   `POST /api/agent/jobs/:id/progress`, and returns the final result through
+   `POST /api/agent/jobs/:id/result`.
+6. Every task owns a task conversation (`megan_task_conversations`) so it can be
+   revisited, paused, resumed, cancelled or continued later.
+
+## Device action catalogue
+
+System: `get_system_info`, `get_disk_usage`, `get_processes`, `get_device_health`.
+Files: `list_user_files`, `search_files`, `read_text_file`, `write_text_file`,
+`create_folder`, `copy_user_file`, `move_user_file`, `organize_folder`,
+`delete_file` (Recycle Bin only).
+Applications: `launch_app`, `close_app`, `list_windows`, `focus_window`.
+Browser: `open_url`, `browser_search`, `browser_automate`.
+Desktop: `keyboard_input`, `mouse_click`, `media_control`, `screenshot`,
+`clipboard_read`, `clipboard_write`.
+Privileged: `run_powershell`, `install_application` (winget),
+`change_setting` (permitted user-level settings only).
+Orchestration: `run_plan`.
+
+## Permission model
+
+- **Routine** — opening applications, browsing, media control, creating documents,
+  reading permitted files, screenshots, system information: execute automatically
+  inside the granted scopes.
+- **Sensitive** — deleting or overwriting files, moving/copying, installing software,
+  changing settings, shell commands, clipboard reads, driving the keyboard/mouse,
+  folder reorganization: one explicit approval before the step starts.
+- Risk is resolved per invocation: `write_text_file` is routine when creating and
+  sensitive when overwriting. `organize_folder` is routine for a preview and
+  sensitive when applied.
+- The agent refuses UAC elevation, security-control changes, destructive disk
+  operations, credential-store access and permanently destructive deletes. It never
+  receives administrator rights.
+
+## API
+- `GET /api/desktop/capabilities` — devices, online state, permission scopes, catalogue.
+- `POST /api/desktop/route` — explainable routing decision for a request.
+- `GET /api/desktop/conversations` — task conversations, newest first.
+- `GET /api/desktop/conversations/:id` — task conversation with steps and approvals.
+- `POST /api/executions/:id/(approve|cancel|retry|pause|resume)` — task control.
+- `POST /api/execution-approvals/:id/(approve|reject)` — step-level approval.
+- Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`,
+  `POST /api/agent/jobs/:id/progress`, `POST /api/agent/jobs/:id/result`.

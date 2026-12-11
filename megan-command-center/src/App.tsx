@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
+import { DesktopTaskCenter, type DesktopStep } from './components/DesktopTaskCenter';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
@@ -17,6 +18,7 @@ import { buildTaskPrompt, parseWindowsTaskPlan } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
+type ModelAvailability = { by_profile?: Record<string,{provider:string;model:string;reason:string}|null>; excluded?: Array<{provider:string;model?:string;reason:string;until?:string}>; profiles?: string[] };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
 type Skill = { id: string; name: string; description?: string; source_url?: string; enabled: boolean };
@@ -174,6 +176,7 @@ function App() {
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
+  const [modelAvailability, setModelAvailability] = useState<ModelAvailability>({});
   const [selectedModel, setSelectedModel] = useState('auto');
   const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(EMPTY_MODEL_PREFERENCES);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -212,7 +215,7 @@ function App() {
     setLoading(true);
     const results = await Promise.allSettled([
       api<{data:Provider[]}>('/api/providers'),
-      api<{data:ModelOption[];errors?:any[]}>('/api/models'),
+      api<{data:ModelOption[];errors?:any[];availability?:ModelAvailability}>('/api/models'),
       api<{data:Skill[]}>('/api/skills'),
       api<{data:Thread[]}>('/api/threads'),
       api<{data:Memory[]}>('/api/memory'),
@@ -235,6 +238,7 @@ function App() {
     if (results[1].status === 'fulfilled') {
       const available = results[1].value.data || [{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}];
       setModels(available);
+      setModelAvailability(results[1].value.availability || {});
       setSelectedModel(current => available.some(model => model.id === current) ? current : 'auto');
     }
     if (results[2].status === 'fulfilled') setSkills(results[2].value.data || []);
@@ -530,7 +534,8 @@ function App() {
           id:String(action.id),tool_slug:String(action.tool_slug||'Connected app action'),
           description:String(action.description||'Review this connected-app action.'),
           arguments:action.arguments&&typeof action.arguments==='object'?action.arguments:{},
-          expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result
+          expires_at:String(action.expires_at||''),status:String(action.status||'pending'),result:action.result,
+          task_id: action.task_id ? String(action.task_id) : undefined
         })) : []
       };
       const finalHistory = [...nextHistory, { role: 'assistant' as const, content: String(reply) }];
@@ -994,6 +999,37 @@ function App() {
     catch(error){setExecutionError(error instanceof Error?error.message:'Task update failed.');}
     finally{setExecutionBusy(false);}
   },[]);
+  const createDesktopTask = useCallback(async (instruction:string) => {
+    setExecutionBusy(true); setExecutionError('');
+    try {
+      await api('/api/executions',{method:'POST',body:JSON.stringify({
+        title: instruction.slice(0,150) || 'Desktop task',
+        instructions: instruction,
+        target: 'device',
+        mode: 'autonomous'
+      })});
+      const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+      setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+    } catch(error){setExecutionError(error instanceof Error?error.message:'Megan could not start that desktop task.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const desktopAction = useCallback(async (id:string,action:'approve'|'cancel'|'retry'|'pause'|'resume') => {
+    setExecutionBusy(true);setExecutionError('');
+    try {
+      await api('/api/executions/'+encodeURIComponent(id)+'/'+action,{method:'POST',body:'{}'});
+      const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+      setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+    } catch(error){setExecutionError(error instanceof Error?error.message:'That task update failed.');}
+    finally{setExecutionBusy(false);}
+  },[]);
+  const loadDesktopTaskSteps = useCallback(async (taskId:string) => {
+    const result = await api<{task:ExecutionJob;steps:DesktopStep[];approvals:Array<Record<string,unknown>>}>('/api/executions/'+encodeURIComponent(taskId));
+    return { steps: result.steps || [], approvals: result.approvals || [] };
+  },[]);
+  const refreshExecutionData = useCallback(async () => {
+    const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);
+    setExecutionJobs(jobs.data||[]);setExecutionDevices(devices.data||[]);
+  },[]);
   const enrollDevice = useCallback(async () => {
     setExecutionBusy(true);setExecutionError('');
     try {const result=await api<{device:ExecutionDevice;token:string}>('/api/devices/enroll',{method:'POST',body:JSON.stringify({name:'Windows PC',platform:'windows'})});setDeviceToken(result.token);const list=await api<{data:ExecutionDevice[]}>('/api/devices');setExecutionDevices(list.data||[]);}
@@ -1094,7 +1130,7 @@ function App() {
       ...(hasModelScope ? [{value:'modelscope' as const,label:'ModelScope'}] : [])
     ];
   },[providers]);
-  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
+  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} modelAvailability={modelAvailability} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 
@@ -1126,6 +1162,9 @@ function App() {
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
             currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
+            onApproveTask={(taskId)=>{void desktopAction(taskId,'approve');}}
+            onCancelTask={(taskId)=>{void desktopAction(taskId,'cancel');}}
+            onOpenDesktopTask={()=>{setActiveWorkspaceView('desktop');void refreshExecutionData();}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
             <span>{loading?'SYNCING ACCOUNT DATA':`${providers.length} PROVIDERS · ${models.length-1} MODELS · ${skills.length} SKILLS`}</span>
@@ -1137,6 +1176,18 @@ function App() {
           </div>
         </div>
 
+        ) : activeWorkspaceView === 'desktop' ? (
+          <DesktopTaskCenter
+            tasks={executionJobs as any}
+            devices={executionDevices as any}
+            busy={executionBusy}
+            error={executionError}
+            onCreate={createDesktopTask}
+            onAction={desktopAction}
+            onRefresh={refreshExecutionData}
+            onOpenExecutionCenter={()=>{setExecutionOpen(true);setExecutionError('');}}
+            loadSteps={loadDesktopTaskSteps}
+          />
         ) : activeWorkspaceView === 'projects' ? (
           <ProjectsWorkspace projects={projects} activeProjectId={activeProjectId} runs={agentRuns} pendingToolCalls={pendingToolCalls} onCreate={createProject} onSelect={setActiveProjectId} onDelete={deleteProject} onRunMission={runMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission}/>
         ) : activeWorkspaceView === 'routines' ? (

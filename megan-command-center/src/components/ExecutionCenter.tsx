@@ -18,7 +18,7 @@ type Props = {
 const field='w-full rounded-lg border border-sky-400/20 bg-slate-950/80 px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-300/60';
 export function ExecutionCenter({open,jobs,devices,mcpServers,connectedApps,deviceToken,busy,error,onClose,onCreate,onRunMission,onResolveApproval,onResumeRun,onAction,onEnroll,onAddMcpServer,onRevokeDevice,onClearToken}:Props){
  const [title,setTitle]=useState(''); const [instructions,setInstructions]=useState(''); const [target,setTarget]=useState<'device'|'cloud'>('device');
- const [mode,setMode]=useState('supervised'); const [action,setAction]=useState('get_system_info'); const [schedule,setSchedule]=useState('');
+ const [mode,setMode]=useState('supervised'); const [action,setAction]=useState('auto'); const [schedule,setSchedule]=useState('');
  const [approval,setApproval]=useState(true); const [copied,setCopied]=useState(false); const [toolArgs,setToolArgs]=useState('{}'); const [formError,setFormError]=useState(''); const [mcpName,setMcpName]=useState(''); const [mcpEndpoint,setMcpEndpoint]=useState(''); const [mcpSecret,setMcpSecret]=useState('');
  const [missionStatus,setMissionStatus]=useState('idle'); const [missionEvents,setMissionEvents]=useState<Array<Record<string,any>>>([]); const [missionOutput,setMissionOutput]=useState(''); const [activeRunId,setActiveRunId]=useState(''); const [pendingApproval,setPendingApproval]=useState<PendingMissionApproval|null>(null); const [approvalBusy,setApprovalBusy]=useState(false); const [missionError,setMissionError]=useState('');
  if(!open)return null;
@@ -58,7 +58,10 @@ export function ExecutionCenter({open,jobs,devices,mcpServers,connectedApps,devi
   let args:any={};
   try{args=JSON.parse(toolArgs||'{}');if(!args||typeof args!=='object'||Array.isArray(args))throw new Error();}
   catch{setFormError('Action arguments must be a valid JSON object.');return;}
-  await onCreate({title,instructions,target:'device',mode,action,arguments:args,approval_required:approval,schedule_at:schedule?new Date(schedule).toISOString():undefined});
+  const payload:any={title,instructions,target:'device',mode,schedule_at:schedule?new Date(schedule).toISOString():undefined};
+  if(action==='auto'){payload.approval_required=undefined;}
+  else {payload.action=action;payload.arguments=args;payload.approval_required=approval;}
+  await onCreate(payload);
   setTitle('');setInstructions('');setSchedule('');
  };
  const resolveApproval=async(decision:'approve'|'reject')=>{
@@ -84,10 +87,50 @@ export function ExecutionCenter({open,jobs,devices,mcpServers,connectedApps,devi
      <label className="mb-3 block text-xs text-slate-400">Task title<input className={field+' mt-1'} value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} required placeholder="Check my Windows PC"/></label>
      <label className="mb-3 block text-xs text-slate-400">Instructions<textarea className={field+' mt-1 min-h-24'} value={instructions} onChange={e=>setInstructions(e.target.value)} maxLength={12000} required placeholder="Describe what Megan should do and what result you need."/></label>
      <div className="grid grid-cols-2 gap-3">
-      <label className="text-xs text-slate-400">Execution location<select className={field+' mt-1'} value={target} onChange={e=>setTarget(e.target.value as any)}><option value="device">My Windows device</option><option value="cloud">Cloud task queue</option></select></label>
-      <label className="text-xs text-slate-400">Operating mode<select className={field+' mt-1'} value={mode} onChange={e=>setMode(e.target.value)}><option value="supervised">Work / supervised</option><option value="autonomous">Autonomous (allow-listed)</option><option value="x">X-Mode (approval-gated)</option></select></label>
+      <label className="text-xs text-slate-400">Execution location<select className={field+' mt-1'} value={target} onChange={e=>setTarget(e.target.value as any)}><option value="device">My Windows device · automatic</option><option value="cloud">Cloud task queue · automatic</option></select></label>
+      <label className="text-xs text-slate-400">Operating mode<select className={field+' mt-1'} value={mode} onChange={e=>setMode(e.target.value)}><option value="supervised">Work / supervised</option><option value="autonomous">Autonomous (routine auto, sensitive approved)</option><option value="x">X-Mode (approval-gated)</option></select></label>
      </div>
-     {target==='device'&&<label className="mt-3 block text-xs text-slate-400">Allowed device action<select className={field+' mt-1'} value={action} onChange={e=>setAction(e.target.value)}><option value="get_system_info">System information</option><option value="get_disk_usage">Disk usage</option><option value="get_processes">Running processes</option><option value="discover_applications">Discover installed applications (read-only)</option><option value="list_windows">List visible app windows (read-only)</option><option value="list_user_files">List files in user profile</option><option value="read_text_file">Read a text file</option><option value="write_text_file">Write a text file (approval required)</option><option value="create_folder">Create a folder (approval required)</option><option value="copy_user_file">Copy a file (approval required)</option><option value="move_user_file">Move a file (approval required)</option><option value="open_url">Open an HTTPS page (approval required)</option><option value="open_app">Open an installed app (approval required)</option><option value="type_text_in_window">Type into a verified app window (approval required)</option><option value="run_powershell">PowerShell automation (approval required)</option></select></label>}{target==='device'&&<label className="mt-3 block text-xs text-slate-400">Action arguments (JSON)<textarea className={field+' mt-1 min-h-20 font-mono text-[11px]'} value={toolArgs} onChange={e=>setToolArgs(e.target.value)} spellCheck={false}/><span className="mt-1 block text-[10px] text-slate-500">Use paths relative to your Windows user folder, such as Documents/notes.txt. For discover_applications, optionally set query to Spotify; list_windows needs no arguments. Copy the exact app name from discovery into open_app using the application field. For type_text_in_window, provide expected_title and text; process_id is optional when exactly one visible window matches the title. If several windows match, copy the correct process ID from list_windows. App launches, typing, file changes and PowerShell always require approval; typing proceeds only after the selected process and visible title are re-verified. PowerShell scripts run as your signed-in user with a 120-second limit; the agent does not receive administrator privileges.</span></label>}
+     {target==='device'&&<div className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-500/5 p-3">
+       <p className="text-xs font-semibold text-cyan-100">Automatic desktop execution</p>
+       <p className="mt-1 text-xs leading-relaxed text-slate-300">Describe the outcome you want. Megan plans the Windows actions, runs routine steps automatically (opening apps, browsing, media, screenshots, creating documents, reading permitted files, system information) and asks <strong>once</strong> before anything sensitive such as deletes, installs, settings changes or shell commands. You do not need to pick an action or write a script.</p>
+       <details className="mt-2"><summary className="cursor-pointer text-[10px] text-cyan-200">Advanced: choose an exact action</summary>
+        <label className="mt-2 block text-xs text-slate-400">Allowed device action<select className={field+' mt-1'} value={action} onChange={e=>setAction(e.target.value)}>
+          <option value="auto">Let Megan choose (recommended)</option>
+          <option value="get_system_info">System information</option>
+          <option value="get_device_health">Device health</option>
+          <option value="get_disk_usage">Disk usage</option>
+          <option value="get_processes">Running applications</option>
+          <option value="discover_applications">Discover installed applications (read-only)</option>
+          <option value="list_windows">List visible app windows (read-only)</option>
+          <option value="list_user_files">List files in user profile</option>
+          <option value="search_files">Find a file</option>
+          <option value="read_text_file">Read a text file</option>
+          <option value="write_text_file">Write a text file</option>
+          <option value="organize_folder">Organize a folder</option>
+          <option value="create_folder">Create a folder</option>
+          <option value="copy_user_file">Copy a file</option>
+          <option value="move_user_file">Move a file</option>
+          <option value="delete_file">Delete to Recycle Bin</option>
+          <option value="launch_app">Open an application executable</option>
+          <option value="open_app">Open an installed app by name</option>
+          <option value="close_app">Close an application</option>
+          <option value="focus_window">Focus a window</option>
+          <option value="open_url">Open an HTTPS page</option>
+          <option value="browser_search">Search in a browser</option>
+          <option value="media_control">Control media playback</option>
+          <option value="screenshot">Take a screenshot</option>
+          <option value="clipboard_read">Read the clipboard</option>
+          <option value="clipboard_write">Copy to the clipboard</option>
+          <option value="keyboard_input">Type into the active window</option>
+          <option value="type_text_in_window">Type into a verified window</option>
+          <option value="mouse_click">Click</option>
+          <option value="run_powershell">PowerShell automation</option>
+          <option value="install_application">Install an application</option>
+          <option value="change_setting">Change a Windows setting</option>
+        </select></label>
+        {action!=='auto'&&<label className="mt-2 block text-xs text-slate-400">Action arguments (JSON)<textarea className={field+' mt-1 min-h-20 font-mono text-[11px]'} value={toolArgs} onChange={e=>setToolArgs(e.target.value)} spellCheck={false}/><span className="mt-1 block text-[10px] text-slate-500">Use paths relative to your Windows user folder, such as Documents/notes.txt. For open_app, copy the exact name from discover_applications. For type_text_in_window, provide expected_title and text; process_id disambiguates when several windows match and typing only proceeds after the window is re-verified. Routine actions run at once; sensitive actions always require approval.</span></label>}
+       </details>
+      </div>}
      {target==='cloud'&&<div className="mt-3 space-y-2 rounded-lg border border-cyan-400/15 bg-cyan-500/5 p-3">
        <p className="text-xs font-semibold text-cyan-100">Automatic tool and account selection</p>
        <p className="text-xs leading-relaxed text-slate-300">Megan automatically discovers connected apps and selects the tools required for your task. You do not need to choose a Composio account or enter a tool slug. Megan can plan multiple steps and uses your signed-in Composio session.</p>
@@ -96,8 +139,8 @@ export function ExecutionCenter({open,jobs,devices,mcpServers,connectedApps,devi
      {formError&&<p role="alert" className="mt-2 text-xs text-rose-300">{formError}</p>}
 
      {target==='device'&&<label className="mt-3 block text-xs text-slate-400">Run at (optional)<input className={field+' mt-1'} type="datetime-local" value={schedule} onChange={e=>setSchedule(e.target.value)}/></label>}
-     {target==='device'&&<label className="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)} className="accent-cyan-400"/> Require my approval before execution</label>}
-     <button disabled={busy} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50"><Play className="h-4 w-4"/>{busy?'Starting…':target==='cloud'?'Plan and run mission':'Save device task'}</button>
+     {target==='device'&&action!=='auto'&&<label className="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={approval} onChange={e=>setApproval(e.target.checked)} className="accent-cyan-400"/> Require my approval before execution</label>}
+     <button disabled={busy} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50"><Play className="h-4 w-4"/>{busy?'Starting…':target==='cloud'?'Plan and run mission':'Plan and run on my PC'}</button>
      {target==='cloud'&&<p className="mt-2 text-[10px] text-cyan-200/70">Cloud missions use Megan's multi-step agent runner. Progress is saved to Agent Runs; approvals pause the mission until you approve or reject an action.</p>}
      {target==='cloud'&&missionError&&<p role="alert" className="mt-2 text-xs text-rose-300">{missionError}</p>}
      {target==='cloud'&&missionStatus!=='idle'&&<div className="mt-3 space-y-2 rounded-lg border border-sky-400/15 bg-slate-950/80 p-3">

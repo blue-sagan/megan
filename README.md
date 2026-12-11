@@ -9,6 +9,7 @@ Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.s
 - **Companion continuity** uses private saved memories and recent conversation context to keep ongoing projects and preferences in view.
 - **Shared provider and community skill library** includes 1,398 enabled platform skills across Google, Anthropic, Cloudflare, Vercel, Supabase, Netlify, Grok, Perplexity, Microsoft, independent software engineers, marketing authors, video/audio providers, and governed medical/scientific collections. It selects relevant playbooks per task and loads upstream `SKILL.md` files plus a bounded number of trusted local Markdown references on demand. User-imported skills remain private in Supabase.
 - **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
+- **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media, settings, PowerShell) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
 - **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
 - No service-role key or provider API key is exposed to browser code.
 
@@ -74,13 +75,35 @@ The legacy `megan_composio_credentials` table is retained for backward compatibi
 
 ## Connect and use your Windows PC
 
-Megan can operate your enrolled Windows session through its outbound-only device agent. It can inspect the system, manage supported user files, discover installed Start-menu applications, list visible application windows, launch an exact installed-app match, and type into a specifically matched visible window after approval. App launches and text entry require explicit approval; title-based typing fails closed when no unique window matches or Windows does not grant foreground focus. Multi-step tasks can use user-approved PowerShell automation. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or elevate to administrator.
+Megan is a desktop agent, not a script generator. Once a Windows PC is enrolled, you
+describe the outcome you want in chat (or in the **Desktop** view) and Megan plans and
+performs the work on that PC. Routine actions run immediately; sensitive actions pause
+for one approval. You never pick a tool, action, account or execution method, and Megan
+does not hand you a PowerShell script to run yourself while a device is available.
+
+Examples that execute directly:
+
+- "Play music on Spotify."
+- "Open Chrome and search for the latest F1 standings."
+- "Create a document called Weekly Notes on my desktop."
+- "Organize my downloads folder."
+- "Take a screenshot."
+- "Install Notion."
+- "Open VS Code and fix the linter error in this file."
+- "Find the file called invoice-2026.pdf and summarise it."
+- "Set my volume to 40%."
+
+The agent runs as your signed-in Windows user with limited privileges. It never exposes
+an inbound port, never receives an administrator token, and cannot bypass UAC.
 
 ### One-time connection and installation
 
 1. Sign in at `https://megan.melyqrate.site/app`.
-2. Open **Execution Center** and choose **Enroll Windows PC**. Copy the one-time enrollment token; Megan displays it only once. Keep it private and do not paste it into a chat, issue, or source file.
-3. Open **Windows PowerShell** as your normal user (administrator privileges are not required) and run:
+2. Open **Desktop** (or **Execution Center**) and choose **Enroll Windows PC**. Copy the
+   one-time enrollment token; Megan displays it only once. Keep it private and never
+   paste it into a chat, issue or source file.
+3. Open **Windows PowerShell** as your normal user (administrator privileges are not
+   required) and run:
 
 ```powershell
 $agent = "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1"
@@ -94,9 +117,18 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 & $agent -Install
 ```
 
-4. When prompted, paste the one-time token from Megan. PowerShell accepts it as a secure input. A successful installation prints **Megan device agent installed**. Return to Execution Center and confirm that the device status is **Active** and that its last-seen time updates.
+4. Paste the one-time token when prompted. A successful installation prints
+   **Megan device agent installed**. Return to Megan and confirm the device is **Active**
+   with a live last-seen time.
 
-The installer saves the token protected with Windows DPAPI for the current Windows user, registers a hidden Task Scheduler task, starts the agent immediately, and starts it again at the next sign-in. It checks in with Megan over HTTPS and polls for approved tasks. Do not run the script as a different Windows user from the one who enrolled the device.
+The installer protects the token with Windows DPAPI for the current user, registers a
+hidden Task Scheduler task that starts at logon and restarts after an unexpected exit,
+and keeps the agent connected over outbound HTTPS only. The agent persists across
+browser refreshes and conversations — you do not need to keep a Megan page open for it
+to work.
+
+Useful switches: `-Capabilities` prints the local capability report without connecting,
+`-Uninstall` removes automatic startup while keeping the protected token.
 
 ### Update an already enrolled PC
 
@@ -104,42 +136,66 @@ After deploying a Megan release that changes device-agent capabilities, download
 
 ### Run tasks on the computer
 
-1. In **Execution Center**, create a persistent task and select **My Windows device**, or use the **Windows PC** task mode in chat.
-2. For simple requests, Megan selects an allow-listed native action from its response. In Execution Center you can also choose a device action manually. For broader automation, Megan can prepare a PowerShell script for review.
-3. Keep **Require my approval before execution** enabled. Megan always enforces approval for file changes, copying/moving files, opening URLs, launching applications, and PowerShell scripts—even if an autonomous mode is selected.
-4. Approve the task in the task queue. The result or error appears on the same task card.
+Describe the task in ordinary language — Megan routes and executes it. There is no script
+editor, terminal or manual action selection for ordinary operations.
 
-Available Windows actions:
+1. In **Desktop**, **Execution Center**, or the **Windows PC** chat mode, describe what you
+   want. Megan chooses the model, the execution surface and the device actions.
+2. Routine steps start immediately. A plan that contains a sensitive step pauses once, and
+   the approval card shows the exact action and arguments before anything runs.
+3. Progress, evidence and the final result appear in the task conversation. You can pause,
+   resume, cancel or retry from there.
 
-| Action | JSON arguments example |
+### Autonomy and approvals
+
+| Tier | Actions | Behaviour |
+|---|---|---|
+| Routine | Open/close apps, browse, media control, screenshots, system information, list/search/read files, create a document or folder, copy text to the clipboard, focus a window, permitted Windows settings previews | Run automatically inside the granted permissions |
+| Sensitive | Delete (Recycle Bin only), overwrite a file, move/copy files, apply folder organization, install software, change settings, read the clipboard, type or click, drive the browser, run PowerShell | One explicit approval before the step starts |
+
+Approving a sensitive step approves the whole plan once; routine steps inside it do not
+ask again. Nothing runs before that approval. Megan never bypasses UAC, antivirus,
+application permissions or other Windows security controls, never reads credential or
+secret stores, and refuses elevation, disk-formatting, boot-configuration and
+security-control commands outright.
+
+### Every desktop task has its own conversation
+
+A desktop task appears as a task conversation with the live plan, the current step, each
+step's verified output, inline approvals, pause/resume/cancel and the final result. Tasks
+survive disconnects: if the PC goes offline mid-task the job stays queued, the agent
+reclaims it on reconnect, and expired leases are retried up to the configured attempt
+limit. You can reopen any earlier task and continue or retry it.
+
+### Device action catalogue
+
+| Category | Actions |
 |---|---|
-| System information | `{}` |
-| Disk usage | `{}` |
-| Running processes | `{}` |
-| Discover installed applications | `{"query":"Spotify"}` (query optional) |
-| List visible application windows | `{}` |
-| List a folder | `{"relative_path":"Documents"}` |
-| Read a text file | `{"relative_path":"Documents/notes.md"}` |
-| Write a text file | `{"relative_path":"Documents/notes.md","content":"Meeting notes","overwrite":false}` |
-| Create a folder | `{"relative_path":"Documents/Project"}` |
-| Copy a file | `{"source_relative_path":"Documents/notes.md","destination_relative_path":"Documents/notes-copy.md","overwrite":false}` |
-| Move a file | `{"source_relative_path":"Documents/draft.md","destination_relative_path":"Documents/Project/draft.md","overwrite":false}` |
-| Open an HTTPS page | `{"url":"https://example.com"}` |
-| Open an installed app (approval required) | `{"application":"Spotify"}` (exact Start-app name) |
-| Type into one matching visible window (approval required) | `{"expected_title":"Spotify","text":"Search for jazz"}` (include `process_id` when needed to disambiguate) |
-| Run a PowerShell automation script (always approval-gated; max 12 KB, 120-second timeout) | `{"script":"Get-ChildItem $env:USERPROFILE\\Documents | Select-Object Name,Length"}` |
+| System | `get_system_info`, `get_disk_usage`, `get_processes`, `get_device_health` |
+| Files | `list_user_files`, `search_files`, `read_text_file`, `write_text_file`, `create_folder`, `copy_user_file`, `move_user_file`, `organize_folder`, `delete_file` |
+| Applications | `discover_applications`, `launch_app`, `open_app`, `close_app`, `list_windows`, `focus_window` |
+| Browser | `open_url`, `browser_search`, `browser_automate` |
+| Desktop | `keyboard_input`, `type_text_in_window`, `mouse_click`, `media_control`, `screenshot`, `clipboard_read`, `clipboard_write` |
+| Privileged | `run_powershell`, `install_application` (winget), `change_setting` (permitted user settings only) |
+| Orchestration | `run_plan` (ordered multi-step plan) |
 
-File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. The app launcher uses the Windows Start-app catalogue and requires an exact installed-app name; a small set of legacy aliases remains available as a fallback. Text entry is limited to one visible window matching the requested title (and optional process ID); ambiguous matches, missing windows, or failure to obtain foreground focus cause the action to fail without sending keystrokes. The PowerShell action can automate other installed applications and Windows tools within the current user's permissions, including scripts and UI automation when the desktop session is available. Every script is displayed for approval before execution, runs as the signed-in user, has a 120-second timeout, and blocks common direct UAC RunAs and destructive disk-formatting commands. The agent never receives an administrator token; Windows UAC remains in force. Do not approve scripts you do not understand; review any file, network, registry, or system changes before approving. Windows security controls remain in force. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
+File operations are confined to your Windows user profile and reject paths that escape it
+or traverse symbolic links and reparse points. Text reading/writing is limited to approved
+formats and sizes and blocks likely credential files. Deletes go to the Recycle Bin;
+permanent deletion is not implemented. `open_app` resolves the exact Start-menu display
+name and fails closed when the name is ambiguous or missing. `type_text_in_window` focuses
+only one uniquely matched visible window, re-verifies that Windows granted it foreground
+focus, and sends nothing when focus is refused. PowerShell runs as your signed-in user
+with a time limit and no administrator token.
 
 ### Stop or remove the agent
-
-To remove its automatic startup task, run:
 
 ```powershell
 & "$env:USERPROFILE\Downloads\MeganDeviceAgent.ps1" -Uninstall
 ```
 
-Then, in Megan's **Execution Center**, revoke the Windows device to invalidate its enrollment token. To remove the locally protected token and its backup files from this Windows profile, delete `$env:LOCALAPPDATA\MeganAgent` after revoking the device.
+Then revoke the device in Megan to invalidate its enrollment token. To remove the locally
+protected token, delete `$env:LOCALAPPDATA\MeganAgent` after revoking the device.
 
 ## Worker configuration
 

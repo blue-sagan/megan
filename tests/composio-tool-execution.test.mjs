@@ -237,6 +237,12 @@ async function withMocks(t, handler, { protocol = "openai" } = {}) {
       }), { status: 200 });
     }
 
+    // The desktop agent probes device capabilities on every chat turn. No devices
+    // are enrolled in these fixtures, so Megan advertises capability discovery only.
+    if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_execution_devices") {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+
     if (url.hostname === "project.supabase.co" && url.pathname === "/rest/v1/megan_conversations" && init.method === "POST") {
       return new Response(JSON.stringify([{ id: "conversation-123" }]), { status: 201 });
     }
@@ -275,8 +281,9 @@ test("chat offers only tools for apps with active user connections and requests 
     assert.deepEqual(state.pendingInserted.tool_arguments, {
       to: "customer@example.com", subject: "Your booking", body: "Confirmed"
     });
-    assert.equal(state.providerPayload.tools.length, 2);
+    assert.equal(state.providerPayload.tools.length, 3);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GMAIL_SEND_EMAIL"), true);
+    assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "get_desktop_capabilities"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GOOGLEDRIVE_DELETE_FILE"), false);
     assert.equal(state.executed, 0, "Megan must not run app actions before the user approves");
@@ -299,7 +306,7 @@ test("Anthropic models receive their native Composio tool schema and still requi
     assert.equal(response.status, 200);
     assert.equal(data.pending_actions.length, 1);
     assert.equal(data.pending_actions[0].tool_slug, "GMAIL_SEND_EMAIL");
-    assert.equal(state.providerPayload.tools.length, 2);
+    assert.equal(state.providerPayload.tools.length, 3);
     const gmailTool = state.providerPayload.tools.find((tool) => tool.name === "GMAIL_SEND_EMAIL");
     assert.equal(gmailTool.input_schema.type, "object");
     assert.equal(state.providerPayload.tools.some((tool) => tool.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);

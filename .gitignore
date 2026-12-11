@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output that is committed intentionally in public/command-center only
+dist/
+out/
+.vite/
+.turbo/
+
+# Local environment and secrets — never commit these
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+*.pem
+*.key
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.log
+
+# Test and tooling caches
+coverage/
+.nyc_output/
+.playwright/
