@@ -1157,7 +1157,7 @@ const MEMORY_RANKING_STOP_WORDS = new Set([
 
 function getMemoryTokens(value) {
   return new Set(
-    (String(value || "").toLocaleLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [])
+    (String(value || "").toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])
       .filter((token) => !MEMORY_RANKING_STOP_WORDS.has(token))
   );
 }
