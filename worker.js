@@ -2237,6 +2237,58 @@ async function chatFilesApi(request, env, url) {
   throw new ApiError(404, "Chat attachment route not found.");
 }
 
+function sanitizeComposioDiagnostic(value, limit = 240) {
+  return String(value || "")
+    .replace(/((?:x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|cookie|password|secret)\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[redacted]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[redacted]")
+    .replace(/\b(?:trs|ca)_[A-Za-z0-9_-]{4,128}\b/g, "[redacted]")
+    .slice(0, limit);
+}
+
+export function formatComposioError(status, responseBody, method, path) {
+  let payload = responseBody;
+  if (typeof responseBody === "string") {
+    try { payload = JSON.parse(responseBody); }
+    catch { payload = { message: responseBody }; }
+  }
+  if (!payload || typeof payload !== "object") payload = {};
+
+  const providerError = payload.error && typeof payload.error === "object"
+    ? payload.error
+    : {};
+  const messageCandidates = [
+    typeof payload.error === "string" ? payload.error : "",
+    providerError.message,
+    providerError.detail,
+    payload.message,
+    payload.detail
+  ];
+  if (Array.isArray(payload.errors)) {
+    for (const item of payload.errors.slice(0, 3)) {
+      if (typeof item === "string") messageCandidates.push(item);
+      else if (item && typeof item.message === "string") messageCandidates.push(item.message);
+    }
+  }
+  const providerMessage = messageCandidates.find((item) =>
+    typeof item === "string" && item.trim()
+  );
+  const suggestion = providerError.suggested_fix || providerError.suggestion ||
+    payload.suggested_fix || payload.suggestion || "";
+  const requestId = String(providerError.request_id || payload.request_id || "")
+    .replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
+  const safePath = sanitizeComposioDiagnostic(path, 260)
+    .replace(/\/tool_router\/session\/trs_[A-Za-z0-9_-]{4,128}/g, "/tool_router/session/[session redacted]");
+  const verb = String(method || "request").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 10) || "REQUEST";
+  const parts = [
+    "Composio rejected " + verb + " " + safePath + " (HTTP " + Number(status || 0) + ")",
+    providerMessage ? sanitizeComposioDiagnostic(providerMessage) : "",
+    suggestion ? "Suggested fix: " + sanitizeComposioDiagnostic(suggestion, 180) : "",
+    requestId ? "Composio request ID: " + requestId : ""
+  ].filter(Boolean);
+  return parts.join(". ").slice(0, 700);
+}
+
 async function composioRequest(env, method, path, payload, query) {
   const apiKey = String(env.COMPOSIO_API_KEY || "").trim();
   if (!apiKey) throw new ApiError(503, "Megan's Composio integration is not configured on the server.");
@@ -2252,14 +2304,17 @@ async function composioRequest(env, method, path, payload, query) {
     });
   } catch { throw new ApiError(502, "Megan could not reach Composio."); }
   if (!response.ok) {
+    const responseBody = await response.text().catch(() => "");
     if (response.status === 401 || response.status === 403) {
       throw new ApiError(503, "Megan's Composio project key is invalid or lacks the required session permissions.");
     }
     if (response.status === 404) throw new ApiError(404, "The Composio session was not found.");
     if (response.status === 429) throw new ApiError(503, "Composio is temporarily rate limiting Megan. Please retry shortly.");
-    throw new ApiError(502, "Composio rejected the request (HTTP " + response.status + ").");
+    throw new ApiError(502, formatComposioError(response.status, responseBody, method, path));
   }
-  return response.status === 204 ? {} : response.json();
+  if (response.status === 204) return {};
+  const responseBody = await response.text();
+  return JSON.parse(responseBody);
 }
 export async function signState(secret, value, env) {
   const encrypted = await encryptSecret(JSON.stringify(value), env);
