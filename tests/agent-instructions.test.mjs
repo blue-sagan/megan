@@ -21,7 +21,7 @@ test("the shared policy requires plain-English user-facing task updates", () => 
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /clear, natural, plain English/i);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Never expose internal action identifiers/i);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /snake_case labels/i);
-  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /verified it/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /verifies? it/i);
 });
 
 test("the shared policy requires direct desktop action instead of handing the user a script", () => {
