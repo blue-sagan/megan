@@ -115,13 +115,13 @@ test("the read-only live history snapshot is complete and every row is mapped", 
   assert.deepEqual(counts, { exact: 12, mismatch: 23, missing: 30 });
   assert.deepEqual(inventory.source_recovery_counts, {
     live_rows: 65,
-    exact_repository_or_archive_sources: 35,
-    exact_sources_still_unrecovered: 30,
+    exact_repository_or_archive_sources: 65,
+    exact_sources_still_unrecovered: 0,
     mismatch_candidate_rows_with_exact_archive: 23,
     mismatch_candidate_rows_without_exact_archive: 0,
-    large_seed_rows_without_export: 30,
+    large_seed_rows_without_export: 0,
   });
-  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 23);
+  assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 53);
   assert.equal(inventory.repository_baseline_complete, false);
 });
 
@@ -183,12 +183,17 @@ test("Composio pending-actions SQL was recovered from its applied row without ch
   assert.equal(md5(bytes), COMPOSIO_PENDING.md5);
 });
 
-test("all 30 platform-skill seed statements stay separate and are explicitly outstanding", () => {
+test("all 30 platform-skill seed statements stay separate and have exact archived sources", () => {
   const seeds = inventoryRows.filter((row) => row.name.startsWith("seed_megan_platform_skills_"));
   assert.equal(seeds.length, 30);
   assert.ok(seeds.every((row) => row.content_match === "missing" && row.repository_file === null));
+  assert.ok(seeds.every((row) => row.source_archive_file && row.source_archive_md5 === row.live_md5 && row.source_archive_bytes > 0));
   assert.ok(seeds.every((row) => row.statement_count === 1 && row.sql_chars > 0 && /^[a-f0-9]{32}$/.test(row.live_md5)));
-  assert.ok(seeds.every((row) => /export the recorded SQL verbatim/i.test(row.action)));
+  for (const row of seeds) {
+    const bytes = readFileSync(join(repoRoot, row.source_archive_file));
+    assert.equal(md5(bytes), row.live_md5, `${row.version} archive must match its applied SQL MD5`);
+    assert.equal(bytes.length, row.source_archive_bytes, `${row.version} archive byte length must match`);
+  }
   assert.deepEqual(inventory.platform_seed_review, {
     record_count: 30,
     one_statement_rows: 30,
@@ -198,7 +203,7 @@ test("all 30 platform-skill seed statements stay separate and are explicitly out
     min_sql_chars: 15606,
     max_sql_chars: 214086,
     total_sql_chars: 3665190,
-    source_export_status: "not yet exported; recover each applied statement separately and verify its individual length and MD5",
+    source_export_status: "all 30 distinct applied seed statements are archived and independently verified against each live row's character length, byte length, and MD5; no SQL was regenerated, consolidated, or replayed",
   });
   assert.equal(rowFor("20261209235945").name, "seed_provider_platform_skill_catalog");
   assert.equal(rowFor("20261209235945").content_match, "exact");

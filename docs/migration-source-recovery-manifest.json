@@ -1,11 +1,11 @@
 {
   "format": 1,
   "project_ref": "izikbvbjndjviljentqs",
-  "generated_at": "2026-12-11T12:30:00.000Z",
+  "generated_at": "2026-12-11T12:55:48.797Z",
   "inventory_rows": 65,
   "recovery_counts": {
-    "exact_sources_verified": 35,
-    "exact_sources_unrecovered": 30
+    "exact_sources_verified": 65,
+    "exact_sources_unrecovered": 0
   },
   "records": [
     {
@@ -314,11 +314,28 @@
         "chars": 208792,
         "md5": "22a00fbc482c85e9c447d6dc77a69123"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209230825_seed_megan_platform_skills_0021_0030.sql",
+        "md5": "22a00fbc482c85e9c447d6dc77a69123",
+        "chars": 208792,
+        "bytes": 210113
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "22a00fbc482c85e9c447d6dc77a69123",
+        "chars": 208792,
+        "bytes": 210113
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 14,
+        "source_chars": 208792,
+        "source_bytes": 210113,
+        "source_md5": "22a00fbc482c85e9c447d6dc77a69123"
+      }
     },
     {
       "version": "20261209231034",
@@ -327,11 +344,28 @@
         "chars": 209465,
         "md5": "e09cf0c9db841df13fb218c99f18d9b8"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231034_seed_megan_platform_skills_0031_0040.sql",
+        "md5": "e09cf0c9db841df13fb218c99f18d9b8",
+        "chars": 209465,
+        "bytes": 210471
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "e09cf0c9db841df13fb218c99f18d9b8",
+        "chars": 209465,
+        "bytes": 210471
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 14,
+        "source_chars": 209465,
+        "source_bytes": 210471,
+        "source_md5": "e09cf0c9db841df13fb218c99f18d9b8"
+      }
     },
     {
       "version": "20261209231044",
@@ -340,11 +374,28 @@
         "chars": 174075,
         "md5": "988f9600c58152146826de440da04ae0"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231044_seed_megan_platform_skills_0041_0050.sql",
+        "md5": "988f9600c58152146826de440da04ae0",
+        "chars": 174075,
+        "bytes": 174772
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "988f9600c58152146826de440da04ae0",
+        "chars": 174075,
+        "bytes": 174772
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 12,
+        "source_chars": 174075,
+        "source_bytes": 174772,
+        "source_md5": "988f9600c58152146826de440da04ae0"
+      }
     },
     {
       "version": "20261209231052",
@@ -353,11 +404,28 @@
         "chars": 156174,
         "md5": "e8b545d6f1cbca0151292fb0a53750de"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231052_seed_megan_platform_skills_0051_0060.sql",
+        "md5": "e8b545d6f1cbca0151292fb0a53750de",
+        "chars": 156174,
+        "bytes": 156773
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "e8b545d6f1cbca0151292fb0a53750de",
+        "chars": 156174,
+        "bytes": 156773
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 11,
+        "source_chars": 156174,
+        "source_bytes": 156773,
+        "source_md5": "e8b545d6f1cbca0151292fb0a53750de"
+      }
     },
     {
       "version": "20261209231250",
@@ -366,11 +434,28 @@
         "chars": 187147,
         "md5": "dadb04da96a2a5ba2440572dbd0ffcce"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231250_seed_megan_platform_skills_0061_0070.sql",
+        "md5": "dadb04da96a2a5ba2440572dbd0ffcce",
+        "chars": 187147,
+        "bytes": 188427
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "dadb04da96a2a5ba2440572dbd0ffcce",
+        "chars": 187147,
+        "bytes": 188427
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 13,
+        "source_chars": 187147,
+        "source_bytes": 188427,
+        "source_md5": "dadb04da96a2a5ba2440572dbd0ffcce"
+      }
     },
     {
       "version": "20261209231259",
@@ -379,11 +464,28 @@
         "chars": 144580,
         "md5": "1633d0ac8410679cc2c716d417200a5d"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231259_seed_megan_platform_skills_0071_0080.sql",
+        "md5": "1633d0ac8410679cc2c716d417200a5d",
+        "chars": 144580,
+        "bytes": 145895
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "1633d0ac8410679cc2c716d417200a5d",
+        "chars": 144580,
+        "bytes": 145895
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 10,
+        "source_chars": 144580,
+        "source_bytes": 145895,
+        "source_md5": "1633d0ac8410679cc2c716d417200a5d"
+      }
     },
     {
       "version": "20261209231308",
@@ -392,11 +494,28 @@
         "chars": 107675,
         "md5": "04f10b558eae3f6d98666188dfdae023"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231308_seed_megan_platform_skills_0081_0090.sql",
+        "md5": "04f10b558eae3f6d98666188dfdae023",
+        "chars": 107675,
+        "bytes": 107839
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "04f10b558eae3f6d98666188dfdae023",
+        "chars": 107675,
+        "bytes": 107839
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 8,
+        "source_chars": 107675,
+        "source_bytes": 107839,
+        "source_md5": "04f10b558eae3f6d98666188dfdae023"
+      }
     },
     {
       "version": "20261209231317",
@@ -405,11 +524,28 @@
         "chars": 180400,
         "md5": "39e97a3c989ba9e9eed70917636ecdf4"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231317_seed_megan_platform_skills_0091_0100.sql",
+        "md5": "39e97a3c989ba9e9eed70917636ecdf4",
+        "chars": 180400,
+        "bytes": 181148
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "39e97a3c989ba9e9eed70917636ecdf4",
+        "chars": 180400,
+        "bytes": 181148
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 13,
+        "source_chars": 180400,
+        "source_bytes": 181148,
+        "source_md5": "39e97a3c989ba9e9eed70917636ecdf4"
+      }
     },
     {
       "version": "20261209231327",
@@ -418,11 +554,28 @@
         "chars": 51155,
         "md5": "2d19edb0cbd60ca0ae73ba11026f316a"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231327_seed_megan_platform_skills_0101_0110.sql",
+        "md5": "2d19edb0cbd60ca0ae73ba11026f316a",
+        "chars": 51155,
+        "bytes": 51287
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "2d19edb0cbd60ca0ae73ba11026f316a",
+        "chars": 51155,
+        "bytes": 51287
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 4,
+        "source_chars": 51155,
+        "source_bytes": 51287,
+        "source_md5": "2d19edb0cbd60ca0ae73ba11026f316a"
+      }
     },
     {
       "version": "20261209231336",
@@ -431,11 +584,28 @@
         "chars": 22631,
         "md5": "117c466b02c824c60e3e562ee964a8f4"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231336_seed_megan_platform_skills_0111_0120.sql",
+        "md5": "117c466b02c824c60e3e562ee964a8f4",
+        "chars": 22631,
+        "bytes": 22631
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "117c466b02c824c60e3e562ee964a8f4",
+        "chars": 22631,
+        "bytes": 22631
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 2,
+        "source_chars": 22631,
+        "source_bytes": 22631,
+        "source_md5": "117c466b02c824c60e3e562ee964a8f4"
+      }
     },
     {
       "version": "20261209231346",
@@ -444,11 +614,28 @@
         "chars": 20456,
         "md5": "8ad18c6083597ffe9fcc822c09c71030"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231346_seed_megan_platform_skills_0121_0130.sql",
+        "md5": "8ad18c6083597ffe9fcc822c09c71030",
+        "chars": 20456,
+        "bytes": 20456
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "8ad18c6083597ffe9fcc822c09c71030",
+        "chars": 20456,
+        "bytes": 20456
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 2,
+        "source_chars": 20456,
+        "source_bytes": 20456,
+        "source_md5": "8ad18c6083597ffe9fcc822c09c71030"
+      }
     },
     {
       "version": "20261209231355",
@@ -457,11 +644,28 @@
         "chars": 15606,
         "md5": "b056619379f5cd149429a00999591bcb"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231355_seed_megan_platform_skills_0131_0140.sql",
+        "md5": "b056619379f5cd149429a00999591bcb",
+        "chars": 15606,
+        "bytes": 15606
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "b056619379f5cd149429a00999591bcb",
+        "chars": 15606,
+        "bytes": 15606
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 2,
+        "source_chars": 15606,
+        "source_bytes": 15606,
+        "source_md5": "b056619379f5cd149429a00999591bcb"
+      }
     },
     {
       "version": "20261209231404",
@@ -470,11 +674,28 @@
         "chars": 62390,
         "md5": "6e7ea891cb7f8cbca58b2f97f89ec34a"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231404_seed_megan_platform_skills_0141_0150.sql",
+        "md5": "6e7ea891cb7f8cbca58b2f97f89ec34a",
+        "chars": 62390,
+        "bytes": 62502
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "6e7ea891cb7f8cbca58b2f97f89ec34a",
+        "chars": 62390,
+        "bytes": 62502
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 5,
+        "source_chars": 62390,
+        "source_bytes": 62502,
+        "source_md5": "6e7ea891cb7f8cbca58b2f97f89ec34a"
+      }
     },
     {
       "version": "20261209231414",
@@ -483,11 +704,28 @@
         "chars": 107212,
         "md5": "30df4aef70fd5cfa569e7ca5f1445601"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231414_seed_megan_platform_skills_0151_0160.sql",
+        "md5": "30df4aef70fd5cfa569e7ca5f1445601",
+        "chars": 107212,
+        "bytes": 107412
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "30df4aef70fd5cfa569e7ca5f1445601",
+        "chars": 107212,
+        "bytes": 107412
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 8,
+        "source_chars": 107212,
+        "source_bytes": 107412,
+        "source_md5": "30df4aef70fd5cfa569e7ca5f1445601"
+      }
     },
     {
       "version": "20261209231423",
@@ -496,11 +734,28 @@
         "chars": 100508,
         "md5": "71b053094b80124acff4e05c13f87ff1"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231423_seed_megan_platform_skills_0161_0170.sql",
+        "md5": "71b053094b80124acff4e05c13f87ff1",
+        "chars": 100508,
+        "bytes": 100604
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "71b053094b80124acff4e05c13f87ff1",
+        "chars": 100508,
+        "bytes": 100604
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 7,
+        "source_chars": 100508,
+        "source_bytes": 100604,
+        "source_md5": "71b053094b80124acff4e05c13f87ff1"
+      }
     },
     {
       "version": "20261209231433",
@@ -509,11 +764,28 @@
         "chars": 100671,
         "md5": "191b8bd551bb180f8acec70e3e82af6b"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231433_seed_megan_platform_skills_0171_0180.sql",
+        "md5": "191b8bd551bb180f8acec70e3e82af6b",
+        "chars": 100671,
+        "bytes": 100699
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "191b8bd551bb180f8acec70e3e82af6b",
+        "chars": 100671,
+        "bytes": 100699
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 7,
+        "source_chars": 100671,
+        "source_bytes": 100699,
+        "source_md5": "191b8bd551bb180f8acec70e3e82af6b"
+      }
     },
     {
       "version": "20261209231444",
@@ -522,11 +794,28 @@
         "chars": 144757,
         "md5": "c58bad9e93666c0d03e814e0860a4946"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231444_seed_megan_platform_skills_0181_0190.sql",
+        "md5": "c58bad9e93666c0d03e814e0860a4946",
+        "chars": 144757,
+        "bytes": 144822
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "c58bad9e93666c0d03e814e0860a4946",
+        "chars": 144757,
+        "bytes": 144822
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 10,
+        "source_chars": 144757,
+        "source_bytes": 144822,
+        "source_md5": "c58bad9e93666c0d03e814e0860a4946"
+      }
     },
     {
       "version": "20261209231453",
@@ -535,11 +824,28 @@
         "chars": 126450,
         "md5": "21b017ed21ed75b9d68a3350c9a588a5"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231453_seed_megan_platform_skills_0191_0200.sql",
+        "md5": "21b017ed21ed75b9d68a3350c9a588a5",
+        "chars": 126450,
+        "bytes": 126502
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "21b017ed21ed75b9d68a3350c9a588a5",
+        "chars": 126450,
+        "bytes": 126502
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 9,
+        "source_chars": 126450,
+        "source_bytes": 126502,
+        "source_md5": "21b017ed21ed75b9d68a3350c9a588a5"
+      }
     },
     {
       "version": "20261209231504",
@@ -548,11 +854,28 @@
         "chars": 154322,
         "md5": "5cabfcab443d2a1375f54386a6bfc8c9"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231504_seed_megan_platform_skills_0201_0210.sql",
+        "md5": "5cabfcab443d2a1375f54386a6bfc8c9",
+        "chars": 154322,
+        "bytes": 156548
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "5cabfcab443d2a1375f54386a6bfc8c9",
+        "chars": 154322,
+        "bytes": 156548
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 11,
+        "source_chars": 154322,
+        "source_bytes": 156548,
+        "source_md5": "5cabfcab443d2a1375f54386a6bfc8c9"
+      }
     },
     {
       "version": "20261209231514",
@@ -561,11 +884,28 @@
         "chars": 142659,
         "md5": "7ac1f444a40cfb9379bc509ecae72476"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231514_seed_megan_platform_skills_0211_0220.sql",
+        "md5": "7ac1f444a40cfb9379bc509ecae72476",
+        "chars": 142659,
+        "bytes": 143800
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "7ac1f444a40cfb9379bc509ecae72476",
+        "chars": 142659,
+        "bytes": 143800
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 10,
+        "source_chars": 142659,
+        "source_bytes": 143800,
+        "source_md5": "7ac1f444a40cfb9379bc509ecae72476"
+      }
     },
     {
       "version": "20261209231523",
@@ -574,11 +914,28 @@
         "chars": 188028,
         "md5": "4247be623d932e441d3138a5f84a98ef"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231523_seed_megan_platform_skills_0221_0230.sql",
+        "md5": "4247be623d932e441d3138a5f84a98ef",
+        "chars": 188028,
+        "bytes": 189567
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "4247be623d932e441d3138a5f84a98ef",
+        "chars": 188028,
+        "bytes": 189567
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 13,
+        "source_chars": 188028,
+        "source_bytes": 189567,
+        "source_md5": "4247be623d932e441d3138a5f84a98ef"
+      }
     },
     {
       "version": "20261209231533",
@@ -587,11 +944,28 @@
         "chars": 127401,
         "md5": "9efe6c65d79fc7db1916b61a925e9a0c"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231533_seed_megan_platform_skills_0231_0240.sql",
+        "md5": "9efe6c65d79fc7db1916b61a925e9a0c",
+        "chars": 127401,
+        "bytes": 127538
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "9efe6c65d79fc7db1916b61a925e9a0c",
+        "chars": 127401,
+        "bytes": 127538
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 9,
+        "source_chars": 127401,
+        "source_bytes": 127538,
+        "source_md5": "9efe6c65d79fc7db1916b61a925e9a0c"
+      }
     },
     {
       "version": "20261209231543",
@@ -600,11 +974,28 @@
         "chars": 214086,
         "md5": "a11169bb41af07c47677d82a8b61d54d"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231543_seed_megan_platform_skills_0241_0250.sql",
+        "md5": "a11169bb41af07c47677d82a8b61d54d",
+        "chars": 214086,
+        "bytes": 214444
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "a11169bb41af07c47677d82a8b61d54d",
+        "chars": 214086,
+        "bytes": 214444
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 15,
+        "source_chars": 214086,
+        "source_bytes": 214444,
+        "source_md5": "a11169bb41af07c47677d82a8b61d54d"
+      }
     },
     {
       "version": "20261209231552",
@@ -613,11 +1004,28 @@
         "chars": 137283,
         "md5": "c190468d81cc9ea0dc6a4eb0fbe2a416"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231552_seed_megan_platform_skills_0251_0260.sql",
+        "md5": "c190468d81cc9ea0dc6a4eb0fbe2a416",
+        "chars": 137283,
+        "bytes": 137591
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "c190468d81cc9ea0dc6a4eb0fbe2a416",
+        "chars": 137283,
+        "bytes": 137591
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 10,
+        "source_chars": 137283,
+        "source_bytes": 137591,
+        "source_md5": "c190468d81cc9ea0dc6a4eb0fbe2a416"
+      }
     },
     {
       "version": "20261209231637",
@@ -626,11 +1034,28 @@
         "chars": 64973,
         "md5": "c8c3161cfd3c0f2181e821253ec54dd0"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231637_seed_megan_platform_skills_0261_0270.sql",
+        "md5": "c8c3161cfd3c0f2181e821253ec54dd0",
+        "chars": 64973,
+        "bytes": 64977
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "c8c3161cfd3c0f2181e821253ec54dd0",
+        "chars": 64973,
+        "bytes": 64977
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 5,
+        "source_chars": 64973,
+        "source_bytes": 64977,
+        "source_md5": "c8c3161cfd3c0f2181e821253ec54dd0"
+      }
     },
     {
       "version": "20261209231648",
@@ -639,11 +1064,28 @@
         "chars": 132679,
         "md5": "b5b9b635ff848635a754fc2ad47b70e6"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231648_seed_megan_platform_skills_0271_0280.sql",
+        "md5": "b5b9b635ff848635a754fc2ad47b70e6",
+        "chars": 132679,
+        "bytes": 133034
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "b5b9b635ff848635a754fc2ad47b70e6",
+        "chars": 132679,
+        "bytes": 133034
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 9,
+        "source_chars": 132679,
+        "source_bytes": 133034,
+        "source_md5": "b5b9b635ff848635a754fc2ad47b70e6"
+      }
     },
     {
       "version": "20261209231658",
@@ -652,11 +1094,28 @@
         "chars": 89790,
         "md5": "f68b44790d664a65403c71753dbfc838"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231658_seed_megan_platform_skills_0281_0290.sql",
+        "md5": "f68b44790d664a65403c71753dbfc838",
+        "chars": 89790,
+        "bytes": 89994
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "f68b44790d664a65403c71753dbfc838",
+        "chars": 89790,
+        "bytes": 89994
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 6,
+        "source_chars": 89790,
+        "source_bytes": 89994,
+        "source_md5": "f68b44790d664a65403c71753dbfc838"
+      }
     },
     {
       "version": "20261209231708",
@@ -665,11 +1124,28 @@
         "chars": 94554,
         "md5": "9a357e49594e89b904fe895ed53e0c0f"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231708_seed_megan_platform_skills_0291_0300.sql",
+        "md5": "9a357e49594e89b904fe895ed53e0c0f",
+        "chars": 94554,
+        "bytes": 94853
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "9a357e49594e89b904fe895ed53e0c0f",
+        "chars": 94554,
+        "bytes": 94853
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 7,
+        "source_chars": 94554,
+        "source_bytes": 94853,
+        "source_md5": "9a357e49594e89b904fe895ed53e0c0f"
+      }
     },
     {
       "version": "20261209231718",
@@ -678,11 +1154,28 @@
         "chars": 146301,
         "md5": "cce19321b12d43bfd5fb8873a0f6bcfa"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231718_seed_megan_platform_skills_0301_0310.sql",
+        "md5": "cce19321b12d43bfd5fb8873a0f6bcfa",
+        "chars": 146301,
+        "bytes": 147132
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "cce19321b12d43bfd5fb8873a0f6bcfa",
+        "chars": 146301,
+        "bytes": 147132
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 10,
+        "source_chars": 146301,
+        "source_bytes": 147132,
+        "source_md5": "cce19321b12d43bfd5fb8873a0f6bcfa"
+      }
     },
     {
       "version": "20261209231728",
@@ -691,11 +1184,28 @@
         "chars": 52970,
         "md5": "1359283f42ecb14079acaba2cacbc43d"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209231728_seed_megan_platform_skills_0311_0318.sql",
+        "md5": "1359283f42ecb14079acaba2cacbc43d",
+        "chars": 52970,
+        "bytes": 53172
+      },
       "repository_candidate": null,
-      "verification": null,
-      "blocker": "No repository candidate or exact live SQL archive is present; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only bounded substring retrieval; final reassembled UTF-8 character length, byte length, and MD5 rechecked in PostgreSQL",
+        "md5": "1359283f42ecb14079acaba2cacbc43d",
+        "chars": 52970,
+        "bytes": 53172
+      },
+      "chunk_evidence": {
+        "method": "read-only substring chunks with per-chunk character/byte lengths and MD5; final full-source verification",
+        "chunk_size_chars": 15000,
+        "chunk_count": 4,
+        "source_chars": 52970,
+        "source_bytes": 53172,
+        "source_md5": "1359283f42ecb14079acaba2cacbc43d"
+      }
     },
     {
       "version": "20261209231905",

@@ -72,4 +72,4 @@ The failed assembled export was a local transfer/transcription error, not eviden
 
 ## Current snapshot
 
-The current inventory has 65 live rows: 35 exact source files and 30 unresolved rows (all 30 distinct seed statements). `docs/migration-source-recovery-manifest.json` accounts for all 65 and does not call the unresolved rows recovered. No fresh-install database has been tested because the historical source baseline is incomplete; any future test must use a confirmed disposable, separate project.
+The current inventory has 65 live rows: 65 exact source files and 0 unresolved rows; all 30 large seed batches are preserved as separate live-applied archives. `docs/migration-source-recovery-manifest.json` accounts for all 65 and does not call the unresolved rows recovered. No fresh-install database has been tested because the historical source baseline is incomplete; any future test must use a confirmed disposable, separate project.
