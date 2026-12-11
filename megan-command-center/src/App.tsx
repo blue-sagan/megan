@@ -873,6 +873,9 @@ function App() {
     await consumeAgentStream('/api/agentic/runs/'+encodeURIComponent(runId)+'/resume',{},onEvent);
     if(revision===sessionRevisionRef.current)await loadDashboard();
   },[loadDashboard]);
+  const runExecutionMission = useCallback(async (goal:string, onEvent:(event:Record<string,any>)=>void) => {
+    await runMission(goal, activeProjectId, onEvent);
+  },[runMission,activeProjectId]);
   const resolveToolApproval = useCallback(async (id:string,decision:'approve'|'reject') => {
     const revision=sessionRevisionRef.current;
     const result=await api<{ok:boolean;status:string;run_id:string|null}>('/api/tools/approve',{
@@ -1108,7 +1111,7 @@ function App() {
         {activeWorkspaceView === 'companion' && rightRailElement}
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
-      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onRunMission={runExecutionMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
     </div>
   );
 }
