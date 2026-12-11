@@ -146,8 +146,8 @@ function App() {
   const voicePreferenceUserIdRef = useRef('');
   const [muted, setMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [micEnabled, setMicEnabled] = useState(true);
-  const micEnabledRef = useRef(true);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const micEnabledRef = useRef(false);
   const micBlockedRef = useRef(false);
   const pauseForSpeechRef = useRef(false);
   const micRestartTimerRef = useRef<number | null>(null);
