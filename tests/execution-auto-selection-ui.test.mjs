@@ -62,7 +62,7 @@ test("Windows PC task plans accept safe desktop interaction and screenshot actio
 });
 
 test("execution center previews private screenshots and can attach them to the vision chat flow", () => {
-  assert.match(source, /MEGAN_SCREENSHOT_DATA_URL/);
+  assert.match(source, /MEGAN_SCREENSHOT_V1/);
   assert.match(source, /onAttachScreenshot/);
   assert.match(source, /Ask Megan about this screen/);
 });
