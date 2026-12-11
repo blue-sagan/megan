@@ -211,12 +211,37 @@ export const DEVICE_ACTIONS = Object.freeze({
   },
 
   // === Desktop / application control ==========================================
+  discover_applications: {
+    category: "apps", risk: RISK_ROUTINE, scope: "desktop.launch", mutating: false,
+    label: "Discover installed applications",
+    description: "List installed Start-menu applications with their exact launch names.",
+    args: { query: STRING(120) }, idempotent: true, timeoutMs: 45000
+  },
   launch_app: {
     category: "apps", risk: RISK_ROUTINE, scope: "desktop.launch", mutating: true,
     label: "Open an application",
     description: "Launch an installed application by its known name or executable.",
     required: ["application"], args: { application: STRING(200), arguments_text: STRING(2000) },
-    validate: (args) => (/[;&|`$]/.test(String(args.application || "")) ? ["The application name contains unsupported characters."] : []),
+    validate: (args) => {
+      const value = String(args.application || "");
+      if (/[;&|`$]/.test(value)) return ["The application name contains unsupported characters."];
+      // Playback surfaces may legitimately be a URL (YouTube Music in a browser).
+      if (/^https?:\/\//i.test(value) && !/^https:\/\//i.test(value)) return ["Only HTTPS application URLs can be launched."];
+      return [];
+    },
+    idempotent: true, timeoutMs: 45000
+  },
+  open_app: {
+    category: "apps", risk: RISK_SENSITIVE, scope: "desktop.launch", mutating: true,
+    label: "Open an installed application by name",
+    description: "Launch an application resolved from the Windows Start-menu catalogue by its exact display name.",
+    required: ["application"], args: { application: STRING(120) },
+    validate: (args) => {
+      const value = String(args.application || "").trim();
+      if (!value) return ["Enter an installed Windows application name."];
+      if (value.length > 120) return ["Enter an installed Windows application name (1 to 120 characters)."];
+      return [];
+    },
     idempotent: true, timeoutMs: 45000
   },
   close_app: {
@@ -270,6 +295,29 @@ export const DEVICE_ACTIONS = Object.freeze({
     label: "Type into the active window",
     description: "Send keystrokes or a text string to the foreground application.",
     required: ["text"], args: { text: STRING(4000), title: STRING(200), submit: BOOLEAN },
+    idempotent: false, timeoutMs: 60000
+  },
+  type_text_in_window: {
+    category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.input", mutating: true,
+    label: "Type into a verified application window",
+    description: "Focus the window matching an expected title (and optional process ID), confirm it really has focus, then type.",
+    required: ["expected_title", "text"],
+    args: { expected_title: STRING(200), text: STRING(6000), process_id: INTEGER(1, 2147483647) },
+    validate: (args) => {
+      const errors = [];
+      const text = String(args.text || "");
+      if (!text.trim()) errors.push("Typing text must contain at least one printable character.");
+      if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) errors.push("Typing text must contain only printable characters.");
+      if (!String(args.expected_title || "").trim()) errors.push("The expected visible window title is required.");
+      // A process ID must be a real number the agent can match against list_windows.
+      if (args.process_id !== undefined && args.process_id !== null) {
+        const id = args.process_id;
+        if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) {
+          errors.push("Typing requires a valid numeric process ID when one is supplied.");
+        }
+      }
+      return errors;
+    },
     idempotent: false, timeoutMs: 60000
   },
   mouse_click: {

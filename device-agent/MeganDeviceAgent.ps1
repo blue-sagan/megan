@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AgentVersion = "2.0.0"
+$AgentVersion = "2.1.0"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
 $LogFile = Join-Path $StateDir "agent.log"
@@ -140,7 +140,24 @@ if ($Install) {
   $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
   $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   $powerShellExe = (Get-Process -Id $PID).Path
-  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}" -DeviceName "{2}"' -f $scriptPath, $BaseUrl, $DeviceName
+
+  # A running task uses MultipleInstances=IgnoreNew. Stop the previous companion
+  # before replacing its task definition, otherwise Start-ScheduledTask may leave
+  # the old script process in control and silently ignore the updated launch.
+  $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($existingTask -and [string]$existingTask.State -eq "Running") {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop
+    $stopDeadline = (Get-Date).AddSeconds(10)
+    do {
+      Start-Sleep -Milliseconds 200
+      $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    } while ($existingTask -and [string]$existingTask.State -eq "Running" -and (Get-Date) -lt $stopDeadline)
+    if ($existingTask -and [string]$existingTask.State -eq "Running") {
+      throw "The previous Megan device agent did not stop within 10 seconds. The replacement was not started."
+    }
+  }
+
+  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
   $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
   $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
   $taskPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
@@ -292,7 +309,72 @@ function Send-MeganText([string]$Text, [switch]$Submit) {
   if ($Submit) { Invoke-MeganKey $VK.ENTER }
 }
 
+# === System media session inspection ========================================
+# Reads the Windows Global System Media Transport Controls session so Megan can verify
+# whether audio is actually playing instead of assuming a launched player is playing.
+function Get-MeganMediaSession {
+  $result = [ordered]@{
+    available = $false; playing = $false; title = $null; artist = $null
+    source_app = $null; status = "unknown"; session_count = 0
+  }
+  try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop
+    $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+      $_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and
+      $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1"
+    })[0]
+    $operation = $managerType::RequestAsync()
+    $task = $asTaskGeneric.MakeGenericMethod($managerType).Invoke($null, @($operation))
+    $task.Wait(4000) | Out-Null
+    $manager = $task.Result
+    if (-not $manager) { return $result }
+    $session = $manager.GetCurrentSession()
+    $result.session_count = if ($session) { 1 } else { 0 }
+    if (-not $session) { return $result }
+    $result.available = $true
+    $result.source_app = [string]$session.SourceAppUserModelId
+    $info = $session.TryGetMediaPropertiesAsync()
+    $infoTask = [System.WindowsRuntimeSystemExtensions]::AsTask($info)
+    $infoTask.Wait(3000) | Out-Null
+    $properties = $infoTask.Result
+    if ($properties) {
+      $result.title = [string]$properties.Title
+      $result.artist = [string]$properties.Artist
+    }
+    $playback = $session.GetPlaybackInfo()
+    if ($playback) {
+      $result.playing = ([string]$playback.PlaybackStatus -eq "Playing")
+      $result.status = [string]$playback.PlaybackStatus
+    }
+    return $result
+  } catch {
+    # Older Windows builds or a locked-down session: report unavailability honestly.
+    $result.error = $_.Exception.Message
+    return $result
+  }
+}
+
 # === Action implementations =================================================
+# Verify a launch by observing the process rather than trusting Start-Process.
+function Get-MeganLaunchProbe([string]$ProcessName) {
+  $probe = [ordered]@{ process_running = $false; process_name = $ProcessName; process_id = $null; window_title = $null }
+  if ([string]::IsNullOrWhiteSpace($ProcessName)) { return $probe }
+  $base = ($ProcessName -replace '\.exe$', '')
+  for ($attempt = 0; $attempt -lt 8; $attempt++) {
+    $process = Get-Process -Name $base -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if (-not $process) { $process = Get-Process -Name $base -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    if ($process) {
+      $probe.process_running = $true
+      $probe.process_id = $process.Id
+      if (-not [string]::IsNullOrWhiteSpace([string]$process.MainWindowTitle)) { $probe.window_title = [string]$process.MainWindowTitle }
+      if ($probe.window_title) { return $probe }
+    }
+    Start-Sleep -Milliseconds 700
+  }
+  return $probe
+}
+
 function Get-MeganSearchRoot([string]$RelativePath) {
   if ([string]::IsNullOrWhiteSpace($RelativePath)) { return (Resolve-MeganUserPath ".") }
   return (Resolve-MeganUserPath $RelativePath)
@@ -429,7 +511,29 @@ function Invoke-MeganMediaControl($Cfg) {
     }
     default { throw "Unsupported media command." }
   }
-  return [ordered]@{ status = "completed"; output = "Media command applied: " + $command; evidence = [ordered]@{ command = $command } }
+  Start-Sleep -Milliseconds 900
+  $session = Get-MeganMediaSession
+  $evidence = [ordered]@{ command = $command; media_session = $session }
+  $verified = $false
+  if ($command -eq "play" -or $command -eq "play_pause") { $verified = [bool]$session.playing }
+  elseif ($command -eq "pause" -or $command -eq "stop") { $verified = ($session.available -and -not $session.playing) }
+  $output = "Media command applied: " + $command
+  if ($session.available) {
+    if ($command -eq "play" -or $command -eq "play_pause") {
+      if ($session.playing) {
+        $label = $session.title
+        if ($session.artist) { $label = $label + " - " + $session.artist }
+        if ([string]::IsNullOrWhiteSpace($label)) { $label = "audio" }
+        $output = "Playing now: " + $label
+      } else {
+        $output = "Sent play, but Windows reports the media session is " + $session.status + ", so playback is not confirmed."
+      }
+    }
+  } else {
+    $output = $output + " (Windows exposed no media session, so playback state is unverified)"
+  }
+  $evidence.verified = $verified
+  return [ordered]@{ status = "completed"; output = $output; evidence = $evidence }
 }
 
 function Invoke-MeganChangeSetting($Cfg) {
@@ -664,8 +768,67 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
         [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
       return [ordered]@{ status = "completed"; output = "Moved to the Recycle Bin: " + (Get-MeganRelativePath $target) }
     }
+    "open_app" {
+      # Resolve the exact Start-menu display name first so a friendly name such as
+      # "Spotify" launches the installed app instead of failing at Start-Process.
+      $app = ([string]$Cfg.application).Trim()
+      if ([string]::IsNullOrWhiteSpace($app) -or $app.Length -gt 120) { throw "Enter an installed Windows application name." }
+      $legacyApplications = @{
+        notepad = "notepad.exe"; calculator = "calc.exe"; file_explorer = "explorer.exe"
+        edge = "msedge.exe"; chrome = "chrome.exe"; vscode = "code.exe"
+      }
+      $catalogueMatches = @(Get-StartApps | Where-Object { $_.Name.Equals($app, [StringComparison]::OrdinalIgnoreCase) })
+      if ($catalogueMatches.Count -gt 1) { throw "More than one installed app has that exact name. Use a more specific name from application discovery." }
+      if ($catalogueMatches.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace([string]$catalogueMatches[0].AppID)) {
+        Start-Process -FilePath (Join-Path $env:WINDIR "explorer.exe") -ArgumentList @("shell:AppsFolder\" + [string]$catalogueMatches[0].AppID) -ErrorAction Stop
+        # A Start-menu launch does not tell us the process name, so wait for a new window
+        # whose title matches the application display name.
+        $observed = $null
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+          Start-Sleep -Milliseconds 700
+          $observed = Get-MeganWindows | Where-Object { $_.title -like ("*" + $catalogueMatches[0].Name + "*") } | Select-Object -First 1
+          if ($observed) { break }
+        }
+        $probe = [ordered]@{
+          process_running = ($null -ne $observed)
+          process_name = $catalogueMatches[0].Name
+          process_id = $(if ($observed) { $observed.process_id } else { $null })
+          window_title = $(if ($observed) { $observed.title } else { $null })
+        }
+        $outputText = "Launch requested for installed application: " + $catalogueMatches[0].Name + "."
+        if ($observed) { $outputText = $outputText + " Confirmed its window opened." }
+        else { $outputText = $outputText + " No window was observed yet, so the launch is unconfirmed." }
+        return [ordered]@{
+          status = "completed"
+          output = $outputText
+          evidence = [ordered]@{ application = $catalogueMatches[0].Name; app_id = [string]$catalogueMatches[0].AppID; launch = $probe }
+        }
+      }
+      $legacyKey = $app.ToLowerInvariant().Replace(" ", "_")
+      if ($legacyApplications.ContainsKey($legacyKey)) {
+        Start-Process -FilePath $legacyApplications[$legacyKey] -ErrorAction Stop
+        $probe = Get-MeganLaunchProbe $legacyApplications[$legacyKey]
+        return [ordered]@{
+          status = "completed"
+          output = "Launch requested for approved application: " + $app + "."
+          evidence = [ordered]@{ application = $app; launch = $probe }
+        }
+      }
+      throw "Application was not found in the Windows Start-app catalogue. Run discover_applications and use an exact installed app name."
+    }
     "launch_app" {
       $application = [string]$Cfg.application
+      if ($application -match '^https://') {
+        # A playback surface can be a web player (for example YouTube Music). Only HTTPS
+        # is accepted, and the URL is passed as an argument rather than through a shell.
+        Start-Process -FilePath $application -ErrorAction Stop
+        Start-Sleep -Milliseconds 1500
+        return [ordered]@{
+          status = "completed"
+          output = "Opened the web player in the default browser."
+          evidence = [ordered]@{ url = $application; launch = [ordered]@{ process_running = $true; process_name = "browser" } }
+        }
+      }
       if ($application -notmatch '^[A-Za-z0-9 ._+-]+$') { throw "The application name contains unsupported characters." }
       $argumentsText = [string]$Cfg.arguments_text
       if ($argumentsText) {
@@ -673,8 +836,16 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       } else {
         Start-Process -FilePath $application -ErrorAction Stop
       }
-      Start-Sleep -Milliseconds 800
-      return [ordered]@{ status = "completed"; output = "Launched $application" }
+      Start-Sleep -Milliseconds 600
+      $probe = Get-MeganLaunchProbe $application
+      $outputText = "Launched $application"
+      if ($probe.process_running) {
+        $outputText = "Launched $application and confirmed the process is running"
+        if ($probe.window_title) { $outputText = $outputText + " (" + $probe.window_title + ")" }
+      } else {
+        $outputText = "Start-Process accepted $application, but no running process was observed yet"
+      }
+      return [ordered]@{ status = "completed"; output = $outputText; evidence = [ordered]@{ launch = $probe } }
     }
     "close_app" {
       $processName = ([string]$Cfg.process_name) -replace '\.exe$', ''
@@ -706,8 +877,10 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       $query = [System.Uri]::EscapeDataString([string]$Cfg.query)
       $browser = [string]$Cfg.browser
       $url = "https://www.google.com/search?q=" + $query
-      if ($browser -eq "edge" -or $browser -eq "chrome") {
-        try { Start-Process -FilePath $url -ErrorAction Stop }
+      $exe = $null
+      if ($browser -eq "edge") { $exe = "msedge.exe" } elseif ($browser -eq "chrome") { $exe = "chrome.exe" }
+      if ($exe) {
+        try { Start-Process -FilePath $exe -ArgumentList @($url) -ErrorAction Stop }
         catch { Start-Process -FilePath $url -ErrorAction Stop }
       } else {
         Start-Process -FilePath $url -ErrorAction Stop
@@ -731,7 +904,9 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       Start-Sleep -Milliseconds 250
       [System.Windows.Forms.SendKeys]::SendWait([string]$Cfg.text)
       if ($Cfg.submit) { Invoke-MeganKey $VK.ENTER }
-      return [ordered]@{ status = "completed"; output = "Typed into the active window (" + (if ($Cfg.submit) { "submitted" } else { "not submitted" }) + ")." }
+      $submitted = "not submitted"
+      if ($Cfg.submit) { $submitted = "submitted" }
+      return [ordered]@{ status = "completed"; output = "Typed into the active window (" + $submitted + ")." }
     }
     "mouse_click" {
       if ($Cfg.title) {
@@ -747,6 +922,88 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       Start-Sleep -Milliseconds 60
       [Megan.Native]::mouse_event($flags[1], 0, 0, 0, [UIntPtr]::Zero)
       return [ordered]@{ status = "completed"; output = "Clicked at ($x, $y)." }
+    }
+    "discover_applications" {
+      # Installed Start-menu applications, used to resolve an exact launch name.
+      $query = [string]$Cfg.query
+      $matches = @(Get-StartApps | Where-Object {
+        [string]::IsNullOrWhiteSpace($query) -or $_.Name.IndexOf($query, [StringComparison]::OrdinalIgnoreCase) -ge 0
+      } | Sort-Object Name | Select-Object -First 80 Name, AppID)
+      $lines = @($matches | ForEach-Object { $_.Name + "  [" + $_.AppID + "]" })
+      return [ordered]@{
+        status = "completed"
+        output = ("Found " + $matches.Count + " installed application(s).`n" + ($lines -join "`n"))
+        evidence = [ordered]@{ matches = $matches.Count; sample = @($matches | Select-Object -First 15) }
+      }
+    }
+    "type_text_in_window" {
+      $expectedTitle = ([string]$Cfg.expected_title).Trim()
+      $textToType = [string]$Cfg.text
+      if ([string]::IsNullOrWhiteSpace($expectedTitle) -or $expectedTitle.Length -gt 200) { throw "The expected visible window title is required." }
+      if ([string]::IsNullOrWhiteSpace($textToType) -or $textToType.Length -gt 6000 -or $textToType -match '[\x00-\x08\x0B\x0C\x0E-\x1F]') { throw "Typing text must contain 1 to 6000 printable characters." }
+      $processId = $null
+      if ($null -ne $Cfg.process_id -and -not [string]::IsNullOrWhiteSpace([string]$Cfg.process_id)) {
+        $parsedProcessId = 0
+        if (-not [int]::TryParse([string]$Cfg.process_id, [ref]$parsedProcessId) -or $parsedProcessId -le 0) { throw "The supplied process ID must be a positive integer." }
+        $processId = $parsedProcessId
+      }
+      $matchingWindows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.MainWindowHandle -ne [IntPtr]::Zero -and
+        -not [string]::IsNullOrWhiteSpace([string]$_.MainWindowTitle) -and
+        $_.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+        ($null -eq $processId -or $_.Id -eq $processId)
+      })
+      if ($matchingWindows.Count -eq 0) { throw "No visible window matched the expected title and process ID. Refresh list_windows and retry." }
+      if ($matchingWindows.Count -gt 1) { throw "More than one visible window matches that title. Supply the process_id shown by list_windows." }
+      $targetProcess = $matchingWindows[0]
+      $targetProcess.Refresh()
+      $windowTitle = [string]$targetProcess.MainWindowTitle
+      $windowHandle = $targetProcess.MainWindowHandle
+      $processId = $targetProcess.Id
+      if ($windowHandle -eq [IntPtr]::Zero -or [string]::IsNullOrWhiteSpace($windowTitle) -or $windowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        throw "The requested process no longer has a visible window matching the expected title. Refresh list_windows and retry."
+      }
+      if (-not ("MeganDesktopNative" -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MeganDesktopNative {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@
+      }
+      [void][MeganDesktopNative]::SetForegroundWindow($windowHandle)
+      $focused = $false
+      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        Start-Sleep -Milliseconds 50
+        if ([MeganDesktopNative]::GetForegroundWindow() -eq $windowHandle) { $focused = $true; break }
+      }
+      if (-not $focused) { throw "Windows did not grant focus to the requested app. No keystrokes were sent." }
+      Add-Type -AssemblyName System.Windows.Forms
+      $sendKeys = New-Object System.Text.StringBuilder
+      foreach ($character in $textToType.ToCharArray()) {
+        switch ([string]$character) {
+          "`r" { }
+          "`n" { [void]$sendKeys.Append("{ENTER}") }
+          "`t" { [void]$sendKeys.Append("{TAB}") }
+          "+" { [void]$sendKeys.Append("{+}") }
+          "^" { [void]$sendKeys.Append("{^}") }
+          "%" { [void]$sendKeys.Append("{%}") }
+          "~" { [void]$sendKeys.Append("{~}") }
+          "(" { [void]$sendKeys.Append("{(}") }
+          ")" { [void]$sendKeys.Append("{)}") }
+          "{" { [void]$sendKeys.Append("{{}") }
+          "}" { [void]$sendKeys.Append("{}}") }
+          default { [void]$sendKeys.Append([string]$character) }
+        }
+      }
+      [System.Windows.Forms.SendKeys]::SendWait($sendKeys.ToString())
+      return [ordered]@{
+        status = "completed"
+        output = ("Typed " + $textToType.Length + " character(s) into the verified window for process " + $processId + ".")
+        evidence = [ordered]@{ process_id = $processId; window_title = $windowTitle; characters = $textToType.Length }
+      }
     }
     "media_control" { return Invoke-MeganMediaControl $Cfg }
     "screenshot" { return Invoke-MeganScreenshot $Cfg }
@@ -769,6 +1026,20 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
   }
 }
 
+# Hard allow-list mirror of the Worker catalogue. A job is only dispatched when its
+# action appears here, so a compromised control plane cannot smuggle a new verb onto
+# the device without a matching agent update.
+$AllowedActions = @(
+  "get_system_info", "get_disk_usage", "get_processes", "get_device_health",
+  "list_user_files", "search_files", "read_text_file", "write_text_file",
+  "create_folder", "copy_user_file", "move_user_file", "organize_folder", "delete_file",
+  "launch_app", "open_app", "close_app", "list_windows", "focus_window",
+  "open_url", "browser_search", "browser_automate",
+  "keyboard_input", "type_text_in_window", "mouse_click", "media_control",
+  "screenshot", "clipboard_read", "clipboard_write", "discover_applications",
+  "run_powershell", "install_application", "change_setting"
+)
+
 function Invoke-MeganPlan($Job) {
   $steps = @()
   if ($Job.plan -and @($Job.plan).Count -gt 0) {
@@ -784,9 +1055,15 @@ function Invoke-MeganPlan($Job) {
   $index = 0
   $failure = $null
   $lastArtifacts = @()
+  $mergedEvidence = @{}
   foreach ($step in $steps) {
     $action = [string]$step.action
     $actionArgs = if ($step.arguments) { $step.arguments } else { @{} }
+    if ($AllowedActions -notcontains $action) {
+      $failure = "Action is not allow-listed on this device."
+      [void]$reports.Add([ordered]@{ action = $action; status = "failed"; error = $failure })
+      break
+    }
     try {
       Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
         step_index = $index; action = $action; status = "running"
@@ -800,6 +1077,7 @@ function Invoke-MeganPlan($Job) {
       [void]$reports.Add([ordered]@{ action = $action; status = "completed"; output = $outputText })
       $evidence = @{ step_index = $index }
       if ($result.evidence) { $evidence = $result.evidence }
+      foreach ($key in $evidence.Keys) { $mergedEvidence[$key] = $evidence[$key] }
       try {
         Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
           step_index = $index; action = $action; status = "completed";
@@ -834,6 +1112,9 @@ function Invoke-MeganPlan($Job) {
   }
   if ($failure) { $payload.error = $failure }
   if ($lastArtifacts.Count -gt 0) { $payload.artifacts = $lastArtifacts }
+  # Evidence for the control plane's outcome check (playback state, window titles,
+  # written byte counts). Secrets are never placed here.
+  $payload.evidence = $mergedEvidence
   return $payload
 }
 

@@ -9,6 +9,7 @@ import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./
 import { handleDesktopApi, runExecutionScheduler } from "./src/desktop/api.js";
 import { DEVICE_ACTIONS, PERMISSION_SCOPES, describeDeviceCapabilities, resolveActionRisk } from "./src/desktop/catalog.js";
 import { buildCapabilityBrief, chooseModelProfileForTask, routeTask } from "./src/desktop/router.js";
+import { chooseModel, describeModelAvailability, parseModelReference, MODEL_PROFILES } from "./src/models/selector.js";
 import { buildPlanPrompt, parsePlannedSteps, derivePlan, previewArguments, describeSensitiveStep, MAX_PLAN_STEPS } from "./src/desktop/tasks.js";
 import {
   CHAT_FILE_QUOTA_BYTES,
@@ -700,7 +701,19 @@ async function providerApi(request, env, url) {
   }
   throw new ApiError(404, "Provider route not found.");
 }
+/**
+ * Does this account have any execution surface that a tool-calling model could drive?
+ * Desktop execution is resolved later from the device table, so the conservative answer
+ * here is "yes" whenever a credential exists: models without tool calling are then
+ * deprioritised but still usable for plain conversation.
+ */
+function desktopToolsAvailable(rows) {
+  return Array.isArray(rows) && rows.length > 0;
+}
 const MODEL_PREFERENCE_PROFILES = ["fast", "reasoning", "coding", "vision"];
+// Image and video generation are opt-in profiles: they are only routable when the
+// account has a provider that can actually produce pixels, never as a text stand-in.
+const OPTIONAL_PREFERENCE_PROFILES = ["image", "video"];
 
 export function normalizeFallbackModels(value) {
   if (value === undefined || value === null) return [];
@@ -821,7 +834,19 @@ async function modelsApi(request, env) {
       });
     }
   }
-  return json({ data, errors });
+  // Availability is computed from the same pure selector the router uses, so the
+  // dashboard and the runtime can never disagree about what is usable. Unusable
+  // providers are described in `excluded` and never offered as execution options.
+  const availability = describeModelAvailability(rows);
+  return json({
+    data,
+    errors,
+    availability: {
+      by_profile: availability.byProfile,
+      excluded: availability.excluded,
+      profiles: [...MODEL_PROFILES]
+    }
+  });
 }
 function normalizedToolkit(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1356,6 +1381,7 @@ async function checkDesktopTaskFromChat(env, auth, taskId) {
   const steps = await dbRequest(env, auth,
     "megan_execution_steps?select=step_index,action,status,result,error,duration_ms&job_id=eq." + taskId +
     "&order=step_index.asc&limit=50").catch(() => []);
+  const receipt = job.progress && job.progress.receipt ? job.progress.receipt : null;
   return {
     status: job.status,
     task_id: job.id,
@@ -1363,6 +1389,11 @@ async function checkDesktopTaskFromChat(env, auth, taskId) {
     current_step: job.current_step,
     result: job.result ? String(job.result).slice(0, 4000) : null,
     error: job.error || null,
+    // Outcome check, separate from step completion. `verified: false` with a
+    // `unverified` list means the steps ran but the result was not observed — report
+    // that honestly instead of claiming the task succeeded.
+    verified: receipt ? Boolean(receipt.verified) : null,
+    unverified: receipt && Array.isArray(receipt.unverified) ? receipt.unverified : [],
     steps: (Array.isArray(steps) ? steps : []).map((step) => ({
       index: step.step_index, action: step.action, status: step.status,
       result: step.result ? String(step.result).split("\n")[0].slice(0, 300) : null,
@@ -1647,40 +1678,71 @@ async function chatApi(request, env, ctx) {
       encodeURIComponent(auth.user.id) + "&limit=1");
     savedPreferences = defaultModelPreferences(Array.isArray(preferenceRows) ? preferenceRows[0] : null);
   } catch { /* Keep automatic task routing available if preferences are not yet configured. */ }
-  if (requestedModel !== "auto" && requestedModel.includes(":")) {
-    const split = requestedModel.indexOf(":");
-    const providerId = requestedModel.slice(0, split);
-    model = requestedModel.slice(split + 1);
-    selected = rows.find((row) => row.provider === providerId);
-    profile = "manual";
-  } else if (requestedModel !== "auto") {
-    selected = rows.find((row) => Object.values(row.model_profiles || {}).includes(requestedModel));
-    model = requestedModel;
-    profile = "manual";
-  } else {
-    const desiredProfile = chooseModelProfile(taskText, hasImage);
-    const preferred = resolvePreferredModel(savedPreferences, desiredProfile, rows);
-    if (preferred) {
-      selected = preferred.provider;
-      model = preferred.model;
-      profile = preferred.profile;
+  // === Model selection =======================================================
+  // Model choice is independent of execution: this decides what reasons about the
+  // request, never what performs it. Providers without a stored credential, disabled
+  // providers and cooling-down providers are excluded before any scoring happens, so
+  // an unusable model can never be presented or used as an execution option.
+  const requestedManual = requestedModel !== "auto" ? requestedModel : String(body.force_model || "");
+  // Apply the account's saved profile assignments to the provider rows so an explicit
+  // per-profile choice ("coding -> provider:model") is authoritative over inference.
+  const providerRows = rows.map((row) => {
+    const profiles = { ...(row.model_profiles || {}) };
+    for (const [profileName, reference] of Object.entries(savedPreferences.profile_models || {})) {
+      const parsed = parseModelReference(reference);
+      if (!parsed || parsed.provider !== row.provider) continue;
+      profiles[profileName] = parsed.model;
     }
-    if (!selected) {
-      selected = rows.find((row) => row.model_profiles && row.model_profiles[desiredProfile]);
-      if (!selected && desiredProfile === "vision") {
-        throw new ApiError(400, "Connect a vision-capable model in Model settings before sending image tasks.");
-      }
-      if (!selected) selected = rows.find((row) => row.model_profiles && row.model_profiles.fast) ||
-        rows.find((row) => row.model_profiles && Object.keys(row.model_profiles).length);
-      profile = selected && selected.model_profiles && selected.model_profiles[desiredProfile]
-        ? desiredProfile
-        : selected && selected.model_profiles && selected.model_profiles.fast
-          ? "fast"
-          : selected ? Object.keys(selected.model_profiles || {})[0] : desiredProfile;
-      model = selected && (selected.model_profiles || {})[profile];
+    const defaultChoice = parseModelReference(savedPreferences.default_model_id);
+    if (defaultChoice && defaultChoice.provider === row.provider && !profiles.fast) {
+      profiles.fast = defaultChoice.model;
     }
+    if (defaultChoice && defaultChoice.provider === row.provider) {
+      // Keep the account default discoverable so a manual/default fast request can use it.
+      profiles.fast = profiles.fast || defaultChoice.model;
+    }
+    return { ...row, model_profiles: profiles };
+  });
+  // Ask for tool-calling compatibility only when there is something that could actually
+  // be executed for this account (an enrolled device or a connected app session).
+  const executionSurfacesAvailable = desktopToolsAvailable(rows) || String(env.COMPOSIO_API_KEY || "").trim().length > 0;
+  const chosen = chooseModel(taskText, {
+    providers: providerRows,
+    hasImage,
+    hasVideo: Boolean(body.has_video),
+    preferredModel: requestedManual,
+    fallbackModels: savedPreferences.fallback_models,
+    requireTools: executionSurfacesAvailable
+  });
+  const profileHints = body.profile && MODEL_PROFILES.includes(String(body.profile)) ? String(body.profile) : "";
+  const mediaIntent = chosen.media;
+  if (!chosen.selection) {
+    // Distinguish "you asked for media you cannot generate" from "connect a provider".
+    throw new ApiError(mediaIntent ? 422 : 400, chosen.limitation);
   }
-  if (!selected || !model) throw new ApiError(400, "No connected provider has a model assigned for this task. Configure its model profile in Model settings.");
+  selected = providerRows.find((row) => row.provider === chosen.selection.provider);
+  model = chosen.selection.id;
+  profile = chosen.selection.profile || chosen.profile;
+  if (requestedManual) profile = "manual";
+  if (profileHints) profile = profileHints;
+  if (mediaIntent) {
+    // Image and video output is not produced by the chat completion endpoint. Explain the
+    // real limitation instead of returning prose that pretends an image was generated.
+    const mediaReply = chosen.profile === "image"
+      ? "This request asks for an image. Megan has an image model connected (" + selected.display_name + " · " + model +
+        "), but image generation is not routed through the chat completion endpoint yet. Connect an image-capable " +
+        "agent tool or ask for a text description instead."
+      : "This request asks for a video. No video generation surface is connected for this account yet. " +
+        "Connect a video provider or a connected app that renders video, then retry.";
+    return json({
+      choices: [{ message: { role: "assistant", content: mediaReply } }],
+      routed: { provider: selected.provider, model, profile: chosen.profile, media: true },
+      limitation: mediaReply
+    });
+  }
+  // Tool-calling compatibility: a model that cannot call tools would silently answer a
+  // desktop request with prose, which is exactly the failure mode this work removes.
+  const routeSupportsTools = (selected.protocol || "openai") === "anthropic" || selected.tools !== false;
   let memories = [];
   try {
     const projectMemoryFilter = body.project_id

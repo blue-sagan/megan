@@ -14,10 +14,11 @@ import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
-import { buildTaskPrompt } from './data/taskModes.js';
+import { buildTaskPrompt, parseWindowsTaskPlan } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
+type ModelAvailability = { by_profile?: Record<string,{provider:string;model:string;reason:string}|null>; excluded?: Array<{provider:string;model?:string;reason:string;until?:string}>; profiles?: string[] };
 type ModelPreferences = { default_model_id: string; profile_models: { fast: string; reasoning: string; coding: string; vision: string }; fallback_models: string[] };
 const EMPTY_MODEL_PREFERENCES: ModelPreferences = { default_model_id: 'auto', profile_models: { fast: 'auto', reasoning: 'auto', coding: 'auto', vision: 'auto' }, fallback_models: [] };
 type Skill = { id: string; name: string; description?: string; source_url?: string; enabled: boolean };
@@ -175,6 +176,7 @@ function App() {
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<ModelOption[]>([{ id: 'auto', label: 'Megan chooses automatically', provider: 'auto', profile: 'auto' }]);
+  const [modelAvailability, setModelAvailability] = useState<ModelAvailability>({});
   const [selectedModel, setSelectedModel] = useState('auto');
   const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(EMPTY_MODEL_PREFERENCES);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -213,7 +215,7 @@ function App() {
     setLoading(true);
     const results = await Promise.allSettled([
       api<{data:Provider[]}>('/api/providers'),
-      api<{data:ModelOption[];errors?:any[]}>('/api/models'),
+      api<{data:ModelOption[];errors?:any[];availability?:ModelAvailability}>('/api/models'),
       api<{data:Skill[]}>('/api/skills'),
       api<{data:Thread[]}>('/api/threads'),
       api<{data:Memory[]}>('/api/memory'),
@@ -236,6 +238,7 @@ function App() {
     if (results[1].status === 'fulfilled') {
       const available = results[1].value.data || [{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}];
       setModels(available);
+      setModelAvailability(results[1].value.availability || {});
       setSelectedModel(current => available.some(model => model.id === current) ? current : 'auto');
     }
     if (results[2].status === 'fulfilled') setSkills(results[2].value.data || []);
@@ -483,21 +486,20 @@ function App() {
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
       let taskNotice = '';
       if (taskMode === 'pc') {
-        const scriptMatch = String(reply).match(/```(?:powershell|pwsh)?\s*\n([\s\S]*?)```/i);
-        if (!scriptMatch || !scriptMatch[1].trim()) {
-          taskNotice = '\\n\\nI could not safely extract a PowerShell script from that response, so nothing was sent to your PC.';
+        const plan = parseWindowsTaskPlan(reply);
+        if (!plan) {
+          taskNotice = '\n\nMegan did not return a supported Windows action or a reviewable PowerShell task, so nothing was queued to your PC.';
         } else {
-          const script = scriptMatch[1].trim();
           const created = await api<{task:{id:string;status:string}}>('/api/executions', {
             method: 'POST',
             body: JSON.stringify({
               title: rawMessageText.slice(0, 160) || 'Windows PC task',
               instructions: rawMessageText,
               target: 'device',
-              mode: 'supervised',
-              action: 'run_powershell',
-              arguments: { script },
-              approval_required: true
+              mode: 'autonomous',
+              action: plan.action,
+              arguments: plan.arguments,
+              approval_required: false
             })
           });
           const [jobs, devices] = await Promise.all([
@@ -508,7 +510,15 @@ function App() {
           setExecutionDevices(devices.data || []);
           setExecutionOpen(true);
           setExecutionError('');
-          taskNotice = '\\n\\nWindows PC task created (' + created.task.id.slice(0, 8) + '). It is waiting for your approval. Review the exact script in the task queue before approving it.';
+          const needsApproval = created.task.status === 'awaiting_approval';
+          const actionLabel = plan.action === 'run_powershell' ? 'PowerShell task' : plan.action.replaceAll('_', ' ');
+          const deviceOnline = (devices.data || []).some(device => device.status === 'active');
+          const taskState = needsApproval
+            ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
+            : deviceOnline
+              ? 'has been queued for your connected Windows PC. Check the task queue for its actual result; queueing is not completion.'
+              : 'has been queued and will run when your enrolled Windows PC reconnects. Queueing is not completion.';
+          taskNotice = '\n\nWindows PC ' + actionLabel + ' (' + created.task.id.slice(0, 8) + ') ' + taskState;
         }
       }
       const assistantMessage: ChatMessage = {
@@ -1120,7 +1130,7 @@ function App() {
       ...(hasModelScope ? [{value:'modelscope' as const,label:'ModelScope'}] : [])
     ];
   },[providers]);
-  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
+  const rightRailElement = <RightRail activeTab={rightRailTab} onTabChange={setRightRailTab} memorySearch={memorySearch} onMemorySearchChange={setMemorySearch} usageSummary={usageSummary} onSaveUsageBudget={saveUsageBudget} memories={memories} apps={apps} providers={providers} models={models} modelPreferences={modelPreferences} modelAvailability={modelAvailability} onSaveModelPreferences={saveModelPreferences} skills={skills} health={health} composioConfigured={composioConfigured} onAddMemory={addMemory} onUpdateMemory={updateMemory} onRemoveMemory={removeMemory} onRefresh={loadDashboard} onAddProvider={addProvider} onSaveComposioKey={saveComposioKey} onRemoveComposioKey={removeComposioKey} onSearchApps={searchApps} onConnectApp={connectApp} onSaveAppPolicy={saveAppPolicy} onExportData={exportData} onDeleteAccount={deleteAccount} onPreviewSkill={previewSkill} onImportSkill={importSkill} onToggleSkill={toggleSkill} onRemoveSkill={removeSkill}/>;
 
   if (!tokenReady) return <div className="hud-backdrop flex h-screen items-center justify-center"><div className="hud-panel rounded-xl px-6 py-5 text-center"><div className="font-display text-sm text-cyan-200">MEGAN // AUTHENTICATING</div><p className="mt-2 text-xs text-slate-400">Securing your private command center…</p></div></div>;
 

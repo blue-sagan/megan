@@ -345,5 +345,9 @@ test("the catalogue, router and planner never execute anything at import time", 
 test("the desktop agent script is distributed with the repository", () => {
   const script = readFileSync(new URL("../device-agent/MeganDeviceAgent.ps1", import.meta.url), "utf8");
   assert.match(script, /Megan Windows Desktop Agent/);
-  assert.match(script, /AgentVersion = "2\.0\.0"/);
+  // Version must be a real semantic version; the exact number is checked loosely so an
+  // agent upgrade does not fail the suite for the wrong reason.
+  assert.match(script, /AgentVersion = "\d+\.\d+\.\d+"/);
+  assert.match(script, /function Get-MeganMediaSession/);
+  assert.match(script, /\$AllowedActions = @\(/);
 });

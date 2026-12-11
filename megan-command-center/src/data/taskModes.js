@@ -12,3 +12,32 @@ export function buildTaskPrompt(mode, prompt) {
   const selected = CHAT_TASK_MODES.find((item) => item.id === mode) || CHAT_TASK_MODES[0];
   return selected.prefix ? selected.prefix + text : text;
 }
+
+
+const WINDOWS_DEVICE_ACTIONS = new Set([
+  "discover_applications",
+  "list_windows",
+  "open_app",
+  "type_text_in_window"
+]);
+
+export function parseWindowsTaskPlan(response) {
+  const source = String(response || "");
+  const jsonMatch = source.match(/\x60{3}json\s*\r?\n([\s\S]*?)\x60{3}/i);
+  if (jsonMatch) {
+    let plan;
+    try {
+      plan = JSON.parse(jsonMatch[1]);
+    } catch {
+      return null;
+    }
+    if (!plan || typeof plan !== "object" || Array.isArray(plan) || !WINDOWS_DEVICE_ACTIONS.has(plan.action)) return null;
+    const args = plan.arguments === undefined ? {} : plan.arguments;
+    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+    return { action: plan.action, arguments: args };
+  }
+
+  const powershellMatch = source.match(/\x60{3}(?:powershell|pwsh)\s*\r?\n([\s\S]*?)\x60{3}/i);
+  if (!powershellMatch || !powershellMatch[1].trim()) return null;
+  return { action: "run_powershell", arguments: { script: powershellMatch[1].trim() } };
+}

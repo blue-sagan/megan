@@ -30,6 +30,7 @@ import {
 } from "./router.js";
 import {
   MAX_PLAN_STEPS,
+  buildVerificationReceipt,
   describeSensitiveStep,
   previewArguments
 } from "./tasks.js";
@@ -395,9 +396,12 @@ async function deviceAgentApi(request, url, env) {
     // The agent may report the final state of a job it was dispatched, even when a
     // mid-plan approval interrupted it.
     const rows = await serviceRequest(env,
-      "megan_execution_jobs?select=id,user_id,plan,title&id=eq." + id + "&device_id=eq." + device.id +
-      "&status=in.(running,paused)", { limit: "1" }).catch(() => null);
-    const existing = Array.isArray(rows) ? rows[0] : null;
+      "megan_execution_jobs?select=id,user_id,plan,title,device_id&id=eq." + id + "&device_id=eq." + device.id +
+      "&status=in.(running,paused)&limit=1").catch(() => null);
+    const existing = Array.isArray(rows)
+      ? rows.find((row) => String(row.device_id || "") === device.id)
+      : null;
+    // Defence in depth: never trust the query filter alone for device ownership.
     if (!existing) return json({ error: "Running task not found for this device." }, 404);
 
     const requestedStatus = String(body.status || "").toLowerCase();
@@ -406,11 +410,23 @@ async function deviceAgentApi(request, url, env) {
       : requestedStatus === "completed" ? "completed" : "failed";
     const result = String(body.result || "").slice(0, 30000);
     const plan = Array.isArray(existing.plan) ? existing.plan : [];
+    // Interpret the agent's evidence against the plan so Megan reports what was
+    // observed, never what it hoped happened. A launched player is not playback.
+    const merged = body.evidence && typeof body.evidence === "object" ? body.evidence : {};
+    const stepResults = plan.map((item, index) => ({
+      action: item.action,
+      label: item.label,
+      status: String(merged?.steps?.[index]?.status || (index < (Number(body.step_index) || plan.length) ? "completed" : "pending")),
+      arguments: item.arguments || {}
+    }));
+    const verification = buildVerificationReceipt({
+      stepResults, evidence: merged, artifacts: Array.isArray(body.artifacts) ? body.artifacts : []
+    });
     // The agent already reports one line per executed step. Keep that verified
-    // evidence verbatim instead of reconstructing a summary the agent did not send.
+    // evidence verbatim and append the outcome check.
     const report = status === "completed"
-      ? [result, body.verification ? "Verification: " + String(body.verification).slice(0, 600) : ""]
-          .filter(Boolean).join("\n")
+      ? [result, body.verification ? "Verification: " + String(body.verification).slice(0, 600) : "",
+         verification.summary].filter(Boolean).join("\n").slice(0, 30000)
       : result;
 
     await serviceRequest(env, "megan_execution_jobs?id=eq." + id + "&status=in.(running,paused)", {
@@ -421,7 +437,11 @@ async function deviceAgentApi(request, url, env) {
         error: status === "failed" ? String(body.error || "Device action failed.").slice(0, 2000) : null,
         completed_at: TERMINAL_STATUSES.has(status) ? new Date().toISOString() : null,
         cancelled_at: status === "cancelled" ? new Date().toISOString() : null,
-        progress: { step_index: Number(body.step_index) || 0, status, updated_at: new Date().toISOString() },
+        progress: {
+          step_index: Number(body.step_index) || 0, status,
+          receipt: { verified: verification.verified, unverified: verification.unverified, receipts: verification.receipts },
+          updated_at: new Date().toISOString()
+        },
         updated_at: new Date().toISOString()
       },
       prefer: "return=minimal"

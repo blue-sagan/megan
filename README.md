@@ -93,6 +93,9 @@ Examples that execute directly:
 - "Find the file called invoice-2026.pdf and summarise it."
 - "Set my volume to 40%."
 
+The agent runs as your signed-in Windows user with limited privileges. It never exposes
+an inbound port, never receives an administrator token, and cannot bypass UAC.
+
 ### One-time connection and installation
 
 1. Sign in at `https://megan.melyqrate.site/app`.
@@ -127,6 +130,22 @@ to work.
 Useful switches: `-Capabilities` prints the local capability report without connecting,
 `-Uninstall` removes automatic startup while keeping the protected token.
 
+### Update an already enrolled PC
+
+After deploying a Megan release that changes device-agent capabilities, download the latest script from the command above again and run the same `& $agent -Install` command as the **same Windows user** who originally enrolled the PC. The installer reuses that user's DPAPI-protected device token, stops the old running agent, waits for it to exit, replaces the scheduled-task action with the newly downloaded script, and restarts the agent. A new enrollment is not normally required; if Windows cannot decrypt the saved token, the installer will ask for the original one-time token.
+
+### Run tasks on the computer
+
+Describe the task in ordinary language — Megan routes and executes it. There is no script
+editor, terminal or manual action selection for ordinary operations.
+
+1. In **Desktop**, **Execution Center**, or the **Windows PC** chat mode, describe what you
+   want. Megan chooses the model, the execution surface and the device actions.
+2. Routine steps start immediately. A plan that contains a sensitive step pauses once, and
+   the approval card shows the exact action and arguments before anything runs.
+3. Progress, evidence and the final result appear in the task conversation. You can pause,
+   resume, cancel or retry from there.
+
 ### Autonomy and approvals
 
 | Tier | Actions | Behaviour |
@@ -154,17 +173,20 @@ limit. You can reopen any earlier task and continue or retry it.
 |---|---|
 | System | `get_system_info`, `get_disk_usage`, `get_processes`, `get_device_health` |
 | Files | `list_user_files`, `search_files`, `read_text_file`, `write_text_file`, `create_folder`, `copy_user_file`, `move_user_file`, `organize_folder`, `delete_file` |
-| Applications | `launch_app`, `close_app`, `list_windows`, `focus_window` |
+| Applications | `discover_applications`, `launch_app`, `open_app`, `close_app`, `list_windows`, `focus_window` |
 | Browser | `open_url`, `browser_search`, `browser_automate` |
-| Desktop | `keyboard_input`, `mouse_click`, `media_control`, `screenshot`, `clipboard_read`, `clipboard_write` |
+| Desktop | `keyboard_input`, `type_text_in_window`, `mouse_click`, `media_control`, `screenshot`, `clipboard_read`, `clipboard_write` |
 | Privileged | `run_powershell`, `install_application` (winget), `change_setting` (permitted user settings only) |
 | Orchestration | `run_plan` (ordered multi-step plan) |
 
 File operations are confined to your Windows user profile and reject paths that escape it
 or traverse symbolic links and reparse points. Text reading/writing is limited to approved
 formats and sizes and blocks likely credential files. Deletes go to the Recycle Bin;
-permanent deletion is not implemented. PowerShell runs as your signed-in user with a
-time limit and no administrator token.
+permanent deletion is not implemented. `open_app` resolves the exact Start-menu display
+name and fails closed when the name is ambiguous or missing. `type_text_in_window` focuses
+only one uniquely matched visible window, re-verifies that Windows granted it foreground
+focus, and sends nothing when focus is refused. PowerShell runs as your signed-in user
+with a time limit and no administrator token.
 
 ### Stop or remove the agent
 

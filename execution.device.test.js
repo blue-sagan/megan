@@ -74,4 +74,39 @@ test("sensitive desktop actions are gated behind one approval", () => {
 test("supervised mode still requires approval for every desktop action", () => {
   const result = task({ action: "screenshot", arguments: {}, mode: "supervised" });
   assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+});
+
+test("desktop discovery actions are allow-listed and remain read-only", () => {
+  for (const action of ["discover_applications", "list_windows"]) {
+    const result = task({ action, arguments: {} });
+    assert.equal(result.approval_required, false, action);
+    assert.equal(result.status, "queued", action);
+  }
+});
+
+test("opening a discovered Windows app is supported and approval-gated", () => {
+  const result = task({ action: "open_app", arguments: { application: "Spotify" } });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+  assert.equal(result.arguments.application, "Spotify");
+  assert.throws(() => task({ action: "open_app", arguments: { application: " " } }), /application name/i);
+});
+
+test("typing into a visible window requires a title and approval, with an optional validated process ID", () => {
+  const result = task({
+    action: "type_text_in_window",
+    arguments: { process_id: 1234, expected_title: "Spotify", text: "Search for jazz" }
+  });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+  const titleOnly = task({
+    action: "type_text_in_window",
+    arguments: { expected_title: "Spotify", text: "Search for jazz" }
+  });
+  assert.equal(titleOnly.approval_required, true);
+  assert.equal(titleOnly.status, "awaiting_approval");
+  assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: "1234", expected_title: "Spotify", text: "Hello" } }), /process ID/i);
+  assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, text: "Hello" } }), /window title/i);
+  assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, expected_title: "Spotify", text: "" } }), /text/i);
 });

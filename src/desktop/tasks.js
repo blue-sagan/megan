@@ -41,6 +41,47 @@ const KNOWN_APPS = Object.freeze({
   "control panel": "control.exe"
 });
 
+/**
+ * Applications that register a Windows media session. Adding one here is all it takes for
+ * "play X on <player>" to route without any player-specific code path.
+ */
+export const PLAYBACK_APPS = Object.freeze([
+  { name: "Spotify", executable: "Spotify.exe", windowHint: "Spotify", processes: ["spotify"], selectionPrompt: "What would you like me to play on Spotify — an artist, album, playlist or track?" },
+  { name: "YouTube Music", executable: "https://music.youtube.com", windowHint: "YouTube Music", processes: ["chrome", "msedge"], selectionPrompt: "What should I play on YouTube Music?" },
+  { name: "Media Player", executable: "Microsoft.Media.Player", windowHint: "Media Player", processes: ["Microsoft.Media.Player", "wmplayer"], selectionPrompt: "What should I play in Media Player?" }
+]);
+
+/** Pick the playback application named in the request, or none when it is ambiguous. */
+export function detectPlaybackApp(text = "") {
+  const lower = String(text || "").toLowerCase();
+  if (/spotify/.test(lower)) return PLAYBACK_APPS[0];
+  if (/youtube music/.test(lower)) return PLAYBACK_APPS[1];
+  if (/\bmedia player\b/.test(lower)) return PLAYBACK_APPS[2];
+  return null;
+}
+
+/**
+ * Extract an explicit title to play ("play Bohemian Rhapsody on Spotify" -> the title).
+ * Returns null when the user only said "play music" and did not name anything.
+ */
+export function detectPlaybackSelection(taskText = "") {
+  const text = String(taskText || "");
+  const patterns = [
+    /(?:play|put on|start)\s+(?:the\s+)?(?:song\s+|track\s+)?["\u201c']([^"\u201d']{2,120})["\u201d']/i,
+    /(?:play|put on)\s+(?:the\s+)?(?:song|track|album|playlist)\s+["\u201c']?([^"\u201d'.,]{2,120})/i,
+    /(?:play|put on)\s+(.+?)\s+(?:on|in|via|using)\s+(?:spotify|youtube music|media player)\b/i,
+    /(?:play|put on)\s+(?:some\s+)?(.+?)\s+(?:on|in)\s+(?:spotify|youtube music|media player)\b/i
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (!match) continue;
+    const value = String(match[1] || "").trim().replace(/[.?!]+$/, "");
+    if (!value || /^(music|some music|something|a song|songs|a playlist|the music)$/i.test(value)) continue;
+    return value.slice(0, 120);
+  }
+  return null;
+}
+
 const EXTENSION_CATEGORIES = Object.freeze({
   images: [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".heic", ".tiff"],
   documents: [".pdf", ".doc", ".docx", ".txt", ".md", ".rtf", ".odt", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"],
@@ -123,10 +164,32 @@ export function derivePlan(taskText = "", context = {}) {
   }
 
   // Media playback.
-  if (/(play|resume)\s+(some\s+)?(music|a song|something|spotify|a playlist)/.test(text) || /^play$/.test(text.trim())) {
-    if (/spotify/.test(text)) steps.push(step("launch_app", { application: "Spotify.exe" }, "Open Spotify"));
+  //
+  // The general shape is: make sure a player is running, select what to play, start it,
+  // then verify through the Windows media session. Nothing here is Spotify-specific: any
+  // player that registers a media session works the same way, and Spotify is only one
+  // member of PLAYBACK_APPS.
+  const playbackRequest = /(play|resume)\s+(some\s+)?(music|a song|something|spotify|a playlist|the track|the album)|^play$|\bplay\s+.+\s+on\s+(spotify|youtube|music)\b|\b(start|resume)\s+(the\s+)?(music|playback)\b/.test(text);
+  if (playbackRequest) {
+    const player = detectPlaybackApp(text);
+    if (player) {
+      steps.push(step("launch_app", { application: player.executable }, "Open " + player.name));
+    }
+    const selection = detectPlaybackSelection(String(taskText || ""));
+    if (selection) {
+      // Selecting a title means typing it into the player's search box, which the agent
+      // only does against a window it can verify, and only after approval.
+      steps.push(step("type_text_in_window", {
+        expected_title: player ? player.windowHint : "Spotify",
+        text: selection
+      }, "Search for " + selection));
+    }
     steps.push(step("media_control", { command: "play" }, "Start playback"));
-    return { steps, source: "derived" };
+    return {
+      steps, source: "derived",
+      needsSelection: !selection && player ? player.selectionPrompt : null,
+      verifyWith: "media_session"
+    };
   }
   if (/(pause|stop)\s+(the\s+)?(music|song|playback)/.test(text)) {
     steps.push(step("media_control", { command: "pause" }));
@@ -456,21 +519,171 @@ export function interpretStepResult(payload = {}) {
   };
 }
 
+/**
+ * Verification receipts.
+ *
+ * A plan step reporting "completed" only proves the agent sent the action. This module
+ * decides whether the *outcome* was actually observed, so Megan never reports success
+ * because an application opened. Each rule returns:
+ *   { required, satisfied, evidence, detail }
+ *
+ * Rules are keyed by the action that produced the observation. They are intentionally
+ * conservative: when the application exposes no reliable state, the receipt says
+ * "unverified" and the report says so instead of claiming the outcome.
+ */
+export const VERIFIERS = Object.freeze({
+  /**
+   * Media playback. The Windows agent reports `media_session` evidence from the system
+   * transport controls when one exists; without it we can only confirm that the player
+   * was opened, never that audio is playing.
+   */
+  media_playback({ steps = [], evidence = {} }) {
+    const played = steps.filter((item) => item.action === "media_control" &&
+      ["play", "play_pause"].includes(String(item.arguments?.command || "")));
+    if (!played.length) return { required: false, satisfied: true, evidence: {}, detail: "No playback step was requested." };
+    const session = evidence.media_session && typeof evidence.media_session === "object" ? evidence.media_session : null;
+    if (session && (session.playing === true || session.status === "playing")) {
+      return {
+        required: true, satisfied: true,
+        evidence: { playing: true, title: session.title || null, artist: session.artist || null, source_app: session.source_app || null },
+        detail: "Playback state confirmed by the Windows media session" +
+          (session.title ? " (" + session.title + (session.artist ? " — " + session.artist : "") + ")" : "") + "."
+      };
+    }
+    const launched = steps.find((item) => item.action === "launch_app" || item.action === "open_app");
+    return {
+      required: true, satisfied: false,
+      evidence: { playing: false, session_available: Boolean(session), launched: Boolean(launched) },
+      detail: launched
+        ? "The player was opened, but Windows exposed no playback state, so Megan cannot confirm audio is playing."
+        : "The playback command was sent, but Windows exposed no playback state, so Megan cannot confirm audio is playing."
+    };
+  },
+
+  /** A saved document is verified by reading it back, not by the write succeeding. */
+  file_created({ steps = [], evidence = {} }) {
+    const written = steps.filter((item) => item.action === "write_text_file");
+    if (!written.length) return { required: false, satisfied: true, evidence: {}, detail: "No document step was requested." };
+    const path = evidence.path || written[written.length - 1].arguments?.relative_path || null;
+    if (evidence.exists === true || Number(evidence.bytes) > 0 || Number(evidence.characters) > 0) {
+      return {
+        required: true, satisfied: true,
+        evidence: { path, bytes: evidence.bytes ?? null, characters: evidence.characters ?? null },
+        detail: "Saved and re-read " + (path || "the document") + "."
+      };
+    }
+    return {
+      required: true, satisfied: false, evidence: { path },
+      detail: "The write reported no bytes for " + (path || "the document") + ", so the file could not be confirmed."
+    };
+  },
+
+  /**
+   * Applications are verified by observing the process, not by Start-Process returning.
+   * `launch_app`/`open_app` report the resolved process and a post-launch probe, so this
+   * checks that specific observation rather than a generic window count.
+   */
+  application_running({ steps = [], evidence = {} }) {
+    const launched = steps.filter((item) => item.action === "launch_app" || item.action === "open_app");
+    if (!launched.length) return { required: false, satisfied: true, evidence: {}, detail: "No application launch was requested." };
+    const probe = evidence.launch && typeof evidence.launch === "object" ? evidence.launch : null;
+    if (probe && probe.process_running === true) {
+      return {
+        required: true, satisfied: true,
+        evidence: {
+          process_name: probe.process_name || null,
+          process_id: probe.process_id || null,
+          window_title: probe.window_title || null
+        },
+        detail: "Confirmed " + (probe.process_name || "the application") + " is running" +
+          (probe.window_title ? " with its window open (" + probe.window_title + ")" : "") + "."
+      };
+    }
+    if (probe && probe.process_running === false) {
+      return {
+        required: true, satisfied: false,
+        evidence: { process_name: probe.process_name || null },
+        detail: "The launch command was accepted, but " + (probe.process_name || "the application") +
+          " was not running when checked, so the app did not open."
+      };
+    }
+    if (evidence.window_title || evidence.process_id || Number(evidence.window_count) > 0) {
+      return {
+        required: true, satisfied: true,
+        evidence: { window_title: evidence.window_title || null, process_id: evidence.process_id || null },
+        detail: "Confirmed the application window" + (evidence.window_title ? " (" + evidence.window_title + ")" : "") + "."
+      };
+    }
+    return { required: false, satisfied: true, evidence: {}, detail: "The agent reported no launch observation to check." };
+  },
+
+  /** A screenshot is verified by the returned image bytes. */
+  screenshot_captured({ steps = [], evidence = {}, artifacts = [] }) {
+    const captured = steps.filter((item) => item.action === "screenshot");
+    if (!captured.length) return { required: false, satisfied: true, evidence: {}, detail: "No screenshot was requested." };
+    const image = (Array.isArray(artifacts) ? artifacts : []).find((item) => String(item?.mime || "").startsWith("image/") || item?.data_url);
+    if (image || Number(evidence.bytes) > 0) {
+      return {
+        required: true, satisfied: true,
+        evidence: { width: evidence.width ?? null, height: evidence.height ?? null, bytes: evidence.bytes ?? null },
+        detail: "Captured a " + (evidence.width ? evidence.width + "x" + evidence.height + " " : "") + "screenshot."
+      };
+    }
+    return { required: true, satisfied: false, evidence, detail: "The capture step returned no image data." };
+  }
+});
+
+/**
+ * Build the verification receipt for a finished plan.
+ * `stepResults` is the normalised step list, `evidence` the merged agent evidence and
+ * `artifacts` any returned image/document payloads.
+ */
+export function buildVerificationReceipt({ stepResults = [], evidence = {}, artifacts = [] } = {}) {
+  const steps = (Array.isArray(stepResults) ? stepResults : []).map((item) => ({
+    action: String(item.action || ""),
+    label: item.label,
+    status: item.status,
+    arguments: item.arguments && typeof item.arguments === "object" ? item.arguments : {}
+  }));
+  const merged = evidence && typeof evidence === "object" ? evidence : {};
+  const receipts = [];
+  for (const verify of Object.values(VERIFIERS)) {
+    const receipt = verify({ steps, evidence: merged, artifacts });
+    if (receipt.required) receipts.push(receipt);
+  }
+  const unverified = receipts.filter((item) => !item.satisfied);
+  return {
+    receipts,
+    verified: receipts.length > 0 && unverified.length === 0,
+    unverified: unverified.map((item) => item.detail),
+    summary: receipts.length
+      ? receipts.map((item) => (item.satisfied ? "✓ " : "⚠ ") + item.detail).join("\n")
+      : ""
+  };
+}
+
 /** Build the plain-language completion report for a task. */
-export function buildCompletionReport({ title, steps = [], errors = [], verify = "" } = {}) {
+export function buildCompletionReport({ title, steps = [], errors = [], verify = "", verification = null } = {}) {
   const completed = steps.filter((item) => item.status === "completed");
   const failed = steps.filter((item) => item.status === "failed");
+  const unverified = Array.isArray(verification?.unverified) ? verification.unverified : [];
   const lines = [];
-  lines.push(completed.length === steps.length && steps.length
-    ? "Done — " + String(title || "the task").replace(/\.$/, "") + "."
-    : failed.length ? "Partially completed." : "No steps ran.");
+  // A plan whose steps all ran but whose outcome was not observed is not "done".
+  if (completed.length === steps.length && steps.length && unverified.length) {
+    lines.push("Steps ran, but the outcome is unconfirmed for " + String(title || "the task").replace(/\.$/, "") + ".");
+  } else {
+    lines.push(completed.length === steps.length && steps.length
+      ? "Done — " + String(title || "the task").replace(/\.$/, "") + "."
+      : failed.length ? "Partially completed." : "No steps ran.");
+  }
   for (const item of steps) {
     const marker = item.status === "completed" ? "✓" : item.status === "failed" ? "✕" : "•";
     lines.push(marker + " " + (item.label || item.action) +
       (item.status === "failed" && item.error ? " — " + item.error : "") +
       (item.result && item.status === "completed" ? ": " + String(item.result).split("\n")[0].slice(0, 220) : ""));
   }
-  if (verify) lines.push("Verification: " + verify);
+  if (verification && verification.summary) lines.push(verification.summary);
+  else if (verify) lines.push("Verification: " + verify);
   if (errors.length) lines.push("Issues: " + errors.slice(0, 3).join("; "));
   return lines.join("\n").slice(0, 12000);
 }
