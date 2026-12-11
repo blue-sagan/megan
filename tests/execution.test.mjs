@@ -55,3 +55,29 @@ test("cloud jobs accept only MCP and Composio adapters", () => {
 test("device tasks cannot be queued without an approved action", () => {
   assert.throws(() => validateExecutionInput({ title: "Missing action", instructions: "Run", target: "device" }), /Select an action/);
 });
+
+test("Composio cloud jobs use the user's session without requiring an unsupported account selector", () => {
+  const task = validateExecutionInput({
+    title: "Read my calendar",
+    instructions: "Find my next meeting",
+    target: "cloud",
+    mode: "autonomous",
+    approval_required: false,
+    action: "composio_tool",
+    arguments: {
+      tool_slug: "GOOGLECALENDAR_LIST_EVENTS",
+      tool_arguments: { time_min: "2026-12-11T00:00:00Z" }
+    }
+  });
+  assert.equal(task.status, "queued");
+  assert.equal(task.arguments.tool_slug, "GOOGLECALENDAR_LIST_EVENTS");
+  assert.equal("connected_account_id" in task.arguments, false);
+});
+
+test("Composio cloud jobs reject malformed tool slugs", () => {
+  assert.throws(() => validateExecutionInput({
+    title: "Bad tool", instructions: "Run it", target: "cloud",
+    mode: "autonomous", approval_required: false, action: "composio_tool",
+    arguments: { tool_slug: "not a valid slug" }
+  }), /valid Composio tool slug/);
+});
