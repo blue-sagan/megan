@@ -110,20 +110,16 @@ model-supplied PowerShell scripts are not accepted or executed remotely.
    a Defender exclusion, disable Defender, or bypass execution policy. Resume only after
    the current release has been cleared and its source verified.
 
-The companion is not ready for installation while this review is pending. Do not paste
-the enrollment token into a terminal or source file.
-The installer protects the token with Windows DPAPI for the current user, registers a
-hidden Task Scheduler task that starts at logon and restarts after an unexpected exit,
-and keeps the agent connected over outbound HTTPS only. The agent persists across
-browser refreshes and conversations — you do not need to keep a Megan page open for it
-to work.
+The companion is not ready for installation while this review is pending. Do not
+paste the enrollment token into a terminal or source file. After Microsoft has reviewed
+the current release and its source has been verified, the install instructions will be
+updated. The intended installer protects the token with Windows DPAPI and registers a
+per-user Task Scheduler task; it does not require administrator rights or inbound
+network access.
 
-Useful switches: `-Capabilities` prints the local capability report without connecting,
-`-Uninstall` removes automatic startup while keeping the protected token.
-
-### Update an already enrolled PC
-
-After deploying a Megan release that changes device-agent capabilities, download the latest script from the command above again and run the same `& $agent -Install` command as the **same Windows user** who originally enrolled the PC. The installer reuses that user's DPAPI-protected device token, stops the old running agent, waits for it to exit, replaces the scheduled-task action with the newly downloaded script, and restarts the agent. A new enrollment is not normally required; if Windows cannot decrypt the saved token, the installer will ask for the original one-time token.
+Updates to an already enrolled PC are paused for the same reason. Do not replace the
+installed script or run the installer with version 2.1.3 until its separate security
+review is complete.
 
 ### Run tasks on the computer
 
