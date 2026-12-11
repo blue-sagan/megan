@@ -175,13 +175,19 @@ async function serviceRequest(env, path, options = {}) {
 
 async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact, evidence }) {
   const decoded = decodeScreenshotArtifact(artifact, evidence);
-  const objectPath = screenshotObjectPath(userId, jobId);
+  const artifactId = crypto.randomUUID();
+  const objectPath = screenshotObjectPath(userId, jobId, artifactId);
   const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
   if (!serviceKey) throw new Error("Screenshot storage is not configured.");
 
   const url = env.SUPABASE_URL.replace(/\/+$/, "") +
     "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
     objectPath.split("/").map(encodeURIComponent).join("/");
+  const previousRows = await serviceRequest(env,
+    "megan_execution_artifacts?select=object_path&job_id=eq." + jobId +
+    "&user_id=eq." + encodeURIComponent(userId) + "&artifact_type=eq.screenshot&limit=1");
+  const previousPath = Array.isArray(previousRows) ? String(previousRows[0]?.object_path || "") : "";
+
   const uploaded = await fetch(url, {
     method: "POST",
     headers: {
@@ -203,6 +209,7 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
       {
         method: "POST",
         body: {
+          id: artifactId,
           job_id: jobId,
           user_id: userId,
           device_id: deviceId,
@@ -218,6 +225,16 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
       });
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (!row || !row.id) throw new Error("Screenshot metadata could not be saved.");
+    if (previousPath && previousPath !== objectPath && previousPath.startsWith(userId + "/" + jobId + "/") && /^[0-9a-f-]{36}\\.jpg$/i.test(previousPath.slice((userId + "/" + jobId + "/").length))) {
+      const previousUrl = env.SUPABASE_URL.replace(/\\/+$/, "") +
+        "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+        previousPath.split("/").map(encodeURIComponent).join("/");
+      await fetch(previousUrl, {
+        method: "DELETE",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      }).catch(() => {});
+    }
     return {
       stored: true,
       id: row.id,
@@ -714,7 +731,7 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
     const artifact = Array.isArray(rows) ? rows[0] : null;
     if (!artifact || artifact.mime_type !== "image/jpeg") throw new ApiError(404, "Screenshot not found.");
 
-    const expectedPath = screenshotObjectPath(auth.user.id, jobId);
+    const expectedPath = screenshotObjectPath(auth.user.id, jobId, artifact.id);
     if (artifact.object_path !== expectedPath) throw new ApiError(404, "Screenshot not found.");
     const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
     if (!serviceKey || !env.SUPABASE_URL) throw new ApiError(503, "Private screenshot storage is not configured.");
