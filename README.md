@@ -74,7 +74,7 @@ The legacy `megan_composio_credentials` table is retained for backward compatibi
 
 ## Connect and use your Windows PC
 
-Megan can run a reviewed set of tasks on your enrolled Windows computer through its outbound-only device agent. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or accept arbitrary PowerShell, command-line, or downloaded code.
+Megan can operate your enrolled Windows session through its outbound-only device agent. It can inspect the system, manage supported user files, launch apps and run user-approved PowerShell automation for multi-step Windows tasks. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or elevate to administrator.
 
 ### One-time connection and installation
 
@@ -101,8 +101,8 @@ The installer saves the token protected with Windows DPAPI for the current Windo
 ### Run tasks on the computer
 
 1. In **Execution Center**, create a persistent task and select **My Windows device**.
-2. Give it a clear title and instructions, choose an allowed device action, and enter that action's JSON arguments.
-3. Keep **Require my approval before execution** enabled. Megan also enforces approval for file changes, copying/moving files, opening URLs, and launching applications even if an autonomous mode is selected.
+2. Give it a clear title and instructions, choose a device action, and enter its JSON arguments. For broader automation, choose **Run PowerShell task** and provide a script generated for the requested task.
+3. Keep **Require my approval before execution** enabled. Megan always enforces approval for file changes, copying/moving files, opening URLs, launching applications, and PowerShell scripts—even if an autonomous mode is selected.
 4. Approve the task in the task queue. The result or error appears on the same task card.
 
 Available Windows actions:
@@ -120,8 +120,9 @@ Available Windows actions:
 | Move a file | `{"source_relative_path":"Documents/draft.md","destination_relative_path":"Documents/Project/draft.md","overwrite":false}` |
 | Open an HTTPS page | `{"url":"https://example.com"}` |
 | Open an approved app | `{"application":"notepad"}` |
+| Run a PowerShell automation script (always approval-gated; max 12 KB, 120-second timeout) | `{"script":"Get-ChildItem $env:USERPROFILE\\Documents | Select-Object Name,Length"}` |
 
-File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. App launching is limited to Notepad, Calculator, File Explorer, Edge, Chrome, and VS Code. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
+File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. App launching through the simple launcher is limited to Notepad, Calculator, File Explorer, Edge, Chrome, and VS Code. The PowerShell action can automate other installed applications and Windows tools within the current user's permissions, including scripts and UI automation when the desktop session is available. Every script is displayed for approval before execution, runs as the signed-in user, has a 120-second timeout, and cannot request UAC elevation or run destructive disk-formatting commands. Do not approve scripts you do not understand; review any file, network, registry, or system changes before approving. Windows security controls remain in force. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
 
 ### Stop or remove the agent
 
