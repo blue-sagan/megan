@@ -20,10 +20,10 @@ test("autonomous device task can be queued when explicitly approval-free and act
   assert.equal(SAFE_ACTIONS.has(task.action), true);
 });
 
-test("rejects arbitrary device shell actions", () => {
+test("rejects unknown device shell actions", () => {
   assert.throws(() => validateExecutionInput({
     title: "Run command", instructions: "run arbitrary code", target: "device",
-    mode: "x", action: "run_powershell"
+    mode: "x", action: "run_shell"
   }), /approved device catalogue/);
 });
 
