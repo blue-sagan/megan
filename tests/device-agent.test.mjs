@@ -95,7 +95,7 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
 test("Windows agent captures a bounded JPEG screenshot for private vision review", () => {
   assert.match(agent, /"capture_screen"/i);
   assert.match(agent, /CopyFromScreen/i);
-  assert.match(agent, /MEGAN_SCREENSHOT_DATA_URL:/i);
+  assert.match(agent, /MEGAN_SCREENSHOT_V1:/i);
   assert.match(agent, /18000/);
 });
 
