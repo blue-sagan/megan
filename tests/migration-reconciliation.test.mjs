@@ -9,6 +9,8 @@ const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const migrationsDir = join(repoRoot, "supabase/migrations");
 const inventoryPath = join(repoRoot, "docs/live-migration-inventory.json");
 const reportPath = join(repoRoot, "docs/migration-reconciliation.md");
+const recoveryManifestPath = join(repoRoot, "docs/migration-source-recovery-manifest.json");
+const recoveryManifest = JSON.parse(readFileSync(recoveryManifestPath, "utf8"));
 const setupPath = join(repoRoot, "docs/execution-engine.md");
 const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
 const inventoryRows = inventory.rows;
@@ -207,6 +209,28 @@ test("all 30 platform-skill seed statements stay separate and have exact archive
   });
   assert.equal(rowFor("20261209235945").name, "seed_provider_platform_skill_catalog");
   assert.equal(rowFor("20261209235945").content_match, "exact");
+});
+
+test("recently recovered candidate mismatches are classified by quote-preserving SQL token review", () => {
+  const reviewed = new Map(recoveryManifest.records.map((row) => [row.version, row.verification?.candidate_review]));
+  const tokenIdentical = [
+    "20261209172825", "20261209230639", "20261210004417",
+    "20261210194627", "20261210194723", "20261210203408", "20261211061316",
+  ];
+  const materiallyDifferent = ["20261209170134", "20261209172620"];
+
+  for (const version of tokenIdentical) {
+    assert.equal(reviewed.get(version), "token-identical", version);
+    const row = recoveryManifest.records.find((entry) => entry.version === version);
+    assert.match(row.verification.candidate_diff, /identical token sequences/i);
+    assert.match(row.verification.candidate_diff, /not a PostgreSQL parse or execution/i);
+  }
+  for (const version of materiallyDifferent) {
+    assert.equal(reviewed.get(version), "material-token-difference", version);
+    const row = recoveryManifest.records.find((entry) => entry.version === version);
+    assert.match(row.verification.candidate_diff, /substantive token differences/i);
+    assert.match(row.verification.candidate_diff, /not equivalent to the applied SQL/i);
+  }
 });
 
 test("duplicate repository timestamp versions are quarantined with an explicit mapping", () => {
