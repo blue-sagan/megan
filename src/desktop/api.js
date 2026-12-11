@@ -179,7 +179,7 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
   const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
   if (!serviceKey) throw new Error("Screenshot storage is not configured.");
 
-  const url = env.SUPABASE_URL.replace(/\\/+$/, "") +
+  const url = env.SUPABASE_URL.replace(/\/+$/, "")
     "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
     objectPath.split("/").map(encodeURIComponent).join("/");
   const uploaded = await fetch(url, {
@@ -490,13 +490,35 @@ async function deviceAgentApi(request, url, env) {
       status: String(merged?.steps?.[index]?.status || (index < (Number(body.step_index) || plan.length) ? "completed" : "pending")),
       arguments: item.arguments || {}
     }));
+    let persistedArtifacts = [];
+    let screenshotStorageFailed = false;
+    const screenshotStepCompleted = status === "completed" &&
+      stepResults.some((item) => item.action === "screenshot" && item.status === "completed");
+    if (screenshotStepCompleted && Array.isArray(body.artifacts)) {
+      const screenshot = body.artifacts.find((item) => item && item.type === "image");
+      if (screenshot) {
+        try {
+          const stored = await storeExecutionScreenshot(env, {
+            jobId: id,
+            userId: existing.user_id,
+            deviceId: device.id,
+            artifact: screenshot,
+            evidence: merged
+          });
+          if (stored) persistedArtifacts = [stored];
+        } catch {
+          screenshotStorageFailed = true;
+        }
+      }
+    }
     const verification = buildVerificationReceipt({
-      stepResults, evidence: merged, artifacts: Array.isArray(body.artifacts) ? body.artifacts : []
+      stepResults, evidence: merged, artifacts: persistedArtifacts
     });
     // The agent already reports one line per executed step. Keep that verified
     // evidence verbatim and append the outcome check.
     const report = status === "completed"
       ? [result, body.verification ? "Verification: " + String(body.verification).slice(0, 600) : "",
+         screenshotStorageFailed ? "Screenshot capture could not be saved to private task storage." : "",
          verification.summary].filter(Boolean).join("\n").slice(0, 30000)
       : result;
 
