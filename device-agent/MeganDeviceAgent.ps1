@@ -157,7 +157,7 @@ function Invoke-AllowListedAction($Job) {
       $target = Resolve-MeganUserPath ([string]$args.relative_path)
       if (Test-Path -LiteralPath $target) { throw "The folder or file already exists." }
       New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
-      return "Created folder " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $target))
+      return "Created folder " + ((Get-MeganRelativePath $target))
     }
     "copy_user_file" {
       $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
@@ -181,7 +181,7 @@ function Invoke-AllowListedAction($Job) {
       $parent = [IO.Path]::GetDirectoryName($destination)
       if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
       Move-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
-      return "Moved file to " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $destination))
+      return "Moved file to " + ((Get-MeganRelativePath $destination))
     }
     "open_url" {
       $uri = $null
