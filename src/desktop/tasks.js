@@ -632,7 +632,7 @@ export const VERIFIERS = Object.freeze({
         detail: "Captured and saved a " + (image.width ? image.width + "x" + image.height + " " : "") + "primary-display screenshot."
       };
     }
-    return { required: true, satisfied: false, evidence: {}, detail: "Screenshot capture returned no stored image artifact." };
+    return { required: true, satisfied: false, evidence: {}, detail: "Screenshot capture returned no stored screenshot artifact." };
   }
 });
 
