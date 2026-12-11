@@ -38,20 +38,25 @@
 `20261211102440_megan_desktop_agent_upgrade`. Do not reapply them or run
 `supabase db push`, reset, rollback, or replay against that production database.
 
-The repository now contains the exact SQL sources for both desktop-agent
+The repository contains the exact SQL sources for both desktop-agent
 versions, independently verified against the live migration-history fingerprints.
-However, the complete production history contains 65 migration records and only
-26 exact source files have been recovered so far. The other 39 records remain
-unresolved (9 mismatched candidate sources and 30 platform-skill seed batches).
+The complete production history contains 66 migration records, and the recovery
+manifest now marks all 66 as exact-source-verified. However, only 31 SQL files
+are in the active `supabase/migrations` directory. The other recovered sources
+are deliberately preserved under `supabase/migration-source-archive/`: this
+includes the 23 exact applied-source archives for rows whose former repository
+candidates differed, plus the 30 individually verified platform-skill seed
+batches. Those sources have not all been mapped into a safe, ordered CLI baseline.
 This checkout is **not a complete fresh-database migration baseline**. See
 [migration reconciliation](migration-reconciliation.md) and the
 [machine-readable recovery manifest](migration-source-recovery-manifest.json).
 
-For a **fresh database only**, do not apply this migration directory until every
-one of the 65 live records has an exact, independently verified source, the
-version/order mapping is reviewed, and the full baseline passes in a confirmed
-disposable project. Never use fresh-install steps to repair or replay migrations
-on the existing production project.
+For a **fresh database only**, do not apply this migration directory until the
+version/order mapping for all 66 live records is reviewed and the complete
+baseline passes in a confirmed disposable project. Exact source recovery does
+not itself establish safe replay order or authorize migration execution. Never
+use fresh-install steps to repair or replay migrations on the existing
+production project.
 
 After the baseline is independently validated and the deployment is authorized:
 1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
