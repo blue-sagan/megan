@@ -30,15 +30,32 @@
 - Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
 
 ## Setup
-1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
-2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
-3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
-   conversations, execution steps, approvals, capability columns, leased claims).
-4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-5. Deploy the Worker with the cron trigger enabled (every minute).
-6. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-7. Run `./MeganDeviceAgent.ps1 -Install` in the signed-in Windows user's PowerShell session and paste the one-time token when prompted. The installer protects the token with Windows DPAPI and registers a hidden, per-user Task Scheduler task that starts at logon and restarts after unexpected exits. No administrator rights or inbound network ports are required.
-8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
+
+**Choose the path that matches the database.** Megan-Memory production (project
+`izikbvbjndjviljentqs`) already records the desktop-agent migrations
+`20261211101538_megan_desktop_agent` and
+`20261211102440_megan_desktop_agent_upgrade`. Do not reapply them or run `supabase db push`, reset, or roll back that database as part of setup.
+
+The repository currently contains the exact SQL source for the applied upgrade
+(version `20261211102440`), but does not yet contain the exact SQL source for the
+applied base migration (`20261211101538`). That source is present in the recorded
+Supabase migration statement; its database-recorded MD5 is
+`0e2b232566b958c163dd00c4132570db` (16,270 characters). Until that source is
+restored and verified in the repository, this checkout is **not a complete
+fresh-database migration baseline**. Do not bootstrap a new database from this
+migration directory yet. See [migration reconciliation](migration-reconciliation.md).
+
+For a **fresh database only**, first reconcile and verify every migration listed
+in `docs/migration-reconciliation.md` against its recorded source. Only then apply
+the complete migration set once, in version order, to that fresh target. Do not
+use these steps to repair or replay migrations on the existing production project.
+
+After the database baseline is ready:
+1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
+2. Deploy the Worker with the cron trigger enabled (every minute), only through the authorized deployment process.
+3. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
+4. From the repository root, run `./device-agent/MeganDeviceAgent.ps1 -Install` in the signed-in Windows user's PowerShell session and paste the one-time token when prompted. The installer protects the token with Windows DPAPI and registers a hidden, per-user Task Scheduler task that starts at logon and restarts after unexpected exits. No administrator rights or inbound network ports are required.
+5. To remove automatic startup, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
 
