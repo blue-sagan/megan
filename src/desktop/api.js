@@ -1109,6 +1109,10 @@ export async function runExecutionScheduler(env) {
 
   let completed = 0, failed = 0, leaseLost = 0;
   for (const job of Array.isArray(jobs) ? jobs : []) {
+    if (String(job?.lease_owner || "") !== leaseOwner) {
+      leaseLost++;
+      continue;
+    }
     const jobFilter = "megan_execution_jobs?id=eq." + encodeURIComponent(job.id) +
       "&status=eq.running&lease_owner=eq." + encodeURIComponent(leaseOwner);
     try {
