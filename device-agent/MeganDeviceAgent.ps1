@@ -258,6 +258,32 @@ function ConvertTo-MeganSendKey([string]$Key) {
 function Invoke-AllowListedAction($Job) {
   $args = $Job.arguments
   switch ($Job.action) {
+    "desktop_sequence" {
+      $steps = @($args.steps)
+      $stepResults = @()
+      for ($index = 0; $index -lt $steps.Count; $index++) {
+        $step = $steps[$index]
+        $stepJob = [pscustomobject]@{ action = [string]$step.action; arguments = $step.arguments }
+        try {
+          $stepResult = Invoke-AllowListedAction $stepJob
+        } catch {
+          $completedText = if ($stepResults.Count) { $stepResults -join [Environment]::NewLine } else { "No sequence steps completed." }
+          throw ("Desktop sequence stopped at step " + ($index + 1) + " (" + [string]$step.action + "). Completed steps: " + $completedText + " Error: " + $_.Exception.Message)
+        }
+        if ($step.action -eq "capture_screen") {
+          if ($index -ne ($steps.Count - 1)) { throw "A screen capture must be the final desktop sequence step." }
+          return [string]$stepResult
+        }
+        $stepText = [string]$stepResult
+        if ($stepText.Length -gt 500) { $stepText = $stepText.Substring(0, 500) + " [step output truncated]" }
+        $stepResults += (($index + 1).ToString() + ". " + [string]$step.action + ": " + $stepText)
+      }
+      return ("Desktop sequence completed " + $steps.Count + " step(s)." + [Environment]::NewLine + ($stepResults -join [Environment]::NewLine))
+    }
+    "wait" {
+      Start-Sleep -Seconds ([int]$args.seconds)
+      return ("Waited " + [string]$args.seconds + " second(s).")
+    }
     "get_system_info" {
       $os = Get-CimInstance Win32_OperatingSystem
       return [ordered]@{ computer = $env:COMPUTERNAME; os = $os.Caption; version = $os.Version; user = $env:USERNAME; uptime = ((Get-Date) - $os.LastBootUpTime).ToString() } | ConvertTo-Json -Depth 4
@@ -573,7 +599,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
       } catch {
