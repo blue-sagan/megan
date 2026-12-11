@@ -140,6 +140,8 @@ test("Windows agent checks cancellation before and during waits and long PowerSh
   assert.match(agent, /\/api\/agent\/jobs\//);
   assert.match(agent, /function Assert-MeganJobNotCancelled/i);
   assert.match(agent, /Cancelled by the user from Megan Execution Center/i);
+  assert.match(agent, /status -ne "running"/i);
+  assert.match(agent, /Execution stopped safely/i);
   assert.match(agent, /Assert-MeganJobNotCancelled \(\[string\]\$Job\.id\)/);
   assert.match(agent, /WaitOne\(2000\)/);
   assert.match(agent, /\$engine\.Stop\(\)/);
