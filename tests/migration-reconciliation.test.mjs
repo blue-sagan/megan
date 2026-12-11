@@ -1,48 +1,202 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const migrationsDir = new URL("../supabase/migrations/", import.meta.url);
-const docsPath = new URL("../docs/migration-reconciliation.md", import.meta.url);
-const setupPath = new URL("../docs/execution-engine.md", import.meta.url);
-const upgradeFile = "20261211102440_megan_desktop_agent_upgrade.sql";
-const formerUnversionedFile = "20261211193000_megan_desktop_agent.sql";
-const appliedBaseVersion = "20261211101538";
-const appliedBaseMd5 = "0e2b232566b958c163dd00c4132570db";
-const appliedUpgradeMd5 = "0054d8bb41eae7f63a83a426bdcdd8ed";
-const files = readdirSync(migrationsDir).filter((name) => name.endsWith(".sql"));
-const desktopFiles = files.filter((name) => name.includes("megan_desktop_agent"));
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const migrationsDir = join(repoRoot, "supabase/migrations");
+const inventoryPath = join(repoRoot, "docs/live-migration-inventory.json");
+const reportPath = join(repoRoot, "docs/migration-reconciliation.md");
+const setupPath = join(repoRoot, "docs/execution-engine.md");
+const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+const inventoryRows = inventory.rows;
+const migrationFiles = readdirSync(migrationsDir).filter((name) => name.endsWith(".sql"));
+
+const DESKTOP_BASE = {
+  version: "20261211101538",
+  file: "20261211101538_megan_desktop_agent.sql",
+  chars: 16270,
+  md5: "0e2b232566b958c163dd00c4132570db",
+};
+const DESKTOP_UPGRADE = {
+  version: "20261211102440",
+  file: "20261211102440_megan_desktop_agent_upgrade.sql",
+  chars: 18070,
+  md5: "0054d8bb41eae7f63a83a426bdcdd8ed",
+};
+const COMPOSIO_PENDING = {
+  version: "20261209232418",
+  file: "20261209232418_megan_composio_pending_actions.sql",
+  chars: 1459,
+  md5: "8c6f0d38e6d4ad6a54a2800d2248c911",
+};
 
 function md5(bytes) {
   return createHash("md5").update(bytes).digest("hex");
 }
 
-test("the verified desktop-agent upgrade SQL is tied to its applied version", () => {
-  assert.ok(files.includes(upgradeFile), `expected ${upgradeFile}`);
-  assert.ok(!files.includes(formerUnversionedFile), "superseded 20261211193000 name must be absent");
-  assert.deepEqual(desktopFiles, [upgradeFile], "there must be one repository source for this upgrade SQL");
+function rowFor(version) {
+  return inventoryRows.find((row) => row.version === version);
+}
 
-  const sql = readFileSync(new URL(upgradeFile, migrationsDir));
-  assert.equal(sql.length, 18070, "byte count must match the recorded applied statement");
-  assert.equal(md5(sql), appliedUpgradeMd5, "SQL must match version 20261211102440 in Supabase history");
+function duplicateTimestampVersions(names) {
+  const counts = new Map();
+  for (const name of names) {
+    const version = name.match(/^(\d{14})_/)?.[1];
+    if (version) counts.set(version, (counts.get(version) ?? 0) + 1);
+  }
+  return [...counts].filter(([, count]) => count > 1).map(([version]) => version).sort();
+}
+
+function validateInventory(snapshot, expectedCount = 65) {
+  const errors = [];
+  if (!snapshot.inventory_complete) errors.push("incomplete_inventory");
+  if (snapshot.row_count !== expectedCount || snapshot.rows.length !== expectedCount) {
+    errors.push("inventory_row_count_mismatch");
+  }
+  const versions = snapshot.rows.map((row) => row.version);
+  if (new Set(versions).size !== versions.length) errors.push("duplicate_live_version");
+
+  for (const row of snapshot.rows) {
+    if (!row.version || !row.name || !row.live_md5 || !row.sql_chars || !row.source_recovery || !row.action) {
+      errors.push(`incomplete_mapping:${row.version ?? "unknown"}`);
+    }
+    if (!row.repository_file) {
+      if (row.repository_md5 !== null || row.content_match !== "missing") {
+        errors.push(`missing_file_mapping_inconsistent:${row.version}`);
+      }
+      continue;
+    }
+
+    const filePath = join(repoRoot, row.repository_file);
+    if (!existsSync(filePath)) {
+      errors.push(`repository_file_missing:${row.version}`);
+      continue;
+    }
+    const actualMd5 = md5(readFileSync(filePath));
+    if (actualMd5 !== row.repository_md5) errors.push(`repository_fingerprint_mismatch:${row.version}`);
+    const expectedMatch = actualMd5 === row.live_md5 ? "exact" : "mismatch";
+    if (row.content_match !== expectedMatch) errors.push(`content_match_mismatch:${row.version}`);
+  }
+  return errors;
+}
+
+test("the read-only live history snapshot is complete and every row is mapped", () => {
+  assert.equal(inventory.project_ref, "izikbvbjndjviljentqs");
+  assert.equal(inventory.inventory_complete, true);
+  assert.equal(inventory.row_count, 65);
+  assert.equal(inventoryRows.length, 65);
+  assert.equal(new Set(inventoryRows.map((row) => row.version)).size, 65);
+  assert.deepEqual(validateInventory(inventory), []);
+  assert.ok(inventoryRows.every((row) => row.statement_count === 1));
+  assert.ok(inventoryRows.filter((row) => row.content_match === "exact").every((row) => /do not replay or consolidate/i.test(row.action)));
+
+  const counts = Object.fromEntries(
+    ["exact", "mismatch", "missing"].map((status) => [
+      status,
+      inventoryRows.filter((row) => row.content_match === status).length,
+    ]),
+  );
+  assert.deepEqual(counts, { exact: 12, mismatch: 23, missing: 30 });
+  assert.equal(inventory.repository_baseline_complete, false);
 });
 
-test("the earlier applied migration is not mislabeled with the upgrade SQL", () => {
-  const baseFile = `${appliedBaseVersion}_megan_desktop_agent.sql`;
-  assert.ok(!files.includes(baseFile), "the base version source has not yet been restored");
-  assert.notEqual(appliedBaseMd5, appliedUpgradeMd5);
+test("missing files, duplicate versions, and fingerprint drift are reported by the validator", () => {
+  const partial = structuredClone(inventory);
+  partial.inventory_complete = false;
+  partial.rows = partial.rows.slice(0, -1);
+  assert.ok(validateInventory(partial).includes("incomplete_inventory"));
+  assert.ok(validateInventory(partial).includes("inventory_row_count_mismatch"));
 
-  const report = readFileSync(docsPath, "utf8");
-  assert.match(report, new RegExp(appliedBaseVersion));
-  assert.match(report, new RegExp(appliedBaseMd5));
-  assert.match(report, /Not yet restored to the repository/);
+  const duplicate = structuredClone(inventory);
+  duplicate.rows.push(structuredClone(duplicate.rows[0]));
+  assert.ok(validateInventory(duplicate).includes("duplicate_live_version"));
+  assert.ok(validateInventory(duplicate).includes("inventory_row_count_mismatch"));
+
+  const missingFile = structuredClone(inventory);
+  const knownFileRow = missingFile.rows.find((row) => row.repository_file);
+  knownFileRow.repository_file = "supabase/migrations/not-a-real-file.sql";
+  assert.ok(validateInventory(missingFile).includes(`repository_file_missing:${knownFileRow.version}`));
+
+  const badFingerprint = structuredClone(inventory);
+  const exactRow = badFingerprint.rows.find((row) => row.content_match === "exact");
+  exactRow.repository_md5 = "00000000000000000000000000000000";
+  exactRow.content_match = "mismatch";
+  assert.ok(validateInventory(badFingerprint).includes(`repository_fingerprint_mismatch:${exactRow.version}`));
+  assert.ok(validateInventory(badFingerprint).includes(`content_match_mismatch:${exactRow.version}`));
 });
 
-test("setup warns against replay and points at the checked-in agent script", () => {
+test("desktop-agent sources use distinct applied versions, names, and exact fingerprints", () => {
+  const basePath = join(migrationsDir, DESKTOP_BASE.file);
+  const upgradePath = join(migrationsDir, DESKTOP_UPGRADE.file);
+  assert.ok(existsSync(basePath));
+  assert.ok(existsSync(upgradePath));
+  assert.notEqual(DESKTOP_BASE.file, DESKTOP_UPGRADE.file);
+  assert.notEqual(DESKTOP_BASE.md5, DESKTOP_UPGRADE.md5);
+  assert.equal(readFileSync(basePath).length, DESKTOP_BASE.chars);
+  assert.equal(md5(readFileSync(basePath)), DESKTOP_BASE.md5);
+  assert.equal(readFileSync(upgradePath).length, DESKTOP_UPGRADE.chars);
+  assert.equal(md5(readFileSync(upgradePath)), DESKTOP_UPGRADE.md5);
+  assert.equal(rowFor(DESKTOP_BASE.version).repository_file, `supabase/migrations/${DESKTOP_BASE.file}`);
+  assert.equal(rowFor(DESKTOP_UPGRADE.version).repository_file, `supabase/migrations/${DESKTOP_UPGRADE.file}`);
+
+  assert.ok(!migrationFiles.includes("20261211193000_megan_desktop_agent.sql"));
+  assert.ok(!migrationFiles.includes("20261211101538_megan_desktop_agent_upgrade.sql"));
+  assert.deepEqual(
+    migrationFiles.filter((name) => name.includes("megan_desktop_agent")).sort(),
+    [DESKTOP_BASE.file, DESKTOP_UPGRADE.file].sort(),
+  );
+});
+
+test("Composio pending-actions SQL was recovered from its applied row without changing the fingerprint", () => {
+  const row = rowFor(COMPOSIO_PENDING.version);
+  const bytes = readFileSync(join(migrationsDir, COMPOSIO_PENDING.file));
+  assert.equal(row.name, "megan_composio_pending_actions");
+  assert.equal(row.repository_file, `supabase/migrations/${COMPOSIO_PENDING.file}`);
+  assert.equal(row.sql_chars, COMPOSIO_PENDING.chars);
+  assert.equal(row.live_md5, COMPOSIO_PENDING.md5);
+  assert.equal(bytes.length, COMPOSIO_PENDING.chars);
+  assert.equal(md5(bytes), COMPOSIO_PENDING.md5);
+});
+
+test("all 30 platform-skill seed statements stay separate and are explicitly outstanding", () => {
+  const seeds = inventoryRows.filter((row) => row.name.startsWith("seed_megan_platform_skills_"));
+  assert.equal(seeds.length, 30);
+  assert.ok(seeds.every((row) => row.content_match === "missing" && row.repository_file === null));
+  assert.ok(seeds.every((row) => row.statement_count === 1 && row.sql_chars > 0 && /^[a-f0-9]{32}$/.test(row.live_md5)));
+  assert.ok(seeds.every((row) => /export the recorded SQL verbatim/i.test(row.action)));
+  assert.deepEqual(inventory.platform_seed_review, {
+    record_count: 30,
+    one_statement_rows: 30,
+    platform_skill_insert_rows: 30,
+    jsonb_recordset_rows: 30,
+    conflict_update_rows: 30,
+    min_sql_chars: 15606,
+    max_sql_chars: 214086,
+    total_sql_chars: 3665190,
+    source_export_status: "not yet exported; recover each applied statement separately and verify its individual length and MD5",
+  });
+  assert.equal(rowFor("20261209235945").name, "seed_provider_platform_skill_catalog");
+  assert.equal(rowFor("20261209235945").content_match, "exact");
+});
+
+test("duplicate repository timestamp versions and partial-baseline status are explicit", () => {
+  assert.deepEqual(duplicateTimestampVersions(migrationFiles), ["20261210120000", "20261210150000"]);
+  assert.equal(inventory.repository_baseline_complete, false);
+  const report = readFileSync(reportPath, "utf8");
+  assert.match(report, /30 platform-skill seed records/);
+  assert.match(report, /Composio pending-actions migration/);
+  assert.match(report, /not yet a complete.*baseline/i);
+});
+
+test("setup distinguishes existing production from fresh databases and prevents replay", () => {
   const docs = readFileSync(setupPath, "utf8");
   assert.match(docs, /Do not reapply them/);
+  assert.match(docs, /supabase db push/);
   assert.match(docs, /not a complete\s+fresh-database migration baseline/);
+  assert.match(docs, /production/);
   assert.match(docs, /\.\/device-agent\/MeganDeviceAgent\.ps1 -Install/);
   assert.match(docs, /\.\/device-agent\/MeganDeviceAgent\.ps1 -Uninstall/);
   assert.doesNotMatch(docs, /\.\/MeganDeviceAgent\.ps1/);
