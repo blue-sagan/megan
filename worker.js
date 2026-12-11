@@ -4472,7 +4472,20 @@ export default {
     // Preserve the existing one-minute cloud/device execution cadence. The separate
     // quarter-hour trigger is reserved for scheduled agent routines.
     if (!controller || controller.cron === "* * * * *") {
-      ctx.waitUntil(runExecutionScheduler(env).catch((error) => console.error("Megan execution scheduler failed:", error)));
+      ctx.waitUntil(
+        runExecutionScheduler(env)
+          .then((result) => {
+            if (result?.skipped) return;
+            console.log("Megan execution scheduler completed:", {
+              recovered: result.recovered,
+              promoted: result.promoted,
+              completed: result.completed,
+              failed: result.failed,
+              lease_lost: result.lease_lost
+            });
+          })
+          .catch((error) => console.error("Megan execution scheduler failed:", error))
+      );
     }
     if (controller && controller.cron === "*/15 * * * *") {
       ctx.waitUntil(runRoutineScheduler(env, ctx).catch((error) => console.error("Megan scheduled routine worker failed:", error)));
