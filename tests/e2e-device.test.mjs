@@ -269,22 +269,31 @@ test("E2E: a launch without playback state is never reported as playing", async 
 
 // === Scenario 3: other task categories, not just Spotify ===================
 
-test("E2E: a screenshot task returns an image artifact and verifies it", async (t) => {
+test("E2E: an approved screenshot task returns a primary-display image artifact and verifies it", async (t) => {
   const db = await harness(t);
   const created = await worker.fetch(call("/api/executions", {
     method: "POST",
     body: { title: "Screenshot", instructions: "Take a screenshot", target: "device", mode: "autonomous" }
   }), ENV);
   const { task } = await created.json();
+  assert.equal(task.status, "awaiting_approval");
+  assert.equal(task.approval_required, true);
+
+  const approved = await worker.fetch(call("/api/executions/" + task.id + "/approve", {
+    method: "POST", body: {}
+  }), ENV);
+  const approvedData = await approved.json();
+  assert.equal(approvedData.task.status, "queued");
+  assert.equal(approvedData.task.approval_required, false);
+
   const [run] = await deviceAgent(db, {
-    screenshot: { status: "completed", output: "Captured the primary screen at 1280x720.",
+    screenshot: { status: "completed", output: "Captured the primary display at 1280x720.",
       evidence: { width: 1280, height: 720, bytes: 51234 } },
     __artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64,AAAA" }]
   });
   assert.equal(run.final.status, "completed");
   assert.equal(db.jobs.get(task.id).progress.receipt.verified, true);
 });
-
 test("E2E: a document task is verified by the saved bytes", async (t) => {
   const db = await harness(t);
   const created = await worker.fetch(call("/api/executions", {
