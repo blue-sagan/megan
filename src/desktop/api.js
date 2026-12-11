@@ -179,7 +179,7 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
   const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
   if (!serviceKey) throw new Error("Screenshot storage is not configured.");
 
-  const url = env.SUPABASE_URL.replace(/\/+$/, "")
+  const url = env.SUPABASE_URL.replace(/\/+$/, "") +
     "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
     objectPath.split("/").map(encodeURIComponent).join("/");
   const uploaded = await fetch(url, {
