@@ -8,24 +8,23 @@ function createStorage(initial = {}) {
   return { getItem(key) { return values.has(key) ? values.get(key) : null; }, setItem(key, value) { values.set(key, String(value)); } };
 }
 
-test("microphone defaults to enabled until the user explicitly turns it off", () => {
+test("microphone defaults OFF until the user explicitly opts in", () => {
   const storage = createStorage();
-  assert.equal(readMicrophonePreference("user-a", storage), true);
-  writeMicrophonePreference("user-a", false, storage);
   assert.equal(readMicrophonePreference("user-a", storage), false);
   writeMicrophonePreference("user-a", true, storage);
   assert.equal(readMicrophonePreference("user-a", storage), true);
-});
-
-test("microphone preference is isolated per Megan account and storage failures default on", () => {
-  const storage = createStorage();
   writeMicrophonePreference("user-a", false, storage);
   assert.equal(readMicrophonePreference("user-a", storage), false);
-  assert.equal(readMicrophonePreference("user-b", storage), true);
-  assert.equal(readMicrophonePreference("user-a", null), true);
-  assert.equal(readMicrophonePreference("user-a", { getItem() { throw new Error("blocked"); } }), true);
 });
 
+test("microphone consent is isolated per account and storage failures remain opt-out", () => {
+  const storage = createStorage();
+  writeMicrophonePreference("user-a", true, storage);
+  assert.equal(readMicrophonePreference("user-a", storage), true);
+  assert.equal(readMicrophonePreference("user-b", storage), false);
+  assert.equal(readMicrophonePreference("user-a", null), false);
+  assert.equal(readMicrophonePreference("user-a", { getItem() { throw new Error("blocked"); } }), false);
+});
 test("featured skills include only enabled skills, rank core skills, and cap the list", () => {
   const skills = [
     { id: "1", name: "Random imported playbook", enabled: true },
