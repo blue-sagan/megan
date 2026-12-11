@@ -29,6 +29,11 @@ import {
   selectBestDevice
 } from "./router.js";
 import {
+  decodeScreenshotArtifact,
+  screenshotObjectPath,
+  SCREENSHOT_ARTIFACT_BUCKET
+} from "./artifacts.js";
+import {
   MAX_PLAN_STEPS,
   buildVerificationReceipt,
   describeSensitiveStep,
@@ -166,6 +171,72 @@ async function serviceRequest(env, path, options = {}) {
     throw new Error("Execution storage rejected the operation (" + response.status + ").");
   }
   return raw ? JSON.parse(raw) : null;
+}
+
+async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact, evidence }) {
+  const decoded = decodeScreenshotArtifact(artifact, evidence);
+  const objectPath = screenshotObjectPath(userId, jobId);
+  const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!serviceKey) throw new Error("Screenshot storage is not configured.");
+
+  const url = env.SUPABASE_URL.replace(/\\/+$/, "") +
+    "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+    objectPath.split("/").map(encodeURIComponent).join("/");
+  const uploaded = await fetch(url, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      authorization: "Bearer " + serviceKey,
+      "content-type": decoded.mimeType,
+      "cache-control": "0",
+      "x-upsert": "true"
+    },
+    body: decoded.bytes,
+    redirect: "error"
+  });
+  if (!uploaded.ok) throw new Error("Private screenshot storage rejected the upload.");
+
+  const now = new Date().toISOString();
+  try {
+    const rows = await serviceRequest(env,
+      "megan_execution_artifacts?on_conflict=job_id,artifact_type",
+      {
+        method: "POST",
+        body: {
+          job_id: jobId,
+          user_id: userId,
+          device_id: deviceId,
+          artifact_type: "screenshot",
+          mime_type: decoded.mimeType,
+          byte_size: decoded.byteSize,
+          width: decoded.width,
+          height: decoded.height,
+          object_path: objectPath,
+          updated_at: now
+        },
+        prefer: "resolution=merge-duplicates,return=representation"
+      });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (!row || !row.id) throw new Error("Screenshot metadata could not be saved.");
+    return {
+      stored: true,
+      id: row.id,
+      artifact_type: "screenshot",
+      mime_type: decoded.mimeType,
+      byte_size: decoded.byteSize,
+      width: decoded.width,
+      height: decoded.height,
+      created_at: row.created_at || now
+    };
+  } catch (error) {
+    // Keep storage free of unreferenced objects if metadata persistence fails.
+    await fetch(url, {
+      method: "DELETE",
+      headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+      redirect: "error"
+    }).catch(() => {});
+    throw error;
+  }
 }
 
 async function serviceRpc(env, name, body) {
