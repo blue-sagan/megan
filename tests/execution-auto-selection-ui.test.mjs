@@ -83,3 +83,9 @@ test("captured screen can be attached either to ordinary vision chat or a PC tas
   assert.match(appSource, /setSelectedTaskMode\(mode\)/);
   assert.match(appSource, /My desktop task:/);
 });
+
+
+test("Windows task routing and Execution Center expose approval-gated network diagnostics", () => {
+  assert.match(taskModesSource, /get_network_status/);
+  assert.match(source, /get_network_status/);
+});
