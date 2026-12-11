@@ -100,8 +100,8 @@ The installer saves the token protected with Windows DPAPI for the current Windo
 
 ### Run tasks on the computer
 
-1. In **Execution Center**, create a persistent task and select **My Windows device**.
-2. Give it a clear title and instructions, choose a device action, and enter its JSON arguments. For broader automation, choose **Run PowerShell task** and provide a script generated for the requested task.
+1. In **Execution Center**, create a persistent task and select **My Windows device**, or use the **Windows PC** task mode in chat.
+2. For simple requests, Megan selects an allow-listed native action from its response. In Execution Center you can also choose a device action manually. For broader automation, Megan can prepare a PowerShell script for review.
 3. Keep **Require my approval before execution** enabled. Megan always enforces approval for file changes, copying/moving files, opening URLs, launching applications, and PowerShell scripts—even if an autonomous mode is selected.
 4. Approve the task in the task queue. The result or error appears on the same task card.
 
@@ -112,6 +112,8 @@ Available Windows actions:
 | System information | `{}` |
 | Disk usage | `{}` |
 | Running processes | `{}` |
+| Discover installed applications | `{"query":"Spotify"}` (query optional) |
+| List visible application windows | `{}` |
 | List a folder | `{"relative_path":"Documents"}` |
 | Read a text file | `{"relative_path":"Documents/notes.md"}` |
 | Write a text file | `{"relative_path":"Documents/notes.md","content":"Meeting notes","overwrite":false}` |
@@ -119,10 +121,11 @@ Available Windows actions:
 | Copy a file | `{"source_relative_path":"Documents/notes.md","destination_relative_path":"Documents/notes-copy.md","overwrite":false}` |
 | Move a file | `{"source_relative_path":"Documents/draft.md","destination_relative_path":"Documents/Project/draft.md","overwrite":false}` |
 | Open an HTTPS page | `{"url":"https://example.com"}` |
-| Open an approved app | `{"application":"notepad"}` |
+| Open an installed app (approval required) | `{"application":"Spotify"}` (exact Start-app name) |
+| Type into one matching visible window (approval required) | `{"expected_title":"Spotify","text":"Search for jazz"}` (include `process_id` when needed to disambiguate) |
 | Run a PowerShell automation script (always approval-gated; max 12 KB, 120-second timeout) | `{"script":"Get-ChildItem $env:USERPROFILE\\Documents | Select-Object Name,Length"}` |
 
-File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. App launching through the simple launcher is limited to Notepad, Calculator, File Explorer, Edge, Chrome, and VS Code. The PowerShell action can automate other installed applications and Windows tools within the current user's permissions, including scripts and UI automation when the desktop session is available. Every script is displayed for approval before execution, runs as the signed-in user, has a 120-second timeout, and blocks common direct UAC RunAs and destructive disk-formatting commands. The agent never receives an administrator token; Windows UAC remains in force. Do not approve scripts you do not understand; review any file, network, registry, or system changes before approving. Windows security controls remain in force. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
+File operations are confined to your Windows user profile, reject paths that traverse outside it or through symbolic links/reparse points, and do not delete files. Text-file reading/writing is restricted to an approved set of text formats and size limits; likely credential files are blocked. The app launcher uses the Windows Start-app catalogue and requires an exact installed-app name; a small set of legacy aliases remains available as a fallback. Text entry is limited to one visible window matching the requested title (and optional process ID); ambiguous matches, missing windows, or failure to obtain foreground focus cause the action to fail without sending keystrokes. The PowerShell action can automate other installed applications and Windows tools within the current user's permissions, including scripts and UI automation when the desktop session is available. Every script is displayed for approval before execution, runs as the signed-in user, has a 120-second timeout, and blocks common direct UAC RunAs and destructive disk-formatting commands. The agent never receives an administrator token; Windows UAC remains in force. Do not approve scripts you do not understand; review any file, network, registry, or system changes before approving. Windows security controls remain in force. Destination files are not overwritten unless the task explicitly sets `overwrite: true`, and the task still requires approval.
 
 ### Stop or remove the agent
 
