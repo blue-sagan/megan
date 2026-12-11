@@ -3,9 +3,35 @@ const SAFE_ACTIONS = new Set([
   "get_system_info", "get_disk_usage", "get_processes", "list_user_files",
   "read_text_file", "write_text_file", "create_folder", "copy_user_file",
   "move_user_file", "open_url", "open_app", "run_powershell",
-  "discover_applications", "list_windows", "type_text_in_window"
+  "discover_applications", "list_windows", "type_text_in_window",
+  "capture_screen", "click_screen", "press_key", "scroll_screen",
+  "set_window_state", "close_window", "get_clipboard", "set_clipboard"
 ]);
-const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app", "run_powershell", "type_text_in_window"]);
+const DEVICE_MUTATING_ACTIONS = new Set([
+  "write_text_file", "create_folder", "copy_user_file", "move_user_file",
+  "open_url", "open_app", "run_powershell", "type_text_in_window",
+  "click_screen", "press_key", "scroll_screen", "set_window_state",
+  "close_window", "set_clipboard", "capture_screen", "get_clipboard"
+]);
+const WINDOW_KEYS = new Set([
+  "ENTER", "ESC", "TAB", "SPACE", "BACKSPACE", "DELETE", "HOME", "END",
+  "PAGEUP", "PAGEDOWN", "UP", "DOWN", "LEFT", "RIGHT",
+  ...Array.from({ length: 12 }, (_, index) => "F" + (index + 1))
+]);
+const KEY_MODIFIERS = new Set(["CTRL", "ALT", "SHIFT"]);
+function validateWindowTarget(args, action) {
+  const expectedTitle = String(args.expected_title || "").trim();
+  if (!expectedTitle || expectedTitle.length > 200) throw new Error(action + " requires the expected visible window title (1 to 200 characters).");
+  const rawProcessId = args.process_id;
+  if (rawProcessId !== undefined && rawProcessId !== null && rawProcessId !== "") {
+    if (typeof rawProcessId !== "number" || !Number.isSafeInteger(rawProcessId) || rawProcessId <= 0 || rawProcessId > 2147483647) {
+      throw new Error(action + " requires a valid numeric process ID when one is supplied.");
+    }
+  }
+}
+function isScreenCoordinate(value) {
+  return Number.isSafeInteger(value) && value >= -32768 && value <= 32767;
+}
 const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
 
 export function validateExecutionInput(input = {}, now = Date.now()) {
@@ -42,6 +68,34 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     if (!text.trim() || text.length > 6000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
       throw new Error("Typing text must contain 1 to 6000 printable characters.");
     }
+  }
+  if (target === "device" && ["click_screen", "press_key", "scroll_screen", "set_window_state", "close_window"].includes(action)) {
+    validateWindowTarget(taskArguments, action);
+  }
+  if (target === "device" && action === "click_screen") {
+    if (!isScreenCoordinate(taskArguments.x) || !isScreenCoordinate(taskArguments.y)) throw new Error("Mouse actions require valid screen coordinates between -32768 and 32767.");
+    if (!["left", "right", "middle"].includes(taskArguments.button || "left")) throw new Error("Mouse button must be left, right, or middle.");
+    if (taskArguments.clicks !== undefined && ![1, 2].includes(taskArguments.clicks)) throw new Error("Mouse clicks must be one or two.");
+  }
+  if (target === "device" && action === "press_key") {
+    const key = String(taskArguments.key || "").toUpperCase();
+    if (!/^[A-Z0-9]$/.test(key) && !WINDOW_KEYS.has(key)) throw new Error("Enter one supported keyboard key.");
+    const modifiers = taskArguments.modifiers === undefined ? [] : taskArguments.modifiers;
+    if (!Array.isArray(modifiers) || modifiers.length > 2 || new Set(modifiers).size !== modifiers.length || modifiers.some(item => !KEY_MODIFIERS.has(String(item).toUpperCase()))) {
+      throw new Error("Keyboard modifiers may contain only unique CTRL, ALT, or SHIFT values.");
+    }
+  }
+  if (target === "device" && action === "scroll_screen") {
+    if (!isScreenCoordinate(taskArguments.x) || !isScreenCoordinate(taskArguments.y)) throw new Error("Scroll actions require valid screen coordinates between -32768 and 32767.");
+    if (!["up", "down"].includes(taskArguments.direction)) throw new Error("Scroll direction must be up or down.");
+    if (!Number.isSafeInteger(taskArguments.ticks) || taskArguments.ticks < 1 || taskArguments.ticks > 10) throw new Error("Scroll ticks must be an integer from 1 to 10.");
+  }
+  if (target === "device" && action === "set_window_state" && !["minimize", "maximize", "restore"].includes(taskArguments.state)) {
+    throw new Error("Window state must be minimize, maximize, or restore.");
+  }
+  if (target === "device" && action === "set_clipboard") {
+    const text = String(taskArguments.text || "");
+    if (!text.trim() || text.length > 6000) throw new Error("Clipboard text must contain 1 to 6000 characters.");
   }
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
