@@ -1049,6 +1049,12 @@ function App() {
           const blob = await apiBlob('/api/executions/' + encodeURIComponent(taskId) + '/artifacts/' + encodeURIComponent(artifact.id));
           previewUrl = URL.createObjectURL(blob);
           screenshotObjectUrls.current.set(artifact.id, previewUrl);
+          while (screenshotObjectUrls.current.size > 5) {
+            const oldest = screenshotObjectUrls.current.entries().next().value as [string, string] | undefined;
+            if (!oldest) break;
+            URL.revokeObjectURL(oldest[1]);
+            screenshotObjectUrls.current.delete(oldest[0]);
+          }
         } catch { /* The task timeline remains readable if an image cannot be fetched. */ }
       }
       return { ...artifact, previewUrl };
