@@ -219,7 +219,7 @@ test("derived plans carry the correct risk classification", () => {
   assert.equal(organize.steps[0].risk, "sensitive");
 
   const screenshot = derivePlan("Take a screenshot.");
-  assert.equal(screenshot.steps[0].risk, "routine");
+  assert.equal(screenshot.steps[0].risk, "sensitive");
 });
 
 test("document creation asks for content instead of inventing it", () => {
@@ -284,9 +284,9 @@ test("model-authored plans are re-validated before they can run", () => {
   assert.equal(fenced.steps[0].action, "screenshot");
 });
 
-test("prepareTask decides automatically when a task can run unattended", () => {
+test("prepareTask requires approval before capturing a desktop screenshot", () => {
   const routine = prepareTask("Take a screenshot", { device: onlineDevice(), mode: "autonomous" });
-  assert.equal(routine.requiresApproval, false);
+  assert.equal(routine.requiresApproval, true);
   assert.equal(routine.plan.steps[0].action, "screenshot");
 
   const sensitive = prepareTask("Organize my downloads folder", { device: onlineDevice(), mode: "autonomous" });
