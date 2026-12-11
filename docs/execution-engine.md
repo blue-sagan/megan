@@ -42,7 +42,7 @@ project before using it.
 
 1. Confirm the target database already has the execution-engine tables and the
    desktop-agent `lease_owner` and `lease_expires_at` columns.
-2. Apply `supabase/migrations/20261211210000_megan_cloud_execution_leases.sql`
+2. Apply `supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
    through the authorized manual database process. This adds the lease-fenced
    cloud-claim RPC; it is not yet applied to production by this change.
 3. The production migration history already records
@@ -166,7 +166,7 @@ idempotency keys or supervised retry/reconciliation. This change does not claim
 generic exactly-once delivery.
 
 The additive migration
-`supabase/migrations/20261211210000_megan_cloud_execution_leases.sql`
+`supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
 depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
 columns. It has **not** been applied to production by this change. Before any
 rollout, reconcile the live migration history, verify the prerequisite columns
