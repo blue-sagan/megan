@@ -209,6 +209,15 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
       });
       return json({ data: Array.isArray(rows) ? rows : [] });
     }
+    const jobStatusMatch = path.match(/^\\/api\\/agent\\/jobs\\/([0-9a-f-]+)\\/status$/i);
+    if (jobStatusMatch && request.method === "GET") {
+      const id = jobStatusMatch[1];
+      if (!uuid(id)) apiError(ApiError, 400, "Invalid task ID.");
+      const rows = await serviceRequest(env, "megan_execution_jobs?id=eq." + id +
+        "&device_id=eq." + device.id + "&select=status&limit=1");
+      if (!Array.isArray(rows) || !rows.length) apiError(ApiError, 404, "Task not found for this paired device.");
+      return json({ id, status: String(rows[0].status || "unknown") });
+    }
     const resultMatch = path.match(/^\/api\/agent\/jobs\/([0-9a-f-]+)\/result$/i);
     if (resultMatch && request.method === "POST") {
       const id = resultMatch[1];
@@ -221,7 +230,15 @@ export async function handleExecutionApi(request, url, env, auth, deps) {
         body: { status, result, error: status === "failed" ? String(body.error || "Device action failed.").slice(0, 2000) : null, completed_at: new Date().toISOString() },
         prefer: "return=representation"
       });
-      if (!Array.isArray(rows) || !rows.length) apiError(ApiError, 404, "Running task not found for this device.");
+      if (!Array.isArray(rows) || !rows.length) {
+        const currentRows = await serviceRequest(env, "megan_execution_jobs?id=eq." + id +
+          "&device_id=eq." + device.id + "&select=status&limit=1");
+        const currentStatus = Array.isArray(currentRows) && currentRows[0]
+          ? String(currentRows[0].status || "unknown")
+          : "missing";
+        if (currentStatus === "cancelled") return json({ ok: true, id, status: "cancelled", ignored: true });
+        apiError(ApiError, 404, "Running task not found for this device.");
+      }
       return json({ ok: true, id, status });
     }
     apiError(ApiError, 404, "Device agent route not found.");
