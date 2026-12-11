@@ -34,6 +34,7 @@ jobs:
           cd "$baseline_dir"
           supabase init
           rm -f supabase/seed.sql
+          mkdir -p supabase/migrations
           find supabase/migrations -maxdepth 1 -type f -name '*.sql' -delete
           node "$GITHUB_WORKSPACE/scripts/prepare-exact-migration-baseline.mjs" \
             --output-dir "$baseline_dir/supabase/migrations"
