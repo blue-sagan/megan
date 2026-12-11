@@ -147,7 +147,7 @@ function App() {
   useEffect(() => () => {
     for (const objectUrl of screenshotObjectUrls.current.values()) URL.revokeObjectURL(objectUrl);
     screenshotObjectUrls.current.clear();
-  }, []);
+  }, [sessionRevision]);
 
   const [tokenReady, setTokenReady] = useState(false);
   const [sessionRevision, setSessionRevision] = useState(0);
