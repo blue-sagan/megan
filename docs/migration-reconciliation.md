@@ -12,7 +12,7 @@ against production. The mapping below identifies exact source matches and
 outstanding source/content drift; it does not authorize applying anything.
 
 The Supabase history table exposes `version`, `name`, `created_by`, `statements`,
-`rollback`, and `idempotency_key`. All 65 listed rows have a populated `created_by`
+`rollback`, and `idempotency_key`. All 66 listed rows have a populated `created_by`
 field; the queried desktop-agent rows have null rollback and idempotency keys.
 `created_by` is recorded attribution, not proof of which client or process
 submitted the SQL.
@@ -130,7 +130,7 @@ The 30 records are distinct applied rows, versions `20261209230825` through `202
 
 ### Bounded recovery utility and exact-source verification
 
-[`migration-source-recovery.md`](migration-source-recovery.md) documents the read-only bounded-query workflow. `scripts/migration-source-recovery.mjs` generates one query per chunk, validates zero-based coverage and UTF-8 payloads, refuses to write before exact inventory length/MD5 verification, preserves existing candidates, and generates `migration-source-recovery-manifest.json` with all 65 rows. It contains no credentials and delegates SQL execution to the authorized Supabase connector.
+[`migration-source-recovery.md`](migration-source-recovery.md) documents the read-only bounded-query workflow. `scripts/migration-source-recovery.mjs` generates one query per chunk, validates zero-based coverage and UTF-8 payloads, refuses to write before exact inventory length/MD5 verification, preserves existing candidates, and generates `migration-source-recovery-manifest.json` with all 66 rows. It contains no credentials and delegates SQL execution to the authorized Supabase connector.
 
 All 30 seed statements were recovered using read-only, non-overlapping 15,000-character substring queries. Each chunk returned its own character count, byte count, and MD5. The reassembled source was then independently checked in PostgreSQL for full character length, UTF-8 byte length, and MD5 before it was archived. No truncated full-row response was used as source.
 
@@ -166,5 +166,5 @@ The active `supabase/migrations` directory now has 31 SQL files and no duplicate
 1. Complete: all 30 platform-skill seed statements are archived individually with exact per-row character length, UTF-8 byte length, and MD5 verification. They remain outside the active CLI migration directory pending version/order review.
 2. Complete: all 23 fingerprint-mismatched SQL statements have exact applied-source archives with independently verified live MD5 and character length. The nine sources recovered in the latest pass have not been semantically compared with their candidates; preserve both versions and review separately. Do not alter the existing candidate files.
 3. The two prefix collisions are now resolved by the documented archival mapping above. Keep archived candidates outside the CLI migration scan; do not restore them under duplicate active prefixes or infer new order.
-4. Extend/keep regression checks for the 65-row inventory, exact hashes, missing/duplicate versions, wrong desktop rename, and production replay prevention. The directory remains incomplete and is not a safe fresh-database baseline.
+4. Extend/keep regression checks for the 66-row inventory, exact hashes, missing/duplicate versions, wrong desktop rename, and production replay prevention. The directory remains incomplete and is not a safe fresh-database baseline.
 5. Any future production migration or deployment requires separate authorization. This reconciliation included no production write.
