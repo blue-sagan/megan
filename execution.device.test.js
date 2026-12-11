@@ -26,7 +26,6 @@ test("ordinary read-only device diagnostics run automatically in autonomous mode
 test("routine desktop actions such as launching an app and screenshotting need no approval", () => {
   for (const [action, args] of [
     ["launch_app", { application: "chrome.exe" }],
-    ["screenshot", {}],
     ["media_control", { command: "play" }],
     ["write_text_file", { relative_path: "Desktop/note.md", content: "hello" }],
     ["search_files", { query: "invoice" }]
@@ -43,6 +42,7 @@ test("sensitive desktop actions are gated behind one approval", () => {
     ["delete_file", { relative_path: "Downloads/old.zip" }],
     ["write_text_file", { relative_path: "Desktop/note.md", content: "x", overwrite: true }],
     ["change_setting", { setting: "volume", value: "20" }],
+    ["screenshot", {}],
   ]) {
     const result = task({ action, arguments: args });
     assert.equal(result.approval_required, true, action + " must require approval");
@@ -88,4 +88,11 @@ test("typing into a visible window requires a title and approval, with an option
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: "1234", expected_title: "Spotify", text: "Hello" } }), /process ID/i);
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, text: "Hello" } }), /window title/i);
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, expected_title: "Spotify", text: "" } }), /text/i);
+});
+
+
+test("autonomous screenshot execution is queued for approval instead of immediate capture", () => {
+  const result = task({ action: "screenshot", arguments: {}, mode: "autonomous" });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
 });
