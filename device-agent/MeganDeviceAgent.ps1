@@ -4,12 +4,21 @@
 
 param(
   [string]$BaseUrl = "https://megan.melyqratech.site",
-  [string]$DeviceName = $env:COMPUTERNAME
+  [string]$DeviceName = $env:COMPUTERNAME,
+  [switch]$Install,
+  [switch]$Uninstall
 )
 $ErrorActionPreference = "Stop"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
+$TaskName = "Megan AI Device Agent"
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+
+if ($Uninstall) {
+  Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host "Megan device agent startup task removed. The locally protected enrollment token was retained."
+  exit 0
+}
 
 if (-not (Test-Path $TokenFile)) {
   $secure = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
@@ -20,6 +29,27 @@ $secureToken = ConvertTo-SecureString $encrypted
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
 try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+
+if ($Install) {
+  $parsedBaseUrl = [uri]$BaseUrl
+  if ($parsedBaseUrl.Scheme -ne "https") { throw "The Megan agent requires an HTTPS server URL." }
+  if (-not $PSCommandPath) { throw "Run the agent from its saved .ps1 file before installing startup." }
+
+  $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
+  $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $powerShellExe = (Get-Process -Id $PID).Path
+  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
+  $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
+  $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+  $taskPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
+  $taskSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
+
+  Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal -Settings $taskSettings -Description "Megan AI outbound-only, allow-listed Windows device agent." -Force | Out-Null
+  Start-ScheduledTask -TaskName $TaskName
+  Write-Host "Megan device agent installed. It starts at your next sign-in and restarts automatically after unexpected exits."
+  Write-Host "The task runs as your current Windows user with limited privileges."
+  exit 0
+}
 
 function Invoke-MeganApi([string]$Path, [string]$Method = "GET", $Body = $null) {
   $headers = @{ Authorization = "Bearer $Token"; Accept = "application/json" }
