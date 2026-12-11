@@ -379,7 +379,8 @@ function App() {
     if ((!text && filesToUpload.length === 0) || coreState === 'REASONING' || coreState === 'EXECUTING') return;
     if (voiceEnabled && !muted) jarvisAudio.unlock();
     const rawMessageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
-    const messageText = buildTaskPrompt(selectedTaskMode, rawMessageText);
+    const taskMode = selectedTaskMode;
+    const messageText = buildTaskPrompt(taskMode, rawMessageText);
     if(!navigator.onLine){
       if(filesToUpload.length){setMessages(previous=>[...previous,{id:'offline-file-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'File attachments cannot be queued offline. Reconnect and send them again.'}]);return;}
       if(!accountIdRef.current)return;
@@ -400,7 +401,7 @@ function App() {
       if (!conversationId) {
         const created = await api<{data:Thread}>('/api/threads', {
           method: 'POST',
-          body: JSON.stringify({ title: messageText.slice(0, 90) || 'New conversation' })
+          body: JSON.stringify({ title: rawMessageText.slice(0, 90) || 'New conversation' })
         });
         conversationId = created.data.id;
         if (!conversationId) throw new Error('Megan could not create a new conversation.');
@@ -479,11 +480,41 @@ function App() {
       });
       if (requestRevision !== sessionRevisionRef.current) return;
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
+      let taskNotice = '';
+      if (taskMode === 'pc') {
+        const scriptMatch = String(reply).match(/```(?:powershell|pwsh)?\s*\n([\s\S]*?)```/i);
+        if (!scriptMatch || !scriptMatch[1].trim()) {
+          taskNotice = '\\n\\nI could not safely extract a PowerShell script from that response, so nothing was sent to your PC.';
+        } else {
+          const script = scriptMatch[1].trim();
+          const created = await api<{task:{id:string;status:string}}>('/api/executions', {
+            method: 'POST',
+            body: JSON.stringify({
+              title: rawMessageText.slice(0, 160) || 'Windows PC task',
+              instructions: rawMessageText,
+              target: 'device',
+              mode: 'supervised',
+              action: 'run_powershell',
+              arguments: { script },
+              approval_required: true
+            })
+          });
+          const [jobs, devices] = await Promise.all([
+            api<{data:ExecutionJob[]}>('/api/executions'),
+            api<{data:ExecutionDevice[]}>('/api/devices')
+          ]);
+          setExecutionJobs(jobs.data || []);
+          setExecutionDevices(devices.data || []);
+          setExecutionOpen(true);
+          setExecutionError('');
+          taskNotice = '\\n\\nWindows PC task created (' + created.task.id.slice(0, 8) + '). It is waiting for your approval. Review the exact script in the task queue before approving it.';
+        }
+      }
       const assistantMessage: ChatMessage = {
         id: 'assistant-' + Date.now(),
         sender: 'MEGAN',
         timestamp: nowTime(),
-        content: String(reply),
+        content: String(reply) + taskNotice,
         routing: result.routed ? (result.fallback_from ? `Fallback · ${result.fallback_from} → ${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}` : `${result.routed.profile||'model'} · ${result.routed.provider} · ${result.routed.model}`) : undefined,
         appliedSkills: Array.isArray(result.applied_skills) ? result.applied_skills.map((skill:any)=>String(skill.name||'')).filter(Boolean) : [],
         appliedMemories: Array.isArray(result.applied_memories) ? result.applied_memories.map((memory:any)=>({id:String(memory.id),category:String(memory.category||'general'),content:String(memory.content||'')})) : [],
@@ -1086,7 +1117,7 @@ function App() {
             onRemovePendingFile={removePendingFile}
             onDownloadAttachment={(file) => { void downloadChatAttachment(file).catch(error => setMessages(previous => [...previous, { id: 'attachment-download-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: error instanceof Error ? error.message : 'Download failed.' }])); }}
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
-            currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onOpenPcTasks={()=>{setExecutionOpen(true);setExecutionError('');}} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
+            currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-slate-500">
