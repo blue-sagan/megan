@@ -506,6 +506,30 @@ test("approved screenshot results persist in private storage and download only t
   assert.deepEqual([...state.storageObjects.get(state.artifacts[0].object_path)], [...bytes]);
   assert.equal(state.jobs[0].progress.receipt.verified, true);
 
+  const firstArtifactId = state.artifacts[0].id;
+  const firstObjectPath = state.artifacts[0].object_path;
+  const replacementBytes = new Uint8Array([0xff, 0xd8, 0x44, 0x55, 0x66, 0xff, 0xd9]);
+  const retry = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST",
+    token: DEVICE_TOKEN,
+    body: {
+      status: "completed",
+      result: "Captured the primary display again.",
+      step_index: 1,
+      evidence: { width: 320, height: 240, bytes: replacementBytes.byteLength },
+      artifacts: [{
+        type: "image", mime: "image/jpeg",
+        data_url: "data:image/jpeg;base64," + Buffer.from(replacementBytes).toString("base64")
+      }]
+    }
+  }), ENV);
+  assert.equal(retry.status, 200);
+  assert.equal(state.artifacts.length, 1);
+  assert.equal(state.artifacts[0].id, firstArtifactId);
+  assert.equal(state.artifacts[0].object_path, firstObjectPath);
+  assert.equal(state.storageObjects.size, 1);
+  assert.deepEqual([...state.storageObjects.get(firstObjectPath)], [...replacementBytes]);
+
   const details = await worker.fetch(request("/api/executions/" + id), ENV);
   const detailsData = await details.json();
   assert.equal(details.status, 200);
@@ -517,7 +541,7 @@ test("approved screenshot results persist in private storage and download only t
   assert.equal(download.status, 200);
   assert.equal(download.headers.get("content-type"), "image/jpeg");
   assert.equal(download.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual([...new Uint8Array(await download.arrayBuffer())], [...bytes]);
+  assert.deepEqual([...new Uint8Array(await download.arrayBuffer())], [...replacementBytes]);
 });
 
 test("a task with multiple screenshot steps is not marked verified by a single stored image", async (t) => {
