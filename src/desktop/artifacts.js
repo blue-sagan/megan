@@ -2,7 +2,7 @@ export const SCREENSHOT_ARTIFACT_BUCKET = "megan-execution-artifacts";
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 
 const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function screenshotObjectPath(userId, jobId, artifactId = null) {
   const owner = String(userId || "");
