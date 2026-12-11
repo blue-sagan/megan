@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateExecutionInput, canTransitionExecution, SAFE_ACTIONS } from "../execution.js";
+import { validateExecutionInput, canTransitionExecution, SAFE_ACTIONS, runExecutionScheduler } from "../execution.js";
 
 test("device task defaults to supervised approval", () => {
   const task = validateExecutionInput({ title: "Research", instructions: "Compare options.", target: "device", action: "get_system_info" });
@@ -80,4 +80,102 @@ test("Composio cloud jobs reject malformed tool slugs", () => {
     mode: "autonomous", approval_required: false, action: "composio_tool",
     arguments: { tool_slug: "not a valid slug" }
   }), /valid Composio tool slug/);
+});
+
+
+const DURABLE_USER_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
+const DURABLE_SESSION_ID = "trs_durable_test_session";
+const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
+
+function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID } = {}) {
+  const state = { calls: [], executePayload: null, persisted: null, executed: 0 };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers || {});
+    state.calls.push({ url, init, headers });
+
+    if (url.hostname === "project.supabase.co") {
+      assert.equal(headers.get("authorization"), "Bearer service-role-test");
+      assert.equal(headers.get("apikey"), "service-role-test");
+      if (url.pathname.endsWith("/rpc/megan_recover_stale_executions")) {
+        return new Response(JSON.stringify({ recovered_cloud: 0, failed_cloud: 0, recovered_device: 0, failed_device: 0 }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/rpc/megan_promote_scheduled_executions")) {
+        return new Response(JSON.stringify({ promoted: 0 }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/rpc/megan_claim_cloud_executions")) {
+        return new Response(JSON.stringify([{
+          id: DURABLE_JOB_ID,
+          user_id: DURABLE_USER_ID,
+          action: "composio_tool",
+          arguments: { tool_slug: "GMAIL_GET_PROFILE", tool_arguments: {} }
+        }]), { status: 200 });
+      }
+      if (url.pathname === "/rest/v1/megan_composio_sessions") {
+        assert.equal(url.searchParams.get("user_id"), "eq." + DURABLE_USER_ID);
+        return new Response(JSON.stringify([{ session_id: DURABLE_SESSION_ID }]), { status: 200 });
+      }
+      if (url.pathname === "/rest/v1/megan_execution_jobs" && init.method === "PATCH") {
+        state.persisted = JSON.parse(init.body);
+        return new Response(null, { status: 204 });
+      }
+    }
+
+    if (url.hostname === "backend.composio.dev") {
+      assert.equal(headers.get("x-api-key"), "composio-project-test");
+      if (url.pathname === "/api/v3.1/tool_router/session/" + DURABLE_SESSION_ID && (init.method || "GET") === "GET") {
+        return new Response(JSON.stringify({
+          session_id: DURABLE_SESSION_ID,
+          config: { user_id: sessionOwner }
+        }), { status: 200 });
+      }
+      if (url.pathname === "/api/v3.1/tool_router/session/" + DURABLE_SESSION_ID + "/execute" && init.method === "POST") {
+        state.executed += 1;
+        state.executePayload = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          data: { status: "success", profile: { email: "user@example.com" }, access_token: "never-persist-this" }
+        }), { status: 200 });
+      }
+    }
+    throw new Error("Unexpected durable execution request: " + url.toString());
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  return state;
+}
+
+test("durable Composio jobs execute through the owner-verified Tool Router session and persist redacted results", async (t) => {
+  const state = mockDurableComposioFetch(t);
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(result.completed, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(state.executed, 1);
+  assert.deepEqual(state.executePayload, { tool_slug: "GMAIL_GET_PROFILE", arguments: {} });
+  assert.equal(Object.hasOwn(state.executePayload, "account"), false);
+  assert.equal(state.persisted.status, "completed");
+  const saved = JSON.parse(state.persisted.result);
+  assert.equal(saved.profile.email, "user@example.com");
+  assert.equal(saved.access_token, "[redacted]");
+  assert.equal(JSON.stringify(state.persisted).includes("never-persist-this"), false);
+});
+
+test("durable Composio jobs fail closed when the stored session belongs to another user", async (t) => {
+  const state = mockDurableComposioFetch(t, { sessionOwner: OTHER_USER_ID });
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(result.completed, 0);
+  assert.equal(result.failed, 1);
+  assert.equal(state.executed, 0);
+  assert.equal(state.persisted.status, "failed");
+  assert.match(state.persisted.error, /does not belong to this Megan account/);
 });
