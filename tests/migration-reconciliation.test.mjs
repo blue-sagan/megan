@@ -101,7 +101,7 @@ test("the read-only live history snapshot is complete and every row is mapped", 
   assert.equal(inventory.inventory_complete, true);
   assert.equal(inventory.row_count, 66);
   assert.equal(inventoryRows.length, 66);
-  assert.equal(new Set(inventoryRows.map((row) => row.version)).size, 65);
+  assert.equal(new Set(inventoryRows.map((row) => row.version)).size, 66);
   assert.deepEqual(validateInventory(inventory), []);
   assert.ok(inventoryRows.every((row) => row.statement_count === 1));
   assert.ok(inventoryRows.filter((row) => row.content_match === "exact").every((row) => /do not replay or consolidate/i.test(row.action)));
@@ -115,7 +115,7 @@ test("the read-only live history snapshot is complete and every row is mapped", 
   assert.deepEqual(counts, { exact: 13, mismatch: 23, missing: 30 });
   assert.deepEqual(inventory.source_recovery_counts, {
     live_rows: 66,
-    exact_repository_or_archive_sources: 65,
+    exact_repository_or_archive_sources: 66,
     exact_sources_still_unrecovered: 0,
     mismatch_candidate_rows_with_exact_archive: 23,
     mismatch_candidate_rows_without_exact_archive: 0,

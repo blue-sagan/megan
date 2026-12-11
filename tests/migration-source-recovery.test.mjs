@@ -85,11 +85,11 @@ test("missing, overlapping, duplicate, malformed and fingerprint-mismatched chun
   assert.throws(() => verifyChunks(wrongFingerprint, fixture.row), /MD5 mismatch/);
 });
 
-test("recovery manifest accounts for all 65 records without marking gaps as recovered", () => {
+test("recovery manifest accounts for all 66 records without marking gaps as recovered", () => {
   const manifest = buildRecoveryManifest();
   assert.equal(manifest.inventory_rows, 66);
   assert.equal(manifest.records.length, 66);
-  assert.equal(new Set(manifest.records.map((record) => record.version)).size, 65);
+  assert.equal(new Set(manifest.records.map((record) => record.version)).size, 66);
   assert.deepEqual(manifest.recovery_counts, { exact_sources_verified: 66, exact_sources_unrecovered: 0 });
   assert.ok(manifest.records.every((record) => record.source_status === "exact-source-verified"));
 });
