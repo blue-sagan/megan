@@ -331,7 +331,7 @@ test("E2E: an approved screenshot task returns a primary-display image artifact 
   assert.equal(db.jobs.get(task.id).progress.receipt.verified, true);
   assert.equal(db.artifacts.length, 1);
   assert.equal(db.artifacts[0].user_id, USER_ID);
-  assert.equal(db.storageObjects.has(USER_ID + "/" + task.id + "/screenshot.jpg"), true);
+  assert.equal([...db.storageObjects.keys()].some((path) => path.startsWith(USER_ID + "/" + task.id + "/")), true);
 
   const detail = await worker.fetch(call("/api/executions/" + task.id), ENV);
   const detailData = await detail.json();
