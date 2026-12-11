@@ -76,3 +76,14 @@ test("Windows text entry resolves one matching visible window and fails closed o
   assert.match(agent, /No visible window matched the expected title/i);
   assert.match(agent, /Windows did not grant focus to the requested app\. No keystrokes were sent/i);
 });
+
+
+test("reinstall stops and waits for the old scheduled agent before starting the replacement", () => {
+  const installBlock = agent.slice(agent.indexOf("if ($Install) {"), agent.indexOf("\nfunction Invoke-MeganApi"));
+  assert.match(installBlock, /Get-ScheduledTask/i);
+  assert.match(installBlock, /Stop-ScheduledTask/i);
+  assert.match(installBlock, /State\s*-eq\s*["']Running["']/i);
+  assert.match(installBlock, /timed out|did not stop/i);
+  assert.ok(installBlock.indexOf("Stop-ScheduledTask") < installBlock.indexOf("Register-ScheduledTask"));
+  assert.ok(installBlock.indexOf("Register-ScheduledTask") < installBlock.indexOf("Start-ScheduledTask"));
+});
