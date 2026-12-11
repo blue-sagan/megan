@@ -716,6 +716,40 @@ function App() {
     if (accepted.length) setPendingFiles(previous => [...previous, ...accepted]);
   }, [pendingFiles, storageUsage.available_bytes]);
 
+  const attachScreenshotToChat = useCallback((dataUrl: string) => {
+    const prefix = 'data:image/jpeg;base64,';
+    if (!dataUrl.startsWith(prefix) || dataUrl.length > 26000) {
+      setMessages(previous => [...previous, {
+        id: 'screen-attach-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(),
+        content: 'Megan could not attach this screenshot because its format or size was not supported.'
+      }]);
+      return;
+    }
+    try {
+      const binary = window.atob(dataUrl.slice(prefix.length));
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      const file = new File([bytes], 'Megan-Windows-Screenshot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg', { type: 'image/jpeg' });
+      const pendingBytes = pendingFiles.reduce((total, item) => total + item.file.size, 0);
+      if (pendingFiles.length >= 20 || file.size > Math.max(0, storageUsage.available_bytes - pendingBytes)) {
+        setMessages(previous => [...previous, {
+          id: 'screen-attach-quota-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(),
+          content: 'The screenshot could not be attached because the chat file limit or remaining storage quota would be exceeded.'
+        }]);
+        return;
+      }
+      setPendingFiles(previous => [...previous, { id: window.crypto.randomUUID(), file, previewDataUrl: dataUrl }]);
+      setInputValue('Please inspect this screenshot of my Windows desktop. Describe what is visible and help me complete the task.');
+      setSelectedTaskMode('chat');
+      setExecutionOpen(false);
+    } catch {
+      setMessages(previous => [...previous, {
+        id: 'screen-attach-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(),
+        content: 'Megan could not decode this screenshot for the vision chat.'
+      }]);
+    }
+  }, [pendingFiles, storageUsage.available_bytes]);
+
   const removePendingFile = useCallback((id: string) => {
     setPendingFiles(previous => previous.filter(file => file.id !== id));
   }, []);
@@ -1156,7 +1190,7 @@ function App() {
         {activeWorkspaceView === 'companion' && rightRailElement}
       </main>
       <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} onExecuteCommand={executeDirective} models={models} skills={skills} memories={memories} threads={threads} onSelectModel={setSelectedModel} onSelectThread={loadThread} onPrefillCommand={value=>{setInputValue(value);document.querySelector<HTMLInputElement>('[data-megan-composer]')?.focus();}} onSelectMemory={query=>{setMemorySearch(query);setRightRailTab('MEMORY');}}/>
-      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onRunMission={runExecutionMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')}/>
+      <ExecutionCenter open={executionOpen} jobs={executionJobs} devices={executionDevices} mcpServers={mcpServers} connectedApps={apps} deviceToken={deviceToken} busy={executionBusy} error={executionError} onClose={()=>setExecutionOpen(false)} onCreate={createExecution} onRunMission={runExecutionMission} onResolveApproval={resolveToolApproval} onResumeRun={resumeMission} onAction={executionAction} onEnroll={enrollDevice} onAddMcpServer={addMcpServer} onRevokeDevice={revokeDevice} onClearToken={()=>setDeviceToken('')} onAttachScreenshot={attachScreenshotToChat}/>
     </div>
   );
 }
