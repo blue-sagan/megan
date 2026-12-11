@@ -4,13 +4,14 @@ export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export function screenshotObjectPath(userId, jobId) {
+export function screenshotObjectPath(userId, jobId, artifactId = null) {
   const owner = String(userId || "");
   const job = String(jobId || "");
-  if (!UUID.test(owner) || !UUID.test(job)) {
+  const artifact = artifactId === null ? null : String(artifactId);
+  if (!UUID.test(owner) || !UUID.test(job) || (artifact !== null && !UUID.test(artifact))) {
     throw new Error("Invalid screenshot owner or task identifier.");
   }
-  return owner + "/" + job + "/screenshot.jpg";
+  return owner + "/" + job + "/" + (artifact ? artifact + ".jpg" : "screenshot.jpg");
 }
 
 /**
