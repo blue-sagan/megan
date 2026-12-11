@@ -31,16 +31,34 @@
 - Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
 
 ## Setup
-1. Apply `supabase/migrations/20261209234706_megan_execution_engine.sql` to the Megan Supabase project.
-2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
-3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
-   conversations, execution steps, approvals, capability columns, leased claims).
-4. Apply `supabase/migrations/20261211200000_megan_execution_artifacts.sql` to create the private screenshot bucket and tenant-scoped metadata table. Verify the bucket is not public and no authenticated storage-object policy grants direct access.
-5. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-6. Deploy the Worker with the cron trigger enabled (every minute).
-7. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-8. **Installation is paused while Microsoft Defender review is pending.** The originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a different file and must be verified separately. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current release has been cleared and its source verified. The installer otherwise uses Windows DPAPI and a limited-privilege per-user scheduled task; it requires no administrator rights or inbound network ports.
-8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
+
+**Choose the path that matches the database.** Megan-Memory production (project
+`izikbvbjndjviljentqs`) already records the desktop-agent migrations
+`20261211101538_megan_desktop_agent` and
+`20261211102440_megan_desktop_agent_upgrade`. Do not reapply them or run
+`supabase db push`, reset, rollback, or replay against that production database.
+
+The repository now contains the exact SQL sources for both desktop-agent
+versions, independently verified against the live migration-history fingerprints.
+However, the complete production history contains 65 migration records and only
+26 exact source files have been recovered so far. The other 39 records remain
+unresolved (9 mismatched candidate sources and 30 platform-skill seed batches).
+This checkout is **not a complete fresh-database migration baseline**. See
+[migration reconciliation](migration-reconciliation.md) and the
+[machine-readable recovery manifest](migration-source-recovery-manifest.json).
+
+For a **fresh database only**, do not apply this migration directory until every
+one of the 65 live records has an exact, independently verified source, the
+version/order mapping is reviewed, and the full baseline passes in a confirmed
+disposable project. Never use fresh-install steps to repair or replay migrations
+on the existing production project.
+
+After the baseline is independently validated and the deployment is authorized:
+1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
+2. Deploy the Worker with the cron trigger enabled (every minute), only through the authorized Cloudflare deployment process.
+3. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
+4. **Windows agent installation remains paused pending Microsoft Defender clearance.** Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current hardened release has been independently verified and cleared. Once cleared, install from `device-agent/MeganDeviceAgent.ps1` in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
+5. To remove automatic startup after installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. Revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
 
