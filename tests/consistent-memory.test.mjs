@@ -29,8 +29,8 @@ test("memory categories include durable goals", () => {
 
 test("first memory capture seeds from older chats without mixing the active thread", () => {
   const historicalMessages = [
-    { role: "user", content: "Old preference", conversation_id: "old-1" },
     { role: "assistant", content: "Acknowledged", conversation_id: "old-1" },
+    { role: "user", content: "Old preference", conversation_id: "old-1" },
     { role: "user", content: "Active thread message", conversation_id: "active" },
     { role: "system", content: "Do not seed", conversation_id: "old-2" }
   ];
