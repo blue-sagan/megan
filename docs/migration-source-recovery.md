@@ -72,4 +72,4 @@ The failed assembled export was a local transfer/transcription error, not eviden
 
 ## Current snapshot
 
-The current inventory has 66 live rows: 66 exact source files and 0 unresolved rows; all 30 large seed batches are preserved as separate live-applied archives. `docs/migration-source-recovery-manifest.json` accounts for all 66 and does not call the unresolved rows recovered. No fresh-install database has been tested because the historical source baseline is incomplete; any future test must use a confirmed disposable, separate project.
+The current inventory has 66 live rows: all 66 exact sources are present in the active `supabase/migrations` directory and as canonical live-applied archives; all 30 large seed batches remain separate. The 32 pre-promotion active candidates are preserved byte-for-byte in the repository-candidates archive. The complete ordered baseline replayed successfully in a disposable local Supabase 17 stack, with CI verifying all 66 versions and exact fingerprints. No production migration or database write was performed.
