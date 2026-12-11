@@ -614,6 +614,14 @@ export const VERIFIERS = Object.freeze({
   screenshot_captured({ steps = [], evidence = {}, artifacts = [] }) {
     const captured = steps.filter((item) => item.action === "screenshot");
     if (!captured.length) return { required: false, satisfied: true, evidence: {}, detail: "No screenshot was requested." };
+    if (captured.length !== 1) {
+      return {
+        required: true,
+        satisfied: false,
+        evidence: {},
+        detail: "Only one screenshot can be stored per task; use separate approved tasks for multiple captures."
+      };
+    }
     const image = (Array.isArray(artifacts) ? artifacts : []).find((item) =>
       item?.stored === true &&
       item?.artifact_type === "screenshot" &&
