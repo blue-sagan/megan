@@ -9,7 +9,7 @@ Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.s
 - **Companion continuity** uses private saved memories and recent conversation context to keep ongoing projects and preferences in view.
 - **Shared provider and community skill library** includes 1,398 enabled platform skills across Google, Anthropic, Cloudflare, Vercel, Supabase, Netlify, Grok, Perplexity, Microsoft, independent software engineers, marketing authors, video/audio providers, and governed medical/scientific collections. It selects relevant playbooks per task and loads upstream `SKILL.md` files plus a bounded number of trusted local Markdown references on demand. User-imported skills remain private in Supabase.
 - **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
-- **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media, settings, PowerShell) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
+- **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media and approved settings) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
 - **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
 - No service-role key or provider API key is exposed to browser code.
 
@@ -150,8 +150,8 @@ editor, terminal or manual action selection for ordinary operations.
 
 | Tier | Actions | Behaviour |
 |---|---|---|
-| Routine | Open/close apps, browse, media control, screenshots, system information, list/search/read files, create a document or folder, copy text to the clipboard, focus a window, permitted Windows settings previews | Run automatically inside the granted permissions |
-| Sensitive | Delete (Recycle Bin only), overwrite a file, move/copy files, apply folder organization, install software, change settings, read the clipboard, type or click, drive the browser, run PowerShell | One explicit approval before the step starts |
+| Routine | Open/close apps, browse, media control, system information, list/search/read files, create a document or folder, copy text to the clipboard, focus a window, permitted Windows settings previews | Run automatically inside the granted permissions |
+| Sensitive | Capture a screenshot, delete (Recycle Bin only), overwrite a file, move/copy files, apply folder organization, install software, change settings, read the clipboard, type or click, drive the browser | One explicit approval before the step starts |
 
 Approving a sensitive step approves the whole plan once; routine steps inside it do not
 ask again. Nothing runs before that approval. Megan never bypasses UAC, antivirus,
