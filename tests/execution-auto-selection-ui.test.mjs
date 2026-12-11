@@ -74,3 +74,12 @@ test("screenshot vision handoff preserves the virtual-screen coordinate transfor
   assert.match(appSource, /desktop_x = left \+ round\(image_x/);
   assert.match(appSource, /desktop_y = top \+ round\(image_y/);
 });
+
+
+test("captured screen can be attached either to ordinary vision chat or a PC task with coordinate mapping", () => {
+  assert.match(source, /Use screenshot for a PC task/);
+  assert.match(source, /onAttachScreenshot\([^)]*,'pc'\)/);
+  assert.match(appSource, /mode === 'pc'/);
+  assert.match(appSource, /setSelectedTaskMode\(mode\)/);
+  assert.match(appSource, /My desktop task:/);
+});
