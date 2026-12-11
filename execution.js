@@ -1,6 +1,6 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_ACTIONS = new Set([
-  "get_system_info", "get_disk_usage", "get_processes", "list_user_files",
+  "get_system_info", "get_disk_usage", "get_processes", "get_network_status", "list_user_files",
   "read_text_file", "write_text_file", "create_folder", "copy_user_file",
   "move_user_file", "open_url", "open_app", "run_powershell",
   "discover_applications", "list_windows", "type_text_in_window",
@@ -13,7 +13,7 @@ const DEVICE_MUTATING_ACTIONS = new Set([
   "open_url", "open_app", "run_powershell", "type_text_in_window",
   "click_screen", "press_key", "scroll_screen", "set_window_state",
   "close_window", "set_clipboard", "capture_screen", "get_clipboard",
-  "desktop_sequence"
+  "desktop_sequence", "get_network_status"
 ]);
 const WINDOW_KEYS = new Set([
   "ENTER", "ESC", "TAB", "SPACE", "BACKSPACE", "DELETE", "HOME", "END",
