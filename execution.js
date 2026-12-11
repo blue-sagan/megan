@@ -5,13 +5,16 @@ const SAFE_ACTIONS = new Set([
   "move_user_file", "open_url", "open_app", "run_powershell",
   "discover_applications", "list_windows", "type_text_in_window",
   "capture_screen", "click_screen", "press_key", "scroll_screen",
-  "set_window_state", "close_window", "get_clipboard", "set_clipboard"
+  "set_window_state", "close_window", "get_clipboard", "set_clipboard",
+  "desktop_sequence", "wait"
 ]);
 const DEVICE_MUTATING_ACTIONS = new Set([
   "write_text_file", "create_folder", "copy_user_file", "move_user_file",
   "open_url", "open_app", "run_powershell", "type_text_in_window",
   "click_screen", "press_key", "scroll_screen", "set_window_state",
-  "close_window", "set_clipboard", "capture_screen", "get_clipboard"
+  "close_window", "set_clipboard", "capture_screen", "get_clipboard",
+  "desktop_sequence", "click_screen", "press_key", "scroll_screen",
+  "set_window_state", "close_window"
 ]);
 const WINDOW_KEYS = new Set([
   "ENTER", "ESC", "TAB", "SPACE", "BACKSPACE", "DELETE", "HOME", "END",
@@ -96,6 +99,38 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
   if (target === "device" && action === "set_clipboard") {
     const text = String(taskArguments.text || "");
     if (!text.trim() || text.length > 6000) throw new Error("Clipboard text must contain 1 to 6000 characters.");
+  }
+  if (target === "device" && action === "wait") {
+    if (!Number.isSafeInteger(taskArguments.seconds) || taskArguments.seconds < 1 || taskArguments.seconds > 15) {
+      throw new Error("Desktop wait duration must be an integer from 1 to 15 seconds.");
+    }
+  }
+  if (target === "device" && action === "desktop_sequence") {
+    const steps = taskArguments.steps;
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) throw new Error("A desktop sequence must contain between 1 and 12 approved native steps.");
+    const screenshotSteps = [];
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      if (!step || typeof step !== "object" || Array.isArray(step)) throw new Error("Every desktop sequence step must be an action object.");
+      const stepAction = String(step.action || "").trim();
+      if (!SAFE_ACTIONS.has(stepAction) || ["run_powershell", "desktop_sequence"].includes(stepAction)) {
+        throw new Error("Desktop sequences can use only native allow-listed actions; PowerShell must be submitted as a separate reviewed task.");
+      }
+      if (!step.arguments || typeof step.arguments !== "object" || Array.isArray(step.arguments)) throw new Error("Every desktop sequence step needs an arguments object.");
+      if (stepAction === "capture_screen") screenshotSteps.push(index);
+      validateExecutionInput({
+        title: "Desktop sequence step",
+        instructions: "Validated native desktop sequence step.",
+        target: "device",
+        mode: "autonomous",
+        action: stepAction,
+        arguments: step.arguments,
+        approval_required: true
+      }, now);
+    }
+    if (screenshotSteps.length > 1 || (screenshotSteps.length === 1 && screenshotSteps[0] !== steps.length - 1)) {
+      throw new Error("A desktop screenshot may appear only once, as the final sequence step, so it can be returned for visual inspection.");
+    }
   }
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
