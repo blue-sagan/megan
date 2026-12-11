@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronRight, CirclePause, CirclePlay, Laptop, RefreshCw, ShieldCheck, X, Zap } from 'lucide-react';
 
+export type DesktopArtifact = {
+  id: string;
+  artifact_type: string;
+  mime_type: string;
+  byte_size: number;
+  width: number;
+  height: number;
+  created_at?: string;
+  previewUrl?: string | null;
+};
+
 export type DesktopStep = {
   step_index: number;
   action: string;
@@ -49,7 +60,7 @@ type Props = {
   onAction: (id: string, action: 'approve' | 'cancel' | 'retry' | 'pause' | 'resume') => Promise<void>;
   onRefresh: () => Promise<void>;
   onOpenExecutionCenter: () => void;
-  loadSteps: (taskId: string) => Promise<{ steps?: DesktopStep[]; approvals?: Array<Record<string, unknown>> }>;
+  loadSteps: (taskId: string) => Promise<{ steps?: DesktopStep[]; approvals?: Array<Record<string, unknown>>; artifacts?: DesktopArtifact[] }>;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -86,6 +97,7 @@ export function DesktopTaskCenter({ tasks, devices, busy, error, onCreate, onAct
   const [instruction, setInstruction] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [steps, setSteps] = useState<DesktopStep[]>([]);
+  const [artifacts, setArtifacts] = useState<DesktopArtifact[]>([]);
   const [stepsLoading, setStepsLoading] = useState(false);
   const [localError, setLocalError] = useState('');
   const timerRef = useRef<number | null>(null);
@@ -98,12 +110,13 @@ export function DesktopTaskCenter({ tasks, devices, busy, error, onCreate, onAct
     try {
       const data = await loadSteps(taskId);
       setSteps(Array.isArray(data?.steps) ? data.steps as DesktopStep[] : []);
+      setArtifacts(Array.isArray(data?.artifacts) ? data.artifacts as DesktopArtifact[] : []);
     } catch { /* Keep the last known step list during a temporary network issue. */ }
     finally { setStepsLoading(false); }
   }, [loadSteps]);
 
   useEffect(() => {
-    if (!selected?.id) { setSteps([]); return; }
+    if (!selected?.id) { setSteps([]); setArtifacts([]); return; }
     void fetchSteps(selected.id);
     if (TERMINAL.has(selected.status)) return;
     timerRef.current = window.setInterval(() => { void fetchSteps(selected.id); }, 4000);
@@ -302,6 +315,21 @@ export function DesktopTaskCenter({ tasks, devices, busy, error, onCreate, onAct
                 </ol>
                 {stepsLoading && <p className="mt-2 font-mono text-[9px] text-slate-500">SYNCING STEP TELEMETRY…</p>}
               </div>
+
+              {artifacts.filter(item => item.artifact_type === 'screenshot' && item.previewUrl).map(item => (
+                <section key={item.id} className="rounded-lg border border-cyan-400/25 bg-slate-950/70 p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold text-cyan-100">Approved screenshot</p>
+                      <p className="text-[9px] text-slate-400">Primary display · {item.width} × {item.height}</p>
+                    </div>
+                    <a href={item.previewUrl || undefined} download={`megan-screenshot-${item.id.slice(0, 8)}.jpg`}
+                      className="rounded border border-cyan-400/30 px-2 py-1 text-[10px] text-cyan-100">Download image</a>
+                  </div>
+                  <img src={item.previewUrl || undefined} alt="Screenshot of the approved primary display"
+                    loading="lazy" className="max-h-[520px] w-full rounded-md border border-slate-700 object-contain" />
+                </section>
+              ))}
 
               {(selected.result || selected.error) && (
                 <div className={`rounded-lg border px-3 py-2 ${selected.error ? 'border-rose-400/30 bg-rose-500/5' : 'border-emerald-400/25 bg-emerald-500/5'}`}>
