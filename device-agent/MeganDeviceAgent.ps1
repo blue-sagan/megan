@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AgentVersion = "2.1.1"
+$AgentVersion = "2.1.2"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
 $LogFile = Join-Path $StateDir "agent.log"
@@ -105,7 +105,6 @@ function Get-MeganCapabilities {
     agent_version = $AgentVersion
     permission_scopes = Get-MeganPermissionScopes
     capabilities = [ordered]@{
-      powershell = $true
       clipboard = $true
       screenshot = $true
       keyboard_input = $true
@@ -600,51 +599,6 @@ function Invoke-MeganInstallApplication($Cfg) {
   }
 }
 
-function Invoke-MeganPowershell($Cfg) {
-  $script = [string]$Cfg.script
-  if ([string]::IsNullOrWhiteSpace($script)) { throw "A PowerShell script is required." }
-  if ($script.Length -gt 12000) { throw "PowerShell scripts are limited to 12000 characters." }
-  $blocked = @(
-    '(?i)-Verb\s+RunAs',
-    '(?i)Start-Process\s+.*-Verb\s+RunAs',
-    '(?i)(?:^|[;|&\n])\s*(?:format|diskpart|bcdedit|vssadmin)\b',
-    '(?i)Set-MpPreference',
-    '(?i)Add-MpPreference',
-    '(?i)DisableRealtimeMonitoring',
-    '(?i)Set-ExecutionPolicy\s+Unrestricted',
-    '(?i)Remove-Item\s+.*-Recurse\s+.*(?:C:\\Windows|Program Files)',
-    '(?i)Invoke-WebRequest\s+.*\|\s*Invoke-Expression',
-    '(?i)\bIEX\b',
-    '(?i)Invoke-Expression'
-  )
-  foreach ($pattern in $blocked) {
-    if ($script -match $pattern) {
-      throw "Administrator elevation, security-control changes and destructive disk operations are blocked by the Megan agent."
-    }
-  }
-  $timeout = if ($Cfg.timeout_seconds) { [Math]::Max(5, [Math]::Min(600, [int]$Cfg.timeout_seconds)) } else { 120 }
-  $engine = [PowerShell]::Create()
-  try {
-    $null = $engine.AddScript($script)
-    $async = $engine.BeginInvoke()
-    if (-not $async.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($timeout))) {
-      $engine.Stop()
-      throw "PowerShell task exceeded the ${timeout}-second execution limit."
-    }
-    $output = @($engine.EndInvoke($async) | ForEach-Object { [string]$_ })
-    $errors = @($engine.Streams.Error | ForEach-Object { [string]$_ })
-    $combined = @($output + $errors) -join "`n"
-    if ([string]::IsNullOrWhiteSpace($combined)) { $combined = "PowerShell task completed with no output." }
-    return [ordered]@{
-      status = "completed"
-      output = $combined.Substring(0, [Math]::Min($combined.Length, 28000))
-      evidence = [ordered]@{ exit = "completed"; lines = $output.Count; errors = $errors.Count }
-    }
-  } finally {
-    $engine.Dispose()
-  }
-}
-
 # === Action dispatcher ======================================================
 function Invoke-MeganAction([string]$Action, $Cfg) {
   if ($null -eq $Cfg) { $Cfg = @{} }
@@ -1019,7 +973,6 @@ public static class MeganDesktopNative {
       [System.Windows.Forms.Clipboard]::SetText([string]$Cfg.text)
       return [ordered]@{ status = "completed"; output = "Copied " + ([string]$Cfg.text).Length + " characters to the clipboard." }
     }
-    "run_powershell" { return Invoke-MeganPowershell $Cfg }
     "install_application" { return Invoke-MeganInstallApplication $Cfg }
     "change_setting" { return Invoke-MeganChangeSetting $Cfg }
     default { throw "Action is not allow-listed on this device." }
@@ -1037,7 +990,7 @@ $AllowedActions = @(
   "open_url", "browser_search", "browser_automate",
   "keyboard_input", "type_text_in_window", "mouse_click", "media_control",
   "screenshot", "clipboard_read", "clipboard_write", "discover_applications",
-  "run_powershell", "install_application", "change_setting"
+  "install_application", "change_setting"
 )
 
 function Invoke-MeganPlan($Job) {

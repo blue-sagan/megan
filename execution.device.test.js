@@ -13,28 +13,8 @@ const task = (overrides = {}) => validateExecutionInput({
   ...overrides
 });
 
-test("PowerShell device tasks always require explicit approval, even in autonomous mode", () => {
-  const result = task();
-  assert.equal(result.approval_required, true);
-  assert.equal(result.status, "awaiting_approval");
-});
-
-test("PowerShell device tasks reject empty scripts", () => {
-  assert.throws(() => task({ arguments: { script: "  " } }), /script is required|script between 1 and 12000/i);
-});
-
-test("PowerShell device tasks reject oversized scripts", () => {
-  assert.throws(() => task({ arguments: { script: "x".repeat(12001) } }), /exceeds 12000 characters/i);
-});
-
-test("PowerShell device tasks reject UAC elevation and destructive disk commands", () => {
-  assert.throws(() => task({ arguments: { script: 'Start-Process powershell -Verb RunAs' } }), /Administrator elevation is blocked/i);
-  assert.throws(() => task({ arguments: { script: 'diskpart' } }), /Destructive disk or boot operations are blocked/i);
-});
-
-test("PowerShell device tasks reject security-control tampering", () => {
-  assert.throws(() => task({ arguments: { script: 'Set-MpPreference -DisableRealtimeMonitoring $true' } }),
-    /Security-control changes are blocked/i);
+test("arbitrary PowerShell device tasks are rejected before they can be queued", () => {
+  assert.throws(() => task(), /not part of Megan.s capability catalogue/i);
 });
 
 test("ordinary read-only device diagnostics run automatically in autonomous mode", () => {
@@ -63,7 +43,6 @@ test("sensitive desktop actions are gated behind one approval", () => {
     ["delete_file", { relative_path: "Downloads/old.zip" }],
     ["write_text_file", { relative_path: "Desktop/note.md", content: "x", overwrite: true }],
     ["change_setting", { setting: "volume", value: "20" }],
-    ["run_powershell", { script: "Get-Date" }]
   ]) {
     const result = task({ action, arguments: args });
     assert.equal(result.approval_required, true, action + " must require approval");

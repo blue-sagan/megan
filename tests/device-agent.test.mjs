@@ -49,7 +49,7 @@ test("Windows agent implements the full desktop action surface", () => {
     "open_url", "launch_app", "close_app", "list_windows", "focus_window", "browser_search",
     "browser_automate", "keyboard_input", "mouse_click", "media_control", "screenshot",
     "clipboard_read", "clipboard_write", "search_files", "organize_folder", "delete_file",
-    "get_device_health", "run_powershell", "install_application", "change_setting"
+    "get_device_health", "install_application", "change_setting"
   ]) {
     assert.match(agent, new RegExp('"' + action + '"'), action + " should be dispatched");
   }
@@ -65,10 +65,8 @@ test("agent confines every file operation to the signed-in user profile", () => 
 test("agent keeps destructive and privileged operations guarded", () => {
   assert.match(agent, /SendToRecycleBin/);
   assert.doesNotMatch(agent, /Remove-Item\s+-Recurse\s+-Force/);
-  assert.match(agent, /Administrator elevation/i);
-  assert.match(agent, /Set-MpPreference/);
-  assert.match(agent, /blocked by the Megan agent/i);
-  assert.match(agent, /-Verb\\s\+RunAs/i);
+  assert.match(agent, /Never requests elevation/i);
+  assert.doesNotMatch(agent, /-Verb\s+RunAs/i);
 });
 
 test("agent reports progress, heartbeats capabilities and survives reconnect", () => {
@@ -119,8 +117,8 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
   assert.ok(registerIndex >= 0 && startIndex > registerIndex);
 });
 
-test("Windows agent advertises the updated STA-capable release version", () => {
-  assert.match(agent, /\$AgentVersion = "2\.1\.1"/);
+test("Windows agent advertises the security-hardened release version", () => {
+  assert.match(agent, /\$AgentVersion = "2\.1\.2"/);
 });
 
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
@@ -128,4 +126,11 @@ test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", ()
   assert.match(installBlock, /-STA\b/i);
   assert.match(installBlock, /-NoProfile[^\n]*-STA[^\n]*-File/i);
   assert.match(agent, /\[System\.Windows\.Forms\.Clipboard\]::(?:GetText|SetText)/);
+});
+
+
+test("Windows agent cannot execute arbitrary remotely supplied PowerShell", () => {
+  assert.doesNotMatch(agent, /function Invoke-MeganPowershell/);
+  assert.doesNotMatch(agent, /\$engine\.AddScript\(/);
+  assert.doesNotMatch(agent, /"run_powershell"/);
 });

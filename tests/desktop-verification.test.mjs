@@ -264,6 +264,6 @@ test("the agent enforces its own action allow-list", () => {
 
 test("the agent never elevates or stores a plaintext credential in evidence", () => {
   assert.doesNotMatch(AGENT, /-Verb RunAs/);
-  assert.match(AGENT, /Add-MpPreference/);
+  assert.doesNotMatch(AGENT, /function Invoke-MeganPowershell|\$engine\.AddScript\(/);
   assert.match(AGENT, /Protect-MeganToken|ConvertTo-SecureString/);
 });

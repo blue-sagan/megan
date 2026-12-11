@@ -298,13 +298,6 @@ export function derivePlan(taskText = "", context = {}) {
     }
   }
 
-  // Explicit PowerShell request.
-  const script = firstMatch(String(taskText || ""), [/```(?:powershell|pwsh)\s*\n([\s\S]*?)```/i]);
-  if (script) {
-    steps.push(step("run_powershell", { script: script[1].trim() }));
-    return { steps, source: "derived" };
-  }
-
   // Install an application.
   const install = firstMatch(text, [
     /install\s+(?:the\s+)?(?:(?:app|application|software|program|package)(?:\s+(?:called|named))?\s+)?["'“]?([a-z0-9][a-z0-9 .+_-]{1,60})["'”]?/
