@@ -1159,6 +1159,20 @@ export function buildChatMemoryEvidence(messages, assistantContent = "") {
     }))
     .filter((item) => item.output.length > 0);
 }
+
+export function buildChatMemorySeedMessages({ memories = [], historicalMessages = [], currentMessages = [], currentConversationId = null } = {}) {
+  if (Array.isArray(memories) && memories.length) {
+    return Array.isArray(currentMessages) ? currentMessages : [];
+  }
+  const historical = Array.isArray(historicalMessages)
+    ? historicalMessages.filter(item =>
+        item && item.conversation_id !== currentConversationId &&
+        (item.role === "user" || item.role === "assistant") && item.content
+      ).slice(0, 6).reverse()
+    : [];
+  const current = Array.isArray(currentMessages) ? currentMessages.slice(-2) : [];
+  return [...historical, ...current];
+}
 async function saveConversation(env, auth, conversationId, userContent, assistantContent, model, fileIds = [], projectId = null) {
   let id = conversationId;
   if (id) {
@@ -1863,15 +1877,12 @@ async function chatApi(request, env, ctx) {
   // Learn durable user context after the response without delaying the chat turn.
   // The extractor filters sensitive facts and writes only to this authenticated user's memory.
   if (historySaved && ctx && typeof ctx.waitUntil === "function" && taskText.trim().length >= 24) {
-    const memorySeedMessages = memories.length
-      ? cleanMessages
-      : [
-          ...recentMessages.filter(item =>
-            item && item.conversation_id !== (body.conversation_id || null) &&
-            (item.role === "user" || item.role === "assistant") && item.content
-          ).slice(0, 6).reverse(),
-          ...cleanMessages.slice(-2)
-        ];
+    const memorySeedMessages = buildChatMemorySeedMessages({
+      memories,
+      historicalMessages: recentMessages,
+      currentMessages: cleanMessages,
+      currentConversationId: body.conversation_id || null
+    });
     const evidence = buildChatMemoryEvidence(memorySeedMessages, assistantContent);
     if (evidence.length) {
       const memoryCapture = makeAgentRuntimeAdapters(env, auth, ctx).extractMemories(
