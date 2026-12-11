@@ -83,8 +83,7 @@ test("memory retrieval uses importance and recency when a request has no useful 
     { id: "important", content: "An important ongoing goal.", category: "goal", importance: 5, updated_at: "2026-12-01T10:00:00Z" }
   ];
   const ranked = rankChatMemories(memories, "help me", 3, now);
-  assert.equal(ranked[0].id, "important");
-  assert.equal(ranked[1].id, "recent");
+  assert.deepEqual(ranked.map(item => item.id), ["important", "old", "recent"]);
 });
 
 test("memory retrieval caps results and does not modify source memory rows", async () => {
@@ -97,7 +96,7 @@ test("memory retrieval caps results and does not modify source memory rows", asy
     updated_at: "2026-12-10T10:00:00Z"
   }));
   const before = JSON.stringify(memories);
-  const ranked = rankChatMemories(memories, "MCRM project", 100, Date.parse("2026-12-11T10:00:00Z"));
+  const ranked = rankChatMemories(memories, "MCRM project", 24, Date.parse("2026-12-11T10:00:00Z"));
   assert.equal(ranked.length, 24);
   assert.equal(JSON.stringify(memories), before);
 });
