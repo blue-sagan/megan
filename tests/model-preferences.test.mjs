@@ -12,6 +12,7 @@ const authHeaders = { authorization: "Bearer supabase-user-token", "content-type
 
 test("model defaults are stored and returned only for the authenticated account", async () => {
   const originalFetch = globalThis.fetch;
+  const encrypted = await encryptSecret("provider-secret-value", env);
   let preferenceRow = null;
   let preferenceQuery = "";
   globalThis.fetch = async (input, init = {}) => {
@@ -26,7 +27,7 @@ test("model defaults are stored and returned only for the authenticated account"
       return new Response(JSON.stringify([preferenceRow]), { status: 201 });
     }
     if (url.pathname === "/rest/v1/megan_model_credentials") return new Response(JSON.stringify([{
-      provider: "custom", enabled: true, model_profiles: {}
+      provider: "custom", enabled: true, model_profiles: {}, encrypted_secret: encrypted
     }]), { status: 200 });
     throw new Error("Unexpected fetch: " + url.toString());
   };
