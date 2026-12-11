@@ -3424,7 +3424,7 @@ async function accountApi(request, env) {
     if (artifact.object_path !== expectedPath) {
       throw new ApiError(502, "A private screenshot path failed its ownership check. Account deletion was stopped.");
     }
-    const objectUrl = env.SUPABASE_URL.replace(/\\/+$/, "") +
+    const objectUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
       "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
       expectedPath.split("/").map(encodeURIComponent).join("/");
     let removed;
