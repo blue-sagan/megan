@@ -138,3 +138,10 @@ test("desktop waits are bounded", () => {
   assert.equal(result.approval_required, false);
   assert.throws(() => task({ action: "wait", arguments: { seconds: 30 } }), /1 to 15 seconds/i);
 });
+
+
+test("network diagnostics expose local addressing only after explicit approval", () => {
+  const result = task({ action: "get_network_status", arguments: {} });
+  assert.equal(result.approval_required, true);
+  assert.equal(result.status, "awaiting_approval");
+});
