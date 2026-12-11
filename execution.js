@@ -33,10 +33,11 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     if (!application || application.length > 120) throw new Error("Enter an installed Windows application name (1 to 120 characters).");
   }
   if (target === "device" && action === "type_text_in_window") {
-    const processId = taskArguments.process_id;
+    const rawProcessId = taskArguments.process_id;
+    const processId = rawProcessId === undefined || rawProcessId === null || rawProcessId === "" ? null : rawProcessId;
     const expectedTitle = String(taskArguments.expected_title || "").trim();
     const text = String(taskArguments.text || "");
-    if (typeof processId !== "number" || !Number.isSafeInteger(processId) || processId <= 0) throw new Error("Typing requires a valid target process ID.");
+    if (processId !== null && (typeof processId !== "number" || !Number.isSafeInteger(processId) || processId <= 0 || processId > 2147483647)) throw new Error("Typing requires a valid numeric process ID when one is supplied.");
     if (!expectedTitle || expectedTitle.length > 200) throw new Error("Typing requires the expected visible window title (1 to 200 characters).");
     if (!text.trim() || text.length > 6000 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
       throw new Error("Typing text must contain 1 to 6000 printable characters.");
