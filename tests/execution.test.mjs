@@ -179,3 +179,21 @@ test("durable Composio jobs fail closed when the stored session belongs to anoth
   assert.equal(state.persisted.status, "failed");
   assert.match(state.persisted.error, /does not belong to this Megan account/);
 });
+
+test("device task catalogue includes reviewed file and desktop operations", () => {
+  for (const action of ["read_text_file", "write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app"]) {
+    assert.equal(SAFE_ACTIONS.has(action), true, action + " should be allow-listed");
+  }
+});
+
+test("device file mutations always require approval even in autonomous mode", () => {
+  for (const action of ["write_text_file", "create_folder", "copy_user_file", "move_user_file"]) {
+    const task = validateExecutionInput({
+      title: "Modify files", instructions: "Make the requested change", target: "device",
+      mode: "autonomous", approval_required: false, action,
+      arguments: { relative_path: "Documents/example.txt", content: "hello" }
+    });
+    assert.equal(task.approval_required, true, action);
+    assert.equal(task.status, "awaiting_approval", action);
+  }
+});
