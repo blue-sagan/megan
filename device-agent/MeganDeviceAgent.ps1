@@ -234,7 +234,17 @@ function Get-MeganScreenCaptureDataUrl {
       $height = [Math]::Max(180, [int][Math]::Floor($height * 0.82))
     }
     if (-not $bytes -or $bytes.Length -gt 18000) { throw "The screenshot could not be compressed to the secure 18 KB transfer limit." }
-    return "MEGAN_SCREENSHOT_DATA_URL:data:image/jpeg;base64," + [Convert]::ToBase64String($bytes)
+    $imageDataUrl = "data:image/jpeg;base64," + [Convert]::ToBase64String($bytes)
+    $screenInfo = [ordered]@{
+      left = [int]$bounds.Left
+      top = [int]$bounds.Top
+      width = [int]$bounds.Width
+      height = [int]$bounds.Height
+      image_width = [int]$width
+      image_height = [int]$height
+      coordinate_mapping = "desktop_x = left + round(image_x * width / image_width); desktop_y = top + round(image_y * height / image_height)"
+    }
+    return "MEGAN_SCREENSHOT_V1:" + (ConvertTo-Json -InputObject ([ordered]@{ data_url = $imageDataUrl; virtual_screen = $screenInfo }) -Compress -Depth 4)
   } finally {
     if ($graphics) { $graphics.Dispose() }
     $source.Dispose()
@@ -478,7 +488,8 @@ function Invoke-AllowListedAction($Job) {
       if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No scroll input was sent." }
       $delta = [int]$args.ticks * 120
       if ($args.direction -eq "down") { $delta = -$delta }
-      [MeganDesktopNative]::mouse_event(0x0800, 0, 0, [uint32]($delta -band 0xffffffff), [UIntPtr]::Zero)
+      $wheelData = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$delta), 0)
+      [MeganDesktopNative]::mouse_event(0x0800, 0, 0, $wheelData, [UIntPtr]::Zero)
       return ("Scrolled " + [string]$args.direction + " " + [string]$args.ticks + " notch(es) in the verified " + $targetProcess.ProcessName + " window.")
     }
     "set_window_state" {
