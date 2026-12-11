@@ -50,7 +50,7 @@ This utility is for forensic recovery only. It issues **read-only SELECT plans**
 
    Finalization rejects gaps, overlaps, inconsistent metadata, or a final length/MD5 mismatch. Only then does it create `supabase/migration-source-archive/live-applied/{version}_{name}.sql`, update the inventory and `docs/migration-source-recovery-manifest.json`, and refuse to overwrite differing archived bytes. If a repository candidate exists, it remains untouched; its detailed SQL diff is recorded as pending review rather than silently treated as whitespace-only.
 
-5. Refresh the all-65-row manifest after inventory/source changes:
+5. Refresh the all-66-row manifest after inventory/source changes:
 
    ```sh
    npm run migration:recover -- manifest
