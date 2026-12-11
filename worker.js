@@ -764,7 +764,8 @@ async function modelPreferencesApi(request, env) {
   if (selections.some((value) => value !== "auto" && (value.length > 300 || !splitModelPreference(value)))) {
     throw new ApiError(400, "Choose a valid model from your connected providers.");
   }
-  const providers = await listProviderRows(env, auth, false);
+  const providers = (await listProviderRows(env, auth, true))
+    .filter((provider) => typeof provider.encrypted_secret === "string" && provider.encrypted_secret.startsWith("v1."));
   for (const selection of selections) {
     const parsed = splitModelPreference(selection);
     if (parsed && !providers.some((provider) => provider.provider === parsed.provider)) {
