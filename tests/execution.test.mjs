@@ -259,11 +259,13 @@ test("a paired Windows device can read only the status of its own claimed task",
 });
 
 test("a Windows device cannot read task status for a missing or other-device task", async t => {
-  const { response } = await callDeviceApi(t, {
-    route: "/api/agent/jobs/" + DEVICE_API_JOB_ID + "/status",
-    jobStatus: null
-  });
-  assert.equal(response.status, 404);
+  await assert.rejects(
+    () => callDeviceApi(t, {
+      route: "/api/agent/jobs/" + DEVICE_API_JOB_ID + "/status",
+      jobStatus: null
+    }),
+    error => error instanceof DeviceApiTestError && error.status === 404
+  );
 });
 
 test("a late device result cannot overwrite a task already cancelled by the user", async t => {
