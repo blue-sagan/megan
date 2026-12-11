@@ -520,6 +520,39 @@ test("approved screenshot results persist in private storage and download only t
   assert.deepEqual([...new Uint8Array(await download.arrayBuffer())], [...bytes]);
 });
 
+test("a task with multiple screenshot steps is not marked verified by a single stored image", async (t) => {
+  const state = mockSupabase(t, { devices: [] });
+  const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const bytes = new Uint8Array([0xff, 0xd8, 0x10, 0x20, 0x30, 0xff, 0xd9]);
+  const dataUrl = "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64");
+  state.jobs.push({
+    id, user_id: USER_ID, title: "Two screenshots", instructions: "Capture twice",
+    target: "device", mode: "autonomous", status: "running", device_id: DEVICE_ID,
+    approval_required: false,
+    plan: [
+      { action: "screenshot", arguments: {}, risk: "sensitive" },
+      { action: "screenshot", arguments: {}, risk: "sensitive" }
+    ],
+    created_at: new Date().toISOString()
+  });
+  const response = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST", token: DEVICE_TOKEN,
+    body: {
+      status: "completed", result: "Two captures returned.", step_index: 2,
+      evidence: { width: 320, height: 240, bytes: bytes.byteLength },
+      artifacts: [
+        { type: "image", mime: "image/jpeg", data_url: dataUrl },
+        { type: "image", mime: "image/jpeg", data_url: dataUrl }
+      ]
+    }
+  }), ENV);
+  assert.equal(response.status, 200);
+  assert.equal(state.artifacts.length, 0);
+  assert.equal(state.storageObjects.size, 0);
+  assert.equal(state.jobs[0].progress.receipt.verified, false);
+  assert.match(state.jobs[0].result, /Screenshot capture could not be saved/i);
+});
+
 test("a screenshot with malformed image bytes is never saved or marked verified", async (t) => {
   const state = mockSupabase(t, { devices: [] });
   const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
