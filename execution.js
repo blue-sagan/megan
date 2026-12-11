@@ -13,8 +13,7 @@ const DEVICE_MUTATING_ACTIONS = new Set([
   "open_url", "open_app", "run_powershell", "type_text_in_window",
   "click_screen", "press_key", "scroll_screen", "set_window_state",
   "close_window", "set_clipboard", "capture_screen", "get_clipboard",
-  "desktop_sequence", "click_screen", "press_key", "scroll_screen",
-  "set_window_state", "close_window"
+  "desktop_sequence"
 ]);
 const WINDOW_KEYS = new Set([
   "ENTER", "ESC", "TAB", "SPACE", "BACKSPACE", "DELETE", "HOME", "END",
@@ -84,7 +83,8 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     const key = String(taskArguments.key || "").toUpperCase();
     if (!/^[A-Z0-9]$/.test(key) && !WINDOW_KEYS.has(key)) throw new Error("Enter one supported keyboard key.");
     const modifiers = taskArguments.modifiers === undefined ? [] : taskArguments.modifiers;
-    if (!Array.isArray(modifiers) || modifiers.length > 2 || new Set(modifiers).size !== modifiers.length || modifiers.some(item => !KEY_MODIFIERS.has(String(item).toUpperCase()))) {
+    const normalizedModifiers = Array.isArray(modifiers) ? modifiers.map(item => String(item).toUpperCase()) : [];
+    if (!Array.isArray(modifiers) || modifiers.length > 2 || new Set(normalizedModifiers).size !== normalizedModifiers.length || normalizedModifiers.some(item => !KEY_MODIFIERS.has(item))) {
       throw new Error("Keyboard modifiers may contain only unique CTRL, ALT, or SHIFT values.");
     }
   }
