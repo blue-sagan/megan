@@ -2,9 +2,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const SAFE_ACTIONS = new Set([
   "get_system_info", "get_disk_usage", "get_processes", "list_user_files",
   "read_text_file", "write_text_file", "create_folder", "copy_user_file",
-  "move_user_file", "open_url", "open_app", "run_powershell"
+  "move_user_file", "open_url", "open_app", "run_powershell",
+  "discover_applications", "list_windows", "type_text_in_window"
 ]);
-const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app", "run_powershell"]);
+const DEVICE_MUTATING_ACTIONS = new Set(["write_text_file", "create_folder", "copy_user_file", "move_user_file", "open_url", "open_app", "run_powershell", "type_text_in_window"]);
 const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
 
 export function validateExecutionInput(input = {}, now = Date.now()) {
