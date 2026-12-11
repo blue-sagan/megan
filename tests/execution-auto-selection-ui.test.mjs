@@ -38,15 +38,16 @@ test("Windows PC chat dispatches supported action plans through the approval-awa
 
 
 test("Windows PC task parser accepts only supported native actions and reviewed PowerShell plans", () => {
-  assert.deepEqual(parseWindowsTaskPlan('\\x60\\x60\\x60json\\n{"action":"open_app","arguments":{"application":"Spotify"}}\\n\\x60\\x60\\x60'), {
+  const fence = String.fromCharCode(96).repeat(3);
+  assert.deepEqual(parseWindowsTaskPlan(fence + 'json\n{"action":"open_app","arguments":{"application":"Spotify"}}\n' + fence), {
     action: "open_app",
     arguments: { application: "Spotify" }
   });
-  assert.deepEqual(parseWindowsTaskPlan('\\x60\\x60\\x60powershell\\nStart-Process notepad.exe\\n\\x60\\x60\\x60'), {
+  assert.deepEqual(parseWindowsTaskPlan(fence + 'powershell\nStart-Process notepad.exe\n' + fence), {
     action: "run_powershell",
     arguments: { script: "Start-Process notepad.exe" }
   });
-  assert.equal(parseWindowsTaskPlan('\\x60\\x60\\x60json\\n{"action":"run_shell","arguments":{"command":"whoami"}}\\n\\x60\\x60\\x60'), null);
-  assert.equal(parseWindowsTaskPlan('\\x60\\x60\\x60json\\nnot valid json\\n\\x60\\x60\\x60'), null);
+  assert.equal(parseWindowsTaskPlan(fence + 'json\n{"action":"run_shell","arguments":{"command":"whoami"}}\n' + fence), null);
+  assert.equal(parseWindowsTaskPlan(fence + 'json\nnot valid json\n' + fence), null);
   assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
