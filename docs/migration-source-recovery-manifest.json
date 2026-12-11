@@ -1,11 +1,11 @@
 {
   "format": 1,
   "project_ref": "izikbvbjndjviljentqs",
-  "generated_at": "2026-12-11T11:54:41.577Z",
+  "generated_at": "2026-12-11T12:30:00.000Z",
   "inventory_rows": 65,
   "recovery_counts": {
-    "exact_sources_verified": 26,
-    "exact_sources_unrecovered": 39
+    "exact_sources_verified": 35,
+    "exact_sources_unrecovered": 30
   },
   "records": [
     {
@@ -15,15 +15,25 @@
         "chars": 4518,
         "md5": "5d527d90c36786fd9c20784d83dc86be"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209170134_megan_persistent_memory.sql",
+        "md5": "5d527d90c36786fd9c20784d83dc86be",
+        "chars": 4518,
+        "bytes": 4518
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261209170134_megan_persistent_memory.sql",
         "md5": "972284676401e27edb2a7f4b6b8293e0",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "5d527d90c36786fd9c20784d83dc86be",
+        "chars": 4518,
+        "bytes": 4518,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261209172620",
@@ -32,15 +42,25 @@
         "chars": 4226,
         "md5": "893736a2b7c6c4abc66a60824527e3b7"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209172620_megan_memory_workspace.sql",
+        "md5": "893736a2b7c6c4abc66a60824527e3b7",
+        "chars": 4226,
+        "bytes": 4226
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261209172620_megan_memory_workspace.sql",
         "md5": "2b46f1ebb4c19dd6997b163f589fbd4e",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "893736a2b7c6c4abc66a60824527e3b7",
+        "chars": 4226,
+        "bytes": 4226,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261209172825",
@@ -49,15 +69,25 @@
         "chars": 5745,
         "md5": "4831e84756c493190488e19e057a5a42"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209172825_megan_provider_routing_and_rls_hardening.sql",
+        "md5": "4831e84756c493190488e19e057a5a42",
+        "chars": 5745,
+        "bytes": 5745
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261209172825_megan_provider_routing_and_rls_hardening.sql",
         "md5": "5aac54dbccebf623c60c3cb1bad7659c",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "4831e84756c493190488e19e057a5a42",
+        "chars": 5745,
+        "bytes": 5745,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261209172939",
@@ -257,15 +287,25 @@
         "chars": 1252,
         "md5": "cb1290ecf832429e3bd3e94713251819"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261209230639_megan_platform_skill_catalog.sql",
+        "md5": "cb1290ecf832429e3bd3e94713251819",
+        "chars": 1252,
+        "bytes": 1252
+      },
       "repository_candidate": {
         "path": "supabase/migration-source-archive/20261210120000_megan_platform_skill_catalog.sql",
         "md5": "c40014ef92c278e6d7cf4d70affb8611",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "cb1290ecf832429e3bd3e94713251819",
+        "chars": 1252,
+        "bytes": 1252,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261209230825",
@@ -860,15 +900,25 @@
         "chars": 1111,
         "md5": "144ba40fe0502f9e02cd119ab4851163"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210004417_megan_model_preferences.sql",
+        "md5": "144ba40fe0502f9e02cd119ab4851163",
+        "chars": 1111,
+        "bytes": 1111
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261210004417_megan_model_preferences.sql",
         "md5": "da599509c3a648cb1f692f87cb21f6b9",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "144ba40fe0502f9e02cd119ab4851163",
+        "chars": 1111,
+        "bytes": 1111,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261210005609",
@@ -1005,15 +1055,25 @@
         "chars": 1808,
         "md5": "39a6ec61ca03e3edde95e329ae0b09c7"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194627_megan_usage_tracking.sql",
+        "md5": "39a6ec61ca03e3edde95e329ae0b09c7",
+        "chars": 1808,
+        "bytes": 1808
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261210140000_megan_usage_tracking.sql",
         "md5": "145db28d29f714956427c027c4d9a129",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "39a6ec61ca03e3edde95e329ae0b09c7",
+        "chars": 1808,
+        "bytes": 1808,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261210194630",
@@ -1171,15 +1231,25 @@
         "chars": 1337,
         "md5": "c11fdc2cc58666f0a43e64e6065bd1fd"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210194723_megan_rls_policy_performance_and_file_indexes.sql",
+        "md5": "c11fdc2cc58666f0a43e64e6065bd1fd",
+        "chars": 1337,
+        "bytes": 1337
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261210194723_megan_rls_policy_performance_and_file_indexes.sql",
         "md5": "9725c6c228dd19583b5907fc8d4387dd",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "c11fdc2cc58666f0a43e64e6065bd1fd",
+        "chars": 1337,
+        "bytes": 1337,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261210194803",
@@ -1214,15 +1284,25 @@
         "chars": 960,
         "md5": "85f70dab6772e2713f58254ad076d063"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261210203408_add_sculta_platform_skill.sql",
+        "md5": "85f70dab6772e2713f58254ad076d063",
+        "chars": 960,
+        "bytes": 960
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261210195000_add_sculta_platform_skill.sql",
         "md5": "38b4c713620c34a2dae3f79ff01815a4",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "85f70dab6772e2713f58254ad076d063",
+        "chars": 960,
+        "bytes": 960,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261210213446",
@@ -1306,15 +1386,25 @@
         "chars": 2595,
         "md5": "a0cbce801eceab052d6d96cebf07791e"
       },
-      "source_status": "unrecovered",
-      "exact_source": null,
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migration-source-archive/live-applied/20261211061316_megan_execution_lease_recovery.sql",
+        "md5": "a0cbce801eceab052d6d96cebf07791e",
+        "chars": 2595,
+        "bytes": 2595
+      },
       "repository_candidate": {
         "path": "supabase/migrations/20261211061316_megan_execution_lease_recovery.sql",
         "md5": "33ae634eeb5a8f0d420b8914dbeaf8a8",
         "content_match": "mismatch"
       },
-      "verification": null,
-      "blocker": "Candidate exists but does not match the live fingerprint; exact live SQL export has not been verified."
+      "verification": {
+        "method": "read-only direct retrieval from supabase_migrations.schema_migrations; repository archive blob created from the exact returned SQL string",
+        "md5": "a0cbce801eceab052d6d96cebf07791e",
+        "chars": 2595,
+        "bytes": 2595,
+        "candidate_diff": "The exact applied SQL was recovered directly from the read-only migration-history row. The divergent repository candidate is preserved unchanged; semantic equivalence is not asserted in this recovery pass."
+      }
     },
     {
       "version": "20261211101538",

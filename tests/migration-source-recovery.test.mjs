@@ -90,7 +90,7 @@ test("recovery manifest accounts for all 65 records without marking gaps as reco
   assert.equal(manifest.inventory_rows, 65);
   assert.equal(manifest.records.length, 65);
   assert.equal(new Set(manifest.records.map((record) => record.version)).size, 65);
-  assert.deepEqual(manifest.recovery_counts, { exact_sources_verified: 26, exact_sources_unrecovered: 39 });
+  assert.deepEqual(manifest.recovery_counts, { exact_sources_verified: 35, exact_sources_unrecovered: 30 });
   assert.ok(manifest.records.filter((record) => record.source_status === "unrecovered").every((record) => record.blocker));
 });
 
