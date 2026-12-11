@@ -1093,29 +1093,50 @@ async function executeCloudJob(env, job) {
  */
 export async function runExecutionScheduler(env) {
   if (!env.MEGAN_SUPABASE_SERVICE_ROLE_KEY) return { skipped: true, reason: "service_role_not_configured" };
+
+  // A unique owner fences every write from this scheduler invocation. If a lease
+  // expires and another invocation reclaims the job, the old worker cannot commit
+  // its stale result over the new owner's state.
+  const leaseOwner = crypto.randomUUID();
   const recovered = await serviceRpc(env, "megan_recover_stale_executions", {
-    p_cloud_timeout_seconds: 600, p_device_timeout_seconds: 300
-  }).catch(() => ({}));
-  const promoted = await serviceRpc(env, "megan_promote_scheduled_executions", {}).catch(() => ({}));
-  const jobs = await serviceRpc(env, "megan_claim_cloud_executions", { p_limit: 5 }).catch(() => []);
-  let completed = 0, failed = 0;
+    p_cloud_timeout_seconds: 1200, p_device_timeout_seconds: 300
+  });
+  const promoted = await serviceRpc(env, "megan_promote_scheduled_executions", {});
+  const jobs = await serviceRpc(env, "megan_claim_cloud_executions_with_lease", {
+    p_lease_owner: leaseOwner,
+    p_limit: 5
+  });
+
+  let completed = 0, failed = 0, leaseLost = 0;
   for (const job of Array.isArray(jobs) ? jobs : []) {
+    const jobFilter = "megan_execution_jobs?id=eq." + encodeURIComponent(job.id) +
+      "&status=eq.running&lease_owner=eq." + encodeURIComponent(leaseOwner);
     try {
       const result = await executeCloudJob(env, job);
-      await serviceRequest(env, "megan_execution_jobs?id=eq." + job.id + "&status=eq.running", {
+      const saved = await serviceRequest(env, jobFilter, {
         method: "PATCH",
+        prefer: "return=representation",
         body: { status: "completed", result, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }
       });
+      if (!Array.isArray(saved) || saved.length !== 1) {
+        leaseLost++;
+        continue;
+      }
       completed++;
     } catch (error) {
-      await serviceRequest(env, "megan_execution_jobs?id=eq." + job.id + "&status=eq.running", {
+      const saved = await serviceRequest(env, jobFilter, {
         method: "PATCH",
+        prefer: "return=representation",
         body: {
           status: "failed",
           error: String(error?.message || "Cloud execution failed.").slice(0, 2000),
           completed_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }
       });
+      if (!Array.isArray(saved) || saved.length !== 1) {
+        leaseLost++;
+        continue;
+      }
       failed++;
     }
   }
@@ -1124,7 +1145,8 @@ export async function runExecutionScheduler(env) {
     recovered: recovered || {},
     promoted: Number(promoted?.promoted || 0),
     completed,
-    failed
+    failed,
+    lease_lost: leaseLost
   };
 }
 
