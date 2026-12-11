@@ -106,7 +106,7 @@ const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
 const DURABLE_SESSION_ID = "trs_durable_test_session";
 const DURABLE_JOB_ID = "44444444-4444-4444-8444-444444444444";
 
-function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true } = {}) {
+function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAccepted = true, claimOwnerOverride = null } = {}) {
   const state = { calls: [], executePayload: null, persisted: null, executed: 0, claimPayload: null };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -128,7 +128,7 @@ function mockDurableComposioFetch(t, { sessionOwner = DURABLE_USER_ID, updateAcc
         return new Response(JSON.stringify([{
           id: DURABLE_JOB_ID,
           user_id: DURABLE_USER_ID,
-          lease_owner: state.claimPayload.p_lease_owner,
+          lease_owner: claimOwnerOverride || state.claimPayload.p_lease_owner,
           action: "composio_tool",
           arguments: { tool_slug: "GMAIL_GET_PROFILE", tool_arguments: {} }
         }]), { status: 200 });
@@ -219,6 +219,21 @@ test("a cloud worker cannot persist a result after its lease has been reassigned
   });
 
   assert.equal(state.executed, 1);
+  assert.equal(result.completed, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.lease_lost, 1);
+  assert.equal(state.persisted, null);
+});
+
+test("cloud scheduler refuses a claimed job returned with a different lease owner", async (t) => {
+  const state = mockDurableComposioFetch(t, { claimOwnerOverride: "00000000-0000-4000-8000-000000000000" });
+  const result = await runExecutionScheduler({
+    SUPABASE_URL: "https://project.supabase.co",
+    MEGAN_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    COMPOSIO_API_KEY: "composio-project-test"
+  });
+
+  assert.equal(state.executed, 0);
   assert.equal(result.completed, 0);
   assert.equal(result.failed, 0);
   assert.equal(result.lease_lost, 1);
