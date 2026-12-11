@@ -29,6 +29,11 @@ import {
   selectBestDevice
 } from "./router.js";
 import {
+  decodeScreenshotArtifact,
+  screenshotObjectPath,
+  SCREENSHOT_ARTIFACT_BUCKET
+} from "./artifacts.js";
+import {
   MAX_PLAN_STEPS,
   buildVerificationReceipt,
   describeSensitiveStep,
@@ -166,6 +171,87 @@ async function serviceRequest(env, path, options = {}) {
     throw new Error("Execution storage rejected the operation (" + response.status + ").");
   }
   return raw ? JSON.parse(raw) : null;
+}
+
+async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact, evidence }) {
+  const decoded = decodeScreenshotArtifact(artifact, evidence);
+  const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!serviceKey) throw new Error("Screenshot storage is not configured.");
+
+  // Reuse a task's existing artifact UUID/path on retry. This avoids abandoned
+  // objects and ensures account deletion always has one authoritative object path.
+  const previousRows = await serviceRequest(env,
+    "megan_execution_artifacts?select=id,object_path&job_id=eq." + jobId +
+    "&user_id=eq." + encodeURIComponent(userId) + "&artifact_type=eq.screenshot&limit=1");
+  const existing = Array.isArray(previousRows) ? previousRows[0] : null;
+  const artifactId = existing ? String(existing.id || "") : crypto.randomUUID();
+  const objectPath = screenshotObjectPath(userId, jobId, artifactId);
+  if (existing && existing.object_path !== objectPath) {
+    throw new Error("The existing screenshot object path failed its ownership check.");
+  }
+
+  const url = env.SUPABASE_URL.replace(/\/+$/, "") +
+    "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+    objectPath.split("/").map(encodeURIComponent).join("/");
+  const uploaded = await fetch(url, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      authorization: "Bearer " + serviceKey,
+      "content-type": decoded.mimeType,
+      "cache-control": "0",
+      "x-upsert": "true"
+    },
+    body: decoded.bytes,
+    redirect: "error"
+  });
+  if (!uploaded.ok) throw new Error("Private screenshot storage rejected the upload.");
+
+  const now = new Date().toISOString();
+  try {
+    const rows = await serviceRequest(env,
+      "megan_execution_artifacts?on_conflict=job_id,artifact_type",
+      {
+        method: "POST",
+        body: {
+          id: artifactId,
+          job_id: jobId,
+          user_id: userId,
+          device_id: deviceId,
+          artifact_type: "screenshot",
+          mime_type: decoded.mimeType,
+          byte_size: decoded.byteSize,
+          width: decoded.width,
+          height: decoded.height,
+          object_path: objectPath,
+          updated_at: now
+        },
+        prefer: "resolution=merge-duplicates,return=representation"
+      });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (!row || !row.id) throw new Error("Screenshot metadata could not be saved.");
+    return {
+      stored: true,
+      id: row.id,
+      artifact_type: "screenshot",
+      mime_type: decoded.mimeType,
+      byte_size: decoded.byteSize,
+      width: decoded.width,
+      height: decoded.height,
+      created_at: row.created_at || now
+    };
+  } catch (error) {
+    // For a first upload, remove its newly-created object if metadata persistence fails.
+    // On retry, retain the existing object: its database path remains authoritative.
+    if (!existing) {
+      await fetch(url, {
+        method: "DELETE",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      }).catch(() => {});
+    }
+    throw error;
+  }
 }
 
 async function serviceRpc(env, name, body) {
@@ -419,13 +505,37 @@ async function deviceAgentApi(request, url, env) {
       status: String(merged?.steps?.[index]?.status || (index < (Number(body.step_index) || plan.length) ? "completed" : "pending")),
       arguments: item.arguments || {}
     }));
+    let persistedArtifacts = [];
+    let screenshotStorageFailed = false;
+    const screenshotSteps = stepResults.filter((item) => item.action === "screenshot");
+    const screenshotStepCompleted = status === "completed" &&
+      screenshotSteps.length === 1 && screenshotSteps[0].status === "completed";
+    if (status === "completed" && screenshotSteps.length > 1) screenshotStorageFailed = true;
+    if (screenshotStepCompleted && Array.isArray(body.artifacts)) {
+      const screenshot = body.artifacts.find((item) => item && item.type === "image");
+      if (screenshot) {
+        try {
+          const stored = await storeExecutionScreenshot(env, {
+            jobId: id,
+            userId: existing.user_id,
+            deviceId: device.id,
+            artifact: screenshot,
+            evidence: merged
+          });
+          if (stored) persistedArtifacts = [stored];
+        } catch {
+          screenshotStorageFailed = true;
+        }
+      }
+    }
     const verification = buildVerificationReceipt({
-      stepResults, evidence: merged, artifacts: Array.isArray(body.artifacts) ? body.artifacts : []
+      stepResults, evidence: merged, artifacts: persistedArtifacts
     });
     // The agent already reports one line per executed step. Keep that verified
     // evidence verbatim and append the outcome check.
     const report = status === "completed"
       ? [result, body.verification ? "Verification: " + String(body.verification).slice(0, 600) : "",
+         screenshotStorageFailed ? "Screenshot capture could not be saved to private task storage." : "",
          verification.summary].filter(Boolean).join("\n").slice(0, 30000)
       : result;
 
@@ -607,6 +717,52 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
     return json({ task: job }, 201);
   }
 
+  const artifactDownloadMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/artifacts\/([0-9a-f-]+)$/i);
+  if (artifactDownloadMatch && request.method === "GET") {
+    const [, jobId, artifactId] = artifactDownloadMatch;
+    if (!uuid(jobId) || !uuid(artifactId)) throw new ApiError(400, "Invalid screenshot identifier.");
+    const jobs = await deps.dbRequest(env, auth,
+      "megan_execution_jobs?select=id&id=eq." + jobId + "&user_id=eq." + userId + "&limit=1");
+    if (!Array.isArray(jobs) || !jobs[0]) throw new ApiError(404, "Screenshot not found.");
+
+    const rows = await deps.dbRequest(env, auth,
+      "megan_execution_artifacts?select=id,job_id,user_id,artifact_type,mime_type,object_path,byte_size,width,height" +
+      "&id=eq." + artifactId + "&job_id=eq." + jobId + "&user_id=eq." + userId + "&artifact_type=eq.screenshot&limit=1");
+    const artifact = Array.isArray(rows) ? rows[0] : null;
+    if (!artifact || artifact.mime_type !== "image/jpeg") throw new ApiError(404, "Screenshot not found.");
+
+    const expectedPath = screenshotObjectPath(auth.user.id, jobId, artifact.id);
+    if (artifact.object_path !== expectedPath) throw new ApiError(404, "Screenshot not found.");
+    const serviceKey = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "");
+    if (!serviceKey || !env.SUPABASE_URL) throw new ApiError(503, "Private screenshot storage is not configured.");
+    const storageUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
+      "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+      expectedPath.split("/").map(encodeURIComponent).join("/");
+    let stored;
+    try {
+      stored = await fetch(storageUrl, {
+        method: "GET",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      });
+    } catch {
+      throw new ApiError(502, "Megan could not retrieve the private screenshot.");
+    }
+    if (!stored.ok || !stored.body) {
+      throw new ApiError(stored.status === 404 ? 404 : 502, "Screenshot image is unavailable.");
+    }
+    return new Response(stored.body, {
+      status: 200,
+      headers: {
+        "content-type": "image/jpeg",
+        "content-length": String(artifact.byte_size),
+        "content-disposition": 'inline; filename="megan-screenshot.jpg"',
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  }
+
   const taskMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)$/i);
   if (taskMatch && request.method === "GET") {
     const id = taskMatch[1];
@@ -615,11 +771,14 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
       "megan_execution_jobs?select=*&id=eq." + id + "&user_id=eq." + userId + "&limit=1");
     const task = Array.isArray(rows) ? rows[0] : null;
     if (!task) throw new ApiError(404, "Task not found.");
-    const [steps, approvals] = await Promise.all([
+    const [steps, approvals, artifacts] = await Promise.all([
       deps.dbRequest(env, auth, "megan_execution_steps?select=*&job_id=eq." + id + "&order=step_index.asc&limit=200").catch(() => []),
-      deps.dbRequest(env, auth, "megan_execution_approvals?select=*&job_id=eq." + id + "&order=requested_at.desc&limit=50").catch(() => [])
+      deps.dbRequest(env, auth, "megan_execution_approvals?select=*&job_id=eq." + id + "&order=requested_at.desc&limit=50").catch(() => []),
+      deps.dbRequest(env, auth,
+        "megan_execution_artifacts?select=id,job_id,artifact_type,mime_type,byte_size,width,height,created_at" +
+        "&job_id=eq." + id + "&user_id=eq." + userId + "&order=created_at.desc&limit=10").catch(() => [])
     ]);
-    return json({ task, steps: steps || [], approvals: approvals || [] });
+    return json({ task, steps: steps || [], approvals: approvals || [], artifacts: artifacts || [] });
   }
 
   const actionMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/(approve|cancel|retry|pause|resume)$/i);

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { parseWindowsTaskPlan } from "../megan-command-center/src/data/taskModes.js";
 
 const source = await readFile(new URL("../megan-command-center/src/components/ExecutionCenter.tsx", import.meta.url), "utf8");
+const desktopTaskCenterSource = await readFile(new URL("../megan-command-center/src/components/DesktopTaskCenter.tsx", import.meta.url), "utf8");
 const appSource = await readFile(new URL("../megan-command-center/src/App.tsx", import.meta.url), "utf8");
 const taskModesSource = await readFile(new URL("../megan-command-center/src/data/taskModes.js", import.meta.url), "utf8");
 const readmeSource = await readFile(new URL("../README.md", import.meta.url), "utf8");
@@ -68,4 +69,32 @@ test("desktop documentation matches the sensitive screenshot and no-remote-shell
   assert.doesNotMatch(executionDocsSource, /Routine[^\n]*screenshots/i);
   assert.match(executionDocsSource, /screenshot capture/i);
   assert.match(executionDocsSource, /Installation is paused while Microsoft Defender review is pending/i);
+});
+
+
+test("Desktop Task Center previews and downloads only stored screenshot artifacts", () => {
+  assert.match(desktopTaskCenterSource, /Approved screenshot/);
+  assert.match(desktopTaskCenterSource, /Primary display/);
+  assert.match(desktopTaskCenterSource, /<img[^>]+src=\{item\.previewUrl/);
+  assert.match(desktopTaskCenterSource, /download=\{\x60megan-screenshot-/);
+  assert.match(desktopTaskCenterSource, /artifacts\.filter\(item => item\.artifact_type === 'screenshot' && item\.previewUrl\)/);
+});
+
+test("screenshot previews are fetched through the authenticated API and object URLs are released", () => {
+  assert.match(appSource, /async function apiBlob\(/);
+  assert.match(appSource, /Authorization: 'Bearer ' \+ sessionToken/);
+  assert.match(appSource, /\/artifacts\/.*encodeURIComponent\(artifact\.id\)/);
+  assert.match(appSource, /URL\.createObjectURL\(blob\)/);
+  assert.match(appSource, /URL\.revokeObjectURL\(objectUrl\)/);
+  assert.match(appSource, /while \(screenshotObjectUrls\.current\.size > 5\)/);
+  assert.match(appSource, /\[sessionRevision\]/);
+});
+
+
+test("screenshot documentation describes private storage, authenticated retrieval and deletion cleanup", () => {
+  assert.match(readmeSource, /private Supabase Storage bucket/i);
+  assert.match(readmeSource, /authenticated, owner-checked Worker endpoint/i);
+  assert.match(executionDocsSource, /megan-execution-artifacts/);
+  assert.match(executionDocsSource, /Account deletion validates and removes each owner's screenshot object/i);
+  assert.match(executionDocsSource, /artifacts\/:artifactId/);
 });

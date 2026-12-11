@@ -175,7 +175,7 @@ test("a screenshot is verified by its image artifact", () => {
   const receipt = buildVerificationReceipt({
     stepResults: [{ action: "screenshot", status: "completed" }],
     evidence: { width: 1280, height: 720, bytes: 40000 },
-    artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64,AAAA" }]
+    artifacts: [{ stored: true, artifact_type: "screenshot", mime_type: "image/jpeg", byte_size: 40000, width: 1280, height: 720 }]
   });
   assert.equal(receipt.verified, true);
   assert.match(receipt.summary, /1280x720/);
@@ -266,4 +266,31 @@ test("the agent never elevates or stores a plaintext credential in evidence", ()
   assert.doesNotMatch(AGENT, /-Verb RunAs/);
   assert.doesNotMatch(AGENT, /function Invoke-MeganPowershell|\$engine\.AddScript\(/);
   assert.match(AGENT, /Protect-MeganToken|ConvertTo-SecureString/);
+});
+
+
+test("screenshot verification cannot be satisfied by unpersisted bytes or a client-supplied data URL", () => {
+  const receipt = buildVerificationReceipt({
+    stepResults: [{ action: "screenshot", status: "completed" }],
+    evidence: { width: 1280, height: 720, bytes: 40000 },
+    artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64,AAAA" }]
+  });
+  assert.equal(receipt.verified, false);
+  assert.match(receipt.unverified.join(" "), /no stored screenshot artifact/i);
+});
+
+
+test("one persisted screenshot cannot verify a plan containing multiple screenshot captures", () => {
+  const receipt = buildVerificationReceipt({
+    stepResults: [
+      { action: "screenshot", status: "completed" },
+      { action: "screenshot", status: "completed" }
+    ],
+    artifacts: [{
+      stored: true, artifact_type: "screenshot", mime_type: "image/jpeg",
+      byte_size: 40000, width: 1280, height: 720
+    }]
+  });
+  assert.equal(receipt.verified, false);
+  assert.match(receipt.unverified.join(" "), /one screenshot can be stored per task/i);
 });

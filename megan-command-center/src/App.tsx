@@ -58,6 +58,18 @@ interface SpeechRecognitionLike {
   start: () => void; stop: () => void;
 }
 let sessionToken = '';
+async function apiBlob(path: string): Promise<Blob> {
+  if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
+  const response = await fetch(path, {
+    headers: { Authorization: 'Bearer ' + sessionToken },
+    cache: 'no-store'
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'Megan could not retrieve the screenshot.');
+  }
+  return response.blob();
+}
 async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   if (!sessionToken) throw new Error('Your Megan session is not ready. Refresh the workspace.');
   const headers = new Headers(options.headers || {});
@@ -131,8 +143,14 @@ function toMessage(row: any): ChatMessage {
   };
 }
 function App() {
+  const screenshotObjectUrls = useRef(new Map<string, string>());
   const [tokenReady, setTokenReady] = useState(false);
   const [sessionRevision, setSessionRevision] = useState(0);
+  useEffect(() => () => {
+    for (const objectUrl of screenshotObjectUrls.current.values()) URL.revokeObjectURL(objectUrl);
+    screenshotObjectUrls.current.clear();
+  }, [sessionRevision]);
+
   const sessionRevisionRef = useRef(0);
   const [userEmail, setUserEmail] = useState('');
   const [accountId, setAccountId] = useState('');
@@ -1023,8 +1041,25 @@ function App() {
     finally{setExecutionBusy(false);}
   },[]);
   const loadDesktopTaskSteps = useCallback(async (taskId:string) => {
-    const result = await api<{task:ExecutionJob;steps:DesktopStep[];approvals:Array<Record<string,unknown>>}>('/api/executions/'+encodeURIComponent(taskId));
-    return { steps: result.steps || [], approvals: result.approvals || [] };
+    const result = await api<{task:ExecutionJob;steps:DesktopStep[];approvals:Array<Record<string,unknown>>;artifacts?:Array<{id:string;artifact_type:string;mime_type:string;byte_size:number;width:number;height:number;created_at:string}>}>('/api/executions/'+encodeURIComponent(taskId));
+    const artifacts = await Promise.all((result.artifacts || []).map(async (artifact) => {
+      let previewUrl = screenshotObjectUrls.current.get(artifact.id) || null;
+      if (!previewUrl && artifact.artifact_type === 'screenshot' && artifact.mime_type === 'image/jpeg') {
+        try {
+          const blob = await apiBlob('/api/executions/' + encodeURIComponent(taskId) + '/artifacts/' + encodeURIComponent(artifact.id));
+          previewUrl = URL.createObjectURL(blob);
+          screenshotObjectUrls.current.set(artifact.id, previewUrl);
+          while (screenshotObjectUrls.current.size > 5) {
+            const oldest = screenshotObjectUrls.current.entries().next().value as [string, string] | undefined;
+            if (!oldest) break;
+            URL.revokeObjectURL(oldest[1]);
+            screenshotObjectUrls.current.delete(oldest[0]);
+          }
+        } catch { /* The task timeline remains readable if an image cannot be fetched. */ }
+      }
+      return { ...artifact, previewUrl };
+    }));
+    return { steps: result.steps || [], approvals: result.approvals || [], artifacts };
   },[]);
   const refreshExecutionData = useCallback(async () => {
     const [jobs,devices]=await Promise.all([api<{data:ExecutionJob[]}>('/api/executions'),api<{data:ExecutionDevice[]}>('/api/devices')]);

@@ -31,14 +31,32 @@ function request(path, { method = "GET", body, token = "session-token" } = {}) {
  */
 function mockSupabase(t, { devices = [], planJson = null } = {}) {
   const state = {
-    jobs: [], devicePatches: [], deviceUpdates: [], approvals: [], conversations: [], messages: [],
+    jobs: [], devicePatches: [], deviceUpdates: [], approvals: [], conversations: [], messages: [], artifacts: [], storageObjects: new Map(),
     progressRpc: [], heartbeats: [], prompts: [], jobPatches: []
   };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     const method = (init.method || "GET").toUpperCase();
-    const body = init.body ? JSON.parse(init.body) : null;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : (init.body ?? null);
+
+    if (url.hostname === "project.supabase.co" && url.pathname.startsWith("/storage/v1/object/megan-execution-artifacts/")) {
+      const objectPath = decodeURIComponent(url.pathname.slice("/storage/v1/object/megan-execution-artifacts/".length));
+      if (method === "POST") {
+        state.storageObjects.set(objectPath, new Uint8Array(init.body));
+        return new Response(JSON.stringify({ Key: "megan-execution-artifacts/" + objectPath }), { status: 200 });
+      }
+      if (method === "DELETE") {
+        state.storageObjects.delete(objectPath);
+        return new Response(JSON.stringify({ message: "Object removed" }), { status: 200 });
+      }
+      if (method === "GET") {
+        const bytes = state.storageObjects.get(objectPath);
+        return bytes
+          ? new Response(bytes, { status: 200, headers: { "content-type": "image/jpeg" } })
+          : new Response("not found", { status: 404 });
+      }
+    }
 
     if (url.hostname === "project.supabase.co") {
       const path = url.pathname.replace("/rest/v1/", "");
@@ -68,6 +86,25 @@ function mockSupabase(t, { devices = [], planJson = null } = {}) {
         return new Response(JSON.stringify({}), { status: 200 });
       }
       if (path === "rpc/megan_claim_cloud_executions") return new Response(JSON.stringify([]), { status: 200 });
+
+      if (path === "megan_execution_artifacts" && method === "GET") {
+        const rows = state.artifacts.filter((item) =>
+          (!url.searchParams.get("id") || url.searchParams.get("id") === "eq." + item.id) &&
+          (!url.searchParams.get("job_id") || url.searchParams.get("job_id") === "eq." + item.job_id) &&
+          (!url.searchParams.get("user_id") || url.searchParams.get("user_id") === "eq." + item.user_id)
+        );
+        const selected = (url.searchParams.get("select") || "").split(",").filter(Boolean);
+        const projected = selected.length ? rows.map((item) => Object.fromEntries(selected.map((key) => [key, item[key]]))) : rows;
+        return new Response(JSON.stringify(projected), { status: 200 });
+      }
+      if (path === "megan_execution_artifacts" && method === "POST") {
+        const existing = state.artifacts.find((item) => item.job_id === body.job_id && item.artifact_type === body.artifact_type);
+        const row = existing
+          ? Object.assign(existing, body)
+          : { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...body };
+        if (!existing) state.artifacts.push(row);
+        return new Response(JSON.stringify([row]), { status: 201 });
+      }
 
       if (path === "megan_execution_jobs" && method === "GET") {
         const filter = url.searchParams.get("id") || "";
@@ -437,6 +474,132 @@ test("Spotify: observed playback state is reported with the track", async (t) =>
 });
 
 // === §8 Security ============================================================
+
+test("approved screenshot results persist in private storage and download only through the authenticated task route", async (t) => {
+  const state = mockSupabase(t, { devices: [] });
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const bytes = new Uint8Array([0xff, 0xd8, 0x10, 0x20, 0x30, 0xff, 0xd9]);
+  const dataUrl = "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64");
+  state.jobs.push({
+    id, user_id: USER_ID, title: "Screenshot", instructions: "Take a screenshot",
+    target: "device", mode: "autonomous", status: "running", device_id: DEVICE_ID,
+    approval_required: false, plan: [{ action: "screenshot", arguments: {}, risk: "sensitive" }],
+    created_at: new Date().toISOString()
+  });
+
+  const result = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST",
+    token: DEVICE_TOKEN,
+    body: {
+      status: "completed",
+      result: "Captured the primary display.",
+      step_index: 1,
+      evidence: { width: 320, height: 240, bytes: bytes.byteLength },
+      artifacts: [{ type: "image", mime: "image/jpeg", data_url: dataUrl }]
+    }
+  }), ENV);
+  assert.equal(result.status, 200);
+  assert.equal(state.artifacts.length, 1);
+  assert.equal(state.artifacts[0].user_id, USER_ID);
+  assert.equal(state.artifacts[0].job_id, id);
+  assert.match(state.artifacts[0].object_path, new RegExp("^" + USER_ID + "/" + id + "/[0-9a-f-]{36}\\.jpg$"));
+  assert.deepEqual([...state.storageObjects.get(state.artifacts[0].object_path)], [...bytes]);
+  assert.equal(state.jobs[0].progress.receipt.verified, true);
+
+  const firstArtifactId = state.artifacts[0].id;
+  const firstObjectPath = state.artifacts[0].object_path;
+  const replacementBytes = new Uint8Array([0xff, 0xd8, 0x44, 0x55, 0x66, 0xff, 0xd9]);
+  const retry = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST",
+    token: DEVICE_TOKEN,
+    body: {
+      status: "completed",
+      result: "Captured the primary display again.",
+      step_index: 1,
+      evidence: { width: 320, height: 240, bytes: replacementBytes.byteLength },
+      artifacts: [{
+        type: "image", mime: "image/jpeg",
+        data_url: "data:image/jpeg;base64," + Buffer.from(replacementBytes).toString("base64")
+      }]
+    }
+  }), ENV);
+  assert.equal(retry.status, 200);
+  assert.equal(state.artifacts.length, 1);
+  assert.equal(state.artifacts[0].id, firstArtifactId);
+  assert.equal(state.artifacts[0].object_path, firstObjectPath);
+  assert.equal(state.storageObjects.size, 1);
+  assert.deepEqual([...state.storageObjects.get(firstObjectPath)], [...replacementBytes]);
+
+  const details = await worker.fetch(request("/api/executions/" + id), ENV);
+  const detailsData = await details.json();
+  assert.equal(details.status, 200);
+  assert.equal(detailsData.artifacts.length, 1);
+  assert.equal(detailsData.artifacts[0].id, state.artifacts[0].id);
+  assert.equal("object_path" in detailsData.artifacts[0], false);
+
+  const download = await worker.fetch(request("/api/executions/" + id + "/artifacts/" + state.artifacts[0].id), ENV);
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get("content-type"), "image/jpeg");
+  assert.equal(download.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual([...new Uint8Array(await download.arrayBuffer())], [...replacementBytes]);
+});
+
+test("a task with multiple screenshot steps is not marked verified by a single stored image", async (t) => {
+  const state = mockSupabase(t, { devices: [] });
+  const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const bytes = new Uint8Array([0xff, 0xd8, 0x10, 0x20, 0x30, 0xff, 0xd9]);
+  const dataUrl = "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64");
+  state.jobs.push({
+    id, user_id: USER_ID, title: "Two screenshots", instructions: "Capture twice",
+    target: "device", mode: "autonomous", status: "running", device_id: DEVICE_ID,
+    approval_required: false,
+    plan: [
+      { action: "screenshot", arguments: {}, risk: "sensitive" },
+      { action: "screenshot", arguments: {}, risk: "sensitive" }
+    ],
+    created_at: new Date().toISOString()
+  });
+  const response = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST", token: DEVICE_TOKEN,
+    body: {
+      status: "completed", result: "Two captures returned.", step_index: 2,
+      evidence: { width: 320, height: 240, bytes: bytes.byteLength },
+      artifacts: [
+        { type: "image", mime: "image/jpeg", data_url: dataUrl },
+        { type: "image", mime: "image/jpeg", data_url: dataUrl }
+      ]
+    }
+  }), ENV);
+  assert.equal(response.status, 200);
+  assert.equal(state.artifacts.length, 0);
+  assert.equal(state.storageObjects.size, 0);
+  assert.equal(state.jobs[0].progress.receipt.verified, false);
+  assert.match(state.jobs[0].result, /Screenshot capture could not be saved/i);
+});
+
+test("a screenshot with malformed image bytes is never saved or marked verified", async (t) => {
+  const state = mockSupabase(t, { devices: [] });
+  const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  state.jobs.push({
+    id, user_id: USER_ID, title: "Screenshot", instructions: "Take a screenshot",
+    target: "device", mode: "autonomous", status: "running", device_id: DEVICE_ID,
+    approval_required: false, plan: [{ action: "screenshot", arguments: {}, risk: "sensitive" }],
+    created_at: new Date().toISOString()
+  });
+  const result = await worker.fetch(request("/api/agent/jobs/" + id + "/result", {
+    method: "POST",
+    token: DEVICE_TOKEN,
+    body: {
+      status: "completed", result: "Capture returned.", step_index: 1,
+      evidence: { width: 1280, height: 720, bytes: 51234 },
+      artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64,AAAA" }]
+    }
+  }), ENV);
+  assert.equal(result.status, 200);
+  assert.equal(state.artifacts.length, 0);
+  assert.equal(state.storageObjects.size, 0);
+  assert.equal(state.jobs[0].progress.receipt.verified, false);
+});
 
 test("a device can only report results for jobs assigned to itself", async (t) => {
   const state = mockSupabase(t, { devices: [] });

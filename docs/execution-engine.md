@@ -13,7 +13,8 @@
 ## API
 - `POST /api/executions` create a task.
 - `GET /api/executions` list the current user's tasks.
-- `GET /api/executions/:id` inspect one task.
+- `GET /api/executions/:id` inspect one task and its private artifact metadata.
+- `GET /api/executions/:id/artifacts/:artifactId` stream an owner-checked screenshot with private/no-store headers.
 - `POST /api/executions/:id/approve` approve a supervised task.
 - `POST /api/executions/:id/cancel` cancel a task.
 - `POST /api/executions/:id/retry` retry a failed or cancelled task.
@@ -34,10 +35,11 @@
 2. Apply `supabase/migrations/20261209234727_megan_execution_engine_tuning.sql`.
 3. Apply `supabase/migrations/20261211193000_megan_desktop_agent.sql` (task
    conversations, execution steps, approvals, capability columns, leased claims).
-4. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-5. Deploy the Worker with the cron trigger enabled (every minute).
-6. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-7. **Installation is paused while Microsoft Defender review is pending.** The originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a different file and must be verified separately. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current release has been cleared and its source verified. The installer otherwise uses Windows DPAPI and a limited-privilege per-user scheduled task; it requires no administrator rights or inbound network ports.
+4. Apply `supabase/migrations/20261211200000_megan_execution_artifacts.sql` to create the private screenshot bucket and tenant-scoped metadata table. Verify the bucket is not public and no authenticated storage-object policy grants direct access.
+5. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
+6. Deploy the Worker with the cron trigger enabled (every minute).
+7. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
+8. **Installation is paused while Microsoft Defender review is pending.** The originally submitted file was agent 2.1.1; the hardened 2.1.3 release is a different file and must be verified separately. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current release has been cleared and its source verified. The installer otherwise uses Windows DPAPI and a limited-privilege per-user scheduled task; it requires no administrator rights or inbound network ports.
 8. To remove automatic startup, run `./MeganDeviceAgent.ps1 -Uninstall`. This removes the scheduled task but retains the locally protected token; revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
@@ -79,6 +81,15 @@ Desktop: `keyboard_input`, `mouse_click`, `media_control`, `screenshot`,
 Sensitive: `install_application` (winget), `change_setting` (permitted user-level settings only).
 Arbitrary remote PowerShell execution is not part of the device catalogue.
 Orchestration: `run_plan`.
+
+## Screenshot artifacts
+
+- Screenshot plans are sensitive and require explicit approval before device dispatch. One screenshot is stored per task; create separate approved tasks for multiple captures.
+- The companion captures the primary display only and returns a JPEG image.
+- The Worker validates JPEG signatures, dimensions and byte count; images larger than 2 MiB are rejected.
+- The Worker stores screenshots in the private `megan-execution-artifacts` bucket. The object path includes the authenticated user, task and artifact UUIDs; metadata is readable only by its owner through RLS.
+- The browser retrieves images through the authenticated Worker route, never by public bucket URL or a browser-held service key. Responses are marked `private, no-store`.
+- Account deletion validates and removes each owner's screenshot object before deleting the Supabase Auth identity. If ownership validation or object cleanup fails, account deletion stops.
 
 ## Permission model
 

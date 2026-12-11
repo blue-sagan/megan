@@ -7,6 +7,7 @@ import { mapComposioPolicyToAgentPolicy } from "./src/agent/policies.js";
 import { runDueRoutines } from "./src/cron/scheduler.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
 import { handleDesktopApi, runExecutionScheduler } from "./src/desktop/api.js";
+import { screenshotObjectPath, SCREENSHOT_ARTIFACT_BUCKET } from "./src/desktop/artifacts.js";
 import { DEVICE_ACTIONS, PERMISSION_SCOPES, describeDeviceCapabilities, resolveActionRisk } from "./src/desktop/catalog.js";
 import { buildCapabilityBrief, chooseModelProfileForTask, routeTask } from "./src/desktop/router.js";
 import { chooseModel, describeModelAvailability, parseModelReference, MODEL_PROFILES } from "./src/models/selector.js";
@@ -3406,6 +3407,41 @@ async function accountApi(request, env) {
   for (const file of (files || []).filter(item => item.status === "uploading" || item.status === "ready")) {
     await removeChatFileObjects(env, auth, file);
   }
+
+  // Private screenshot objects are not automatically removed by the Auth user cascade.
+  // Validate every stored path against this account/task/artifact before deleting it.
+  const artifacts = await listAllUserRows(
+    env, auth, "megan_execution_artifacts",
+    "id,job_id,artifact_type,object_path", "created_at.asc"
+  );
+  for (const artifact of (artifacts || []).filter(item => item.artifact_type === "screenshot")) {
+    let expectedPath;
+    try {
+      expectedPath = screenshotObjectPath(auth.user.id, artifact.job_id, artifact.id);
+    } catch {
+      throw new ApiError(502, "A private screenshot record has invalid ownership metadata. Account deletion was stopped.");
+    }
+    if (artifact.object_path !== expectedPath) {
+      throw new ApiError(502, "A private screenshot path failed its ownership check. Account deletion was stopped.");
+    }
+    const objectUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
+      "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
+      expectedPath.split("/").map(encodeURIComponent).join("/");
+    let removed;
+    try {
+      removed = await fetch(objectUrl, {
+        method: "DELETE",
+        headers: { apikey: serviceKey, authorization: "Bearer " + serviceKey },
+        redirect: "error"
+      });
+    } catch {
+      throw new ApiError(502, "Megan could not remove a private screenshot, so account deletion was stopped.");
+    }
+    if (!removed.ok && removed.status !== 404) {
+      throw new ApiError(502, "Megan could not remove a private screenshot, so account deletion was stopped.");
+    }
+  }
+
   let response;
   try {
     response = await fetch(env.SUPABASE_URL.replace(/\/+$/, "") + "/auth/v1/admin/users/" + encodeURIComponent(auth.user.id), {
