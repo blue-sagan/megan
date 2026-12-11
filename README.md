@@ -74,7 +74,7 @@ The legacy `megan_composio_credentials` table is retained for backward compatibi
 
 ## Connect and use your Windows PC
 
-Megan can operate your enrolled Windows session through its outbound-only device agent. It can inspect the system, manage supported user files, launch apps and run user-approved PowerShell automation for multi-step Windows tasks. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or elevate to administrator.
+Megan can operate your enrolled Windows session through its outbound-only device agent. It can inspect the system, manage supported user files, discover installed Start-menu applications, list visible application windows, launch an exact installed-app match, and type into a specifically matched visible window after approval. App launches and text entry require explicit approval; title-based typing fails closed when no unique window matches or Windows does not grant foreground focus. Multi-step tasks can use user-approved PowerShell automation. The agent runs as your signed-in Windows user with limited privileges; it does not expose an inbound port or elevate to administrator.
 
 ### One-time connection and installation
 
