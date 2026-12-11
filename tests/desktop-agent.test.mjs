@@ -53,7 +53,7 @@ test("the catalogue covers every desktop capability named in the product brief",
     ["launch_app", "close_app", "list_windows", "focus_window"],
     ["open_url", "browser_search", "browser_automate"],
     ["keyboard_input", "mouse_click", "media_control", "screenshot", "clipboard_read", "clipboard_write"],
-    ["run_powershell", "install_application", "change_setting"],
+    ["install_application", "change_setting"],
     ["run_plan"]
   ]) {
     for (const action of group) {
@@ -68,7 +68,7 @@ test("routine actions are auto-runnable while sensitive actions are flagged", ()
   for (const action of ["launch_app", "media_control", "screenshot", "open_url", "get_system_info", "search_files"]) {
     assert.equal(resolveActionRisk(action, {}), "routine", action + " should be routine");
   }
-  for (const action of ["delete_file", "install_application", "change_setting", "clipboard_read", "run_powershell", "keyboard_input"]) {
+  for (const action of ["delete_file", "install_application", "change_setting", "clipboard_read", "keyboard_input"]) {
     assert.equal(resolveActionRisk(action, {}), "sensitive", action + " should be sensitive");
   }
 });
@@ -85,9 +85,8 @@ test("argument validation rejects path escapes, bad URLs and dangerous scripts",
   assert.equal(validateDeviceActionArguments("read_text_file", {}).ok, false);
   assert.equal(validateDeviceActionArguments("open_url", { url: "http://example.com" }).ok, false);
   assert.equal(validateDeviceActionArguments("open_url", { url: "https://example.com" }).ok, true);
-  assert.equal(validateDeviceActionArguments("run_powershell", { script: "Start-Process cmd -Verb RunAs" }).ok, false);
-  assert.equal(validateDeviceActionArguments("run_powershell", { script: "diskpart" }).ok, false);
-  assert.equal(validateDeviceActionArguments("run_powershell", { script: "Get-Date" }).ok, true);
+  assert.equal(isDeviceAction("run_powershell"), false);
+  assert.equal(validateDeviceActionArguments("run_powershell", { script: "Get-Date" }).ok, false);
   assert.equal(validateDeviceActionArguments("change_setting", { setting: "registry_root", value: "1" }).ok, false);
   assert.equal(validateDeviceActionArguments("change_setting", { setting: "volume", value: "30" }).ok, true);
   assert.equal(validateDeviceActionArguments("launch_app", { application: "chrome.exe; rm -rf" }).ok, false);
@@ -308,9 +307,9 @@ test("approval summaries describe the sensitive action precisely", () => {
 });
 
 test("argument previews redact secrets before a human sees them", () => {
-  const preview = previewArguments("run_powershell", { script: "Get-Date", api_key: "super-secret" });
+  const preview = previewArguments("install_application", { package_id: "Notion.Notion", api_key: "super-secret" });
   assert.equal(preview.api_key, "[redacted]");
-  assert.equal(preview.script, "Get-Date");
+  assert.equal(preview.package_id, "Notion.Notion");
 });
 
 test("device results are normalised and completion reports are human readable", () => {
@@ -350,4 +349,18 @@ test("the desktop agent script is distributed with the repository", () => {
   assert.match(script, /AgentVersion = "\d+\.\d+\.\d+"/);
   assert.match(script, /function Get-MeganMediaSession/);
   assert.match(script, /\$AllowedActions = @\(/);
+});
+
+
+test("desktop plans never execute model-supplied PowerShell code", () => {
+  const plan = derivePlan("Run this PowerShell script:\n```powershell\nGet-Date\n```");
+  assert.equal(plan, null);
+});
+
+test("desktop action catalogue and Windows agent contain no arbitrary PowerShell executor", () => {
+  const script = readFileSync(new URL("../device-agent/MeganDeviceAgent.ps1", import.meta.url), "utf8");
+  assert.doesNotMatch(script, /function Invoke-MeganPowershell/);
+  assert.doesNotMatch(script, /\$engine\.AddScript\(/);
+  assert.doesNotMatch(script, /"run_powershell"/);
+  assert.doesNotMatch(script, /\bshell\.powershell\b/);
 });
