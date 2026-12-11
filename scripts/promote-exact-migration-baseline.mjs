@@ -24,9 +24,12 @@ function writeJson(path, value) {
   writeFileSync(path, JSON.stringify(value, null, 2) + "\n", "utf8");
 }
 
-export function promoteExactMigrationBaseline({ repoRoot = defaultRoot, confirm = false } = {}) {
+export function promoteExactMigrationBaseline({ repoRoot = defaultRoot, confirm = false, replayVerified = false } = {}) {
   if (confirm !== true) {
     throw new Error("Explicit confirmation is required before promoting the exact migration baseline.");
+  }
+  if (replayVerified !== true) {
+    throw new Error("A successful disposable Supabase replay is required before promoting the exact migration baseline.");
   }
 
   const root = resolve(repoRoot);
@@ -182,6 +185,7 @@ export function promoteExactMigrationBaseline({ repoRoot = defaultRoot, confirm 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const confirmed = process.argv.includes("--confirm");
-  const result = promoteExactMigrationBaseline({ confirm: confirmed });
+  const replayVerified = process.argv.includes("--replay-verified");
+  const result = promoteExactMigrationBaseline({ confirm: confirmed, replayVerified });
   process.stdout.write(JSON.stringify(result) + "\n");
 }
