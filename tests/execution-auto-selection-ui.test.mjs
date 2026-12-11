@@ -66,3 +66,11 @@ test("execution center previews private screenshots and can attach them to the v
   assert.match(source, /onAttachScreenshot/);
   assert.match(source, /Ask Megan about this screen/);
 });
+
+
+test("screenshot vision handoff preserves the virtual-screen coordinate transform", () => {
+  assert.match(source, /MEGAN_SCREENSHOT_V1/);
+  assert.match(source, /virtual_screen/);
+  assert.match(appSource, /desktop_x = left \+ round\(image_x/);
+  assert.match(appSource, /desktop_y = top \+ round\(image_y/);
+});
