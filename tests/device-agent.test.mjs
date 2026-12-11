@@ -113,7 +113,15 @@ test("Windows agent targets one verified visible window before mouse, keyboard o
 test("Windows clipboard operations stay text-only and bounded", () => {
   assert.match(agent, /"get_clipboard"/i);
   assert.match(agent, /"set_clipboard"/i);
-  assert.match(agent, /Get-Clipboard/i);
-  assert.match(agent, /Set-Clipboard/i);
+  assert.match(agent, /Clipboard]::GetText/i);
+  assert.match(agent, /Clipboard]::SetText/i);
   assert.match(agent, /clipboard.*6000|6000.*clipboard/i);
+});
+
+
+test("Windows agent executes native desktop sequences in order and stops on the first failed step", () => {
+  assert.match(agent, /"desktop_sequence"/i);
+  assert.match(agent, /Invoke-AllowListedAction \$stepJob/i);
+  assert.match(agent, /Desktop sequence stopped at step/i);
+  assert.match(agent, /"wait"/i);
 });
