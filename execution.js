@@ -28,6 +28,20 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
     if (!script.trim() || script.length > 12000) throw new Error("PowerShell tasks require a script between 1 and 12000 characters.");
     if (/(?:-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs|(?:^|[;|&])\s*(?:format|diskpart)\b)/im.test(script)) throw new Error("This task requests administrator elevation or destructive disk operations, which Megan will not run.");
   }
+  if (target === "device" && action === "open_app") {
+    const application = String(taskArguments.application || "").trim();
+    if (!application || application.length > 120) throw new Error("Enter an installed Windows application name (1 to 120 characters).");
+  }
+  if (target === "device" && action === "type_text_in_window") {
+    const processId = Number(taskArguments.process_id);
+    const expectedTitle = String(taskArguments.expected_title || "").trim();
+    const text = String(taskArguments.text || "");
+    if (!Number.isSafeInteger(processId) || processId <= 0) throw new Error("Typing requires a valid target process ID.");
+    if (!expectedTitle || expectedTitle.length > 200) throw new Error("Typing requires the expected visible window title (1 to 200 characters).");
+    if (!text.trim() || text.length > 6000 || /[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/.test(text)) {
+      throw new Error("Typing text must contain 1 to 6000 printable characters.");
+    }
+  }
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
   if (target === "cloud" && action === "composio_tool" && !/^[A-Z0-9_]{2,128}$/.test(String(taskArguments.tool_slug || ""))) throw new Error("Composio tasks need a valid Composio tool slug.");
