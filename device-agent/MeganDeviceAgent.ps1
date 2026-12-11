@@ -166,6 +166,8 @@ public static class MeganDesktopNative {
   [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+  [DllImport("user32.dll")] public static extern bool MessageBeep(uint beepType);
 }
 '@
   }
@@ -354,6 +356,42 @@ function Invoke-AllowListedAction($Job) {
         }
       }
       return ConvertTo-Json -InputObject @($networkAdapters) -Depth 5
+    }
+    "get_audio_status" {
+      $endpoints = @()
+      try {
+        $endpoints = @(Get-PnpDevice -Class AudioEndpoint -ErrorAction Stop |
+          Select-Object -First 30 @{n="name";e={$_.FriendlyName}},@{n="status";e={$_.Status}},@{n="present";e={$_.Present}})
+      } catch {
+        $endpoints = @(Get-CimInstance Win32_SoundDevice -ErrorAction SilentlyContinue |
+          Select-Object -First 30 @{n="name";e={$_.Name}},@{n="status";e={$_.Status}},@{n="present";e={$true}})
+      }
+      $services = @(Get-Service -Name Audiosrv,AudioEndpointBuilder -ErrorAction SilentlyContinue |
+        Select-Object Name,Status)
+      return ConvertTo-Json -InputObject ([ordered]@{ audio_endpoints = $endpoints; audio_services = $services; note = "Device enumeration only; this does not prove that a microphone can capture audio or a speaker is audible." }) -Depth 5
+    }
+    "test_speaker" {
+      Initialize-MeganDesktopNative
+      $accepted = [MeganDesktopNative]::MessageBeep(0x00000040)
+      if (-not $accepted) { throw "Windows did not accept the system speaker test tone request." }
+      return "Windows accepted a system test tone request. Confirm that you can hear it; Megan cannot measure sound at your speakers."
+    }
+    "media_control" {
+      Initialize-MeganDesktopNative
+      $mediaKeys = @{
+        play_pause = [byte]0xB3
+        next = [byte]0xB0
+        previous = [byte]0xB1
+        volume_up = [byte]0xAF
+        volume_down = [byte]0xAE
+        mute = [byte]0xAD
+      }
+      $command = [string]$args.command
+      if (-not $mediaKeys.ContainsKey($command)) { throw "Media command must be play_pause, next, previous, volume_up, volume_down, or mute." }
+      $virtualKey = $mediaKeys[$command]
+      [MeganDesktopNative]::keybd_event($virtualKey, 0, 0, [UIntPtr]::Zero)
+      [MeganDesktopNative]::keybd_event($virtualKey, 0, 0x0002, [UIntPtr]::Zero)
+      return ("Sent the Windows media command: " + $command + ". The active media application determines its effect.")
     }
     "get_processes" {
       return Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 Name,Id,CPU,WorkingSet64 | ConvertTo-Json -Depth 4
@@ -671,7 +709,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","get_network_status","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","get_network_status","get_audio_status","test_speaker","media_control","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
         Assert-MeganJobNotCancelled ([string]$job.id)
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
