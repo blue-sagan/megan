@@ -191,6 +191,27 @@ function Invoke-AllowListedAction($Job) {
       Start-Process -FilePath $uri.AbsoluteUri -ErrorAction Stop
       return "Opened HTTPS page in the default browser."
     }
+    "run_powershell" {
+      $script = [string]$args.script
+      if ([string]::IsNullOrWhiteSpace($script) -or $script.Length -gt 12000) { throw "PowerShell script must contain 1 to 12000 characters." }
+      if ($script -match '(?i)-Verb\s+RunAs|Start-Process\s+.*-Verb\s+RunAs|(?:^|[;|&])\s*(?:format|diskpart)\b') { throw "Administrator elevation and destructive disk operations are blocked." }
+      $engine = [PowerShell]::Create()
+      try {
+        $null = $engine.AddScript($script)
+        $async = $engine.BeginInvoke()
+        if (-not $async.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds(120))) {
+          $engine.Stop()
+          throw "PowerShell task exceeded the 120-second execution limit."
+        }
+        $output = @($engine.EndInvoke($async) | ForEach-Object { [string]$_ })
+        $errors = @($engine.Streams.Error | ForEach-Object { [string]$_ })
+        $combined = @($output + $errors) -join "`n"
+        if ([string]::IsNullOrWhiteSpace($combined)) { $combined = "PowerShell task completed with no output." }
+        return $combined.Substring(0, [Math]::Min($combined.Length, 28000))
+      } finally {
+        $engine.Dispose()
+      }
+    }
     "open_app" {
       $applications = @{
         notepad = "notepad.exe"
@@ -216,7 +237,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell")) { throw "Action is not allow-listed on this device." }
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
       } catch {
