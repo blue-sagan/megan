@@ -117,6 +117,9 @@ Available Windows actions:
 | Disk usage | `{}` |
 | Running processes | `{}` |
 | Network status (approval required; reveals local IPv4, gateway and DNS details) | `{}` |
+| Audio endpoints and Windows audio services (approval required) | `{}` |
+| Request a system speaker test tone (approval required) | `{}` |
+| Media and volume control (approval required) | `{"command":"play_pause"}` (also: next, previous, volume_up, volume_down, mute) |
 | Discover installed applications | `{"query":"Spotify"}` (query optional) |
 | List visible application windows | `{}` |
 | List a folder | `{"relative_path":"Documents"}` |
