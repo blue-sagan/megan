@@ -100,6 +100,11 @@ function Resolve-MeganUserPath([string]$RelativePath) {
   return $target
 }
 
+function Get-MeganRelativePath([string]$Path) {
+  $root = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\\', '/')
+  return $Path.Substring($root.Length).TrimStart('\\', '/')
+}
+
 function Assert-MeganTextFileIsSafe([string]$Path) {
   if ([IO.Path]::GetFileName($Path) -match '(?i)(^\.env|secret|credential|token|id_rsa|private.?key|password)') {
     throw "Megan will not read or write files that look like credential or secret stores."
@@ -134,7 +139,8 @@ function Invoke-AllowListedAction($Job) {
       if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "The requested file does not exist." }
       $item = Get-Item -LiteralPath $target
       if ($item.Length -gt 262144) { throw "Megan can read text files up to 256 KB per task." }
-      return [IO.File]::ReadAllText($target).Substring(0, [Math]::Min([IO.File]::ReadAllText($target).Length, 20000))
+       $text = [IO.File]::ReadAllText($target)
+      return $text.Substring(0, [Math]::Min($text.Length, 20000))
     }
     "write_text_file" {
       $target = Resolve-MeganUserPath ([string]$args.relative_path)
@@ -145,7 +151,7 @@ function Invoke-AllowListedAction($Job) {
       if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
       if ((Test-Path -LiteralPath $target) -and -not [bool]$args.overwrite) { throw "The destination already exists. Set overwrite=true only when you intend to replace it." }
       [IO.File]::WriteAllText($target, $content, [Text.Encoding]::UTF8)
-      return "Saved " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $target))
+      return "Saved " + ((Get-MeganRelativePath $target))
     }
     "create_folder" {
       $target = Resolve-MeganUserPath ([string]$args.relative_path)
@@ -163,7 +169,7 @@ function Invoke-AllowListedAction($Job) {
       $parent = [IO.Path]::GetDirectoryName($destination)
       if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "The destination folder must already exist." }
       Copy-Item -LiteralPath $source -Destination $destination -Force:$([bool]$args.overwrite) -ErrorAction Stop
-      return "Copied file to " + ([IO.Path]::GetRelativePath($env:USERPROFILE, $destination))
+      return "Copied file to " + ((Get-MeganRelativePath $destination))
     }
     "move_user_file" {
       $source = Resolve-MeganUserPath ([string]$args.source_relative_path)
