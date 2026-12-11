@@ -225,8 +225,8 @@ async function storeExecutionScreenshot(env, { jobId, userId, deviceId, artifact
       });
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (!row || !row.id) throw new Error("Screenshot metadata could not be saved.");
-    if (previousPath && previousPath !== objectPath && previousPath.startsWith(userId + "/" + jobId + "/") && /^[0-9a-f-]{36}\\.jpg$/i.test(previousPath.slice((userId + "/" + jobId + "/").length))) {
-      const previousUrl = env.SUPABASE_URL.replace(/\\/+$/, "") +
+    if (previousPath && previousPath !== objectPath && previousPath.startsWith(userId + "/" + jobId + "/") && /^[0-9a-f-]{36}\.jpg$/i.test(previousPath.slice((userId + "/" + jobId + "/").length))) {
+      const previousUrl = env.SUPABASE_URL.replace(/\/+$/, "") +
         "/storage/v1/object/" + SCREENSHOT_ARTIFACT_BUCKET + "/" +
         previousPath.split("/").map(encodeURIComponent).join("/");
       await fetch(previousUrl, {
