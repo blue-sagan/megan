@@ -325,6 +325,9 @@ async function executeCloudJob(env, job) {
 }
 export async function runExecutionScheduler(env) {
   if (!env.MEGAN_SUPABASE_SERVICE_ROLE_KEY) return { skipped: true, reason: "service_role_not_configured" };
+  const recovered = await serviceRequest(env, "rpc/megan_recover_stale_executions", {
+    method: "POST", body: { p_cloud_timeout_seconds: 600, p_device_timeout_seconds: 180 }
+  });
   const promoted = await serviceRequest(env, "rpc/megan_promote_scheduled_executions", { method: "POST", body: {} });
   const jobs = await serviceRequest(env, "rpc/megan_claim_cloud_executions", { method: "POST", body: { p_limit: 5 } });
   let completed = 0, failed = 0;
@@ -338,7 +341,13 @@ export async function runExecutionScheduler(env) {
       failed++;
     }
   }
-  return { skipped: false, promoted: Number(promoted?.promoted || 0), completed, failed };
+  return {
+    skipped: false,
+    recovered: recovered || {},
+    promoted: Number(promoted?.promoted || 0),
+    completed,
+    failed
+  };
 }
 
 export { SAFE_ACTIONS, CLOUD_ACTIONS };
