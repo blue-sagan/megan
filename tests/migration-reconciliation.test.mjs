@@ -231,7 +231,10 @@ test("the read-only live history snapshot is complete and every row is mapped", 
     large_seed_rows_without_export: 0,
   });
   assert.equal(inventoryRows.filter((row) => row.source_archive_file).length, 66);
-  assert.equal(inventoryRows.filter((row) => row.repository_candidate_file).length, 31);
+  assert.equal(
+    inventoryRows.filter((row) => row.repository_candidate_file).length,
+    recoveryManifest.records.filter((row) => row.repository_candidate?.path).length
+  );
   assert.equal(inventory.repository_baseline_complete, true);
   assert.equal(inventory.repository_file_count, 66);
   assert.equal(inventory.active_migration_files, 66);
