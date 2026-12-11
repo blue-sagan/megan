@@ -35,7 +35,7 @@
 **Choose the path that matches the database.** Megan-Memory production (project
 `izikbvbjndjviljentqs`) already records 66 applied migration versions, including
 the desktop-agent base migration `20261211101538` and upgrade
-`20261211102440`. The active `supabase/migrations` directory now contains
+`20261211102440`. Do not reapply them. The active `supabase/migrations` directory now contains
 66 exact files matching that live history. The verified **66-file exact migration
 baseline** passed a disposable local Supabase replay on PostgreSQL 17, and CI
 verifies the active directory byte-for-byte against the generated baseline before
