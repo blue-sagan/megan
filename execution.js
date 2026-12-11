@@ -19,7 +19,7 @@ export function validateExecutionInput(input = {}, now = Date.now()) {
   if (target === "device" && !SAFE_ACTIONS.has(action)) throw new Error("Select an action from Megan's approved device catalogue.");
   if (target === "cloud" && !CLOUD_ACTIONS.has(action)) throw new Error("Cloud tasks must select an MCP or Composio tool action.");
   if (target === "cloud" && action === "mcp_tool" && (!uuid(taskArguments.server_id) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(String(taskArguments.tool_name || "")))) throw new Error("MCP tasks need a registered server ID and tool name.");
-  if (target === "cloud" && action === "composio_tool" && (!/^[A-Z0-9_]{2,128}$/.test(String(taskArguments.tool_slug || "")) || !/^ca_[A-Za-z0-9_-]{5,160}$/.test(String(taskArguments.connected_account_id || "")))) throw new Error("Composio tasks need a valid tool slug and connected account.");
+  if (target === "cloud" && action === "composio_tool" && !/^[A-Z0-9_]{2,128}$/.test(String(taskArguments.tool_slug || ""))) throw new Error("Composio tasks need a valid Composio tool slug.");
   const approvalRequired = input.approval_required !== false || mode === "supervised" || mode === "x";
   return {
     title, instructions, target, mode, action,
@@ -258,37 +258,65 @@ async function executeMcpTool(env, job) {
   if (result?.isError) throw new Error((result.content || []).map((item) => item.text || "").join("\n").slice(0, 2000) || "MCP tool reported an error.");
   return JSON.stringify(result).slice(0, 30000);
 }
+async function composioSessionRequest(env, method, path, body) {
+  const apiKey = String(env.COMPOSIO_API_KEY || "").trim();
+  if (!apiKey) throw new Error("Megan's shared Composio integration is not configured.");
+  const response = await fetch("https://backend.composio.dev/api/v3.1" + path, {
+    method,
+    headers: { "x-api-key": apiKey, accept: "application/json", "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "error"
+  });
+  const raw = await response.text();
+  if (!response.ok) {
+    if (response.status === 404) throw new Error("The user's Composio session was not found.");
+    if (response.status === 429) throw new Error("Composio is temporarily rate limiting this task.");
+    throw new Error("Composio rejected the durable tool operation (HTTP " + response.status + ").");
+  }
+  if (!raw) return {};
+  try { return JSON.parse(raw); }
+  catch { throw new Error("Composio returned an invalid response."); }
+}
+function safeComposioExecutionOutput(value, depth = 0) {
+  if (depth > 7) return "[nested output omitted]";
+  if (typeof value === "string") return value.slice(0, 4000);
+  if (Array.isArray(value)) return value.slice(0, 50).map(item => safeComposioExecutionOutput(item, depth + 1));
+  if (value && typeof value === "object") {
+    const output = {};
+    for (const [key, item] of Object.entries(value).slice(0, 80)) {
+      output[key] = /token|secret|password|authorization|cookie|api[_-]?key|client_secret/i.test(key)
+        ? "[redacted]" : safeComposioExecutionOutput(item, depth + 1);
+    }
+    return output;
+  }
+  return value;
+}
 async function executeComposioTool(env, job) {
   const args = job.arguments || {};
   const slug = String(args.tool_slug || "");
-  const accountId = String(args.connected_account_id || "");
-  if (!/^[A-Z0-9_]{2,128}$/.test(slug) || !/^ca_[A-Za-z0-9_-]{5,160}$/.test(accountId)) throw new Error("A valid Composio tool slug and connected account are required.");
-  const credentials = await serviceRequest(env, "megan_composio_credentials?select=encrypted_secret&user_id=eq." + job.user_id + "&limit=1");
-  const row = Array.isArray(credentials) ? credentials[0] : null;
-  if (!row) throw new Error("Composio is not configured for this Megan account.");
-  const apiKey = await decryptStoredSecret(row.encrypted_secret, env);
-  const headers = { "x-api-key": apiKey, accept: "application/json" };
-  const linked = await fetch("https://backend.composio.dev/api/v3.1/connected_accounts?user_ids=" + encodeURIComponent(job.user_id) + "&limit=100", { headers, redirect: "error" });
-  if (!linked.ok) throw new Error("Could not verify the connected Composio account.");
-  const accountPayload = await linked.json();
-  const account = (accountPayload.items || []).find((item) => item.id === accountId && item.status === "ACTIVE");
-  if (!account) throw new Error("The Composio account is not active or does not belong to this Megan user.");
-  const toolResponse = await fetch("https://backend.composio.dev/api/v3.1/tools/" + encodeURIComponent(slug) + "?toolkit_versions=latest", { headers, redirect: "error" });
-  if (!toolResponse.ok) throw new Error("Could not resolve the current Composio tool version.");
-  const toolPayload = await toolResponse.json();
-  const tool = toolPayload.data || toolPayload;
-  const version = String(args.version || tool.version || "");
-  if (!version) throw new Error("Composio did not return a version for this tool.");
-  const response = await fetch("https://backend.composio.dev/api/v3.1/tools/execute/" + encodeURIComponent(slug), {
-    method: "POST", headers: { ...headers, "content-type": "application/json" }, redirect: "error",
-    body: JSON.stringify({ user_id: job.user_id, connected_account_id: accountId, version, arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {} })
+  if (!/^[A-Z0-9_]{2,128}$/.test(slug)) throw new Error("A valid Composio tool slug is required.");
+  if (args.tool_arguments !== undefined && (!args.tool_arguments || typeof args.tool_arguments !== "object" || Array.isArray(args.tool_arguments))) {
+    throw new Error("Composio tool arguments must be a JSON object.");
+  }
+  const sessions = await serviceRequest(env,
+    "megan_composio_sessions?select=session_id&user_id=eq." + encodeURIComponent(job.user_id) + "&limit=1");
+  const sessionId = String(Array.isArray(sessions) && sessions[0] ? sessions[0].session_id || "" : "");
+  if (!/^trs_[A-Za-z0-9_-]{4,128}$/.test(sessionId)) {
+    throw new Error("This Megan account has no active Composio session. Reconnect its apps first.");
+  }
+  const sessionPath = "/tool_router/session/" + encodeURIComponent(sessionId);
+  const session = await composioSessionRequest(env, "GET", sessionPath);
+  if (session.session_id !== sessionId || !session.config || session.config.user_id !== job.user_id) {
+    throw new Error("The Composio session does not belong to this Megan account.");
+  }
+  const executed = await composioSessionRequest(env, "POST", sessionPath + "/execute", {
+    tool_slug: slug,
+    arguments: args.tool_arguments && typeof args.tool_arguments === "object" ? args.tool_arguments : {}
   });
-  const raw = await response.text();
-  if (!response.ok) throw new Error("Composio tool execution failed (HTTP " + response.status + "): " + raw.slice(0, 1000));
-  let payload;
-  try { payload = JSON.parse(raw); } catch { throw new Error("Composio returned an invalid execution response."); }
-  if (payload.successful === false || payload.data?.status === "failed") throw new Error(String(payload.error || payload.data?.error || "Composio reported a failed tool execution.").slice(0, 2000));
-  return JSON.stringify(payload.data ?? payload).slice(0, 30000);
+  if (executed && executed.error) throw new Error("Composio reported that the connected-app action failed.");
+  return JSON.stringify(safeComposioExecutionOutput(
+    executed && Object.prototype.hasOwnProperty.call(executed, "data") ? executed.data : executed
+  )).slice(0, 30000);
 }
 async function executeCloudJob(env, job) {
   if (job.action === "mcp_tool") return executeMcpTool(env, job);
