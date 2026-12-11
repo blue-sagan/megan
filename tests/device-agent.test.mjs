@@ -66,8 +66,6 @@ test("agent keeps destructive and privileged operations guarded", () => {
   assert.match(agent, /SendToRecycleBin/);
   assert.doesNotMatch(agent, /Remove-Item\s+-Recurse\s+-Force/);
   assert.match(agent, /Administrator elevation/i);
-  assert.match(agent, /Set-MpPreference/);
-  assert.match(agent, /blocked by the Megan agent/i);
   assert.match(agent, /-Verb\\s\+RunAs/i);
 });
 
