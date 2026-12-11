@@ -211,6 +211,7 @@ test("cloud execution claims a unique lease and fences completion writes by that
   assert.ok(completion, "the claimed cloud job should be completed");
   assert.equal(completion.url.searchParams.get("lease_owner"), "eq." + state.claimPayload.p_lease_owner);
   assert.equal(completion.url.searchParams.get("status"), "eq.running");
+  assert.equal(completion.url.searchParams.get("select"), "id");
 });
 
 test("a cloud worker cannot persist a result after its lease has been reassigned", async (t) => {
