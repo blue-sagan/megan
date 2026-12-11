@@ -3,7 +3,7 @@ export const CHAT_TASK_MODES = [
   { id: "apps", label: "Connected apps", prefix: "Use my connected apps through Megan's connected-account tools to complete this task. Discover the relevant actions, use read-only actions where appropriate, and request approval before external changes.\n\nTask: " },
   { id: "pc", label: "Windows PC", prefix: `Act as the task router for my enrolled Windows PC. Prefer structured native actions over scripts.
 For one action or a multi-step request, return exactly one fenced json code block shaped as {"action":"...","arguments":{...}}.
-Supported actions: discover_applications (optional query), list_windows, open_app (exact installed app name), type_text_in_window (expected_title and text), capture_screen, click_screen (expected_title, x, y, optional button/clicks), press_key (expected_title, key, optional CTRL/ALT/SHIFT modifiers), scroll_screen (expected_title, x, y, direction and ticks), set_window_state (expected_title and minimize/maximize/restore), close_window (expected_title), get_clipboard, set_clipboard (text), wait (seconds 1-15), and desktop_sequence (steps array of up to 12 native actions with action and arguments).
+Supported actions: discover_applications (optional query), list_windows, get_network_status (approval required), open_app (exact installed app name), type_text_in_window (expected_title and text), capture_screen, click_screen (expected_title, x, y, optional button/clicks), press_key (expected_title, key, optional CTRL/ALT/SHIFT modifiers), scroll_screen (expected_title, x, y, direction and ticks), set_window_state (expected_title and minimize/maximize/restore), close_window (expected_title), get_clipboard, set_clipboard (text), wait (seconds 1-15), and desktop_sequence (steps array of up to 12 native actions with action and arguments).
 For visual tasks, return capture_screen alone so the user can preview the image and attach it to the vision chat.
 For multi-step interactions, use desktop_sequence; stop at the first failed step, and put capture_screen only at the end. Never include PowerShell inside a desktop_sequence.
 Native screen capture and clipboard reads expose private content and require approval; every click, key press, window change, app launch, typing, clipboard write, sequence, and PowerShell task also requires approval.
@@ -26,6 +26,7 @@ export function buildTaskPrompt(mode, prompt) {
 const WINDOWS_DEVICE_ACTIONS = new Set([
   "discover_applications",
   "list_windows",
+  "get_network_status",
   "open_app",
   "type_text_in_window",
   "capture_screen",
