@@ -20,12 +20,29 @@ if ($Uninstall) {
   exit 0
 }
 
-if (-not (Test-Path $TokenFile)) {
-  $secure = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
-  $secure | ConvertFrom-SecureString | Set-Content -Encoding ascii $TokenFile
+function Save-MeganToken([Security.SecureString]$SecureToken) {
+  $ciphertext = ConvertFrom-SecureString -SecureString $SecureToken
+  if ([string]::IsNullOrWhiteSpace($ciphertext) -or -not $ciphertext.StartsWith("01000000")) {
+    throw "Windows could not protect the Megan enrollment token with DPAPI."
+  }
+  [System.IO.File]::WriteAllText($TokenFile, $ciphertext, [System.Text.Encoding]::ASCII)
 }
-$encrypted = (Get-Content -Raw $TokenFile).Trim()
-$secureToken = ConvertTo-SecureString $encrypted
+
+if (Test-Path $TokenFile) {
+  $encrypted = (Get-Content -Raw $TokenFile).Trim()
+  try {
+    $secureToken = ConvertTo-SecureString -String $encrypted -ErrorAction Stop
+  } catch {
+    $backup = "$TokenFile.invalid-$(Get-Date -Format yyyyMMddHHmmss)"
+    Move-Item -LiteralPath $TokenFile -Destination $backup -Force
+    Write-Warning "The locally saved token could not be decrypted. Its damaged ciphertext was backed up; please paste the same unused enrollment token again."
+    $secureToken = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
+    Save-MeganToken $secureToken
+  }
+} else {
+  $secureToken = Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString
+  Save-MeganToken $secureToken
+}
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
 try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }

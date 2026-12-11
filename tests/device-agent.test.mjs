@@ -8,6 +8,13 @@ test("DPAPI token ciphertext is trimmed before decryption to tolerate file termi
   assert.match(agent, /Get-Content\s+-Raw\s+\$TokenFile\)\.Trim\(\)/i);
 });
 
+test("agent recovers from malformed DPAPI cache without losing the enrollment token", () => {
+  assert.match(agent, /catch\s*\{[\s\S]*?Move-Item -LiteralPath \$TokenFile/i);
+  assert.match(agent, /Read-Host "Paste the one-time Megan device enrollment token" -AsSecureString/i);
+  assert.match(agent, /ConvertFrom-SecureString -SecureString \$SecureToken/i);
+  assert.match(agent, /StartsWith\("01000000"\)/i);
+});
+
 test("Windows agent supports explicit per-user installation and uninstallation", () => {
   assert.match(agent, /\[switch\]\$Install/i);
   assert.match(agent, /\[switch\]\$Uninstall/i);
