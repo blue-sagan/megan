@@ -125,3 +125,11 @@ test("Windows agent executes native desktop sequences in order and stops on the 
   assert.match(agent, /Desktop sequence stopped at step/i);
   assert.match(agent, /"wait"/i);
 });
+
+
+test("Windows screenshot metadata includes the original virtual-screen bounds and resized image dimensions", () => {
+  assert.match(agent, /MEGAN_SCREENSHOT_V1:/i);
+  assert.match(agent, /virtual_screen/);
+  assert.match(agent, /image_width/);
+  assert.match(agent, /coordinate_mapping/);
+});
