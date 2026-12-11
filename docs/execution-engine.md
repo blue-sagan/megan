@@ -33,30 +33,26 @@
 ## Setup
 
 **Choose the path that matches the database.** Megan-Memory production (project
-`izikbvbjndjviljentqs`) already records the desktop-agent migrations
-`20261211101538_megan_desktop_agent` and
-`20261211102440_megan_desktop_agent_upgrade`. Do not reapply them or run
-`supabase db push`, reset, rollback, or replay against that production database.
+`izikbvbjndjviljentqs`) already records 66 applied migration versions, including
+the desktop-agent base migration `20261211101538` and upgrade
+`20261211102440`. The active `supabase/migrations` directory now contains
+66 exact files matching that live history. The full ordered baseline was replayed
+successfully in a disposable local Supabase 17 stack, and CI verifies the active
+directory byte-for-byte against the generated baseline before replay.
 
-The repository contains the exact SQL sources for both desktop-agent
-versions, independently verified against the live migration-history fingerprints.
-The complete production history contains 66 migration records, and the recovery
-manifest now marks all 66 as exact-source-verified. However, only 31 SQL files
-are in the active `supabase/migrations` directory. The other recovered sources
-are deliberately preserved under `supabase/migration-source-archive/`: this
-includes the 23 exact applied-source archives for rows whose former repository
-candidates differed, plus the 30 individually verified platform-skill seed
-batches. Those sources have not all been mapped into a safe, ordered CLI baseline.
-This checkout is **not a complete fresh-database migration baseline**. See
-[migration reconciliation](migration-reconciliation.md) and the
-[machine-readable recovery manifest](migration-source-recovery-manifest.json).
+The 66 canonical exact-source copies are preserved under
+`supabase/migration-source-archive/live-applied/`. All 32 files that were in
+the active directory before promotion remain preserved under
+`supabase/migration-source-archive/repository-candidates/active-before-exact-baseline/`;
+the 23 divergent prior candidates and all 30 platform-skill seed batches remain
+separate and traceable. See [migration reconciliation](migration-reconciliation.md)
+and the [machine-readable recovery manifest](migration-source-recovery-manifest.json).
 
-For a **fresh database only**, do not apply this migration directory until the
-version/order mapping for all 66 live records is reviewed and the complete
-baseline passes in a confirmed disposable project. Exact source recovery does
-not itself establish safe replay order or authorize migration execution. Never
-use fresh-install steps to repair or replay migrations on the existing
-production project.
+**Production safety:** no production migration or database write was performed
+during this reconciliation. Do not run `supabase db push`, reset, rollback, or
+manually replay migrations against the existing production project without
+separate explicit authorization. A verified fresh-database baseline does not
+authorize a production change.
 
 After the baseline is independently validated and the deployment is authorized:
 1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
