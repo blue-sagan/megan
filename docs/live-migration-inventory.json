@@ -1,8 +1,8 @@
 {
   "project_ref": "izikbvbjndjviljentqs",
-  "queried_at": "2026-12-11",
-  "query_scope": "read-only SELECT from supabase_migrations.schema_migrations",
-  "row_count": 65,
+  "queried_at": "2026-12-11T15:25:00+03:00",
+  "query_scope": "Read-only snapshot of all 66 unique migration-history rows from MEGAN-MEMORY, ordered by applied version.",
+  "row_count": 66,
   "inventory_complete": true,
   "repository_baseline_complete": false,
   "rows": [
@@ -997,6 +997,22 @@
       "content_match": "exact",
       "source_recovery": "Exact SQL content is present in the repository.",
       "action": "Keep this file and applied history unchanged; do not replay or consolidate. Document any filename/version discrepancy."
+    },
+    {
+      "version": "20261211122152",
+      "name": "megan_execution_artifacts",
+      "statement_count": 1,
+      "sql_chars": 2430,
+      "live_md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9",
+      "repository_file": "supabase/migrations/20261211200000_megan_execution_artifacts.sql",
+      "repository_md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9",
+      "content_match": "exact",
+      "source_recovery": "Repository SQL is byte-for-byte identical to the live applied statement; character length, UTF-8 byte length, and MD5 match. The repository filename prefix differs from the live version.",
+      "action": "Preserve this exact source and its applied history unchanged; record the filename/version discrepancy for baseline review. Do not replay or consolidate.",
+      "source_archive_file": null,
+      "source_archive_md5": null,
+      "candidate_diff": "Exact repository content match. Filename prefix 20261211200000 differs from applied version 20261211122152; do not rename until all version/order mappings are reviewed.",
+      "source_archive_bytes": null
     }
   ],
   "platform_seed_review": {
@@ -1038,8 +1054,8 @@
     "unavailable_search": "GitHub code search had returned 404 in the prior audit; source check here is exact MD5 comparison across fetched migration SQL blobs."
   },
   "source_recovery_counts": {
-    "live_rows": 65,
-    "exact_repository_or_archive_sources": 65,
+    "live_rows": 66,
+    "exact_repository_or_archive_sources": 66,
     "exact_sources_still_unrecovered": 0,
     "mismatch_candidate_rows_with_exact_archive": 23,
     "mismatch_candidate_rows_without_exact_archive": 0,

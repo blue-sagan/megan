@@ -23,6 +23,7 @@ submitted the SQL.
 |---|---|---|---|
 | `20261211101538` | `megan_desktop_agent` | One stored SQL statement, 16,270 characters, MD5 `0e2b232566b958c163dd00c4132570db`. The statement was retrieved read-only from `supabase_migrations.schema_migrations.statements`. | Exact statement was recovered from the live history row and stored at `supabase/migrations/20261211101538_megan_desktop_agent.sql`; local length is 16,270 bytes and MD5 matches `0e2b232566b958c163dd00c4132570db`. No matching blob existed in the previously searched 333 migration-history blobs. |
 | `20261211102440` | `megan_desktop_agent_upgrade` | One stored SQL statement, 18,070 characters, MD5 `0054d8bb41eae7f63a83a426bdcdd8ed`. | The repository's former `20261211193000_megan_desktop_agent.sql` has the same 18,070-byte size, MD5, and SHA-256 `0d8d97e4b8ce03f4a75b30222a4daf261777cab2cadf104b61b192b8a4b64087`; it is the **upgrade** source, not the base migration. It is now named `20261211102440_megan_desktop_agent_upgrade.sql`. |
+| `20261211122152` | `megan_execution_artifacts` | 2430 / `6d65d0aeb5cc71aaf7f6dbdc3bf85ff9` | `supabase/migrations/20261211200000_megan_execution_artifacts.sql` / `6d65d0aeb5cc71aaf7f6dbdc3bf85ff9` | **exact** | Repository SQL is byte-for-byte identical to the live statement. The filename prefix `20261211200000` differs from applied version `20261211122152`. | Preserve exact source and document the prefix discrepancy; do not rename or replay until the complete version/order mapping is reviewed. |
 
 The two desktop-agent sources are now separate, locally fingerprint-verified files. The
 old PR #75 premise that the 18,070-byte repository file was byte-identical to
@@ -38,7 +39,7 @@ what client/process introduced that original statement.
 
 ## Complete live-to-repository mapping
 
-The live history snapshot contains **65** unique versions (all 65 rows returned by one read-only ordered query). Fingerprints are PostgreSQL `length(statements[1])` and `md5(statements[1])`; repository hashes below are MD5 of the file bytes. Candidate comparison: **12 exact**, **23 related-file fingerprint mismatches**, **30 no-candidate-file rows**. Exact source is now present for **all 65** live rows (12 exact candidates plus 53 archived originals); **zero exact live statements remain unrecovered**. The active migration directory is still not approved as a fresh-install baseline until the archived sources and version/order mapping are reviewed and validated in a disposable project. See the machine-readable snapshot [`live-migration-inventory.json`](live-migration-inventory.json).
+The live history snapshot contains **66** unique versions (all 66 rows returned by one read-only ordered query). Fingerprints are PostgreSQL `length(statements[1])` and `md5(statements[1])`; repository hashes below are MD5 of the file bytes. Candidate comparison: **12 exact**, **23 related-file fingerprint mismatches**, **30 no-candidate-file rows**. Exact source is now present for **all 66** live rows (13 exact candidates plus 53 archived originals); **zero exact live statements remain unrecovered**. The active migration directory is still not approved as a fresh-install baseline until the archived sources and version/order mapping are reviewed and validated in a disposable project. See the machine-readable snapshot [`live-migration-inventory.json`](live-migration-inventory.json).
 
 | Live version | Live name | SQL chars / live MD5 | Repository candidate / MD5 | Match | Source recovery | Action |
 |---|---|---|---|---|---|---|
@@ -114,7 +115,7 @@ Read-only exports for all twenty-three fingerprint-mismatch rows are preserved i
 
 ### Duplicate-prefix resolution map
 
-Two local timestamp prefixes collided. They did not correspond to the applied version IDs in Supabase history. To prevent the CLI from selecting or ordering them ambiguously, all four original files were moved without content edits to the non-migration archive; their original basenames and fingerprints remain in the 65-row inventory, and the move is recorded explicitly here. The archive is not an active migration directory and must not be replayed.
+Two local timestamp prefixes collided. They did not correspond to the applied version IDs in Supabase history. To prevent the CLI from selecting or ordering them ambiguously, all four original files were moved without content edits to the non-migration archive; their original basenames and fingerprints remain in the 66-row inventory, and the move is recorded explicitly here. The archive is not an active migration directory and must not be replayed.
 
 | Original colliding prefix | Preserved original filename in archive | Related applied live row | Treatment |
 |---|---|---|---|

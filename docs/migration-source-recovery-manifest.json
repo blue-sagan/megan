@@ -1,10 +1,10 @@
 {
   "format": 1,
   "project_ref": "izikbvbjndjviljentqs",
-  "generated_at": "2026-12-11T12:55:48.797Z",
-  "inventory_rows": 65,
+  "generated_at": "2026-12-11T13:03:43.223Z",
+  "inventory_rows": 66,
   "recovery_counts": {
-    "exact_sources_verified": 65,
+    "exact_sources_verified": 66,
     "exact_sources_unrecovered": 0
   },
   "records": [
@@ -1964,6 +1964,33 @@
         "method": "repository candidate independently fingerprint-verified",
         "md5": "0054d8bb41eae7f63a83a426bdcdd8ed",
         "chars": 18070
+      }
+    },
+    {
+      "version": "20261211122152",
+      "name": "megan_execution_artifacts",
+      "live": {
+        "chars": 2430,
+        "md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9"
+      },
+      "source_status": "exact-source-verified",
+      "exact_source": {
+        "path": "supabase/migrations/20261211200000_megan_execution_artifacts.sql",
+        "md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9",
+        "chars": 2430,
+        "bytes": 2430
+      },
+      "repository_candidate": {
+        "path": "supabase/migrations/20261211200000_megan_execution_artifacts.sql",
+        "md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9",
+        "content_match": "exact"
+      },
+      "verification": {
+        "method": "read-only live SQL statement compared byte-for-byte with repository candidate; character length, UTF-8 byte length, and MD5 match",
+        "md5": "6d65d0aeb5cc71aaf7f6dbdc3bf85ff9",
+        "chars": 2430,
+        "bytes": 2430,
+        "filename_version_discrepancy": "repository prefix 20261211200000 differs from applied version 20261211122152"
       }
     }
   ]

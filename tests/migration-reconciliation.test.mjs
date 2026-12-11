@@ -50,7 +50,7 @@ function duplicateTimestampVersions(names) {
   return [...counts].filter(([, count]) => count > 1).map(([version]) => version).sort();
 }
 
-function validateInventory(snapshot, expectedCount = 65) {
+function validateInventory(snapshot, expectedCount = 66) {
   const errors = [];
   if (!snapshot.inventory_complete) errors.push("incomplete_inventory");
   if (snapshot.row_count !== expectedCount || snapshot.rows.length !== expectedCount) {
@@ -99,8 +99,8 @@ function validateInventory(snapshot, expectedCount = 65) {
 test("the read-only live history snapshot is complete and every row is mapped", () => {
   assert.equal(inventory.project_ref, "izikbvbjndjviljentqs");
   assert.equal(inventory.inventory_complete, true);
-  assert.equal(inventory.row_count, 65);
-  assert.equal(inventoryRows.length, 65);
+  assert.equal(inventory.row_count, 66);
+  assert.equal(inventoryRows.length, 66);
   assert.equal(new Set(inventoryRows.map((row) => row.version)).size, 65);
   assert.deepEqual(validateInventory(inventory), []);
   assert.ok(inventoryRows.every((row) => row.statement_count === 1));
@@ -112,9 +112,9 @@ test("the read-only live history snapshot is complete and every row is mapped", 
       inventoryRows.filter((row) => row.content_match === status).length,
     ]),
   );
-  assert.deepEqual(counts, { exact: 12, mismatch: 23, missing: 30 });
+  assert.deepEqual(counts, { exact: 13, mismatch: 23, missing: 30 });
   assert.deepEqual(inventory.source_recovery_counts, {
-    live_rows: 65,
+    live_rows: 66,
     exact_repository_or_archive_sources: 65,
     exact_sources_still_unrecovered: 0,
     mismatch_candidate_rows_with_exact_archive: 23,
