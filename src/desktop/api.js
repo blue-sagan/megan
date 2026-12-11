@@ -509,8 +509,10 @@ async function deviceAgentApi(request, url, env) {
     }));
     let persistedArtifacts = [];
     let screenshotStorageFailed = false;
+    const screenshotSteps = stepResults.filter((item) => item.action === "screenshot");
     const screenshotStepCompleted = status === "completed" &&
-      stepResults.some((item) => item.action === "screenshot" && item.status === "completed");
+      screenshotSteps.length === 1 && screenshotSteps[0].status === "completed";
+    if (status === "completed" && screenshotSteps.length > 1) screenshotStorageFailed = true;
     if (screenshotStepCompleted && Array.isArray(body.artifacts)) {
       const screenshot = body.artifacts.find((item) => item && item.type === "image");
       if (screenshot) {
