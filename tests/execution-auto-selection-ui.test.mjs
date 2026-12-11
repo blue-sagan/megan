@@ -55,7 +55,7 @@ test("Windows PC task parser accepts only supported native actions and reviewed 
 
 test("Windows PC task plans accept safe desktop interaction and screenshot actions", () => {
   const fence = String.fromCharCode(96).repeat(3);
-  for (const action of ["capture_screen", "click_screen", "press_key", "scroll_screen", "set_window_state", "close_window", "get_clipboard", "set_clipboard"]) {
+  for (const action of ["capture_screen", "click_screen", "press_key", "scroll_screen", "set_window_state", "close_window", "get_clipboard", "set_clipboard", "desktop_sequence", "wait"]) {
     const plan = parseWindowsTaskPlan(fence + 'json\\n' + JSON.stringify({action,arguments:{}}) + '\\n' + fence);
     assert.equal(plan?.action, action);
   }
