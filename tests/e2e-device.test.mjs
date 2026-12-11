@@ -324,7 +324,7 @@ test("E2E: an approved screenshot task returns a primary-display image artifact 
 
   const [run] = await deviceAgent(db, {
     screenshot: { status: "completed", output: "Captured the primary display at 1280x720.",
-      evidence: { width: 1280, height: 720, bytes: 51234 } },
+      evidence: { width: 1280, height: 720, bytes: 7 } },
     __artifacts: [{ type: "image", mime: "image/jpeg", data_url: "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x10, 0x20, 0x30, 0xff, 0xd9]).toString("base64") }]
   });
   assert.equal(run.final.status, "completed");
