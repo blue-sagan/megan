@@ -155,6 +155,9 @@ function Initialize-MeganDesktopNative {
 using System;
 using System.Runtime.InteropServices;
 public static class MeganDesktopNative {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
   [DllImport("user32.dll", SetLastError=true)] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", SetLastError=true)] public static extern bool SetCursorPos(int x, int y);
@@ -195,6 +198,17 @@ function Get-MeganTargetWindow($WindowArguments) {
     throw "The requested window changed before the action began. Refresh list_windows and retry."
   }
   return $target
+}
+
+function Assert-MeganPointInsideWindow($TargetProcess, [int]$X, [int]$Y) {
+  Initialize-MeganDesktopNative
+  $rectangle = New-Object MeganDesktopNative+RECT
+  if (-not [MeganDesktopNative]::GetWindowRect($TargetProcess.MainWindowHandle, [ref]$rectangle)) {
+    throw "Windows could not verify the target application's window bounds."
+  }
+  if ($X -lt $rectangle.Left -or $X -ge $rectangle.Right -or $Y -lt $rectangle.Top -or $Y -ge $rectangle.Bottom) {
+    throw "The requested point is outside the verified target window. No mouse input was sent."
+  }
 }
 
 function Focus-MeganTargetWindow($TargetProcess) {
@@ -324,6 +338,22 @@ function Invoke-AllowListedAction($Job) {
     }
     "get_disk_usage" {
       return Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Select-Object DeviceID,Size,FreeSpace,@{n="UsedPercent";e={[math]::Round((1-($_.FreeSpace/$_.Size))*100,1)}} | ConvertTo-Json -Depth 4
+    }
+    "get_network_status" {
+      $networkAdapters = @()
+      $activeAdapters = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "Up" } | Select-Object -First 20)
+      foreach ($adapter in $activeAdapters) {
+        $configuration = Get-NetIPConfiguration -InterfaceIndex $adapter.ifIndex -ErrorAction SilentlyContinue
+        $networkAdapters += [ordered]@{
+          name = [string]$adapter.Name
+          description = [string]$adapter.InterfaceDescription
+          status = [string]$adapter.Status
+          ipv4 = @($configuration.IPv4Address | ForEach-Object { [string]$_.IPAddress })
+          default_gateway = @($configuration.IPv4DefaultGateway | ForEach-Object { [string]$_.NextHop })
+          dns_servers = @($configuration.DNSServer.ServerAddresses | Select-Object -First 4)
+        }
+      }
+      return ConvertTo-Json -InputObject @($networkAdapters) -Depth 5
     }
     "get_processes" {
       return Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 Name,Id,CPU,WorkingSet64 | ConvertTo-Json -Depth 4
@@ -470,6 +500,7 @@ function Invoke-AllowListedAction($Job) {
       if ($x -lt $bounds.Left -or $x -ge ($bounds.Left + $bounds.Width) -or $y -lt $bounds.Top -or $y -ge ($bounds.Top + $bounds.Height)) {
         throw "The requested mouse point is outside the current virtual desktop."
       }
+      Assert-MeganPointInsideWindow $targetProcess $x $y
       if (-not [MeganDesktopNative]::SetCursorPos($x, $y)) { throw "Windows could not move the pointer to the requested screen point." }
       if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No mouse click was sent." }
       $button = ([string]$args.button).ToLowerInvariant()
@@ -515,6 +546,7 @@ function Invoke-AllowListedAction($Job) {
       if ($x -lt $bounds.Left -or $x -ge ($bounds.Left + $bounds.Width) -or $y -lt $bounds.Top -or $y -ge ($bounds.Top + $bounds.Height)) {
         throw "The requested scroll point is outside the current virtual desktop."
       }
+      Assert-MeganPointInsideWindow $targetProcess $x $y
       if (-not [MeganDesktopNative]::SetCursorPos($x, $y)) { throw "Windows could not move the pointer to the requested scroll point." }
       if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No scroll input was sent." }
       $delta = [int]$args.ticks * 120
@@ -639,7 +671,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","get_network_status","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard","desktop_sequence","wait")) { throw "Action is not allow-listed on this device." }
         Assert-MeganJobNotCancelled ([string]$job.id)
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
