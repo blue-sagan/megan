@@ -55,14 +55,14 @@ test("opening a discovered Windows app is supported and approval-gated", () => {
   assert.throws(() => task({ action: "open_app", arguments: { application: " " } }), /application name/i);
 });
 
-test("typing into a visible window requires a process ID, title match, and approval", () => {
+test("typing into a visible window requires a title and approval, with an optional validated process ID", () => {
   const result = task({
     action: "type_text_in_window",
     arguments: { process_id: 1234, expected_title: "Spotify", text: "Search for jazz" }
   });
   assert.equal(result.approval_required, true);
   assert.equal(result.status, "awaiting_approval");
-  assert.throws(() => task({ action: "type_text_in_window", arguments: { expected_title: "Spotify", text: "Hello" } }), /process ID/i);
+  assert.throws(() => task({ action: "type_text_in_window", arguments: { expected_title: "Spotify", text: "Hello" } }), /valid numeric process ID/i);
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, text: "Hello" } }), /window title/i);
   assert.throws(() => task({ action: "type_text_in_window", arguments: { process_id: 1234, expected_title: "Spotify", text: "" } }), /text/i);
 });
