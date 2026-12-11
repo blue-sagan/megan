@@ -86,4 +86,15 @@ test("screenshot previews are fetched through the authenticated API and object U
   assert.match(appSource, /\/artifacts\/.*encodeURIComponent\(artifact\.id\)/);
   assert.match(appSource, /URL\.createObjectURL\(blob\)/);
   assert.match(appSource, /URL\.revokeObjectURL\(objectUrl\)/);
+  assert.match(appSource, /while \(screenshotObjectUrls\.current\.size > 5\)/);
+  assert.match(appSource, /\[sessionRevision\]/);
+});
+
+
+test("screenshot documentation describes private storage, authenticated retrieval and deletion cleanup", () => {
+  assert.match(readmeSource, /private Supabase Storage bucket/i);
+  assert.match(readmeSource, /authenticated, owner-checked Worker endpoint/i);
+  assert.match(executionDocsSource, /megan-execution-artifacts/);
+  assert.match(executionDocsSource, /Account deletion validates and removes each owner's screenshot object/i);
+  assert.match(executionDocsSource, /artifacts\/:artifactId/);
 });
