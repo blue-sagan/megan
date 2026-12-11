@@ -21,12 +21,12 @@
 - `POST /api/devices/enroll` enroll a Windows device; the returned token is displayed only once.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`, `POST /api/agent/jobs/:id/result`.
 - MCP management: `GET/POST /api/mcp/servers`, `DELETE /api/mcp/servers/:id`.
-- Cloud actions: `mcp_tool` accepts `server_id`, `tool_name`, `tool_arguments`; `composio_tool` accepts `tool_slug`, `connected_account_id`, `tool_arguments`.
+- Cloud actions: `mcp_tool` accepts `server_id`, `tool_name`, `tool_arguments`; `composio_tool` accepts `tool_slug` and `tool_arguments`. Composio execution uses the signed-in user's stored Tool Router session and verifies the session owner before calling the tool; do not send an `account` selector or require `connected_account_id`.
 
 ## Security boundaries
 - Postgres functions use SECURITY INVOKER and are executable only by the Worker service role.
 - RLS scopes all user-visible job/device rows to auth.uid(). Device tokens are SHA-256 hashed, shown once, and can be revoked from the dashboard.
-- Cloud tool execution verifies the MCP server belongs to the user or the Composio connected account is active for that same user.
+- Cloud tool execution verifies the MCP server belongs to the user. Composio execution loads the session by the authenticated user ID and confirms Composio's session configuration identifies that same user; Tool Router resolves connected app accounts within that session.
 - Task results are refreshed in the open mobile execution panel every five seconds; no push-notification service is assumed.
 
 ## Setup
