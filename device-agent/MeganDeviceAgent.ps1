@@ -390,6 +390,122 @@ function Invoke-AllowListedAction($Job) {
       }
       throw "Application was not found in the Windows Start-app catalogue. Run discover_applications and use an exact installed app name."
     }
+    "capture_screen" {
+      return Get-MeganScreenCaptureDataUrl
+    }
+    "click_screen" {
+      Add-Type -AssemblyName System.Windows.Forms
+      $targetProcess = Get-MeganTargetWindow $args
+      $handle = Focus-MeganTargetWindow $targetProcess
+      $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+      $x = [int]$args.x
+      $y = [int]$args.y
+      if ($x -lt $bounds.Left -or $x -ge ($bounds.Left + $bounds.Width) -or $y -lt $bounds.Top -or $y -ge ($bounds.Top + $bounds.Height)) {
+        throw "The requested mouse point is outside the current virtual desktop."
+      }
+      if (-not [MeganDesktopNative]::SetCursorPos($x, $y)) { throw "Windows could not move the pointer to the requested screen point." }
+      if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No mouse click was sent." }
+      $button = ([string]$args.button).ToLowerInvariant()
+      if ([string]::IsNullOrWhiteSpace($button)) { $button = "left" }
+      $flags = switch ($button) {
+        "right" { @(0x0008, 0x0010) }
+        "middle" { @(0x0020, 0x0040) }
+        default { @(0x0002, 0x0004) }
+      }
+      $clicks = if ($args.clicks) { [int]$args.clicks } else { 1 }
+      for ($index = 0; $index -lt $clicks; $index++) {
+        [MeganDesktopNative]::mouse_event([uint32]$flags[0], 0, 0, 0, [UIntPtr]::Zero)
+        [MeganDesktopNative]::mouse_event([uint32]$flags[1], 0, 0, 0, [UIntPtr]::Zero)
+        if ($index -lt ($clicks - 1)) { Start-Sleep -Milliseconds 140 }
+      }
+      return ("Sent " + $button + " click at (" + $x + "," + $y + ") to the verified " + $targetProcess.ProcessName + " window.")
+    }
+    "press_key" {
+      $targetProcess = Get-MeganTargetWindow $args
+      $handle = Focus-MeganTargetWindow $targetProcess
+      if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No keyboard input was sent." }
+      $prefix = ""
+      foreach ($modifier in @($args.modifiers)) {
+        switch ([string]$modifier.ToUpperInvariant()) {
+          "CTRL" { $prefix += "^" }
+          "ALT" { $prefix += "%" }
+          "SHIFT" { $prefix += "+" }
+          default { throw "The requested keyboard modifier is not supported." }
+        }
+      }
+      $key = ConvertTo-MeganSendKey ([string]$args.key)
+      Add-Type -AssemblyName System.Windows.Forms
+      [System.Windows.Forms.SendKeys]::SendWait($prefix + $key)
+      return ("Sent the requested key chord to the verified " + $targetProcess.ProcessName + " window.")
+    }
+    "scroll_screen" {
+      Add-Type -AssemblyName System.Windows.Forms
+      $targetProcess = Get-MeganTargetWindow $args
+      $handle = Focus-MeganTargetWindow $targetProcess
+      $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+      $x = [int]$args.x
+      $y = [int]$args.y
+      if ($x -lt $bounds.Left -or $x -ge ($bounds.Left + $bounds.Width) -or $y -lt $bounds.Top -or $y -ge ($bounds.Top + $bounds.Height)) {
+        throw "The requested scroll point is outside the current virtual desktop."
+      }
+      if (-not [MeganDesktopNative]::SetCursorPos($x, $y)) { throw "Windows could not move the pointer to the requested scroll point." }
+      if ([MeganDesktopNative]::GetForegroundWindow() -ne $handle) { throw "The target window lost focus. No scroll input was sent." }
+      $delta = [int]$args.ticks * 120
+      if ($args.direction -eq "down") { $delta = -$delta }
+      [MeganDesktopNative]::mouse_event(0x0800, 0, 0, [uint32]($delta -band 0xffffffff), [UIntPtr]::Zero)
+      return ("Scrolled " + [string]$args.direction + " " + [string]$args.ticks + " notch(es) in the verified " + $targetProcess.ProcessName + " window.")
+    }
+    "set_window_state" {
+      $targetProcess = Get-MeganTargetWindow $args
+      Initialize-MeganDesktopNative
+      $handle = $targetProcess.MainWindowHandle
+      $state = [string]$args.state
+      $showCommand = switch ($state) { "minimize" { 6 } "maximize" { 3 } "restore" { 9 } default { throw "Window state must be minimize, maximize, or restore." } }
+      [void][MeganDesktopNative]::ShowWindowAsync($handle, $showCommand)
+      $verified = $false
+      for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        Start-Sleep -Milliseconds 50
+        $isIconic = [MeganDesktopNative]::IsIconic($handle)
+        $isZoomed = [MeganDesktopNative]::IsZoomed($handle)
+        if (($state -eq "minimize" -and $isIconic) -or ($state -eq "maximize" -and $isZoomed) -or ($state -eq "restore" -and -not $isIconic -and -not $isZoomed)) { $verified = $true; break }
+      }
+      if (-not $verified) { throw "Windows did not confirm the requested window state change." }
+      return ("Verified window state " + $state + " for " + $targetProcess.ProcessName + ".")
+    }
+    "close_window" {
+      $targetProcess = Get-MeganTargetWindow $args
+      Initialize-MeganDesktopNative
+      $processId = $targetProcess.Id
+      $handle = $targetProcess.MainWindowHandle
+      if (-not [MeganDesktopNative]::PostMessage($handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw "Windows did not accept the close request. The application was not force-terminated."
+      }
+      Start-Sleep -Milliseconds 700
+      $remaining = Get-Process -Id $processId -ErrorAction SilentlyContinue
+      if ($remaining) {
+        $remaining.Refresh()
+        if ($remaining.MainWindowHandle -ne [IntPtr]::Zero -and $remaining.MainWindowTitle.IndexOf([string]$args.expected_title, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+          throw "The close request was sent, but the app window remains visible. It may be waiting for an unsaved-changes decision; Megan did not force-terminate it."
+        }
+      }
+      return ("Verified that the requested " + $targetProcess.ProcessName + " window is no longer visible. The process may remain in the background.")
+    }
+    "get_clipboard" {
+      Add-Type -AssemblyName System.Windows.Forms
+      if (-not [System.Windows.Forms.Clipboard]::ContainsText()) { return "The Windows clipboard does not currently contain text." }
+      $clipboardText = [System.Windows.Forms.Clipboard]::GetText()
+      if ($clipboardText.Length -gt 6000) { return $clipboardText.Substring(0, 6000) + [Environment]::NewLine + "[Clipboard text truncated at 6000 characters.]" }
+      return $clipboardText
+    }
+    "set_clipboard" {
+      Add-Type -AssemblyName System.Windows.Forms
+      $clipboardText = [string]$args.text
+      if ([string]::IsNullOrWhiteSpace($clipboardText) -or $clipboardText.Length -gt 6000) { throw "Clipboard text must contain 1 to 6000 characters." }
+      [System.Windows.Forms.Clipboard]::SetText($clipboardText)
+      $verified = [System.Windows.Forms.Clipboard]::GetText()
+      if ($verified -cne $clipboardText) { throw "Windows did not verify the clipboard contents after writing." }
+      return ("Verified " + $clipboardText.Length + " character(s) on the Windows text clipboard.")
+    }
     "type_text_in_window" {
       $expectedTitle = ([string]$args.expected_title).Trim()
       $textToType = [string]$args.text
@@ -457,7 +573,7 @@ while ($true) {
     $response = Invoke-MeganApi "/api/agent/jobs"
     foreach ($job in @($response.data)) {
       try {
-        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window")) { throw "Action is not allow-listed on this device." }
+        if ($job.action -notin @("get_system_info","get_disk_usage","get_processes","list_user_files","read_text_file","write_text_file","create_folder","copy_user_file","move_user_file","open_url","open_app","run_powershell","discover_applications","list_windows","type_text_in_window","capture_screen","click_screen","press_key","scroll_screen","set_window_state","close_window","get_clipboard","set_clipboard")) { throw "Action is not allow-listed on this device." }
         $result = Invoke-AllowListedAction $job
         Invoke-MeganApi ("/api/agent/jobs/" + $job.id + "/result") "POST" @{ status = "completed"; result = [string]$result } | Out-Null
       } catch {
