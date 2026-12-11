@@ -118,7 +118,7 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
 });
 
 test("Windows agent advertises the security-hardened release version", () => {
-  assert.match(agent, /\$AgentVersion = "2\.1\.2"/);
+  assert.match(agent, /\$AgentVersion = "2\.1\.3"/);
 });
 
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
