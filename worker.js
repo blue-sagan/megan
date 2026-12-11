@@ -1381,7 +1381,7 @@ async function chatApi(request, env, ctx) {
   if (!body.project_id) {
     try {
       const stopWords = new Set(["about", "after", "again", "also", "because", "before", "being", "could", "from", "have", "help", "into", "just", "make", "more", "need", "please", "that", "their", "there", "these", "they", "this", "want", "what", "when", "where", "which", "with", "would", "your"]);
-      const terms = [...new Set((taskText.toLocaleLowerCase().match(/[\\p{L}\p{N}]{4,}/gu) || []).filter(term => !stopWords.has(term)))].slice(0, 5);
+      const terms = [...new Set((taskText.toLocaleLowerCase().match(/[a-z0-9]{4,}/g) || []).filter(term => !stopWords.has(term)))].slice(0, 5);
       if (terms.length) {
         const searchFilter = "(" + terms.map(term => "content.ilike.*" + term + "*").join(",") + ")";
         historicalMatches = await dbRequest(env, auth,
