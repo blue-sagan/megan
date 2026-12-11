@@ -84,6 +84,9 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
   assert.match(installBlock, /Stop-ScheduledTask/i);
   assert.match(installBlock, /State\s*-eq\s*["']Running["']/i);
   assert.match(installBlock, /timed out|did not stop/i);
-  assert.ok(installBlock.indexOf("Stop-ScheduledTask") < installBlock.indexOf("Register-ScheduledTask"));
-  assert.ok(installBlock.indexOf("Register-ScheduledTask") < installBlock.indexOf("Start-ScheduledTask"));
+  const stopIndex = installBlock.indexOf("Stop-ScheduledTask");
+  const registerIndex = installBlock.indexOf("Register-ScheduledTask");
+  const startIndex = installBlock.indexOf("Start-ScheduledTask", registerIndex);
+  assert.ok(stopIndex >= 0 && stopIndex < registerIndex);
+  assert.ok(registerIndex >= 0 && startIndex > registerIndex);
 });
