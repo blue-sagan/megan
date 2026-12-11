@@ -152,6 +152,24 @@ test("missing files, duplicate versions, and fingerprint drift are reported by t
   assert.ok(validateInventory(badFingerprint).includes(`content_match_mismatch:${exactRow.version}`));
 });
 
+test("Composio sessions export preserves the exact 843-byte applied statement", () => {
+  const row = rowFor("20261209231905");
+  assert.equal(row.name, "megan_composio_sessions");
+  assert.equal(row.sql_chars, 843);
+  assert.equal(row.live_md5, "0a0dc9bd0bac8e7385c0642728c17fa3");
+  const live = readFileSync(join(repoRoot, row.source_archive_file));
+  assert.equal(live.length, 843);
+  assert.equal(live[0], 0x0a, "the live statement's leading LF must be preserved");
+  assert.equal([...live].filter((byte) => byte === 0x0a).length, 19);
+  assert.equal(live.includes(0x0d), false);
+  assert.equal(md5(live), row.live_md5);
+
+  const candidate = readFileSync(join(repoRoot, row.repository_file));
+  assert.equal(candidate.length, 842);
+  assert.notEqual(md5(candidate), row.live_md5);
+  assert.notEqual(candidate[0], 0x0a);
+});
+
 test("desktop-agent sources use distinct applied versions, names, and exact fingerprints", () => {
   const basePath = join(migrationsDir, DESKTOP_BASE.file);
   const upgradePath = join(migrationsDir, DESKTOP_UPGRADE.file);
