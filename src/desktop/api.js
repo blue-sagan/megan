@@ -457,6 +457,12 @@ async function deviceAgentApi(request, url, env) {
     const id = progressMatch[1];
     if (!uuid(id)) return json({ error: "Invalid task ID." }, 400);
     const body = await request.json().catch(() => ({}));
+    const existingRows = await serviceRequest(env,
+      "megan_execution_jobs?select=id,status,device_id&id=eq." + id + "&device_id=eq." + device.id + "&limit=1").catch(() => null);
+    const existingJob = Array.isArray(existingRows) ? existingRows.find((r) => String(r.device_id || "") === device.id) : null;
+    if (existingJob && existingJob.status === "cancelled") {
+      return json({ ok: false, cancelled: true, status: "cancelled", error: "Task was cancelled." }, 409);
+    }
     try {
       const result = await serviceRpc(env, "megan_report_execution_step", {
         p_device_id: device.id,

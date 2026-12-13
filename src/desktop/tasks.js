@@ -179,10 +179,13 @@ export function derivePlan(taskText = "", context = {}) {
     if (selection) {
       // Selecting a title means typing it into the player's search box, which the agent
       // only does against a window it can verify, and only after approval.
-      steps.push(step("type_text_in_window", {
+      const typeArgs = {
         expected_title: player ? player.windowHint : "Spotify",
-        text: selection
-      }, "Search for " + selection));
+        text: selection,
+        submit: true
+      };
+      if (!player || player.name === "Spotify") typeArgs.shortcut_before = "^k";
+      steps.push(step("type_text_in_window", typeArgs, "Search for " + selection));
     }
     steps.push(step("media_control", { command: "play" }, "Start playback"));
     return {
@@ -275,7 +278,23 @@ export function derivePlan(taskText = "", context = {}) {
     }
   }
 
-  // Launch + type into an app ("open VS Code and ...").
+  // Launch + type into an app ("open Notepad and type ...", "open VS Code and ...").
+  const launchAndType = firstMatch(String(taskText || ""), [
+    /^(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(notepad|vscode|vs code|visual studio code)\s+(?:and\s+)?(?:type|write|enter)\s+["'\u201c]?([\s\S]{1,4000}?)["'\u201d]?$/i
+  ]);
+  if (launchAndType) {
+    const appName = launchAndType[1].toLowerCase();
+    const executable = resolveApplicationName(appName);
+    const textToType = String(launchAndType[2] || "").trim();
+    if (executable && textToType) {
+      const expectedTitle = appName === "notepad" ? "Notepad" : "Visual Studio Code";
+      steps.push(step("launch_app", { application: executable }, "Open " + launchAndType[1]));
+      steps.push(step("type_text_in_window", { expected_title: expectedTitle, text: textToType }, "Type into " + expectedTitle));
+      return { steps, source: "derived" };
+    }
+  }
+
+  // Launch an app ("open Notepad", "open VS Code").
   const launchApp = firstMatch(text, [
     /(?:open|launch|start)\s+(?:up\s+)?(?:the\s+)?(chrome|edge|notepad|calculator|file explorer|vscode|vs code|visual studio code|spotify|word|excel|outlook|teams|task manager)/,
     /^(?:open|launch|start)\s+(?:the\s+)?([a-z0-9 ._-]{2,40})$/
@@ -558,16 +577,41 @@ export const VERIFIERS = Object.freeze({
     const written = steps.filter((item) => item.action === "write_text_file");
     if (!written.length) return { required: false, satisfied: true, evidence: {}, detail: "No document step was requested." };
     const path = evidence.path || written[written.length - 1].arguments?.relative_path || null;
+    if (evidence.verified === false) {
+      return {
+        required: true, satisfied: false, evidence: { path },
+        detail: "The write could not be confirmed by reading back " + (path || "the document") + "."
+      };
+    }
     if (evidence.exists === true || Number(evidence.bytes) > 0 || Number(evidence.characters) > 0) {
       return {
         required: true, satisfied: true,
-        evidence: { path, bytes: evidence.bytes ?? null, characters: evidence.characters ?? null },
+        evidence: { path, bytes: evidence.bytes ?? null, characters: evidence.characters ?? null, verified: evidence.verified ?? true },
         detail: "Saved and re-read " + (path || "the document") + "."
       };
     }
     return {
       required: true, satisfied: false, evidence: { path },
       detail: "The write reported no bytes for " + (path || "the document") + ", so the file could not be confirmed."
+    };
+  },
+
+  /** Downloaded file verification checks real non-empty presence on disk. */
+  download_verified({ steps = [], evidence = {} }) {
+    const checks = steps.filter((item) => item.action === "verify_download");
+    if (!checks.length) return { required: false, satisfied: true, evidence: {}, detail: "No download check was requested." };
+    const dl = evidence.download && typeof evidence.download === "object" ? evidence.download : evidence;
+    if (dl.exists === true && Number(dl.bytes) > 0) {
+      return {
+        required: true, satisfied: true,
+        evidence: { path: dl.path || null, bytes: Number(dl.bytes) },
+        detail: "Confirmed downloaded file " + (dl.path || "") + " (" + Number(dl.bytes) + " bytes)."
+      };
+    }
+    return {
+      required: true, satisfied: false,
+      evidence: { path: dl.path || null },
+      detail: "No matching non-empty downloaded file was confirmed."
     };
   },
 
