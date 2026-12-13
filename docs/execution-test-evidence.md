@@ -73,6 +73,28 @@ first: 074fc69c   second: 074fc69c   same? true
 reply: An identical task (074fc69c) is already running. Megan did not start a second copy.
 ```
 
+## Verification semantics
+
+Three states are distinguished, so "nothing to check" is never shown as a failure and a
+read-only action is never labelled risky:
+
+| State | Meaning | Chat / task view |
+| --- | --- | --- |
+| `verified: true` | An outcome check applies and it passed | "Every step returned an observed result." |
+| `verifiable: false` | No outcome check applies (read-only action) | "Every step reported a result. No separate outcome check applies." |
+| `verified: false, verifiable: true` | A check applies and it did not pass | The specific unverified detail |
+
+Observed live:
+
+```
+read-only  verified: false | verifiable: false | summary: ""
+verified   verified: true  | verifiable: true  | summary: "✓ Saved and re-read Documents/v.txt."
+```
+
+Audit outcomes follow the same distinction (`succeeded` when nothing needed confirming,
+`verified` when it did), and `risk` describes the action rather than whether its outcome
+could be confirmed — a read-only listing is `routine`, not `sensitive`.
+
 ## Security boundaries
 
 | Scenario | What it proves | Result |

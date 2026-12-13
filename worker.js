@@ -4050,7 +4050,11 @@ async function executionPreferencesApi(request, env, url) {
             reported: Boolean(receipt),
             unverified: receipt && Array.isArray(receipt.unverified) ? receipt.unverified : [],
             reason: receipt
-              ? (receipt.verified ? "Every step returned an observed result." : (receipt.unverified || []).join("; ") || "The outcome is not confirmed.")
+              ? (receipt.verified
+                  ? "Every step returned an observed result."
+                  : receipt.verifiable === false
+                    ? "Every step reported a result. No separate outcome check applies to this kind of action."
+                    : (receipt.unverified || []).join("; ") || "The outcome is not confirmed.")
               : ([
                   "queued", "scheduled", "running", "awaiting_approval", "paused"
                 ].includes(String(job.status || ""))

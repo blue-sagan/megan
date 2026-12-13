@@ -579,7 +579,13 @@ async function deviceAgentApi(request, url, env) {
         cancelled_at: status === "cancelled" ? new Date().toISOString() : null,
         progress: {
           step_index: Number(body.step_index) || 0, status,
-          receipt: { verified: verification.verified, unverified: verification.unverified, receipts: verification.receipts },
+          receipt: {
+            verified: verification.verified,
+            verifiable: verification.verifiable,
+            unverified: verification.unverified,
+            receipts: verification.receipts,
+            summary: verification.summary
+          },
           updated_at: new Date().toISOString()
         },
         updated_at: new Date().toISOString()
@@ -609,7 +615,7 @@ async function deviceAgentApi(request, url, env) {
         result: null,
         verified: verification.verified
       })),
-      verification: { verified: verification.verified, unverified: verification.unverified },
+      verification: { verified: verification.verified, verifiable: verification.verifiable, unverified: verification.unverified, summary: verification.summary },
       error: status === "failed" ? String(body.error || "Device action failed.").slice(0, 2000) : null
     });
     await persistTaskState(
@@ -626,9 +632,16 @@ async function deviceAgentApi(request, url, env) {
         actor: "device",
         mode: normalizeExecutionMode(existing.mode, "autonomous"),
         tool: "plan",
-        risk: verification.verified ? "routine" : "sensitive",
-        outcome: status === "completed" ? (verification.verified ? "verified" : "unverified") : status === "failed" ? "failed" : "cancelled",
-        detail: verification.verified
+        // Risk describes the action taken, not whether its outcome could be confirmed.
+        // The previous version relabelled every unverified task as sensitive, which made
+        // a read-only listing look like a risky operation in the audit trail.
+        risk: plan.some((item) => resolveActionRisk(item.action, item.arguments || {}) === RISK_SENSITIVE)
+          ? "sensitive" : "routine",
+        outcome: status !== "completed" ? (status === "failed" ? "failed" : "cancelled")
+          : verification.verified ? "verified"
+          : verification.verifiable ? "unverified"
+          : "succeeded",
+        detail: verification.verified || !verification.verifiable
           ? verification.summary
           : (verification.unverified.join("; ") || String(body.error || "").slice(0, 500))
       }

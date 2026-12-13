@@ -663,9 +663,14 @@ export function buildVerificationReceipt({ stepResults = [], evidence = {}, arti
     if (receipt.required) receipts.push(receipt);
   }
   const unverified = receipts.filter((item) => !item.satisfied);
+  // A task with no applicable outcome verifier (a read-only action such as listing windows
+  // or reading system information) has nothing to confirm — but that is not a failure and
+  // it is not a verified outcome either. `verifiable` carries that distinction so
+  // "no check applies" is never confused with "the outcome could not be confirmed".
   return {
     receipts,
     verified: receipts.length > 0 && unverified.length === 0,
+    verifiable: receipts.length > 0,
     unverified: unverified.map((item) => item.detail),
     summary: receipts.length
       ? receipts.map((item) => (item.satisfied ? "✓ " : "⚠ ") + item.detail).join("\n")
