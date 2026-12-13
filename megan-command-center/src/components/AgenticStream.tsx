@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -49,6 +50,8 @@ interface AgenticStreamProps {
   onTogglePin: (id:string,isPinned:boolean) => void;
   selectedTaskMode: string;
   onTaskModeChange: (mode:string) => void;
+  /** Persisted Work / Autonomous / Full-control control, rendered beside the task modes. */
+  executionModeControl?: ReactNode;
 }
 
 export function AgenticStream({
@@ -75,6 +78,7 @@ export function AgenticStream({
   onTogglePin,
   selectedTaskMode,
   onTaskModeChange,
+  executionModeControl,
 }: AgenticStreamProps) {
   const [expandedReasoning, setExpandedReasoning] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
@@ -339,6 +343,7 @@ export function AgenticStream({
             const active = selectedTaskMode === mode.id;
             return <button key={mode.id} type="button" onClick={() => onTaskModeChange(mode.id)} aria-pressed={active} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium transition ${active ? 'border-cyan-300/50 bg-cyan-500/15 text-cyan-100' : 'border-sky-400/15 bg-slate-900/70 text-slate-400 hover:border-cyan-400/35 hover:text-sky-100'}`}><Icon className="h-3 w-3"/>{mode.label}</button>;
           })}
+          {executionModeControl ? <span className="ml-auto">{executionModeControl}</span> : null}
         </div>
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
           <input ref={fileInputRef} type="file" multiple hidden onChange={(event) => { if(event.currentTarget.files?.length) onSelectFiles(event.currentTarget.files); event.currentTarget.value=''; }} />

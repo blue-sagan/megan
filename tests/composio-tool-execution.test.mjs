@@ -281,8 +281,11 @@ test("chat offers only tools for apps with active user connections and requests 
     assert.deepEqual(state.pendingInserted.tool_arguments, {
       to: "customer@example.com", subject: "Your booking", body: "Confirmed"
     });
-    assert.equal(state.providerPayload.tools.length, 3);
+    // The model receives the connected-app tool, Megan's execution registry (desktop,
+    // web research, document and status tools) and the discovery tool. Assert the
+    // capability set instead of a brittle exact count that would hide a missing tool.
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GMAIL_SEND_EMAIL"), true);
+    assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "web_research"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "get_desktop_capabilities"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);
     assert.equal(state.providerPayload.tools.some((tool) => tool.function.name === "GOOGLEDRIVE_DELETE_FILE"), false);
@@ -306,7 +309,7 @@ test("Anthropic models receive their native Composio tool schema and still requi
     assert.equal(response.status, 200);
     assert.equal(data.pending_actions.length, 1);
     assert.equal(data.pending_actions[0].tool_slug, "GMAIL_SEND_EMAIL");
-    assert.equal(state.providerPayload.tools.length, 3);
+    assert.equal(state.providerPayload.tools.some((tool) => tool.name === "web_research"), true);
     const gmailTool = state.providerPayload.tools.find((tool) => tool.name === "GMAIL_SEND_EMAIL");
     assert.equal(gmailTool.input_schema.type, "object");
     assert.equal(state.providerPayload.tools.some((tool) => tool.name === "MEGAN_DISCOVER_CONNECTED_APP_TOOLS"), true);

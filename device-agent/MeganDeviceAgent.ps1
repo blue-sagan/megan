@@ -1025,13 +1025,40 @@ function Invoke-MeganPlan($Job) {
       } | Out-Null
     } catch { Write-MeganLog "Progress reporting failed for step $index : $($_.Exception.Message)" "DEBUG" }
 
-    try {
-      $result = Invoke-MeganAction $action $actionArgs
+    # A transient failure (a window that has not appeared yet, a busy file, a process that
+    # is still starting) is retried a bounded number of times with a short backoff. A
+    # deterministic failure (permission denied, invalid argument, path escape, missing app)
+    # is never retried, because repeating it cannot help and may repeat a harmful effect.
+    $maxAttempts = if ($step.max_attempts) { [Math]::Max(1, [Math]::Min(3, [int]$step.max_attempts)) } else { 2 }
+    $attempt = 0
+    $result = $null
+    $succeeded = $false
+    $message = $null
+    $lastEvidence = @{}
+    while ($attempt -lt $maxAttempts -and -not $succeeded) {
+      $attempt++
+      try {
+        $result = Invoke-MeganAction $action $actionArgs
+        $succeeded = $true
+      } catch {
+        $message = $_.Exception.Message
+        $lastEvidence = @{ attempt = $attempt; error = $message }
+        $permanent = $message -match '(?i)(access is denied|unauthorized|not allow-listed|path escapes|invalid argument|not installed|not found in the start-menu|unsupported|cannot be found)'
+        if ($succeeded -or $permanent -or $attempt -ge $maxAttempts) { break }
+        Write-MeganLog "Step $index ($action) failed on attempt $attempt of $maxAttempts and will be retried: $message" "WARN"
+        Start-Sleep -Milliseconds ([Math]::Min(4000, 500 * [Math]::Pow(2, $attempt - 1)))
+      }
+    }
+
+    if ($succeeded) {
       $outputText = if ($result.output) { [string]$result.output } else { "" }
       if ($result.artifacts) { $lastArtifacts = @($result.artifacts) }
-      [void]$reports.Add([ordered]@{ action = $action; status = "completed"; output = $outputText })
+      $report = [ordered]@{ action = $action; status = "completed"; output = $outputText }
+      if ($attempt -gt 1) { $report.attempts = $attempt }
+      [void]$reports.Add($report)
       $evidence = @{ step_index = $index }
       if ($result.evidence) { $evidence = $result.evidence }
+      if ($attempt -gt 1) { $evidence.attempt = $attempt }
       foreach ($key in $evidence.Keys) { $mergedEvidence[$key] = $evidence[$key] }
       try {
         Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
@@ -1039,13 +1066,15 @@ function Invoke-MeganPlan($Job) {
           result = $outputText.Substring(0, [Math]::Min(8000, $outputText.Length)); evidence = $evidence
         } | Out-Null
       } catch { Write-MeganLog "Completion report failed for step $index" "DEBUG" }
-    } catch {
-      $message = $_.Exception.Message
+    } else {
       $failure = $message
-      [void]$reports.Add([ordered]@{ action = $action; status = "failed"; error = $message })
+      $report = [ordered]@{ action = $action; status = "failed"; error = $message }
+      if ($attempt -gt 1) { $report.attempts = $attempt }
+      [void]$reports.Add($report)
       try {
         Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
-          step_index = $index; action = $action; status = "failed"; error = $message
+          step_index = $index; action = $action; status = "failed"; error = $message;
+          evidence = @{ attempts = $attempt }
         } | Out-Null
       } catch { }
       break
@@ -1055,7 +1084,8 @@ function Invoke-MeganPlan($Job) {
 
   $summary = ($reports | ForEach-Object {
     $marker = if ($_.status -eq "completed") { "OK " } else { "ERR " }
-    $marker + $_.action + ": " + ($(if ($_.output) { $_.output } else { $_.error })).Split("`n")[0]
+    $retryNote = if ($_.attempts -and $_.attempts -gt 1) { " (after " + $_.attempts + " attempts)" } else { "" }
+    $marker + $_.action + ": " + ($(if ($_.output) { $_.output } else { $_.error })).Split("`n")[0] + $retryNote
   }) -join "`n"
 
   $finalStatus = "completed"

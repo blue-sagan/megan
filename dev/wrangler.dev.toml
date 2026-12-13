@@ -1,0 +1,37 @@
+# Local development configuration.
+#
+# Points the Worker at the local Supabase-compatible stand-in (dev/supabase-mock.mjs),
+# a deterministic model endpoint and local research targets, so the full execution
+# pipeline can be exercised end-to-end without touching production data.
+#
+#   npx wrangler dev --config dev/wrangler.dev.toml
+name = "megan-dev"
+main = "../worker.js"
+compatibility_date = "2026-12-09"
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = true
+
+[assets]
+directory = "../public"
+not_found_handling = "single-page-application"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/", "/login", "/login/", "/app", "/app/*", "/command-center/*", "/sw.js", "/recover.html"]
+
+[observability]
+enabled = true
+
+[vars]
+SUPABASE_URL = "http://127.0.0.1:8788"
+SUPABASE_ANON_KEY = "sb_publishable_dev_local_only"
+# Research targets. The mock serves a deterministic search page and article so online
+# scenarios are reproducible and do not depend on live search engine HTML changing.
+MEGAN_SEARCH_URL = "http://127.0.0.1:8788/search"
+MEGAN_SEARCH_FALLBACK_URL = "http://127.0.0.1:8788/search"
+# Development only: unlocks loopback provider endpoints and other local-stack affordances.
+# Never set this in a production environment.
+MEGAN_DEV_MODE = "true"
+# Deterministic development key so the mock can hand the Worker an encrypted provider
+# secret that decrypts through the real code path. This is a public, non-secret value.
+MEGAN_ENCRYPTION_KEY = "0000000000000000000000000000000000000000000000000000000000000001"
+# The stand-in accepts any service-role value; production stores a real secret.
+MEGAN_SUPABASE_SERVICE_ROLE_KEY = "dev-service-role-key-local-only"

@@ -5,7 +5,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "npm --prefix megan-command-center install --no-audit --no-fund && npm --prefix megan-command-center run build"
+    "test:e2e": "node dev/e2e.mjs",
+    "dev:stack": "node dev/run-stack.mjs",
+    "dev:mock": "node dev/supabase-mock.mjs",
+    "dev:device": "node dev/device-simulator.mjs",
+    "build": "npm --prefix megan-command-center install --no-audit --no-fund && npm --prefix megan-command-center run build",
+    "sync:static": "node dev/sync-static-manifest.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

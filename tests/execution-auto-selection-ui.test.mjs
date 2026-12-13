@@ -45,11 +45,19 @@ test("Windows PC task parser accepts only native JSON actions and rejects PowerS
   assert.equal(parseWindowsTaskPlan("No structured desktop task."), null);
 });
 
-test("Windows PC chat dispatches supported action plans through the approval-aware device queue", () => {
-  assert.match(appSource, /parseWindowsTaskPlan/);
-  assert.match(appSource, /approval_required:\s*false/);
-  assert.match(appSource, /mode:\s*'autonomous'/);
-  assert.match(appSource, /\/api\/executions/);
+test("Windows PC chat reports what the server executed instead of dispatching a second task", () => {
+  // The Worker now owns execution: its agent loop calls the tools and returns `execution`
+  // telemetry. The chat surface must report that outcome. It used to re-parse the reply and
+  // POST /api/executions a second time, which ran every PC instruction twice.
+  assert.doesNotMatch(appSource, /parseWindowsTaskPlan/,
+    "the chat surface must not re-plan a reply that already ran");
+  assert.doesNotMatch(appSource, /approval_required:\s*false[\s\S]{0,400}approval_required/,
+    "the chat surface must not create approval-bypassing task records");
+  assert.match(appSource, /result\.execution/, "the reply must be driven by execution telemetry");
+  assert.match(appSource, /execution_mode/, "the chosen execution mode must reach the server");
+  assert.match(appSource, /\/api\/executions/, "Execution Center still reads the task queue");
+  assert.match(appSource, /is not completion|Queueing is not completion|queueing is not completion/i,
+    "a queued task must never be described as finished");
 });
 
 

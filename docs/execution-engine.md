@@ -116,3 +116,110 @@ Orchestration: `run_plan`.
 - `POST /api/execution-approvals/:id/(approve|reject)` — step-level approval.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`,
   `POST /api/agent/jobs/:id/progress`, `POST /api/agent/jobs/:id/result`.
+
+## Execution modes (Work / Autonomous / Full-control)
+
+The three modes are a persisted account setting, not a per-request hint.
+
+| User-facing mode | Stored id | Behaviour |
+| --- | --- | --- |
+| Work | `work` | Every action needs approval. |
+| Autonomous | `autonomous` | Routine catalogued actions run automatically; sensitive actions need one approval. |
+| Full-control | `full` | Broader authorized PC automation. Still requires explicit enablement and still confirms consequential actions. |
+
+Legacy names are mapped, never rejected: `supervised`/`manual`/`advisor` → `work`,
+`copilot`/`auto` → `autonomous`, `x`/`autopilot`/`fullcontrol` → `full`.
+
+- `GET /api/execution/preferences` returns the saved mode plus the mode catalogue.
+- `PUT /api/execution/preferences` accepts `{ mode }`. `mode: "full"` is refused unless
+  the body also carries `confirm_full_control: true`.
+- `full_control_enabled` is derived from the mode, never stored independently, so a
+  downgrade cannot leave the broader permission silently unlocked. The same rule is
+  enforced in the database by `megan_normalize_execution_preferences()`.
+- Resolution order for a chat request: explicit `execution_mode` → `project_autonomy_mode`
+  → persisted preference → `autonomous`. A stale project row can never *widen* PC
+  automation; `full` is honoured only when the account has it enabled.
+- `GET /api/execution/capabilities` reports devices, online surfaces, the full action
+  catalogue, the tool list and which tools are currently unavailable.
+- `GET /api/execution/tasks` lists the 20 most recent tasks, each with a verification
+  receipt.
+
+## Task execution pipeline
+
+Every request that turns into work follows the same path in the Worker:
+
+1. **Classify intent** (`src/execution/classify.js`) — conversation, desktop, research,
+   online action, document or mixed; records surface and confidence.
+2. **Resolve mode** — persisted preference, then approval policy per tool and risk.
+3. **Select tools** — `buildToolList` advertises only what this account can actually run,
+   so the model is never offered a dead capability.
+4. **Validate arguments** — `validateToolArguments` runs against the registry schema before
+   any executor sees the call.
+5. **Execute** — `executeExecutionTool` dispatches; desktop work is delegated to the
+   existing approval-aware device queue, never duplicated.
+6. **Observe** — each step reports status and evidence; progress updates the step in place
+   so nothing is left stuck on "running".
+7. **Verify** — `buildVerificationReceipt` checks the *outcome* (a file was re-read, a
+   process is running, Windows reports playback), not that a function returned.
+8. **Report** — the chat response carries an `execution` block:
+   `{ intent, mode, tools_used, steps, verified, unavailable_tools }`.
+
+Queueing is never completion. A task in `queued`, `awaiting_approval`, `running` or
+`scheduled` always reports `verified: false` with the reason.
+
+## Durable task state and audit
+
+New tables (see `supabase/migrations/20261213120000_megan_execution_preferences_and_audit.sql`):
+
+- `megan_execution_preferences` — one row per account: mode, full-control flag, voice flag.
+- `megan_execution_state` — the resumable task document: ordered steps with per-step
+  status, current step, verification receipt, last error. `planResume()` returns the first
+  unfinished step so an interrupted task continues **without repeating completed work**.
+- `megan_execution_audit` — append-only. Every dispatch, approval decision, retry,
+  cancellation and verified outcome is recorded with actor, mode, tool, risk and outcome.
+  The Worker redacts anything resembling a key or bearer token before insert, and a trigger
+  rejects updates and deletes.
+
+`GET /api/executions/:id/audit` returns the trail for one task.
+`megan_mark_interrupted_task_state()` marks device tasks whose agent disconnected as
+`paused` so they surface as resumable instead of looking permanently in progress.
+
+## Research and online execution
+
+- HTTPS only, public hosts only, standard port only, no embedded credentials.
+- Manual redirects, maximum 4 hops, each hop re-validated.
+- 512 KB page cap (700 KB for search result pages), readable content types only.
+- No credentials are ever sent to a fetched page; the user agent identifies Megan.
+- Research reads up to 6 pages and returns sources with excerpts, per-source failure
+  reasons and a prompt-injection screen.
+- Fetched text is **untrusted data**. When the screener detects instruction-like content,
+  the result carries `injection_warning` and the answer states it. Page text can never
+  grant a permission, change the mode or authorize a tool.
+- An explicit URL in a request is read as given; it is never reinterpreted as a search
+  topic.
+
+## Recovery
+
+`src/execution/retry.js` classifies failures (network, timeout, not-found, permission,
+invalid-argument, unavailable, conflict) and decides whether a retry is safe.
+
+- Transient failures retry with bounded exponential backoff.
+- Deterministic failures (permission denied, invalid arguments, path escape, missing
+  application, unsupported action) are never retried — repeating them cannot help.
+- The Windows agent applies the same rule per step (`maxAttempts`, default 2, capped at 3)
+  and reports `attempts` in the step summary.
+- An identical request while an equivalent task is still active returns the running task
+  instead of starting a second copy (`findDuplicateTask`).
+
+## Local end-to-end environment
+
+`npm run dev:stack` starts a Supabase-compatible stand-in plus the real Worker over HTTP;
+`npm run dev:device` runs a device-agent simulator that speaks the same endpoints as
+`MeganDeviceAgent.ps1`; `npm run test:e2e` drives the whole pipeline.
+
+The stand-in is a separate process (`dev/supabase-mock.mjs`). It is never imported by the
+Worker and never runs against production data. `MEGAN_DEV_MODE=true` is the only thing
+that unlocks loopback endpoints, and it is read from the environment — no request can set
+it.
+
+See `docs/execution-test-evidence.md` for the scenario list and what each one proves.

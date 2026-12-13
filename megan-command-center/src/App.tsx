@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgenticStream } from './components/AgenticStream';
 import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
+import { ExecutionModePicker, type ExecutionMode } from './components/ExecutionModePicker';
 import { DesktopTaskCenter, type DesktopStep } from './components/DesktopTaskCenter';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
@@ -14,7 +15,7 @@ import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
-import { buildTaskPrompt, parseWindowsTaskPlan } from './data/taskModes.js';
+import { buildTaskPrompt } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
 type ModelOption = { id: string; label: string; provider: string; profile: string };
@@ -184,6 +185,9 @@ function App() {
   const [memorySearch,setMemorySearch]=useState('');
   const [inputValue, setInputValue] = useState('');
   const [selectedTaskMode, setSelectedTaskMode] = useState('chat');
+  // Persisted execution mode. The chat request carries it so the server applies the same
+  // choice the user sees here, without relying on a per-isolate cache.
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>('autonomous');
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
   const [storageUsage, setStorageUsage] = useState<ChatStorageUsage>({
     used_bytes: 0, quota_bytes: CHAT_FILE_MAX_BYTES, available_bytes: CHAT_FILE_MAX_BYTES
@@ -497,46 +501,43 @@ function App() {
           conversation_id: conversationId,
           model: selectedModel,
           project_id: activeProjectId,
+          execution_mode: executionMode,
           file_ids: uploaded.map(file => file.id)
         })
       });
       if (requestRevision !== sessionRevisionRef.current) return;
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
+      // The Worker already executed whatever the request needed through its agent loop and
+      // reports the outcome in `execution`. This surface must never re-dispatch: it used to
+      // parse the reply text and create a second task, which ran every PC instruction twice.
+      // It now only reports what the engine actually did.
       let taskNotice = '';
-      if (taskMode === 'pc') {
-        const plan = parseWindowsTaskPlan(reply);
-        if (!plan) {
-          taskNotice = '\n\nMegan did not return a supported Windows action, so nothing was queued to your PC.';
-        } else {
-          const created = await api<{task:{id:string;status:string}}>('/api/executions', {
-            method: 'POST',
-            body: JSON.stringify({
-              title: rawMessageText.slice(0, 160) || 'Windows PC task',
-              instructions: rawMessageText,
-              target: 'device',
-              mode: 'autonomous',
-              action: plan.action,
-              arguments: plan.arguments,
-              approval_required: false
-            })
-          });
-          const [jobs, devices] = await Promise.all([
-            api<{data:ExecutionJob[]}>('/api/executions'),
-            api<{data:ExecutionDevice[]}>('/api/devices')
-          ]);
-          setExecutionJobs(jobs.data || []);
-          setExecutionDevices(devices.data || []);
+      const execution = result.execution;
+      if (execution) {
+        const steps = Array.isArray(execution.steps) ? execution.steps : [];
+        const dispatched = Array.isArray(result.pending_actions)
+          ? result.pending_actions.filter((action: any) => action.task_id)
+          : [];
+        if (dispatched.length) {
           setExecutionOpen(true);
           setExecutionError('');
-          const needsApproval = created.task.status === 'awaiting_approval';
-          const actionLabel = plan.action.replaceAll('_', ' ');
-          const deviceOnline = (devices.data || []).some(device => device.status === 'active');
-          const taskState = needsApproval
-            ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
-            : deviceOnline
-              ? 'has been queued for your connected Windows PC. Check the task queue for its actual result; queueing is not completion.'
-              : 'has been queued and will run when your enrolled Windows PC reconnects. Queueing is not completion.';
-          taskNotice = '\n\nWindows PC ' + actionLabel + ' (' + created.task.id.slice(0, 8) + ') ' + taskState;
+          const refreshed = await Promise.all([
+            api<{ data: ExecutionJob[] }>('/api/executions').catch(() => ({ data: [] })),
+            api<{ data: ExecutionDevice[] }>('/api/devices').catch(() => ({ data: [] }))
+          ]);
+          setExecutionJobs(refreshed[0].data || []);
+          setExecutionDevices(refreshed[1].data || []);
+          // Queueing is never presented as completion.
+          taskNotice = '\n\n' + dispatched.length + ' PC step(s) are queued to your Windows PC. ' +
+            'Queueing is not completion: Execution Center shows the verified result once the PC reports back.';
+        } else if (steps.length) {
+          const failed = steps.filter((step: any) => step.status === 'failed' || step.status === 'unavailable');
+          if (failed.length) {
+            taskNotice = '\n\nPart of this could not run: ' +
+              failed.map((step: any) => step.tool_label || step.label).join(', ') + '.';
+          } else if (execution.verified?.verified === false && execution.verified?.reason) {
+            taskNotice = '\n\n' + String(execution.verified.reason);
+          }
         }
       }
       const assistantMessage: ChatMessage = {
@@ -614,7 +615,7 @@ function App() {
         setCoreState('IDLE');
       }
     }
-  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode]);
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode, executionMode]);
 
   const startListening = useCallback(() => {
     if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
@@ -1196,6 +1197,7 @@ function App() {
             onDownloadAttachment={(file) => { void downloadChatAttachment(file).catch(error => setMessages(previous => [...previous, { id: 'attachment-download-error-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: error instanceof Error ? error.message : 'Download failed.' }])); }}
             onDeleteAttachment={(file) => { void deleteChatAttachment(file); }}
             currentThreadId={currentThreadId} selectedTaskMode={selectedTaskMode} onTaskModeChange={setSelectedTaskMode} onTogglePin={(id,isPinned)=>{void togglePinnedMessage(id,isPinned);}} onApproveAction={(id)=>{void handleComposioAction(id,'approve');}}
+            executionModeControl={<ExecutionModePicker api={api} onModeChange={setExecutionMode} compact />}
             onCancelAction={(id)=>{void handleComposioAction(id,'cancel');}}
             onApproveTask={(taskId)=>{void desktopAction(taskId,'approve');}}
             onCancelTask={(taskId)=>{void desktopAction(taskId,'cancel');}}

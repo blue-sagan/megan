@@ -39,6 +39,9 @@ import {
   describeSensitiveStep,
   previewArguments
 } from "./tasks.js";
+import { createTaskState, applyStepUpdate, planResume } from "../execution/state.js";
+import { persistTaskState, recordAudit, readAudit } from "../execution/memory.js";
+import { normalizeExecutionMode } from "../execution/classify.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CLOUD_ACTIONS = new Set(["mcp_tool", "composio_tool"]);
@@ -115,7 +118,31 @@ export function normalizeExecutionInput(input = {}, now = Date.now()) {
     throw new Error("Composio tasks need a valid Composio tool slug.");
   }
 
-  const risk = action && DEVICE_ACTIONS[action] ? resolveActionRisk(action, taskArguments) : RISK_SENSITIVE;
+  // A caller may supply an explicit plan (the chat engine does this after it has already
+  // classified intent and chosen tools). Each step is validated against the same
+  // catalogue as a single action, so a supplied plan can never carry an unknown action.
+  const suppliedPlan = Array.isArray(input.plan) ? input.plan : [];
+  const plan = [];
+  for (const [index, step] of suppliedPlan.entries()) {
+    if (!step || typeof step !== "object") throw new Error("Every plan step must be an object.");
+    if (plan.length >= MAX_PLAN_STEPS) throw new Error("A task can have at most " + MAX_PLAN_STEPS + " steps.");
+    const stepAction = String(step.action || "").trim();
+    if (!DEVICE_ACTIONS[stepAction]) throw new Error("Plan step " + (index + 1) + " uses an action Megan does not support.");
+    const stepArguments = step.arguments && typeof step.arguments === "object" && !Array.isArray(step.arguments)
+      ? step.arguments : {};
+    const validation = validateDeviceActionArguments(stepAction, stepArguments);
+    if (!validation.ok) throw new Error("Plan step " + (index + 1) + ": " + validation.errors.slice(0, 2).join(" "));
+    plan.push({
+      action: stepAction,
+      arguments: stepArguments,
+      label: String(step.label || stepAction).slice(0, 160),
+      risk: resolveActionRisk(stepAction, stepArguments)
+    });
+  }
+
+  const risk = action && DEVICE_ACTIONS[action] ? resolveActionRisk(action, taskArguments)
+    : plan.length ? (plan.some((step) => step.risk === RISK_SENSITIVE) ? RISK_SENSITIVE : "routine")
+    : RISK_SENSITIVE;
   const explicitTarget = requestedTarget !== "auto";
   const target = explicitTarget
     ? requestedTarget
@@ -123,8 +150,11 @@ export function normalizeExecutionInput(input = {}, now = Date.now()) {
 
   // Approval policy: routine device actions may run automatically in autonomous
   // mode; sensitive actions always require one approval regardless of mode.
+  //
+  // A supplied plan carries its own risk per step, so `!action` must not be treated as
+  // "unknown, ask anyway" when the caller already described the work precisely.
   const approvalRequired = mode === "supervised" || mode === "x" ||
-    (target === "device" && (risk === RISK_SENSITIVE || !action)) ||
+    (target === "device" && (risk === RISK_SENSITIVE || (!action && !plan.length))) ||
     (target === "cloud" && input.approval_required !== false && !action);
 
   const status = scheduleAt
@@ -137,7 +167,7 @@ export function normalizeExecutionInput(input = {}, now = Date.now()) {
     schedule_at: scheduleAt ? scheduleAt.toISOString() : null,
     approval_required: approvalRequired,
     status,
-    plan: [],
+    plan,
     progress: {},
     current_step: 0,
     model_profile: chooseModelProfileForTask(instructions, { isDesktopTask: target === "device" }),
@@ -562,7 +592,48 @@ async function deviceAgentApi(request, url, env) {
         prefer: "return=minimal"
       }).catch(() => {});
     }
-    return json({ ok: true, id, status });
+    // Persist the final task state, including the verification receipt, so the task can
+    // be resumed and so the outcome is not lost when the isolate ends.
+    const finalState = createTaskState({
+      id,
+      userId: existing.user_id,
+      title: existing.title || "Desktop task",
+      instruction: existing.instructions || "",
+      surface: "device",
+      mode: normalizeExecutionMode(existing.mode, "autonomous"),
+      status: status === "completed" ? "completed" : status === "failed" ? "failed" : status === "cancelled" ? "cancelled" : "awaiting_approval",
+      steps: stepResults.map((item) => ({
+        action: item.action,
+        label: item.label,
+        status: item.status === "completed" ? "completed" : item.status === "failed" ? "failed" : "pending",
+        result: null,
+        verified: verification.verified
+      })),
+      verification: { verified: verification.verified, unverified: verification.unverified },
+      error: status === "failed" ? String(body.error || "Device action failed.").slice(0, 2000) : null
+    });
+    await persistTaskState(
+      (_env, statePath, options) => serviceRequest(env, statePath, options),
+      existing.user_id,
+      finalState
+    );
+    const auditResult = await recordAudit(
+      (_env, auditPath, options) => serviceRequest(env, auditPath, options),
+      existing.user_id,
+      {
+        executionId: id,
+        event: status === "completed" ? "task_completed" : status === "failed" ? "task_failed" : "task_" + status,
+        actor: "device",
+        mode: normalizeExecutionMode(existing.mode, "autonomous"),
+        tool: "plan",
+        risk: verification.verified ? "routine" : "sensitive",
+        outcome: status === "completed" ? (verification.verified ? "verified" : "unverified") : status === "failed" ? "failed" : "cancelled",
+        detail: verification.verified
+          ? verification.summary
+          : (verification.unverified.join("; ") || String(body.error || "").slice(0, 500))
+      }
+    );
+    return json({ ok: true, id, status, verified: verification.verified, audit_recorded: auditResult.recorded });
   }
 
   return json({ error: "Device agent route not found." }, 404);
@@ -668,10 +739,20 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
     const devices = await loadUserDevices(env, auth.user.id).catch(() => []);
     const device = selectBestDevice(devices);
 
-    // A desktop task without an explicit action is planned immediately so the user
-    // sees the exact steps and the approval (if any) in the same turn.
-    const storedPlan = Array.isArray(input.plan) && input.plan.length >= 2;
-    if (input.target === "device" && !input.action && !storedPlan) {
+    // A desktop task without an explicit action or plan is planned immediately so the
+    // user sees the exact steps and the approval (if any) in the same turn.
+    const storedPlan = Array.isArray(input.plan) && input.plan.length > 0;
+    if (storedPlan) {
+      // The caller already decided every step. Derive the single-step shortcut and the
+      // approval decision from that plan instead of asking a model to re-plan the work.
+      const sensitive = firstSensitiveStep(input.plan);
+      input.approval_required = input.mode === "supervised" || input.mode === "x" || Boolean(sensitive);
+      input.status = input.schedule_at ? "scheduled" : input.approval_required ? "awaiting_approval" : "queued";
+      input.action = input.plan.length === 1 ? input.plan[0].action : "run_plan";
+      input.arguments = input.plan.length === 1 ? input.plan[0].arguments : { steps: input.plan };
+      if (device) input.device_id = device.id;
+      input.progress = { summary: input.plan.map((step, index) => (index + 1) + ". " + step.label).join("\n"), planned: input.plan.length };
+    } else if (input.target === "device" && !input.action) {
       const produced = await deps.planDesktopTask({
         instructions: input.instructions,
         title: input.title,
@@ -713,8 +794,63 @@ export async function handleDesktopApi(request, url, env, auth, deps) {
         userId: auth.user.id, a0: { conversation_id: job && job.conversation_id }, jobId: job.id,
         role: "user", content: input.instructions
       }).catch(() => {});
+
+      // Durable task state is what makes an interrupted task resumable. Writing it is
+      // best-effort: a task is still valid without it, but the response says so.
+      const initialState = createTaskState({
+        id: job.id,
+        userId: auth.user.id,
+        conversationId: job.conversation_id || null,
+        title: input.title,
+        instruction: input.instructions,
+        surface: input.target === "device" ? "device" : "cloud",
+        mode: normalizeExecutionMode(input.mode, "autonomous"),
+        status: job.status === "queued" ? "created" : "awaiting_approval",
+        steps: Array.isArray(input.plan) ? input.plan : (input.action ? [{ action: input.action, label: input.action, arguments: input.arguments }] : [])
+      });
+      const persistedState = await persistTaskState((_env, path, options) => deps.dbRequest(env, auth, path, options), auth.user.id, initialState);
+      const audit = await recordAudit(
+        (_env, path, options) => deps.serviceRequest
+          ? deps.serviceRequest(env, path, options)
+          : deps.serviceDbRequest(env, path, options),
+        auth.user.id,
+        {
+          executionId: job.id,
+          event: job.status === "awaiting_approval" ? "approval_requested" : "task_dispatched",
+          actor: "user",
+          mode: normalizeExecutionMode(input.mode, "autonomous"),
+          tool: input.action || "plan",
+          risk: input.approval_required ? "sensitive" : "routine",
+          outcome: job.status === "awaiting_approval" ? "requested" : "dispatched",
+          detail: input.title + " — " + (Array.isArray(input.plan) ? input.plan.length : 1) + " step(s) on " + (input.target === "device" ? "Windows PC" : "cloud")
+        }
+      );
+      return json({
+        task: job,
+        state_persisted: Boolean(persistedState),
+        audit_recorded: audit.recorded,
+        resumable: Boolean(persistedState)
+      }, 201);
     }
     return json({ task: job }, 201);
+  }
+
+  // --- Audit trail ---------------------------------------------------------
+  const auditMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/audit$/i);
+  if (auditMatch && request.method === "GET") {
+    const id = auditMatch[1];
+    if (!uuid(id)) throw new ApiError(400, "Invalid task ID.");
+    const rows = await deps.dbRequest(env, auth,
+      "megan_execution_jobs?select=id&id=eq." + id + "&user_id=eq." + userId + "&limit=1");
+    if (!Array.isArray(rows) || !rows[0]) throw new ApiError(404, "Task not found.");
+    const entries = await readAudit(
+      (_env, auditPath, options) => deps.serviceRequest
+        ? deps.serviceRequest(env, auditPath, options)
+        : deps.serviceDbRequest(env, auditPath, options),
+      auth.user.id,
+      { executionId: id }
+    );
+    return json({ data: entries });
   }
 
   const artifactDownloadMatch = path.match(/^\/api\/executions\/([0-9a-f-]+)\/artifacts\/([0-9a-f-]+)$/i);
@@ -1096,6 +1232,9 @@ export async function runExecutionScheduler(env) {
   const recovered = await serviceRpc(env, "megan_recover_stale_executions", {
     p_cloud_timeout_seconds: 600, p_device_timeout_seconds: 300
   }).catch(() => ({}));
+  // Mark durable task documents for interrupted device work so they surface as resumable
+  // instead of looking permanently "running". Best effort: the migration may not exist.
+  const interrupted = await serviceRpc(env, "megan_mark_interrupted_task_state", {}).catch(() => ({}));
   const promoted = await serviceRpc(env, "megan_promote_scheduled_executions", {}).catch(() => ({}));
   const jobs = await serviceRpc(env, "megan_claim_cloud_executions", { p_limit: 5 }).catch(() => []);
   let completed = 0, failed = 0;
@@ -1122,6 +1261,7 @@ export async function runExecutionScheduler(env) {
   return {
     skipped: false,
     recovered: recovered || {},
+    interrupted_tasks: interrupted || {},
     promoted: Number(promoted?.promoted || 0),
     completed,
     failed

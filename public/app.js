@@ -669,6 +669,31 @@ $("newChat").addEventListener("click", () => {
   showView("chat");
   $("chatInput").focus();
 });
+/**
+ * Turn the server's `execution` block into one plain-English line.
+ * Never claims success: a dispatched step is reported as queued, and a failed step is named.
+ */
+function describeExecutionResult(execution, pendingActions) {
+  if (!execution) return "";
+  const steps = Array.isArray(execution.steps) ? execution.steps : [];
+  const dispatched = (pendingActions || []).filter((action) => action && action.task_id);
+  if (dispatched.length) {
+    return dispatched.length + " PC step" + (dispatched.length === 1 ? "" : "s") +
+      " queued to your connected Windows PC. Queueing is not completion — Execution Center shows the verified result.";
+  }
+  const failed = steps.filter((step) => step.status === "failed" || step.status === "unavailable");
+  if (failed.length) {
+    return "Could not run: " + failed.map((step) => step.label || step.tool_label || step.tool).join(", ") + ".";
+  }
+  if (execution.verified && execution.verified.verified === false && execution.verified.reason) {
+    return String(execution.verified.reason);
+  }
+  if (steps.length) {
+    return "Completed: " + steps.map((step) => step.label || step.tool_label || step.tool).join(", ") + ".";
+  }
+  return "";
+}
+
 $("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("chatInput");
@@ -701,6 +726,11 @@ $("chatForm").addEventListener("submit", async (event) => {
     const applied = (result.applied_skills || []).map((skill) => skill.name).filter(Boolean);
     appendMessage("assistant", assistant, route + (applied.length ? " · ✦ " + applied.join(", ") : "") + (result.history_saved ? " · saved" : ""));
     (result.pending_actions || []).forEach(appendComposioAction);
+    // Show what actually executed. This is the same telemetry the React surface reads;
+    // without it a user of this view had no way to see that a PC step was queued or that a
+    // research step failed. Queueing is explicitly not completion.
+    const executionNote = describeExecutionResult(result.execution, result.pending_actions);
+    if (executionNote) appendMessage("assistant", executionNote, "EXECUTION");
     if (result.composio_warning) toast(result.composio_warning, true);
     $("routeHint").textContent = applied.length ? "SKILLS: " + applied.length : result.routed ? result.routed.profile.toUpperCase() : "AUTO ROUTING";
     await loadThreads();
