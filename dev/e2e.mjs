@@ -357,6 +357,48 @@ scenario("Recovery · a repeated request does not silently duplicate a running t
   return { duplicateDetected: duplicate.id };
 });
 
+// --- Security boundaries -----------------------------------------------------
+scenario("Security · task data is readable only by the owning session", async () => {
+  const created = await runDesktopInstruction("Open Notepad to check the auth boundary",
+    [{ action: "launch_app", label: "Open Notepad", arguments: { application: "notepad.exe" } }]);
+  await waitForJob(created.id);
+
+  const withNoAuth = await fetch(WORKER + "/api/executions/" + created.id);
+  assert.equal(withNoAuth.status, 401, "an unauthenticated read must be refused");
+
+  const withDeviceToken = await fetch(WORKER + "/api/executions/" + created.id, {
+    headers: { authorization: "Bearer " + DEVICE_TOKEN }
+  });
+  assert.equal(withDeviceToken.status, 401, "a device token is not a user session and must be refused");
+
+  const withAnonKey = await fetch(WORKER + "/api/executions/" + created.id, {
+    headers: { authorization: "Bearer sb_publishable_dev_local_only" }
+  });
+  assert.equal(withAnonKey.status, 401, "an anon key must not authenticate a user");
+
+  const asOwner = await call("/api/executions/" + created.id);
+  assert.equal(asOwner.status, 200, "the owning session must still read its own task");
+  return { refused: 3, ownerStatus: 200 };
+});
+
+scenario("Security · private and link-local addresses can never be fetched", async () => {
+  const { validateOnlineUrl } = await import("../src/execution/online.js");
+  const blocked = [
+    "http://169.254.169.254/latest/meta-data/",
+    "https://169.254.169.254/latest/meta-data/iam/",
+    "http://127.0.0.1:8787/api/execution/preferences",
+    "https://10.0.0.5/internal",
+    "https://user:pass@example.com/page",
+    "https://example.com:8080/page",
+    "file:///etc/passwd"
+  ];
+  for (const url of blocked) {
+    assert.equal(validateOnlineUrl(url).ok, false, "must refuse " + url);
+  }
+  assert.equal(validateOnlineUrl("https://example.com/page").ok, true, "a public page stays allowed");
+  return { blocked: blocked.length };
+});
+
 // --- Execution modes --------------------------------------------------------
 scenario("Modes · Work / Autonomous / Full-control persist and gate approvals", async () => {
   const setWork = await call("/api/execution/preferences", { method: "PUT", body: { mode: "work" } });

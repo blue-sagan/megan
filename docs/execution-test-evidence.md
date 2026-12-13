@@ -6,7 +6,7 @@ inspection. Reproduce with:
 ```bash
 npm test          # 418 unit + contract tests
 npm run dev:stack # local Supabase stand-in + real Worker over HTTP
-npm run test:e2e  # 17 end-to-end execution scenarios
+npm run test:e2e  # 19 end-to-end execution scenarios
 ```
 
 ## Results
@@ -14,7 +14,7 @@ npm run test:e2e  # 17 end-to-end execution scenarios
 | Suite | Result | Date |
 | --- | --- | --- |
 | `npm test` (unit + contract) | **418 / 418 pass, 0 fail** | 2026-12-13 |
-| `npm run test:e2e` (real HTTP, real device agent, real filesystem) | **17 / 17 pass** | 2026-12-13 |
+| `npm run test:e2e` (real HTTP, real device agent, real filesystem) | **19 / 19 pass** | 2026-12-13 |
 | `megan-command-center` typecheck (`tsc -b`) | clean | 2026-12-13 |
 | `megan-command-center` production build (`vite build`) | success | 2026-12-13 |
 
@@ -72,6 +72,31 @@ Duplicate guard, observed over HTTP:
 first: 074fc69c   second: 074fc69c   same? true
 reply: An identical task (074fc69c) is already running. Megan did not start a second copy.
 ```
+
+## Security boundaries
+
+| Scenario | What it proves | Result |
+| --- | --- | --- |
+| Task data readable only by the owning session | An unauthenticated request, a device token and the anon key all get **401**; the owning session gets 200 | PASS (446 ms) |
+| Private and link-local addresses never fetched | `validateOnlineUrl` refuses the cloud metadata endpoint, loopback, RFC1918, embedded credentials, non-standard ports and `file:` | PASS (1 ms) |
+
+Both scenarios caught real problems. The device-token read originally returned **200**
+because the local stand-in accepted any bearer token as a session; the stand-in was made
+realistic (only a valid session token identifies a user, as Supabase does) and the Worker
+then refused it correctly. Address policy observed directly:
+
+```
+BLOCK  link-local metadata      Only HTTPS pages can be read.
+BLOCK  metadata over https      Private and local addresses cannot be read.
+BLOCK  internal API             Only HTTPS pages can be read.
+BLOCK  embedded credentials     Web addresses cannot contain embedded credentials.
+BLOCK  non-standard port        Only standard HTTPS ports are allowed.
+BLOCK  file scheme              Only HTTPS pages can be read.
+ALLOW  legitimate page
+```
+
+Also checked by hand against the running stack: replies contain no internal tool syntax,
+no provider keys, no service-role key and no encryption key.
 
 ## Modes, voice, capabilities and memory
 

@@ -21,6 +21,8 @@ const PORT = Number(process.env.MOCK_PORT || 8788);
 const DEFAULT_ENCRYPTED_SECRET = "v1.2BBXDuL0x4DH0Ik_.q_t2Updf_RU19ZNITbx3IZswo_wjlE77R-vOAuvR374";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const USER_EMAIL = "developer@megan.local";
+// The one token that stands in for a signed-in session. Not a JWT and not a secret.
+const DEV_ACCESS_TOKEN = "dev-access-token";
 
 // === In-memory database ======================================================
 const db = {
@@ -369,6 +371,14 @@ const server = createServer(async (request, response) => {
 
   // Auth: a single fixed development user with a fixed bearer token.
   if (url.pathname === "/auth/v1/user") {
+    // Real Supabase rejects anything that is not a valid user JWT. Accepting any bearer
+    // token here would hide an authentication bug in the Worker, so the stand-in only
+    // honours the development access token and refuses everything else (a device token,
+    // an anon key, or a missing header).
+    const presented = (request.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+    if (presented !== DEV_ACCESS_TOKEN) {
+      return send(response, 401, { message: "Invalid authentication credentials" });
+    }
     return send(response, 200, { id: USER_ID, email: USER_EMAIL, app_metadata: {}, user_metadata: {} });
   }
 
