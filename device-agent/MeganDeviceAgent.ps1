@@ -84,9 +84,10 @@ function Read-MeganToken() {
 function Get-MeganPermissionScopes {
   # Everything below is user-level. The agent never requests administrator rights.
   return @(
-    "system.info", "process.list", "files.read", "files.create", "files.modify",
-    "desktop.launch", "desktop.input", "desktop.capture", "desktop.clipboard",
-    "desktop.windows", "desktop.media", "browser.open"
+    "system.info", "process.list", "process.control", "files.read", "files.create",
+    "files.modify", "files.delete", "desktop.launch", "desktop.input", "desktop.capture",
+    "desktop.clipboard", "desktop.windows", "desktop.media", "browser.open",
+    "browser.automate", "software.install", "settings.system"
   )
 }
 
@@ -681,10 +682,50 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       } else {
         [IO.File]::WriteAllText($target, $content, $encoding)
       }
+      # Re-read the saved file from disk to verify persistence rather than assuming write success.
+      $verifiedItem = Get-Item -LiteralPath $target -ErrorAction Stop
+      $verifiedContent = [IO.File]::ReadAllText($target, $encoding)
+      $verifiedRelative = Get-MeganRelativePath $target
       return [ordered]@{
         status = "completed"
-        output = "Saved " + (Get-MeganRelativePath $target) + " (" + $content.Length + " characters)"
-        evidence = [ordered]@{ path = (Get-MeganRelativePath $target); characters = $content.Length }
+        output = "Saved and verified " + $verifiedRelative + " (" + $verifiedContent.Length + " characters, " + $verifiedItem.Length + " bytes)"
+        evidence = [ordered]@{
+          path = $verifiedRelative
+          exists = $true
+          bytes = $verifiedItem.Length
+          characters = $verifiedContent.Length
+          verified = $true
+        }
+      }
+    }
+    "verify_download" {
+      $relative = if ($Cfg.relative_path) { [string]$Cfg.relative_path } else { "Downloads" }
+      $folder = Resolve-MeganUserPath $relative
+      if (-not (Test-Path -LiteralPath $folder -PathType Container)) { throw "The download folder does not exist." }
+      $pattern = if ($Cfg.filename_pattern) { [string]$Cfg.filename_pattern } else { "*" }
+      if ($pattern.Contains("..")) { throw "The filename pattern cannot contain parent-directory segments." }
+      $maxAgeMinutes = if ($Cfg.max_age_minutes) { [Math]::Max(1, [Math]::Min(10080, [int]$Cfg.max_age_minutes)) } else { 1440 }
+      $cutoff = (Get-Date).AddMinutes(-$maxAgeMinutes)
+      $matches = @(Get-ChildItem -LiteralPath $folder -File -Filter $pattern -ErrorAction Stop |
+        Where-Object { $_.Length -gt 0 -and $_.LastWriteTime -ge $cutoff } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 10)
+      if ($matches.Count -eq 0) {
+        throw "No matching non-empty downloaded file was found in $relative within the last $maxAgeMinutes minute(s)."
+      }
+      $latest = $matches[0]
+      $relPath = Get-MeganRelativePath $latest.FullName
+      return [ordered]@{
+        status = "completed"
+        output = ("Verified downloaded file: " + $relPath + " (" + $latest.Length + " bytes, modified " + $latest.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss") + ")")
+        evidence = [ordered]@{
+          download = [ordered]@{
+            exists = $true
+            path = $relPath
+            bytes = $latest.Length
+            modified_at = $latest.LastWriteTimeUtc.ToString("o")
+            match_count = $matches.Count
+          }
+        }
       }
     }
     "create_folder" {
@@ -701,7 +742,13 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       $parent = [IO.Path]::GetDirectoryName($destination)
       if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
       Copy-Item -LiteralPath $source -Destination $destination -Force:$([bool]$Cfg.overwrite) -ErrorAction Stop
-      return [ordered]@{ status = "completed"; output = "Copied file to " + (Get-MeganRelativePath $destination) }
+      $copiedItem = Get-Item -LiteralPath $destination -ErrorAction Stop
+      $copiedRel = Get-MeganRelativePath $destination
+      return [ordered]@{
+        status = "completed"
+        output = ("Copied file to " + $copiedRel + " (" + $copiedItem.Length + " bytes)")
+        evidence = [ordered]@{ path = $copiedRel; exists = $true; bytes = $copiedItem.Length; verified = $true }
+      }
     }
     "move_user_file" {
       $source = Resolve-MeganUserPath ([string]$Cfg.source_relative_path)
@@ -711,7 +758,13 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       $parent = [IO.Path]::GetDirectoryName($destination)
       if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
       Move-Item -LiteralPath $source -Destination $destination -Force:$([bool]$Cfg.overwrite) -ErrorAction Stop
-      return [ordered]@{ status = "completed"; output = "Moved file to " + (Get-MeganRelativePath $destination) }
+      $movedItem = Get-Item -LiteralPath $destination -ErrorAction Stop
+      $movedRel = Get-MeganRelativePath $destination
+      return [ordered]@{
+        status = "completed"
+        output = ("Moved file to " + $movedRel + " (" + $movedItem.Length + " bytes)")
+        evidence = [ordered]@{ path = $movedRel; exists = $true; bytes = $movedItem.Length; source_removed = (-not (Test-Path -LiteralPath $source)); verified = $true }
+      }
     }
     "organize_folder" { return Invoke-MeganOrganizeFolder $Cfg }
     "delete_file" {
@@ -787,13 +840,33 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       }
       if ($application -notmatch '^[A-Za-z0-9 ._+-]+$') { throw "The application name contains unsupported characters." }
       $argumentsText = [string]$Cfg.arguments_text
-      if ($argumentsText) {
-        Start-Process -FilePath $application -ArgumentList $argumentsText -ErrorAction Stop
-      } else {
-        Start-Process -FilePath $application -ErrorAction Stop
+      $launchedViaStore = $false
+      try {
+        if ($argumentsText) {
+          Start-Process -FilePath $application -ArgumentList $argumentsText -ErrorAction Stop
+        } else {
+          Start-Process -FilePath $application -ErrorAction Stop
+        }
+      } catch {
+        # Microsoft Store apps (e.g., Spotify) often have no PATH .exe and must launch via shell:AppsFolder.
+        $friendly = ($application -replace '\.exe$', '').Trim()
+        $storeMatch = @(Get-StartApps | Where-Object { $_.Name -like ("*" + $friendly + "*") -and -not [string]::IsNullOrWhiteSpace([string]$_.AppID) } | Select-Object -First 1)
+        if ($storeMatch.Count -eq 1) {
+          Start-Process -FilePath (Join-Path $env:WINDIR "explorer.exe") -ArgumentList @("shell:AppsFolder\" + [string]$storeMatch[0].AppID) -ErrorAction Stop
+          $launchedViaStore = $true
+        } else {
+          throw
+        }
       }
-      Start-Sleep -Milliseconds 600
+      Start-Sleep -Milliseconds 700
       $probe = Get-MeganLaunchProbe $application
+      if (-not $probe.process_running -and $launchedViaStore) {
+        $friendly = ($application -replace '\.exe$', '').Trim()
+        $observed = Get-MeganWindows | Where-Object { $_.title -like ("*" + $friendly + "*") } | Select-Object -First 1
+        if ($observed) {
+          $probe = [ordered]@{ process_running = $true; process_name = $friendly; process_id = $observed.process_id; window_title = $observed.title }
+        }
+      }
       $outputText = "Launched $application"
       if ($probe.process_running) {
         $outputText = "Launched $application and confirmed the process is running"
@@ -832,7 +905,12 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
     "browser_search" {
       $query = [System.Uri]::EscapeDataString([string]$Cfg.query)
       $browser = [string]$Cfg.browser
-      $url = "https://www.google.com/search?q=" + $query
+      $engine = ([string]$Cfg.engine).ToLowerInvariant()
+      $url = switch ($engine) {
+        "duckduckgo" { "https://duckduckgo.com/?q=" + $query }
+        "bing" { "https://www.bing.com/search?q=" + $query }
+        default { "https://www.google.com/search?q=" + $query }
+      }
       $exe = $null
       if ($browser -eq "edge") { $exe = "msedge.exe" } elseif ($browser -eq "chrome") { $exe = "chrome.exe" }
       if ($exe) {
@@ -845,12 +923,108 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
       return [ordered]@{ status = "completed"; output = "Opened a search for '" + $Cfg.query + "' in the browser." }
     }
     "browser_automate" {
+      $targetUrl = [string]$Cfg.url
+      if (-not [string]::IsNullOrWhiteSpace($targetUrl)) {
+        $uri = $null
+        if (-not [Uri]::TryCreate($targetUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne "https" -or $uri.UserInfo) {
+          throw "Only public HTTPS URLs can be automated."
+        }
+      }
+      $browserAction = ([string]$Cfg.action).ToLowerInvariant()
+      $cdpPort = if ($Cfg.cdp_port) { [int]$Cfg.cdp_port } else { 9222 }
+      # Try structured Chromium DevTools Protocol (CDP) or Playwright when a structured DOM action is requested.
+      if ($browserAction -in @("navigate", "read_dom", "fill_selector", "click_selector")) {
+        $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+        if ($nodeCmd) {
+          $cdpPayload = @{
+            action = $browserAction
+            url = $targetUrl
+            selector = [string]$Cfg.selector
+            value = [string]$Cfg.value
+            cdpPort = $cdpPort
+          } | ConvertTo-Json -Compress
+          $env:MEGAN_BROWSER_TASK = $cdpPayload
+          try {
+            $script = @'
+const payload = JSON.parse(process.env.MEGAN_BROWSER_TASK || "{}");
+async function run() {
+  const res = await fetch("http://127.0.0.1:" + (payload.cdpPort || 9222) + "/json/list");
+  if (!res.ok) throw new Error("CDP_UNAVAILABLE");
+  const pages = await res.json();
+  const page = pages.find(p => p.type === "page" && p.webSocketDebuggerUrl) || pages[0];
+  if (!page || !page.webSocketDebuggerUrl) throw new Error("CDP_NO_PAGE");
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, err) => { ws.onopen = ok; ws.onerror = err; setTimeout(() => err(new Error("CDP_TIMEOUT")), 5000); });
+  let seq = 0;
+  const send = (method, params = {}) => new Promise((ok, err) => {
+    const id = ++seq;
+    const onMsg = (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id === id) { ws.removeEventListener("message", onMsg); msg.error ? err(new Error(msg.error.message)) : ok(msg.result); }
+    };
+    ws.addEventListener("message", onMsg);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  await send("Runtime.enable");
+  if (payload.url) {
+    await send("Page.enable");
+    await send("Page.navigate", { url: payload.url });
+    await new Promise(r => setTimeout(r, 1800));
+  }
+  let detail = {};
+  if (payload.action === "read_dom" || payload.action === "navigate") {
+    const r = await send("Runtime.evaluate", { expression: "JSON.stringify({ url: location.href, title: document.title, text: (document.body?.innerText || '').slice(0, 6000) })", returnByValue: true });
+    detail = JSON.parse(r?.result?.value || "{}");
+  } else if (payload.action === "click_selector") {
+    const expr = "(() => { const el = document.querySelector(" + JSON.stringify(payload.selector) + "); if (!el) return 'NOT_FOUND'; el.click(); return 'CLICKED'; })()";
+    const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true });
+    if (r?.result?.value !== "CLICKED") throw new Error("Selector not found in page DOM.");
+    detail = { clicked: payload.selector };
+  } else if (payload.action === "fill_selector") {
+    const expr = "(() => { const el = document.querySelector(" + JSON.stringify(payload.selector) + "); if (!el) return 'NOT_FOUND'; el.focus(); el.value = " + JSON.stringify(payload.value || "") + "; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return 'FILLED'; })()";
+    const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true });
+    if (r?.result?.value !== "FILLED") throw new Error("Selector not found in page DOM.");
+    detail = { filled: payload.selector };
+  }
+  ws.close();
+  console.log(JSON.stringify({ ok: true, detail }));
+}
+run().catch(e => { console.error(e.message); process.exit(2); });
+'@
+            $cdpOut = & $nodeCmd.Source -e $script 2>$null | Out-String
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($cdpOut)) {
+              $parsed = $cdpOut | ConvertFrom-Json
+              $domSummary = "Browser DOM automation (" + $browserAction + ") completed." + $(if ($parsed.detail.title) { " Page: " + $parsed.detail.title } else { "" })
+              if ($parsed.detail.text) {
+                $domText = [string]$parsed.detail.text
+                $domSummary = $domSummary + "`n" + $domText.Substring(0, [Math]::Min(4000, $domText.Length))
+              }
+              return [ordered]@{
+                status = "completed"
+                output = $domSummary
+                evidence = [ordered]@{ browser_dom = $parsed.detail }
+              }
+            }
+          } finally {
+            Remove-Item Env:MEGAN_BROWSER_TASK -ErrorAction SilentlyContinue
+          }
+        }
+        if ($browserAction -eq "read_dom" -or $browserAction -eq "click_selector" -or $browserAction -eq "fill_selector") {
+          throw "Structured DOM automation requires an active browser DevTools session on 127.0.0.1:$cdpPort (launch Edge/Chrome with --remote-debugging-port=$cdpPort)."
+        }
+      }
+      if (-not [string]::IsNullOrWhiteSpace($targetUrl)) {
+        Start-Process -FilePath $targetUrl -ErrorAction Stop
+        Start-Sleep -Milliseconds 1200
+      }
       if ($Cfg.title) {
         if (-not (Focus-MeganWindow ([string]$Cfg.title))) { throw "The requested browser window was not found." }
       }
       if ($Cfg.wait_ms) { Start-Sleep -Milliseconds ([Math]::Max(0, [Math]::Min(30000, [int]$Cfg.wait_ms))) }
-      Send-MeganText ([string]$Cfg.keys)
-      return [ordered]@{ status = "completed"; output = "Sent keystrokes to the focused window." }
+      if (-not [string]::IsNullOrWhiteSpace([string]$Cfg.keys)) {
+        Send-MeganText ([string]$Cfg.keys)
+      }
+      return [ordered]@{ status = "completed"; output = "Completed browser automation step." }
     }
     "keyboard_input" {
       if ($Cfg.title) {
@@ -903,12 +1077,17 @@ function Invoke-MeganAction([string]$Action, $Cfg) {
         if (-not [int]::TryParse([string]$Cfg.process_id, [ref]$parsedProcessId) -or $parsedProcessId -le 0) { throw "The supplied process ID must be a positive integer." }
         $processId = $parsedProcessId
       }
-      $matchingWindows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.MainWindowHandle -ne [IntPtr]::Zero -and
-        -not [string]::IsNullOrWhiteSpace([string]$_.MainWindowTitle) -and
-        $_.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
-        ($null -eq $processId -or $_.Id -eq $processId)
-      })
+      $matchingWindows = @()
+      for ($winAttempt = 0; $winAttempt -lt 8; $winAttempt++) {
+        $matchingWindows = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+          $_.MainWindowHandle -ne [IntPtr]::Zero -and
+          -not [string]::IsNullOrWhiteSpace([string]$_.MainWindowTitle) -and
+          $_.MainWindowTitle.IndexOf($expectedTitle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+          ($null -eq $processId -or $_.Id -eq $processId)
+        })
+        if ($matchingWindows.Count -gt 0) { break }
+        Start-Sleep -Milliseconds 400
+      }
       if ($matchingWindows.Count -eq 0) { throw "No visible window matched the expected title and process ID. Refresh list_windows and retry." }
       if ($matchingWindows.Count -gt 1) { throw "More than one visible window matches that title. Supply the process_id shown by list_windows." }
       $targetProcess = $matchingWindows[0]
@@ -937,6 +1116,13 @@ public static class MeganDesktopNative {
       }
       if (-not $focused) { throw "Windows did not grant focus to the requested app. No keystrokes were sent." }
       Add-Type -AssemblyName System.Windows.Forms
+      if (-not [string]::IsNullOrWhiteSpace([string]$Cfg.shortcut_before)) {
+        $allowedShortcuts = @("^k", "^l", "^f", "^a", "^n", "^s", "^t")
+        $shortcut = [string]$Cfg.shortcut_before
+        if ($allowedShortcuts -notcontains $shortcut) { throw "Unsupported shortcut_before key sequence." }
+        [System.Windows.Forms.SendKeys]::SendWait($shortcut)
+        Start-Sleep -Milliseconds 250
+      }
       $sendKeys = New-Object System.Text.StringBuilder
       foreach ($character in $textToType.ToCharArray()) {
         switch ([string]$character) {
@@ -955,10 +1141,14 @@ public static class MeganDesktopNative {
         }
       }
       [System.Windows.Forms.SendKeys]::SendWait($sendKeys.ToString())
+      if ([bool]$Cfg.submit) {
+        Start-Sleep -Milliseconds 150
+        [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+      }
       return [ordered]@{
         status = "completed"
         output = ("Typed " + $textToType.Length + " character(s) into the verified window for process " + $processId + ".")
-        evidence = [ordered]@{ process_id = $processId; window_title = $windowTitle; characters = $textToType.Length }
+        evidence = [ordered]@{ process_id = $processId; window_title = $windowTitle; characters = $textToType.Length; submitted = [bool]$Cfg.submit }
       }
     }
     "media_control" { return Invoke-MeganMediaControl $Cfg }
@@ -986,7 +1176,7 @@ public static class MeganDesktopNative {
 # the device without a matching agent update.
 $AllowedActions = @(
   "get_system_info", "get_disk_usage", "get_processes", "get_device_health",
-  "list_user_files", "search_files", "read_text_file", "write_text_file",
+  "list_user_files", "search_files", "read_text_file", "write_text_file", "verify_download",
   "create_folder", "copy_user_file", "move_user_file", "organize_folder", "delete_file",
   "launch_app", "open_app", "close_app", "list_windows", "focus_window",
   "open_url", "browser_search", "browser_automate",
@@ -1009,6 +1199,7 @@ function Invoke-MeganPlan($Job) {
   $reports = New-Object System.Collections.ArrayList
   $index = 0
   $failure = $null
+  $cancelled = $false
   $lastArtifacts = @()
   $mergedEvidence = @{}
   foreach ($step in $steps) {
@@ -1020,10 +1211,23 @@ function Invoke-MeganPlan($Job) {
       break
     }
     try {
-      Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
+      $progResp = Invoke-MeganApi ("/api/agent/jobs/" + $Job.id + "/progress") "POST" @{
         step_index = $index; action = $action; status = "running"
-      } | Out-Null
-    } catch { Write-MeganLog "Progress reporting failed for step $index : $($_.Exception.Message)" "DEBUG" }
+      }
+      if ($progResp -and $progResp.cancelled -eq $true) {
+        $cancelled = $true
+        [void]$reports.Add([ordered]@{ action = $action; status = "cancelled"; error = "Task was cancelled." })
+        break
+      }
+    } catch {
+      $errMsg = [string]$_.Exception.Message
+      if ($errMsg -match 'cancelled|409') {
+        $cancelled = $true
+        [void]$reports.Add([ordered]@{ action = $action; status = "cancelled"; error = "Task was cancelled." })
+        break
+      }
+      Write-MeganLog "Progress reporting failed for step $index : $errMsg" "DEBUG"
+    }
 
     try {
       $result = Invoke-MeganAction $action $actionArgs
@@ -1059,7 +1263,8 @@ function Invoke-MeganPlan($Job) {
   }) -join "`n"
 
   $finalStatus = "completed"
-  if ($failure) { $finalStatus = "failed" }
+  if ($cancelled) { $finalStatus = "cancelled" }
+  elseif ($failure) { $finalStatus = "failed" }
   $payload = @{
     status = $finalStatus
     result = $summary.Substring(0, [Math]::Min(28000, $summary.Length))

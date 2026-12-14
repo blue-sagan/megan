@@ -276,8 +276,11 @@ export function suggestDeviceActions(taskText = "") {
  * This is how Megan discovers capabilities dynamically instead of relying on a
  * hardcoded list of tool slugs.
  */
-export function buildCapabilityBrief({ devices = [], connectedApps = [], cloudQueueAvailable = false } = {}) {
+export function buildCapabilityBrief({ devices = [], connectedApps = [], cloudQueueAvailable = false, webSearchAvailable = true } = {}) {
   const lines = [];
+  if (webSearchAvailable) {
+    lines.push("WEB RESEARCH: available. Use MEGAN_WEB_SEARCH for live web queries and MEGAN_FETCH_WEBPAGE to read public HTTPS URLs.");
+  }
   if (devices.length) {
     const online = devices.filter((device) => describeDeviceCapability(device).online);
     lines.push(

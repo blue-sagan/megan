@@ -21,9 +21,17 @@ class JarvisAudioEngine {
   private activeText = "";
   private activeOnDone?: () => void;
   private statusListener?: (status: VoiceEngineStatus) => void;
+  private accessToken: string | null = null;
+  private serverVoiceAvailable: boolean | null = null;
+  private speechAbortController: AbortController | null = null;
   public muted = false;
   private speechRate = 0.94;
   private speechPitch = 0.9;
+
+  public setAccessToken(token: string | null) {
+    this.accessToken = token ? String(token) : null;
+    this.serverVoiceAvailable = null;
+  }
 
   public setSpeechSettings(rate: number, pitch: number) {
     this.speechRate = Math.min(2, Math.max(0.5, Number(rate) || 0.94));
@@ -94,6 +102,10 @@ class JarvisAudioEngine {
   private stopPlayback() {
     this.audioQueue = [];
     this.generationDone = false;
+    if (this.speechAbortController) {
+      try { this.speechAbortController.abort(); } catch { /* ignore */ }
+      this.speechAbortController = null;
+    }
     if (this.activeSource) {
       try { this.activeSource.stop(); } catch { /* The source may already have ended. */ }
       this.activeSource.disconnect();
@@ -233,6 +245,47 @@ class JarvisAudioEngine {
     this.activeOnDone = onDone;
     this.setStatus("loading");
 
+    if (this.accessToken && this.serverVoiceAvailable !== false) {
+      void this.tryServerSpeech(id, content, voice);
+      return;
+    }
+
+    this.startKokoroOrFallback(id, content, voice);
+  }
+
+  private async tryServerSpeech(id: number, content: string, voice: KokoroBritishVoiceId) {
+    const controller = new AbortController();
+    this.speechAbortController = controller;
+    try {
+      const response = await fetch("/api/voice/speech", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + this.accessToken,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ input: content }),
+        signal: controller.signal,
+        cache: "no-store"
+      });
+      if (this.speechAbortController === controller) this.speechAbortController = null;
+      if (id !== this.activeRequestId) return;
+      if (response.ok) {
+        this.serverVoiceAvailable = true;
+        const blob = await response.blob();
+        if (id !== this.activeRequestId) return;
+        this.audioQueue.push(blob);
+        this.generationDone = true;
+        void this.playNext(id);
+        return;
+      }
+      if (response.status === 400) this.serverVoiceAvailable = false;
+    } catch {
+      // Fall back transparently to local Kokoro 82M or Web SpeechSynthesis.
+    }
+    if (id === this.activeRequestId) this.startKokoroOrFallback(id, content, voice);
+  }
+
+  private startKokoroOrFallback(id: number, content: string, voice: KokoroBritishVoiceId) {
     try {
       this.ensureWorker().postMessage({
         type: "generate",

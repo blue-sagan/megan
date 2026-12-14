@@ -159,6 +159,14 @@ export const DEVICE_ACTIONS = Object.freeze({
     required: ["relative_path"], args: { relative_path: RELATIVE_PATH },
     idempotent: true, timeoutMs: 30000
   },
+  verify_download: {
+    category: "files", risk: RISK_ROUTINE, scope: "files.read", mutating: false,
+    label: "Verify a downloaded file",
+    description: "Check the user's Downloads (or relative folder) for a matching non-empty file.",
+    args: { relative_path: RELATIVE_PATH, filename_pattern: STRING(120), max_age_minutes: INTEGER(1, 10080) },
+    validate: (args) => (String(args.filename_pattern || "").includes("..") ? ["The filename pattern cannot contain parent-directory segments."] : []),
+    idempotent: true, timeoutMs: 30000
+  },
   write_text_file: {
     category: "files", risk: RISK_ROUTINE, scope: "files.create", mutating: true,
     label: "Create or edit a document",
@@ -279,14 +287,38 @@ export const DEVICE_ACTIONS = Object.freeze({
     category: "browser", risk: RISK_ROUTINE, scope: "browser.open", mutating: true,
     label: "Search the web in a browser",
     description: "Open a search engine query in Chrome, Edge or the default browser.",
-    required: ["query"], args: { query: STRING(500), browser: STRING(40) },
+    required: ["query"], args: { query: STRING(500), browser: STRING(40), engine: STRING(30) },
+    validate: (args) => {
+      if (args.engine && !["google", "duckduckgo", "bing"].includes(String(args.engine).toLowerCase())) {
+        return ["Search engine must be google, duckduckgo, or bing."];
+      }
+      return [];
+    },
     idempotent: true, timeoutMs: 45000
   },
   browser_automate: {
     category: "browser", risk: RISK_SENSITIVE, scope: "browser.automate", mutating: true,
     label: "Drive the browser",
-    description: "Type into and submit a page in the focused browser window using keyboard input.",
-    required: ["keys"], args: { keys: STRING(2000), title: STRING(200), wait_ms: INTEGER(0, 30000) },
+    description: "Automate a browser page via CDP/Playwright (navigate, read DOM, fill/click selector) or verified window keystrokes.",
+    args: {
+      keys: STRING(2000), title: STRING(200), wait_ms: INTEGER(0, 30000),
+      url: STRING(2000), action: STRING(40), selector: STRING(300), value: STRING(2000),
+      cdp_port: INTEGER(1024, 65535)
+    },
+    validate: (args) => {
+      const errors = [];
+      const hasKeys = typeof args.keys === "string" && args.keys.length > 0;
+      const hasStructured = Boolean(args.action || args.url);
+      if (!hasKeys && !hasStructured) errors.push("keys or a structured browser action/url is required.");
+      if (args.url && !/^https:\/\//i.test(String(args.url))) errors.push("Only public HTTPS URLs can be automated.");
+      if (args.action && !["keys", "navigate", "read_dom", "fill_selector", "click_selector", "submit"].includes(String(args.action))) {
+        errors.push("Unsupported browser_automate action.");
+      }
+      if ((args.action === "fill_selector" || args.action === "click_selector") && !String(args.selector || "").trim()) {
+        errors.push("A CSS selector is required for selector-based browser automation.");
+      }
+      return errors;
+    },
     idempotent: false, timeoutMs: 90000
   },
   keyboard_input: {
@@ -301,13 +333,19 @@ export const DEVICE_ACTIONS = Object.freeze({
     label: "Type into a verified application window",
     description: "Focus the window matching an expected title (and optional process ID), confirm it really has focus, then type.",
     required: ["expected_title", "text"],
-    args: { expected_title: STRING(200), text: STRING(6000), process_id: INTEGER(1, 2147483647) },
+    args: { expected_title: STRING(200), text: STRING(6000), process_id: INTEGER(1, 2147483647), shortcut_before: STRING(20), submit: BOOLEAN },
     validate: (args) => {
       const errors = [];
       const text = String(args.text || "");
       if (!text.trim()) errors.push("Typing text must contain at least one printable character.");
       if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) errors.push("Typing text must contain only printable characters.");
       if (!String(args.expected_title || "").trim()) errors.push("The expected visible window title is required.");
+      if (args.shortcut_before !== undefined && args.shortcut_before !== null && args.shortcut_before !== "") {
+        const allowedShortcuts = new Set(["^k", "^l", "^f", "^a", "^n", "^s", "^t"]);
+        if (!allowedShortcuts.has(String(args.shortcut_before))) {
+          errors.push("Unsupported shortcut_before key sequence.");
+        }
+      }
       // A process ID must be a real number the agent can match against list_windows.
       if (args.process_id !== undefined && args.process_id !== null) {
         const id = args.process_id;

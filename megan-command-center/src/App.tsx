@@ -213,6 +213,9 @@ function App() {
   const [executionBusy, setExecutionBusy] = useState(false);
   const [executionError, setExecutionError] = useState('');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderCancelledRef = useRef(false);
 
   const refreshStorageUsage = useCallback(async () => {
     const requestRevision = sessionRevisionRef.current;
@@ -300,6 +303,7 @@ function App() {
         const nextToken = event.data.accessToken || '';
         if (nextToken !== sessionToken) {
           sessionToken = nextToken;
+          jarvisAudio.setAccessToken(nextToken || null);
           const nextUserId = nextToken ? String(event.data.user?.id || '') : '';
           if(accountIdRef.current&&accountIdRef.current!==nextUserId)clearOfflineSnapshot(accountIdRef.current);
           accountIdRef.current=nextUserId;setAccountId(nextUserId);
@@ -312,6 +316,10 @@ function App() {
           micEnabledRef.current = false;
           if (micRestartTimerRef.current !== null) window.clearTimeout(micRestartTimerRef.current);
           recognitionRef.current?.stop(); recognitionRef.current = null;
+          try { mediaRecorderRef.current?.stop(); } catch { /* ignore */ }
+          mediaRecorderRef.current = null;
+          mediaStreamRef.current?.getTracks().forEach(t => t.stop());
+          mediaStreamRef.current = null;
           const microphonePreference = readMicrophonePreference(nextUserId);
           micEnabledRef.current = microphonePreference;
           micBlockedRef.current = false;
@@ -322,7 +330,7 @@ function App() {
           setSessionRevision(sessionRevisionRef.current);
           setMessages([]); setHistory([]); setCurrentThreadId(null); setProviders([]);
           setModels([{id:'auto',label:'Megan chooses automatically',provider:'auto',profile:'auto'}]);
-          setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; jarvisAudio.stop();
+          setSelectedModel('auto'); setModelPreferences(EMPTY_MODEL_PREFERENCES); setSkills([]); setThreads([]); setMemories([]); setApps([]); setPendingFiles([]); setUploadingFiles(false); setStorageUsage({used_bytes:0,quota_bytes:CHAT_FILE_MAX_BYTES,available_bytes:CHAT_FILE_MAX_BYTES}); setInputValue(''); setCoreState('IDLE'); setIsListening(false); pauseForSpeechRef.current=false; recognitionRef.current=null; mediaRecorderCancelledRef.current=true; const activeRec=mediaRecorderRef.current as MediaRecorder|null; try{activeRec?.stop();}catch{} mediaRecorderRef.current=null; const activeStream=mediaStreamRef.current as MediaStream|null; activeStream?.getTracks().forEach((t:MediaStreamTrack)=>t.stop()); mediaStreamRef.current=null; jarvisAudio.stop();
           setComposioConfigured(false); setHealth({}); setUsageSummary(EMPTY_USAGE_SUMMARY); setExecutionJobs([]); setExecutionDevices([]); setMcpServers([]); setDeviceToken(''); setExecutionError(''); setExecutionOpen(false); setExecutionBusy(false); setProjects([]); setRoutines([]); setAgentRuns([]); setPendingToolCalls([]); setVideoJobs([]); setActiveProjectId(null); setActiveWorkspaceView('companion');
         }
         setUserEmail(nextToken ? (event.data.user?.email || '') : '');
@@ -399,6 +407,7 @@ function App() {
     const text = rawText.trim();
     const filesToUpload = pendingFiles.slice();
     if ((!text && filesToUpload.length === 0) || coreState === 'REASONING' || coreState === 'EXECUTING') return;
+    jarvisAudio.stop();
     if (voiceEnabled && !muted) jarvisAudio.unlock();
     const rawMessageText = text || (filesToUpload.length === 1 ? 'Please review the attached file.' : 'Please review the attached files.');
     const taskMode = selectedTaskMode;
@@ -497,6 +506,7 @@ function App() {
           conversation_id: conversationId,
           model: selectedModel,
           project_id: activeProjectId,
+          task_mode: taskMode,
           file_ids: uploaded.map(file => file.id)
         })
       });
@@ -504,22 +514,10 @@ function App() {
       const reply = result.choices?.[0]?.message?.content || 'I could not produce a response.';
       let taskNotice = '';
       if (taskMode === 'pc') {
-        const plan = parseWindowsTaskPlan(reply);
-        if (!plan) {
-          taskNotice = '\n\nMegan did not return a supported Windows action, so nothing was queued to your PC.';
-        } else {
-          const created = await api<{task:{id:string;status:string}}>('/api/executions', {
-            method: 'POST',
-            body: JSON.stringify({
-              title: rawMessageText.slice(0, 160) || 'Windows PC task',
-              instructions: rawMessageText,
-              target: 'device',
-              mode: 'autonomous',
-              action: plan.action,
-              arguments: plan.arguments,
-              approval_required: false
-            })
-          });
+        const toolDesktopAction = Array.isArray(result.pending_actions)
+          ? result.pending_actions.find((item: any) => item && (item.tool_slug === 'run_desktop_task' || item.task_id))
+          : null;
+        if (toolDesktopAction?.task_id) {
           const [jobs, devices] = await Promise.all([
             api<{data:ExecutionJob[]}>('/api/executions'),
             api<{data:ExecutionDevice[]}>('/api/devices')
@@ -528,15 +526,41 @@ function App() {
           setExecutionDevices(devices.data || []);
           setExecutionOpen(true);
           setExecutionError('');
-          const needsApproval = created.task.status === 'awaiting_approval';
-          const actionLabel = plan.action.replaceAll('_', ' ');
-          const deviceOnline = (devices.data || []).some(device => device.status === 'active');
-          const taskState = needsApproval
-            ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
-            : deviceOnline
-              ? 'has been queued for your connected Windows PC. Check the task queue for its actual result; queueing is not completion.'
-              : 'has been queued and will run when your enrolled Windows PC reconnects. Queueing is not completion.';
-          taskNotice = '\n\nWindows PC ' + actionLabel + ' (' + created.task.id.slice(0, 8) + ') ' + taskState;
+        } else {
+          const plan = parseWindowsTaskPlan(reply);
+          if (!plan) {
+            taskNotice = '\n\nMegan did not return a supported Windows action, so nothing was queued to your PC.';
+          } else {
+            const created = await api<{task:{id:string;status:string}}>('/api/executions', {
+              method: 'POST',
+              body: JSON.stringify({
+                title: rawMessageText.slice(0, 160) || 'Windows PC task',
+                instructions: rawMessageText,
+                target: 'device',
+                mode: 'autonomous',
+                action: plan.action,
+                arguments: plan.arguments,
+                approval_required: false
+              })
+            });
+            const [jobs, devices] = await Promise.all([
+              api<{data:ExecutionJob[]}>('/api/executions'),
+              api<{data:ExecutionDevice[]}>('/api/devices')
+            ]);
+            setExecutionJobs(jobs.data || []);
+            setExecutionDevices(devices.data || []);
+            setExecutionOpen(true);
+            setExecutionError('');
+            const needsApproval = created.task.status === 'awaiting_approval';
+            const actionLabel = plan.action.replaceAll('_', ' ');
+            const deviceOnline = (devices.data || []).some(device => device.status === 'active');
+            const taskState = needsApproval
+              ? 'is waiting for your approval in Execution Center. Review its action and arguments before approving it.'
+              : deviceOnline
+                ? 'has been queued for your connected Windows PC. Check the task queue for its actual result; queueing is not completion.'
+                : 'has been queued and will run when your enrolled Windows PC reconnects. Queueing is not completion.';
+            taskNotice = '\n\nWindows PC ' + actionLabel + ' (' + created.task.id.slice(0, 8) + ') ' + taskState;
+          }
         }
       }
       const assistantMessage: ChatMessage = {
@@ -616,12 +640,75 @@ function App() {
     }
   }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode]);
 
+  const stopMediaRecorder = useCallback(() => {
+    try { mediaRecorderRef.current?.stop(); } catch { /* ignore */ }
+    mediaRecorderRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
   const startListening = useCallback(() => {
-    if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current) return;
+    if (!tokenReady || !micEnabledRef.current || micBlockedRef.current || recognitionRef.current || mediaRecorderRef.current) return;
     const recognitionRevision = sessionRevisionRef.current;
     const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Ctor) {
-      setMessages(prev=>prev.some(message=>message.id==='voice-unavailable')?prev:[...prev,{id:'voice-unavailable',sender:'SYSTEM',timestamp:nowTime(),content:'Voice input is not supported in this browser. Use the message field instead.'}]);
+      if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setMessages(prev=>prev.some(message=>message.id==='voice-unavailable')?prev:[...prev,{id:'voice-unavailable',sender:'SYSTEM',timestamp:nowTime(),content:'Voice input is not supported in this browser. Use the message field instead.'}]);
+        return;
+      }
+      void navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+        if (recognitionRevision !== sessionRevisionRef.current || !micEnabledRef.current) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        mediaStreamRef.current = stream;
+        mediaRecorderCancelledRef.current = false;
+        const chunks: BlobPart[] = [];
+        const recorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
+        setIsListening(true);
+        setCoreState('LISTENING');
+        recorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) chunks.push(event.data);
+        };
+        recorder.onstop = () => {
+          if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+          stream.getTracks().forEach(track => track.stop());
+          if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+          setIsListening(false);
+          setCoreState('IDLE');
+          if (mediaRecorderCancelledRef.current || recognitionRevision !== sessionRevisionRef.current) return;
+          const audioBlob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (!audioBlob.size || !sessionToken) return;
+          const form = new FormData();
+          form.append('audio', audioBlob, 'voice.webm');
+          void fetch('/api/voice/transcribe', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + sessionToken },
+            body: form,
+            cache: 'no-store'
+          }).then(async (res) => {
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.error || 'Voice transcription failed.');
+            const transcript = String(payload.text || '').trim();
+            if (transcript) void executeDirective(transcript);
+          }).catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Voice transcription failed.';
+            setMessages(prev => [...prev, { id: 'mic-transcribe-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(), content: msg }]);
+          });
+        };
+        recorder.start();
+        window.setTimeout(() => {
+          if (mediaRecorderRef.current === recorder && recorder.state === 'recording') recorder.stop();
+        }, 20000);
+      }).catch(() => {
+        micBlockedRef.current = true;
+        setIsListening(false);
+        setCoreState('IDLE');
+        setMessages(prev=>[...prev,{id:'mic-permission-'+Date.now(),sender:'SYSTEM',timestamp:nowTime(),content:'Microphone access is blocked. Allow microphone access for this site in your browser, then tap the microphone to retry.'}]);
+      });
       return;
     }
     try {
@@ -676,6 +763,7 @@ function App() {
 
   const toggleListen = useCallback(() => {
     if (micEnabledRef.current && !isListening) {
+      jarvisAudio.stop();
       jarvisAudio.unlock();
       micBlockedRef.current = false;
       startListening();
@@ -691,14 +779,16 @@ function App() {
       pauseForSpeechRef.current = false;
       recognitionRef.current?.stop();
       recognitionRef.current = null;
+      stopMediaRecorder();
       setIsListening(false);
       setCoreState('IDLE');
       return;
     }
+    jarvisAudio.stop();
     jarvisAudio.unlock();
     micBlockedRef.current = false;
     startListening();
-  },[isListening,startListening]);
+  },[isListening,startListening,stopMediaRecorder]);
 
   const selectFiles = useCallback(async (fileList: FileList) => {
     const requested = Array.from(fileList);
@@ -1171,7 +1261,7 @@ function App() {
 
   return (
     <div className="hud-backdrop flex h-screen w-screen flex-col gap-3 p-3 overflow-hidden max-[1120px]:h-auto max-[1120px]:min-h-screen max-[1120px]:overflow-visible">
-      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{setMuted(v=>!v);jarvisAudio.muted=!muted;}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
+      <TopBar coreState={coreState} voiceEnabled={voiceEnabled} muted={muted} userEmail={userEmail} serviceVersion={health.version||'—'} onToggleMute={()=>{const nextMuted=!muted;setMuted(nextMuted);jarvisAudio.muted=nextMuted;if(nextMuted)jarvisAudio.stop();}} voiceProfile={voiceProfile} voiceEngineStatus={voiceEngineStatus} onVoiceProfileChange={updateVoiceProfile} speechRate={speechRate} speechPitch={speechPitch} onSpeechRateChange={updateSpeechRate} onSpeechPitchChange={updateSpeechPitch} onPreviewVoice={previewVoice} onToggleVoiceReply={toggleVoiceReply} onOpenPalette={()=>setPaletteOpen(true)} onOpenExecutions={()=>{setExecutionOpen(true);setExecutionError('');}} onSignOut={signOut}/>
       <main className={`grid flex-1 min-h-0 gap-3 grid-cols-1 ${activeWorkspaceView === 'companion' ? 'lg:grid-cols-[290px_minmax(0,1fr)_320px]' : 'lg:grid-cols-[290px_minmax(0,1fr)]'}`}>
         <LeftRail activeView={activeWorkspaceView} onSelectView={selectWorkspaceView} providers={providers} skills={skills} threads={threads} currentThreadId={currentThreadId} onSelectThread={loadThread} onNewChat={startNewChat} onRemoveProvider={removeProvider} onTestProvider={testProvider} onRotateProvider={rotateProvider} onUpdateProvider={updateProvider} onUpdateThread={updateThread} onDeleteThread={deleteThread}/>
         {activeWorkspaceView === 'companion' ? (
