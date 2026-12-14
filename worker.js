@@ -4533,6 +4533,36 @@ async function approveAgentToolCall(request, env, auth) {
   return json({ ok: true, status: "approved", run_id: pending.run_id || null, output: safeOutput });
 }
 
+// Verify the server-side Composio project key without creating a user session or
+// executing a tool. The catalogue endpoint is read-only and returns a bounded page.
+async function verifyComposioProjectKey(env) {
+  const apiKey = String(env.COMPOSIO_API_KEY || "").trim();
+  if (!apiKey) return false;
+
+  try {
+    const response = await fetch(COMPOSIO_BASE_URL + "/tools?limit=1", {
+      method: "GET",
+      headers: {
+        "x-api-key": apiKey,
+        "accept": "application/json"
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(4000)
+    });
+
+    if (!response.ok) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return false;
+    }
+
+    const result = await response.json();
+    return Boolean(result && typeof result === "object" && Array.isArray(result.items));
+  } catch {
+    // Health must remain available when Composio is down, slow, or rejects the key.
+    return false;
+  }
+}
+
 async function api(request, env, url, ctx) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
@@ -4540,7 +4570,7 @@ async function api(request, env, url, ctx) {
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
       execution: Boolean(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY),
       composio: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.COMPOSIO_API_KEY),
-      composio_verifier: false
+      composio_verifier: await verifyComposioProjectKey(env)
     } });
   }
   if (url.pathname === "/api/config" && request.method === "GET") {

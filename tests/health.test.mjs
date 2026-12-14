@@ -18,21 +18,89 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(data.services.supabase, true);
   assert.equal(data.services.encryption, true);
   assert.equal(data.services.composio, false);
+  assert.equal(data.services.composio_verifier, false);
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
-test("health exposes Composio readiness only when the private Worker project secret exists", async () => {
+test("health verifies the Composio project key with a read-only tools catalogue request", async () => {
   const projectSecret = "composio-project-secret-must-not-leak";
-  const response = await worker.fetch(new Request("https://megan.test/api/health"), {
-    SUPABASE_URL: "https://project.supabase.co",
-    SUPABASE_ANON_KEY: "sb_publishable_example",
-    MEGAN_ENCRYPTION_KEY: KEY,
-    COMPOSIO_API_KEY: projectSecret
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers || {});
+    calls.push({ url, init, headers });
+    return new Response(JSON.stringify({ items: [{ slug: "GMAIL_SEND_EMAIL" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/health"), {
+      SUPABASE_URL: "https://project.supabase.co",
+      SUPABASE_ANON_KEY: "sb_publishable_example",
+      MEGAN_ENCRYPTION_KEY: KEY,
+      COMPOSIO_API_KEY: projectSecret
+    });
+    const data = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(data.services.composio, true);
+    assert.equal(data.services.composio_verifier, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.href, "https://backend.composio.dev/api/v3.1/tools?limit=1");
+    assert.equal(calls[0].init.method, "GET");
+    assert.equal(calls[0].init.body, undefined);
+    assert.equal(calls[0].headers.get("x-api-key"), projectSecret);
+    assert.equal(JSON.stringify(data).includes(projectSecret), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("health keeps the Composio verifier false when the project key is rejected", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ message: "Unauthorized" }), {
+    status: 401,
+    headers: { "content-type": "application/json" }
   });
-  const data = await response.json();
-  assert.equal(response.status, 200);
-  assert.equal(data.services.composio, true);
-  assert.equal(JSON.stringify(data).includes(projectSecret), false);
+
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/health"), {
+      SUPABASE_URL: "https://project.supabase.co",
+      SUPABASE_ANON_KEY: "sb_publishable_example",
+      COMPOSIO_API_KEY: "invalid-composio-key"
+    });
+    const data = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(data.services.composio, true);
+    assert.equal(data.services.composio_verifier, false);
+    assert.equal(JSON.stringify(data).includes("invalid-composio-key"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("health rejects malformed Composio catalogue responses as unverified", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ tools: [] }), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  });
+
+  try {
+    const response = await worker.fetch(new Request("https://megan.test/api/health"), {
+      COMPOSIO_API_KEY: "composio-project-secret-test"
+    });
+    const data = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(data.services.composio_verifier, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("unknown API routes fail closed", async () => {
