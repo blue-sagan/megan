@@ -4537,10 +4537,10 @@ async function approveAgentToolCall(request, env, auth) {
 // executing a tool. The catalogue endpoint is read-only and returns a bounded page.
 async function verifyComposioProjectKey(env) {
   const apiKey = String(env.COMPOSIO_API_KEY || "").trim();
-  if (!apiKey) return false;
+  if (!apiKey) return { ok: false, status: "not_configured" };
 
   try {
-    const response = await fetch(COMPOSIO_BASE_URL + "/tools?limit=1", {
+    const response = await fetch(COMPOSIO_BASE_URL + "/tools?limit=1&toolkit_versions=latest", {
       method: "GET",
       headers: {
         "x-api-key": apiKey,
@@ -4552,25 +4552,44 @@ async function verifyComposioProjectKey(env) {
 
     if (!response.ok) {
       if (response.body) await response.body.cancel().catch(() => {});
-      return false;
+      const status = response.status === 401 ? "unauthorized"
+        : response.status === 403 ? "forbidden"
+        : response.status === 429 ? "rate_limited"
+        : "upstream_error";
+      return { ok: false, status };
     }
 
-    const result = await response.json();
-    return Boolean(result && typeof result === "object" && Array.isArray(result.items));
-  } catch {
-    // Health must remain available when Composio is down, slow, or rejects the key.
-    return false;
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      return { ok: false, status: "invalid_response" };
+    }
+
+    if (!result || typeof result !== "object" || !Array.isArray(result.items)) {
+      return { ok: false, status: "invalid_response" };
+    }
+
+    return { ok: true, status: "verified" };
+  } catch (error) {
+    // Keep public health available without exposing provider errors or credentials.
+    const status = error?.name === "TimeoutError" || error?.name === "AbortError"
+      ? "timeout"
+      : "network_error";
+    return { ok: false, status };
   }
 }
 
 async function api(request, env, url, ctx) {
   if (url.pathname === "/api/health" && request.method === "GET") {
+    const composioVerification = await verifyComposioProjectKey(env);
     return json({ ok: true, version: VERSION, agent_instructions_version: MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, services: {
       supabase: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY),
       encryption: Boolean(env.MEGAN_ENCRYPTION_KEY),
       execution: Boolean(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY),
       composio: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.COMPOSIO_API_KEY),
-      composio_verifier: await verifyComposioProjectKey(env)
+      composio_verifier: composioVerification.ok,
+      composio_verifier_status: composioVerification.status
     } });
   }
   if (url.pathname === "/api/config" && request.method === "GET") {
