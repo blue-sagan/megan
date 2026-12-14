@@ -19,6 +19,7 @@ test("health reports the configured services without exposing secrets", async ()
   assert.equal(data.services.encryption, true);
   assert.equal(data.services.composio, false);
   assert.equal(data.services.composio_verifier, false);
+  assert.equal(data.services.composio_verifier_status, "not_configured");
   assert.equal(JSON.stringify(data).includes(KEY), false);
 });
 
@@ -48,8 +49,9 @@ test("health verifies the Composio project key with a read-only tools catalogue 
     assert.equal(response.status, 200);
     assert.equal(data.services.composio, true);
     assert.equal(data.services.composio_verifier, true);
+    assert.equal(data.services.composio_verifier_status, "verified");
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].url.href, "https://backend.composio.dev/api/v3.1/tools?limit=1");
+    assert.equal(calls[0].url.href, "https://backend.composio.dev/api/v3.1/tools?limit=1&toolkit_versions=latest");
     assert.equal(calls[0].init.method, "GET");
     assert.equal(calls[0].init.body, undefined);
     assert.equal(calls[0].headers.get("x-api-key"), projectSecret);
@@ -77,6 +79,7 @@ test("health keeps the Composio verifier false when the project key is rejected"
     assert.equal(response.status, 200);
     assert.equal(data.services.composio, true);
     assert.equal(data.services.composio_verifier, false);
+    assert.equal(data.services.composio_verifier_status, "unauthorized");
     assert.equal(JSON.stringify(data).includes("invalid-composio-key"), false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -98,6 +101,7 @@ test("health rejects malformed Composio catalogue responses as unverified", asyn
 
     assert.equal(response.status, 200);
     assert.equal(data.services.composio_verifier, false);
+    assert.equal(data.services.composio_verifier_status, "invalid_response");
   } finally {
     globalThis.fetch = originalFetch;
   }
