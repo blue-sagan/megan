@@ -156,3 +156,22 @@ test("resume loads only the user's run and resumes after the completed approval 
   assert.match(stream, /completed step-2/);
   assert.ok(writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 1));
 });
+
+
+test("agent run endpoint uses the configured step ceiling and persists higher step indexes", async () => {
+  const deps = makeDependencies({
+    createPlan: async () => ({ steps: Array.from({ length: 12 }, (_, index) => ({
+      id: "step-" + index, title: "Research part " + index, assignedProfile: "reasoning"
+    })) })
+  });
+  const request = new Request("https://megan.test/api/agentic/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Research a long-running task" })
+  });
+  const response = await createAgentRunSseResponse(request, { AGENT_MAX_STEPS: "12" }, auth, deps);
+  const stream = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(stream, /agent_completed/);
+  assert.ok(deps.writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 11));
+});
