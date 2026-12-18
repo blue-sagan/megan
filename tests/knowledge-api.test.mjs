@@ -64,9 +64,9 @@ test("knowledge ingestion creates embeddings, persists chunks and completes the 
     return [];
   };
   const ai = { run: async (model, input) => {
-    assert.equal(model, "@cf/baai/bge-base-en-v1.5");
+    assert.equal(model, "@cf/baai/bge-m3");
     assert.equal(input.text.length, 1);
-    return { data: [Array(768).fill(0.125)], shape: [1, 768] };
+    return { data: [Array(1024).fill(0.125)], shape: [1, 768] };
   }};
   const url = new URL(base + "/api/projects/knowledge/sources");
   const response = await handleKnowledgeApi(new Request(url, {
@@ -81,7 +81,7 @@ test("knowledge ingestion creates embeddings, persists chunks and completes the 
   assert.ok(calls.some(call => call.path === "rpc/megan_create_knowledge_source"));
   const insert = calls.find(call => call.path === "megan_knowledge_chunks");
   assert.ok(insert);
-  assert.equal(insert.options.body[0].embedding.split(",").length, 768);
+  assert.equal(insert.options.body[0].embedding.split(",").length, 1024);
   assert.ok(calls.some(call => call.path === "rpc/megan_finish_knowledge_source"));
 });
 
@@ -115,7 +115,7 @@ test("knowledge search fuses lexical and semantic results and returns exact sour
     }
     return [];
   };
-  const ai = { run: async (_model, input) => ({ data: [Array(768).fill(input.text[0].length / 100)] }) };
+  const ai = { run: async (_model, input) => ({ data: [Array(1024).fill(input.text[0].length / 100)] }) };
   const url = new URL(base + "/api/projects/knowledge/search");
   const response = await handleKnowledgeApi(new Request(url, {
     method: "POST",
@@ -159,7 +159,7 @@ test("workspace router delegates knowledge endpoints through authenticated proje
 
 test("knowledge schema enforces tenant RLS, private vectors and transactional 70 MiB quota", () => {
   assert.match(migration, /create extension if not exists vector/i);
-  assert.ok(migration.includes("vector(768)"));
+  assert.ok(migration.includes("vector(1024)"));
   assert.match(migration, /enable row level security/i);
   assert.ok(migration.includes("auth.uid()"));
   assert.match(migration, /73400320/);
