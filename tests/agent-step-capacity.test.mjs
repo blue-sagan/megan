@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateExecutionPlan, MAX_AGENT_PLAN_STEPS } from "../src/agent/orchestrator.js";
+import { validateExecutionPlan, configuredMaxSteps, MAX_AGENT_PLAN_STEPS } from "../src/agent/orchestrator.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migration = readFileSync(join(root, "supabase/migrations/20261218200000_megan_agent_run_step_capacity.sql"), "utf8");
@@ -55,4 +55,13 @@ test("migration widens only the agent step index check and remains additive", ()
   assert.match(migration, /drop constraint if exists agent_steps_step_index_check/i);
   assert.match(migration, /check \(step_index between 0 and 127\)/i);
   assert.doesNotMatch(migration, /drop table|delete from|truncate/i);
+});
+
+
+test("configured step ceiling defaults safely and clamps invalid or excessive values", () => {
+  assert.equal(configuredMaxSteps({}), 8);
+  assert.equal(configuredMaxSteps({ AGENT_MAX_STEPS: "12" }), 12);
+  assert.equal(configuredMaxSteps({ AGENT_MAX_STEPS: "0" }), 8);
+  assert.equal(configuredMaxSteps({ AGENT_MAX_STEPS: "-4" }), 8);
+  assert.equal(configuredMaxSteps({ AGENT_MAX_STEPS: "129" }), 128);
 });
