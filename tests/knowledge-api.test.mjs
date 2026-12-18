@@ -110,11 +110,8 @@ test("knowledge search fuses lexical and semantic results and returns exact sour
     if (path === "rpc/megan_search_knowledge_semantic") {
       return [{ id: "chunk-semantic", source_id: sourceId, content: "Megan combines semantic and lexical retrieval.", source_start: 0, source_end: 47, similarity: 0.92, file_name: "architecture.md" }];
     }
-    if (path.startsWith("megan_knowledge_sources")) {
-      return [{ id: sourceId, file_name: "architecture.md", project_id: null }];
-    }
-    if (path.startsWith("megan_knowledge_chunks")) {
-      return [{ id: "chunk-lexical", source_id: sourceId, content: "Hybrid retrieval combines BM25 lexical search and semantic retrieval.", source_start: 80, source_end: 149, token_count: 10 }];
+    if (path === "rpc/megan_search_knowledge_lexical") {
+      return [{ id: "chunk-lexical", source_id: sourceId, content: "Hybrid retrieval combines BM25 lexical search and semantic retrieval.", source_start: 80, source_end: 149, token_count: 10, file_name: "architecture.md", project_id: null }];
     }
     return [];
   };
@@ -131,6 +128,7 @@ test("knowledge search fuses lexical and semantic results and returns exact sour
   assert.ok(result.data.length >= 1);
   assert.ok(result.data.every(row => row.file_name === "architecture.md"));
   assert.ok(calls.every(path => !path.includes("user_id=eq.undefined")));
+  assert.ok(calls.includes("rpc/megan_search_knowledge_lexical"));
 });
 
 test("knowledge API rejects cross-project identifiers and unsupported payloads", async () => {
@@ -167,6 +165,7 @@ test("knowledge schema enforces tenant RLS, private vectors and transactional 70
   assert.match(migration, /73400320/);
   assert.match(migration, /for update/i);
   assert.match(migration, /megan_search_knowledge_semantic/);
+  assert.match(migration, /megan_search_knowledge_lexical/);
   assert.match(migration, /on delete cascade/i);
   assert.ok(wrangler.includes("[ai]") && wrangler.includes('binding = "AI"'));
 });
