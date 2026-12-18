@@ -251,7 +251,7 @@ begin
     where c.user_id = v_user_id
       and s.status = 'ready'
       and c.embedding is not null
-      and (p_project_id is null or s.project_id = p_project_id)
+      and (p_project_id is null or s.project_id is null or s.project_id = p_project_id)
     order by c.embedding <=> v_embedding
     limit p_limit;
 end;
