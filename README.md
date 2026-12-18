@@ -27,7 +27,7 @@ Tables used:
 - `megan_model_credentials` — encrypted provider keys, endpoint, protocol, and model profiles.
 - `megan_memories` — user-owned long-term memory.
 - `megan_conversations` and `megan_messages` — persisted chat history.
-- `megan_knowledge_sources`, `megan_knowledge_chunks`, and `megan_knowledge_usage` — private document text, vector/lexical chunks and quota accounting (additive migration 20261218190000).
+- `megan_knowledge_sources`, `megan_knowledge_chunks`, and `megan_knowledge_usage` — private document text, vector/lexical chunks and quota accounting (additive migration 20261218195603).
 - `megan_composio_connections` — connection metadata.
 
 The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment. Legacy MCP storage is retained but is no longer exposed or used; Composio is the only app-connection layer.
