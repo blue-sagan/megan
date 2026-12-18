@@ -2,7 +2,7 @@
   "id": "/app",
   "name": "Megan AI Workspace",
   "short_name": "Megan",
-  "description": "Your private adaptive AI workspace.",
+  "description": "A private AI workspace for chat, research, coding, files, voice, memory and connected apps - bringing your chosen AI models and tools into one place.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/app",
