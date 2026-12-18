@@ -520,6 +520,7 @@ function App() {
           }
         } catch { /* Chat remains available if the private knowledge index is empty or temporarily unavailable. */ }
       }
+      if (requestRevision !== sessionRevisionRef.current) return;
       const result = await api<any>('/api/chat', {
         method: 'POST',
         body: JSON.stringify({
