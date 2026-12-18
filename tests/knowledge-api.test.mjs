@@ -184,3 +184,23 @@ test("chat injects retrieved private source excerpts as untrusted evidence with 
 test("project-scoped search includes personal sources and the selected project", () => {
   assert.match(migration, /s\.project_id is null or s\.project_id = p_project_id/);
 });
+
+
+test("knowledge search degrades to lexical retrieval when Workers AI is unavailable", async () => {
+  const sourceId = "17f3fd0b-2ac6-4096-901e-a2730032350d";
+  const dbRequest = async (_env, _auth, path) => {
+    if (path === "rpc/megan_search_knowledge_lexical") {
+      return [{ id: "lexical-only", source_id: sourceId, content: "BM25 lexical retrieval works without vectors.", source_start: 0, source_end: 47, token_count: 7, file_name: "fallback.md", project_id: null }];
+    }
+    throw new Error("The vector index should not be required for lexical fallback.");
+  };
+  const url = new URL(base + "/api/projects/knowledge/search");
+  const response = await handleKnowledgeApi(new Request(url, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "BM25 lexical retrieval" })
+  }), url, env, auth, { ApiError, dbRequest });
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.retrieval, "lexical_fallback");
+  assert.equal(result.data[0].file_name, "fallback.md");
+});
