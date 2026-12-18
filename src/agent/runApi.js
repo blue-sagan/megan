@@ -1,4 +1,4 @@
-import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan, MAX_AGENT_PLAN_STEPS } from "./orchestrator.js";
+import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan, configuredMaxSteps } from "./orchestrator.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -6,13 +6,6 @@ function isPlainObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
-}
-
-function configuredMaxSteps(env) {
-  const value = Number(env?.AGENT_MAX_STEPS);
-  return Number.isFinite(value) && value > 0
-    ? Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(value)))
-    : 8;
 }
 
 function latestRunSteps(rows, maxSteps) {
