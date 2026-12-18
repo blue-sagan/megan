@@ -17,8 +17,8 @@ interface Props {
 function formatBytes(bytes: number) {
   const value = Math.max(0, Number(bytes) || 0);
   if (value < 1024) return value + " B";
-  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
-  return (value / (1024 * 1024)).toFixed(1) + " MB";
+  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KiB";
+  return (value / (1024 * 1024)).toFixed(1) + " MiB";
 }
 export function KnowledgeWorkspace({ sources, projects, activeProjectId, usedBytes, quotaBytes, busy, error, onUpload, onDelete, onSearch, onRefresh }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -28,6 +28,7 @@ export function KnowledgeWorkspace({ sources, projects, activeProjectId, usedByt
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [uploadError, setUploadError] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   useEffect(() => { setProjectId(activeProjectId || ""); }, [activeProjectId]);
   const percent = Math.min(100, quotaBytes ? usedBytes / quotaBytes * 100 : 0);
   const filteredSources = useMemo(() => sources.filter(source => !projectId || !source.project_id || source.project_id === projectId), [sources, projectId]);
@@ -37,6 +38,12 @@ export function KnowledgeWorkspace({ sources, projects, activeProjectId, usedByt
     setUploadError("");
     try { await onUpload(file, projectId || null); }
     catch (reason) { setUploadError(reason instanceof Error ? reason.message : "Document upload failed."); }
+  }
+  async function deleteSource(id: string) {
+    setDeletingId(id); setUploadError("");
+    try { await onDelete(id); }
+    catch (reason) { setUploadError(reason instanceof Error ? reason.message : "Source deletion failed."); }
+    finally { setDeletingId(null); }
   }
   async function search(event: React.FormEvent) {
     event.preventDefault(); if (!query.trim()) return;
@@ -69,7 +76,7 @@ export function KnowledgeWorkspace({ sources, projects, activeProjectId, usedByt
     </div>
     <div className="rounded-xl border border-sky-400/15 bg-slate-950/45 p-3">
       <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-cyan-300"/><h2 className="text-xs font-semibold text-sky-100">Indexed sources</h2><span className="font-mono text-[9px] text-slate-500">{filteredSources.length}</span></div><button type="button" onClick={()=>void onRefresh()} className="rounded border border-sky-400/20 p-1.5 text-slate-300 hover:text-cyan-100" title="Refresh knowledge sources"><RefreshCw className="h-3 w-3"/></button></div>
-      <div className="space-y-2">{filteredSources.map(source=><article key={source.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-400/10 bg-slate-900/60 px-3 py-2.5"><div className="flex min-w-0 items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-cyan-300"/><div className="min-w-0"><p className="truncate text-[11px] text-slate-100">{source.file_name}</p><p className="mt-0.5 text-[9px] text-slate-500">{formatBytes(source.byte_size)} · {source.chunk_count} chunks · {new Date(source.created_at).toLocaleDateString()}</p></div></div><div className="flex items-center gap-2"><span className={source.status==="ready"?"rounded border border-emerald-400/20 px-2 py-1 font-mono text-[8px] text-emerald-300":"rounded border border-amber-400/20 px-2 py-1 font-mono text-[8px] text-amber-200"}>{source.status.toUpperCase()}</span><button type="button" onClick={()=>{if(window.confirm("Delete this knowledge source and its indexed chunks?"))void onDelete(source.id);}} aria-label={"Delete "+source.file_name} className="rounded p-1.5 text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-3.5 w-3.5"/></button></div></article>)}
+      <div className="space-y-2">{filteredSources.map(source=><article key={source.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-400/10 bg-slate-900/60 px-3 py-2.5"><div className="flex min-w-0 items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-cyan-300"/><div className="min-w-0"><p className="truncate text-[11px] text-slate-100">{source.file_name}</p><p className="mt-0.5 text-[9px] text-slate-500">{formatBytes(source.byte_size)} · {source.chunk_count} chunks · {new Date(source.created_at).toLocaleDateString()}</p></div></div><div className="flex items-center gap-2"><span className={source.status==="ready"?"rounded border border-emerald-400/20 px-2 py-1 font-mono text-[8px] text-emerald-300":"rounded border border-amber-400/20 px-2 py-1 font-mono text-[8px] text-amber-200"}>{source.status.toUpperCase()}</span><button type="button" onClick={()=>{if(window.confirm("Delete this knowledge source and its indexed chunks?"))void deleteSource(source.id);}} disabled={deletingId===source.id} aria-label={"Delete "+source.file_name} className="rounded p-1.5 text-rose-300 hover:bg-rose-500/10 disabled:opacity-40">{deletingId===source.id?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:<Trash2 className="h-3.5 w-3.5"/>}</button></div></article>)}
       {filteredSources.length===0&&<div className="rounded-lg border border-dashed border-sky-400/15 p-6 text-center text-[11px] text-slate-500">No indexed sources in this scope. Add a supported text document to build your private knowledge base.</div>}</div>
     </div>
   </section>;
