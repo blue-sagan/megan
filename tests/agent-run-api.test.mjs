@@ -163,6 +163,7 @@ test("agent run endpoint uses the configured step ceiling and persists higher st
     createPlan: async () => ({ steps: Array.from({ length: 12 }, (_, index) => ({
       id: "step-" + index, title: "Research part " + index, assignedProfile: "reasoning"
     })) })
+    reflectStep: async () => ({ action: "continue" })
   });
   const request = new Request("https://megan.test/api/agentic/runs", {
     method: "POST",
