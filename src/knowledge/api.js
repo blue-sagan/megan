@@ -180,7 +180,7 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
 
   if (path === "/api/projects/knowledge/sources" && request.method === "POST") {
     let body;
-    try { body = await readJsonLimited(request, MAX_SOURCE_BYTES + 64 * 1024); }
+    try { body = await readJsonLimited(request, MAX_SOURCE_BYTES * 2 + 64 * 1024); }
     catch (error) { fail(ApiError, error?.status || 400, error.message || "Send a valid document upload request."); }
     let text, projectId;
     try {
