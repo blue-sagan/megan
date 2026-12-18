@@ -92,14 +92,12 @@ test("failed embedding generation rolls back the reserved source", async () => {
     return [];
   };
   const url = new URL(base + "/api/projects/knowledge/sources");
-  const response = await handleKnowledgeApi(new Request(url, {
+  await assert.rejects(() => handleKnowledgeApi(new Request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ file_name: "brief.md", mime_type: "text/markdown", content: "Megan private knowledge ingestion test." })
-  }), url, { AI: { run: async () => ({ data: [] }) } }, auth, { ApiError, dbRequest });
-  const result = await response.json();
-  assert.equal(response.status, 502);
-  assert.match(result.error, /could not finish indexing/);
+  }), url, { AI: { run: async () => ({ data: [] }) } }, auth, { ApiError, dbRequest }),
+  error => error instanceof ApiError && error.status === 502 && /could not finish indexing/.test(error.message));
   assert.ok(calls.some(call => call.path === "rpc/megan_delete_knowledge_source"));
   assert.equal(calls.some(call => call.path === "megan_knowledge_chunks"), false);
 });
@@ -137,12 +135,12 @@ test("knowledge search fuses lexical and semantic results and returns exact sour
 
 test("knowledge API rejects cross-project identifiers and unsupported payloads", async () => {
   const url = new URL(base + "/api/projects/knowledge/sources");
-  const invalid = await handleKnowledgeApi(new Request(url, {
+  await assert.rejects(() => handleKnowledgeApi(new Request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ file_name: "report.pdf", mime_type: "application/pdf", content: "binary" })
-  }), url, env, auth, { ApiError, dbRequest: async () => { throw new Error("must not query"); } });
-  assert.equal(invalid.status, 400);
+  }), url, env, auth, { ApiError, dbRequest: async () => { throw new Error("must not query"); } }),
+  error => error instanceof ApiError && error.status === 400 && /not supported/.test(error.message));
 });
 
 test("workspace router delegates knowledge endpoints through authenticated project routes", async () => {
@@ -151,9 +149,9 @@ test("workspace router delegates knowledge endpoints through authenticated proje
   const response = await handleAgentWorkspaceApi(new Request(url), url, env, auth, {
     ApiError,
     dbRequest: async (_env, _auth, path) => {
-      assert.match(path, /megan_knowledge_sources/);
+      assert.ok(path.includes("megan_knowledge_sources") || path.includes("megan_knowledge_usage"));
       delegated = true;
-      return [];
+      return path.includes("megan_knowledge_sources") ? [] : [{ used_bytes: 0 }];
     }
   });
   assert.equal(response.status, 200);
