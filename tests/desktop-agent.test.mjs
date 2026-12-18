@@ -50,7 +50,7 @@ test("the catalogue covers every desktop capability named in the product brief",
   for (const group of [
     ["get_system_info", "get_disk_usage", "get_processes", "get_device_health"],
     ["list_user_files", "search_files", "read_text_file", "write_text_file", "create_folder", "organize_folder", "delete_file"],
-    ["launch_app", "close_app", "list_windows", "focus_window"],
+    ["launch_app", "close_app", "list_windows", "focus_window", "list_displays"],
     ["open_url", "browser_search", "browser_automate"],
     ["keyboard_input", "mouse_click", "media_control", "screenshot", "clipboard_read", "clipboard_write"],
     ["install_application", "change_setting"],
@@ -65,7 +65,7 @@ test("the catalogue covers every desktop capability named in the product brief",
 });
 
 test("routine actions are auto-runnable while sensitive actions are flagged", () => {
-  for (const action of ["launch_app", "media_control", "open_url", "get_system_info", "search_files"]) {
+  for (const action of ["launch_app", "media_control", "open_url", "get_system_info", "search_files", "list_displays"]) {
     assert.equal(resolveActionRisk(action, {}), "routine", action + " should be routine");
   }
   for (const action of ["delete_file", "install_application", "change_setting", "clipboard_read", "keyboard_input", "screenshot"]) {
@@ -310,6 +310,11 @@ test("argument previews redact secrets before a human sees them", () => {
   const preview = previewArguments("install_application", { package_id: "Notion.Notion", api_key: "super-secret" });
   assert.equal(preview.api_key, "[redacted]");
   assert.equal(preview.package_id, "Notion.Notion");
+  const fieldPreview = previewArguments("ui_automation", {
+    operation: "set_value", element_name: "Search", value: "private text that must not appear in approval summaries"
+  });
+  assert.equal(fieldPreview.value, "[hidden field value; 55 characters]");
+  assert.doesNotMatch(JSON.stringify(fieldPreview), /private text/);
 });
 
 test("device results are normalised and completion reports are human readable", () => {

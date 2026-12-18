@@ -271,6 +271,53 @@ export const DEVICE_ACTIONS = Object.freeze({
     required: ["title"], args: { title: STRING(200) },
     idempotent: true, timeoutMs: 30000
   },
+  list_displays: {
+    category: "apps", risk: RISK_ROUTINE, scope: "desktop.windows", mutating: false,
+    label: "List connected displays",
+    description: "Return monitor names, primary status, resolution and work areas without changing the desktop.",
+    required: [], args: {},
+    idempotent: true, timeoutMs: 15000
+  },
+  move_window: {
+    category: "apps", risk: RISK_SENSITIVE, scope: "desktop.windows", mutating: true,
+    label: "Move a window between displays",
+    description: "Place one uniquely matched application window on a selected monitor using a safe preset layout.",
+    required: ["title", "placement"],
+    args: { title: STRING(200), placement: STRING(20), display_index: INTEGER(0, 15) },
+    validate: (args) => ["left", "right", "center", "maximize", "restore"].includes(String(args.placement || "").toLowerCase())
+      ? [] : ["Window placement must be left, right, center, maximize, or restore."],
+    idempotent: true, timeoutMs: 30000
+  },
+  ui_automation: {
+    category: "desktop", risk: RISK_SENSITIVE, scope: "desktop.input", mutating: true,
+    label: "Inspect or operate an application control",
+    description: "Inspect visible Windows UI Automation controls, invoke one uniquely matched control, toggle a checkbox, or set one non-credential field in a uniquely matched window.",
+    required: ["title", "operation"],
+    args: {
+      title: STRING(200), operation: STRING(20), element_name: STRING(200),
+      automation_id: STRING(200), control_type: STRING(40), value: STRING(2000),
+      process_id: INTEGER(1, 2147483647), limit: INTEGER(1, 80)
+    },
+    validate: (args) => {
+      const errors = [];
+      const operation = String(args.operation || "").toLowerCase();
+      if (!["inspect", "click", "set_value", "toggle"].includes(operation)) errors.push("UI Automation operation must be inspect, click, set_value, or toggle.");
+      if (operation !== "inspect" && !String(args.element_name || "").trim() && !String(args.automation_id || "").trim()) {
+        errors.push("click, set_value, and toggle require an exact element_name or automation_id selector.");
+      }
+      if (operation === "set_value" && typeof args.value !== "string") errors.push("set_value requires a text value.");
+      if (operation === "toggle" && args.value !== undefined && !["on", "off"].includes(String(args.value).toLowerCase())) {
+        errors.push("toggle value must be on or off when supplied.");
+      }
+      if (operation === "set_value" && /(password|passcode|secret|token|api[_ -]?key|one[- ]?time|otp|pin|credential)/i.test(`${args.element_name || ""} ${args.automation_id || ""}`)) {
+        errors.push("UI Automation cannot write credential or one-time-code fields; use secure sign-in or browser autofill.");
+      }
+      const controlTypes = ["Button", "Edit", "Text", "CheckBox", "ComboBox", "ListItem", "MenuItem", "TabItem", "RadioButton", "Hyperlink"];
+      if (args.control_type && !controlTypes.some(type => type.toLowerCase() === String(args.control_type).toLowerCase())) errors.push("Unsupported UI Automation control_type.");
+      return errors;
+    },
+    idempotent: false, timeoutMs: 60000
+  },
   open_url: {
     category: "browser", risk: RISK_ROUTINE, scope: "browser.open", mutating: true,
     label: "Open a web page",

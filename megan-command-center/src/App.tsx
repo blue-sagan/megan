@@ -15,6 +15,7 @@ import { jarvisAudio, type VoiceEngineStatus } from './utils/jarvisAudio';
 import { DEFAULT_JARVIS_VOICE, normalizeJarvisVoice, type KokoroBritishVoiceId } from './utils/jarvisVoiceProfile.js';
 import { clearOfflineSnapshot, enqueueOfflineMessage, readOfflineSnapshot, removeOfflineMessage, saveOfflineConversation, writeOfflineSnapshot } from './utils/offlineStore';
 import { readVoiceReplyPreference, writeVoiceReplyPreference, readMicrophonePreference, writeMicrophonePreference, readJarvisVoicePreference, writeJarvisVoicePreference } from './utils/voicePreferences.js';
+import { isTalkShortcut, isEditableTalkTarget } from './utils/voiceHotkey.js';
 import { buildTaskPrompt, parseWindowsTaskPlan } from './data/taskModes.js';
 
 type Provider = { provider: string; display_name: string; protocol: string; base_url?: string; key_hint?: string; model_profiles?: Record<string,string>; last_used_at?: string | null; last_verified_at?: string | null; priority_order?: number; is_enabled?: boolean; failure_count?: number; cooldown_until?: string | null };
@@ -812,6 +813,26 @@ function App() {
     micBlockedRef.current = false;
     startListening();
   },[isListening,startListening,stopMediaRecorder]);
+
+  // The in-app shortcut works when Megan has focus. MeganTalk.ps1 registers
+  // Ctrl+Alt+Space system-wide and forwards Ctrl+Shift+Space to this frame.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isTalkShortcut(event) || isEditableTalkTarget(event.target as HTMLElement)) return;
+      event.preventDefault();
+      toggleListen();
+    };
+    const handleTalkMessage = (event: MessageEvent<MessagePayload>) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'MEGAN_TALK_SHORTCUT') return;
+      toggleListen();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('message', handleTalkMessage);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('message', handleTalkMessage);
+    };
+  }, [toggleListen]);
 
   const selectFiles = useCallback(async (fileList: FileList) => {
     const requested = Array.from(fileList);

@@ -24,7 +24,8 @@ import {
 const DEVICE_VERBS = [
   "open", "launch", "start", "run", "play", "pause", "resume", "stop playing",
   "close", "quit", "kill", "screenshot", "screen shot", "capture", "clipboard",
-  "copy", "paste", "type", "click", "install", "uninstall", "download",
+  "copy", "paste", "type", "click", "press the", "select the", "fill the field",
+  "inspect controls", "move window", "arrange windows", "snap", "monitors", "displays", "install", "uninstall", "download",
   "organize", "organise", "sort", "move", "rename", "delete", "remove file",
   "create a document", "create a file", "create a folder", "make a folder",
   "save to", "save it", "save a", "write a file", "read the file", "find the file",
@@ -248,6 +249,9 @@ const INTENT_RULES = [
   { action: "browser_search", patterns: [/search (the web|online|google)/, /google (for )?/, /look up /] },
   { action: "open_url", patterns: [/open (the )?(website|page|url|link)/, /go to https?:\/\//, /navigate to/] },
 
+  { action: "ui_automation", patterns: [/click (the )?.{1,80} button/, /press (the )?.{1,80} button/, /select (the )?.{1,80} (menu|tab|option)/, /fill (the )?.{1,80} field/, /inspect (the )?(controls|buttons|fields) in/] },
+  { action: "move_window", patterns: [/move .{1,80} (to|onto) (the )?(left|right|center|second|third|first) (side|monitor|screen)/, /snap .{1,80} (left|right|center)/, /arrange (my )?windows/] },
+  { action: "list_displays", patterns: [/list (my )?(monitors|displays|screens)/, /show (my )?(monitors|displays)/, /what (monitors|displays|screens) (do i have|are connected)/] },
   { action: "list_windows", patterns: [/open windows/, /what('s| is) open/] },
   { action: "close_app", patterns: [/close (the )?(app|window|chrome|edge|notepad|vscode|spotify)/, /quit (the )?app/] },
   { action: "clipboard_write", patterns: [/copy (this|that) to (the )?clipboard/, /put .* on (the )?clipboard/] },
