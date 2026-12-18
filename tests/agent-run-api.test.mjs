@@ -190,7 +190,7 @@ test("resuming a saved 12-step plan still works if the current default is eight"
   }));
   const deps = {
     ApiError: class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } },
-    dbRequest: async () => [],
+    dbRequest: async (_env, _auth, path, options = {}) => path === "megan_conversations?select=id" && options.method === "POST" ? [{ id: "conversation-resume-12" }] : [],
     serviceDbRequest: async (_env, path, options = {}) => {
       writes.push({ path, options });
       if (path.startsWith("agent_runs?select=")) return [{
