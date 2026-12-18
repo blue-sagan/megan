@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, FileText, Loader2, Plus, RefreshCw, Search, Trash2, UploadCloud } from "lucide-react";
 import type { KnowledgeSource, Project } from "../types/workspace";
 
@@ -28,8 +28,9 @@ export function KnowledgeWorkspace({ sources, projects, activeProjectId, usedByt
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [uploadError, setUploadError] = useState("");
+  useEffect(() => { setProjectId(activeProjectId || ""); }, [activeProjectId]);
   const percent = Math.min(100, quotaBytes ? usedBytes / quotaBytes * 100 : 0);
-  const filteredSources = useMemo(() => sources.filter(source => !projectId || source.project_id === projectId), [sources, projectId]);
+  const filteredSources = useMemo(() => sources.filter(source => !projectId || !source.project_id || source.project_id === projectId), [sources, projectId]);
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
     if (!file) return;
