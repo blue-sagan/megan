@@ -27,6 +27,7 @@ test("Talk shortcut does not steal keystrokes from editable controls", () => {
 test("Talk shortcut reaches the authenticated command-center iframe and toggles the existing microphone", () => {
   assert.match(app, /isTalkShortcut/);
   assert.match(app, /MEGAN_TALK_SHORTCUT/);
+  assert.match(app, /event\.source !== window\.parent/);
   assert.match(app, /toggleListen\(\)/);
   assert.match(shell, /postMessage\(\{ type: "MEGAN_TALK_SHORTCUT" \}/);
   assert.match(orb, /Ctrl\+Alt\+Space/);

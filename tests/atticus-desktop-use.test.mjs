@@ -78,7 +78,8 @@ test("Windows companion dispatches UI Automation and multi-monitor placement wit
   assert.match(agent, /InvokePattern/);
   assert.match(agent, /ValuePattern/);
   assert.match(agent, /TogglePattern/);
-  assert.match(agent, /does not write credentials or one-time codes/);
+  assert.match(agent, /Current\.IsPassword/);
+  assert.match(agent, /does not write password, credential, or one-time-code fields/);
   assert.match(agent, /\[System\.Windows\.Forms\.Screen\]::AllScreens/);
   assert.match(agent, /SetWindowPos/);
   assert.doesNotMatch(agent, /function Invoke-MeganPowershell/);

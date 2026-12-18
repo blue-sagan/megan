@@ -155,12 +155,12 @@ that action. Non-idempotent integrations therefore need destination-supported
 idempotency keys or supervised retry/reconciliation. This change does not claim
 generic exactly-once delivery.
 
-The additive migration
-`supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
-depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
-columns. It has **not** been applied to production by this change. Before any
-rollout, reconcile the live migration history, verify the prerequisite columns
-in the target database, apply this migration through the authorized manual
-database process, and only then deploy the matching Worker version. Never
-deploy the Worker before the RPC exists; it intentionally fails closed if the
-lease-claim RPC is unavailable.
+The production lease migration is
+`supabase/migrations/20261218161643_megan_cloud_execution_leases.sql`. It has
+already been applied to production, and the matching Worker version has been
+deployed. See the earlier **Cloud execution lease migration** section for the
+verified migration and deployment identifiers. Do not replay the migration or
+redeploy solely to repeat that rollout. For a new environment, apply this
+migration only after the exact 66-migration baseline and before enabling the
+scheduler; the Worker intentionally fails closed if the lease-claim RPC is
+unavailable.

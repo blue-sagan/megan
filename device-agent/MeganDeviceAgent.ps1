@@ -556,8 +556,8 @@ function Invoke-MeganUIAutomation($Cfg) {
   }
   if ($operation -eq "set_value") {
     $fieldSelector = ([string]$Cfg.element_name) + " " + ([string]$Cfg.automation_id) + " " + ([string]$target.Current.Name) + " " + ([string]$target.Current.AutomationId)
-    if ($fieldSelector -match '(?i)(password|passcode|secret|token|api[_ -]?key|one[- ]?time|otp|pin|credential)') {
-      throw "Megan does not write credentials or one-time codes through UI Automation. Use secure sign-in or browser autofill."
+    if ($target.Current.IsPassword -or $fieldSelector -match '(?i)(password|passcode|secret|token|api[_ -]?key|one[- ]?time|otp|pin|credential)') {
+      throw "Megan does not write password, credential, or one-time-code fields through UI Automation. Use secure sign-in or browser autofill."
     }
     $pattern = $null
     if (-not $target.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {

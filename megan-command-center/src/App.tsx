@@ -823,7 +823,7 @@ function App() {
       toggleListen();
     };
     const handleTalkMessage = (event: MessageEvent<MessagePayload>) => {
-      if (event.origin !== window.location.origin || event.data?.type !== 'MEGAN_TALK_SHORTCUT') return;
+      if (event.source !== window.parent || event.origin !== window.location.origin || event.data?.type !== 'MEGAN_TALK_SHORTCUT') return;
       toggleListen();
     };
     window.addEventListener('keydown', handleKeyDown);
