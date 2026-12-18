@@ -1,4 +1,4 @@
-import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan, configuredMaxSteps } from "./orchestrator.js";
+import { runPlanActObserveVerify, encodeSseEvent, validateExecutionPlan, configuredMaxSteps, MAX_AGENT_PLAN_STEPS } from "./orchestrator.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -32,7 +32,7 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     persistConversation
   } = dependencies;
   const body = await request.json().catch(() => ({}));
-  const maxSteps = configuredMaxSteps(env);
+  let maxSteps = configuredMaxSteps(env);
   const resumeRunId = options.resumeRunId || body.run_id || null;
 
   let run = null;
@@ -56,7 +56,8 @@ export async function createAgentRunSseResponse(request, env, auth, dependencies
     goal = String(run.goal || "");
     conversationId = run.conversation_id || null;
     projectId = run.project_id || null;
-    plan = validateExecutionPlan(run.plan_json, maxSteps);
+    plan = validateExecutionPlan(run.plan_json, MAX_AGENT_PLAN_STEPS);
+    maxSteps = Math.max(maxSteps, plan.steps.length);
 
     const pending = await serviceDbRequest(env,
       "pending_tool_calls?select=id,status,expires_at&run_id=eq." + encodeURIComponent(run.id) +
