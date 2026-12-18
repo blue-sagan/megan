@@ -24,6 +24,7 @@ test("specialist routing recognises research, code, desktop, visual, audio and k
   assert.equal(resolveSpecialist("auto", { title: "Research current AI frameworks", toolHint: "MEGAN_WEB_SEARCH" }), "researcher");
   assert.equal(resolveSpecialist("auto", { title: "Fix TypeScript tests" }), "developer");
   assert.equal(resolveSpecialist("auto", { title: "Move a window on my Windows desktop", toolHint: "run_desktop_task" }), "desktop_operator");
+  assert.equal(resolveSpecialist("auto", { title: "Take a screenshot on my Windows PC", toolHint: "run_desktop_task" }), "desktop_operator");
   assert.equal(resolveSpecialist("auto", { title: "Understand this screenshot", assignedProfile: "vision" }), "visual_analyst");
   assert.equal(resolveSpecialist("auto", { title: "Transcribe this audio recording" }), "voice_specialist");
   assert.equal(resolveSpecialist("auto", { title: "Search my knowledge base documents" }), "knowledge_curator");

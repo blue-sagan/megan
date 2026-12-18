@@ -33,9 +33,10 @@ export function resolveSpecialist(requested = "auto", context = {}) {
   const explicit = String(requested || "auto").trim().toLowerCase();
   if (ROLE_IDS.has(explicit)) return explicit;
   const title = (text(context.title, 500) + " " + text(context.toolHint, 200) + " " + text(context.goal, 800)).toLowerCase();
-  if (context.assignedProfile === "vision" || /image|screenshot|photo|picture|visual|ocr|diagram/.test(title)) return "visual_analyst";
-  if (/desktop|windows|computer|screen|window|keyboard|mouse|file operation|run_desktop_task|ui_automation/.test(title)) return "desktop_operator";
+  if (context.assignedProfile === "vision") return "visual_analyst";
   if (/audio|speech|voice|transcri|dictat|microphone|text.to.speech|tts/.test(title)) return "voice_specialist";
+  if (/desktop|windows|computer|screen|window|keyboard|mouse|file operation|run_desktop_task|ui_automation/.test(title) || /(take|capture|save).{0,20}screenshot/.test(title)) return "desktop_operator";
+  if (/image|screenshot|photo|picture|visual|ocr|diagram/.test(title)) return "visual_analyst";
   if (/code|program|repository|pull request|commit|test suite|debug|typescript|javascript|python|rust|sql/.test(title)) return "developer";
   if (/knowledge base|document retrieval|uploaded file|internal document|company knowledge|rag|vector search/.test(title)) return "knowledge_curator";
   if (/research|search|compare|sources|current information|news|market/.test(title) || /web_search|fetch_webpage/.test(title)) return "researcher";
