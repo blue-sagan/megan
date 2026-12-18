@@ -213,3 +213,23 @@ test("chat skips vector lookups when no indexed source exists and guards account
   assert.ok(contextSearch >= 0 && chatRequest > contextSearch);
   assert.ok(app.slice(contextSearch, chatRequest).includes("requestRevision !== sessionRevisionRef.current"));
 });
+
+
+test("source deletion calls the owner-scoped quota release RPC", async () => {
+  const sourceId = "17f3fd0b-2ac6-4096-901e-a2730032350d";
+  let called = false;
+  const url = new URL(base + "/api/projects/knowledge/sources/" + sourceId);
+  const response = await handleKnowledgeApi(new Request(url, { method: "DELETE" }), url, env, auth, {
+    ApiError,
+    dbRequest: async (_env, _auth, path, options) => {
+      assert.equal(path, "rpc/megan_delete_knowledge_source");
+      assert.equal(options.body.p_source_id, sourceId);
+      called = true;
+      return 2048;
+    }
+  });
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.released_bytes, 2048);
+  assert.equal(called, true);
+});
