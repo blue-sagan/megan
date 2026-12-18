@@ -8,7 +8,7 @@ Megan's private knowledge library is an authenticated, per-user document index. 
 - 2 MiB maximum extracted UTF-8 text per source; 2,000,000 character parser ceiling.
 - 70 MiB private knowledge quota per authenticated user.
 - 1,200-character chunks with 160-character overlap and exact source offsets.
-- Cloudflare Workers AI model @cf/baai/bge-base-en-v1.5 embeddings (768 dimensions).
+- Cloudflare Workers AI model @cf/baai/bge-m3 embeddings (1024 dimensions).
 - PostgreSQL pgvector cosine similarity, PostgreSQL full-text candidate retrieval, BM25 reranking and reciprocal-rank fusion.
 - Personal sources remain available inside a selected project; project sources are limited to that project.
 - Chat performs best-effort private retrieval before a normal text turn and includes source filename and character spans in the model context.
@@ -33,7 +33,7 @@ The POST source body accepts file_name, mime_type, content (already extracted te
 Migration 20261218190000_megan_private_knowledge.sql creates:
 
 - megan_knowledge_sources — original extracted text, metadata, content hash, project ownership and indexing status.
-- megan_knowledge_chunks — chunk content, source offsets, full-text vector and 768-dimensional embedding.
+- megan_knowledge_chunks — chunk content, source offsets, full-text vector and 1024-dimensional embedding.
 - megan_knowledge_usage — per-user quota accounting.
 
 RLS is enabled on all three tables. Source creation, finalization and deletion use narrowly scoped SECURITY DEFINER RPCs that require auth.uid(). Chunk insertion is permitted only for the authenticated owner while its parent source is in processing. Search RPCs are SECURITY INVOKER and explicitly constrain user_id and project scope. Clients cannot directly delete sources or chunks, so the quota cannot be bypassed through direct table deletion.
