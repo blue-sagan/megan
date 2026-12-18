@@ -8,7 +8,7 @@ Megan's private knowledge library is an authenticated, per-user document index. 
 - 2 MiB maximum extracted UTF-8 text per source; 2,000,000 character parser ceiling.
 - 70 MiB private knowledge quota per authenticated user.
 - 1,200-character chunks with 160-character overlap and exact source offsets.
-- Cloudflare Workers AI model @cf/baai/bge-m3 embeddings (1024 dimensions).
+- Cloudflare Workers AI model @cf/baai/bge-m3 embeddings (1024 dimensions, multilingual support for 100+ languages, long-context model).
 - PostgreSQL pgvector cosine similarity, PostgreSQL full-text candidate retrieval, BM25 reranking and reciprocal-rank fusion.
 - Personal sources remain available inside a selected project; project sources are limited to that project.
 - Chat performs best-effort private retrieval before a normal text turn and includes source filename and character spans in the model context.
