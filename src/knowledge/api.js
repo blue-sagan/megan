@@ -240,25 +240,18 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
       fail(ApiError, 502, "Megan could not search the private vector index.");
     }
 
-    const sourceQuery = "megan_knowledge_sources?select=id,file_name,project_id" +
-      "&user_id=eq." + userId + "&status=eq.ready" +
-      "&order=created_at.desc&limit=1000";
-    const allSources = await dbRequest(env, auth, sourceQuery) || [];
-    const sources = allSources.filter(row => !projectId || !row.project_id || row.project_id === projectId);
-    const sourceNames = new Map(sources.map(row => [row.id, row]));
-    const sourceIds = sources.map(row => row.id);
-    let lexical = [];
-    if (sourceIds.length) {
-      const lexicalRows = await dbRequest(env, auth,
-        "megan_knowledge_chunks?select=id,source_id,content,source_start,source_end,token_count" +
-        "&user_id=eq." + userId + "&source_id=in.(" + encodeURIComponent(sourceIds.join(",")) + ")&limit=2000");
-      lexical = rankBm25(query, (lexicalRows || []).map(row => ({ ...row, text: row.content })))
-        .slice(0, Math.min(50, limit * 3));
-    }
-
-    const semanticWithSource = semantic
-      .filter(row => sourceNames.has(row.source_id))
-      .map(row => ({ ...row, text: row.content, file_name: sourceNames.get(row.source_id)?.file_name }));
+    const lexicalRows = await dbRequest(env, auth, "rpc/megan_search_knowledge_lexical", {
+      method: "POST",
+      body: { p_query: query, p_project_id: projectId, p_limit: 100 }
+    }) || [];
+    const lexical = rankBm25(query, lexicalRows.map(row => ({ ...row, text: row.content })))
+      .slice(0, Math.min(50, limit * 3));
+    const sourceNames = new Map([...semantic, ...lexical].map(row => [
+      row.source_id, { file_name: row.file_name, project_id: row.project_id }
+    ]));
+    const semanticWithSource = semantic.map(row => ({
+      ...row, text: row.content, file_name: sourceNames.get(row.source_id)?.file_name || row.file_name
+    }));
     const fused = fuseRankedResults(lexical, semanticWithSource).slice(0, limit);
     return response({
       data: fused.map(item => ({
