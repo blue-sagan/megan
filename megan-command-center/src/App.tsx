@@ -507,7 +507,7 @@ function App() {
       };
       setMessages(previous => [...previous, draftMessage as ChatMessage]);
       let knowledgeContext = '';
-      if (!imagePreviews.length && messageText.trim()) {
+      if (knowledgeSources.some(source => source.status === 'ready') && !imagePreviews.length && messageText.trim()) {
         try {
           const knowledge = await api<{data:Array<{file_name:string;content:string;source_start:number;source_end:number}>}>('/api/projects/knowledge/search', {
             method: 'POST',
@@ -660,7 +660,7 @@ function App() {
         setCoreState('IDLE');
       }
     }
-  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode]);
+  }, [coreState, history, currentThreadId, selectedModel, voiceEnabled, muted, voiceProfile, pendingFiles, refreshStorageUsage, selectedTaskMode, knowledgeSources]);
 
   const stopMediaRecorder = useCallback(() => {
     try { mediaRecorderRef.current?.stop(); } catch { /* ignore */ }
