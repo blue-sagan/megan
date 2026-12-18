@@ -14,8 +14,8 @@ import {
 } from "../chat-files.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migration = readFileSync(join(root, "supabase/migrations/20261210180000_megan_chat_file_storage.sql"), "utf8");
-const retentionMigration = readFileSync(join(root, "supabase/migrations/20261210190000_megan_keep_chat_file_in_chat.sql"), "utf8");
+const migration = readFileSync(join(root, "supabase/migrations/20261210005609_megan_chat_file_storage.sql"), "utf8");
+const retentionMigration = readFileSync(join(root, "supabase/migrations/20261210010326_megan_keep_chat_file_in_chat.sql"), "utf8");
 const workerSource = readFileSync(join(root, "worker.js"), "utf8");
 const appSource = readFileSync(join(root, "megan-command-center/src/App.tsx"), "utf8");
 const streamSource = readFileSync(join(root, "megan-command-center/src/components/AgenticStream.tsx"), "utf8");

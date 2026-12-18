@@ -23,6 +23,7 @@ Thumbs.db
 *.log
 
 # Test and tooling caches
+.migration-recovery-state/
 coverage/
 .nyc_output/
 .playwright/

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "npm --prefix megan-command-center install --no-audit --no-fund && npm --prefix megan-command-center run build"
+    "build": "npm --prefix megan-command-center install --no-audit --no-fund && npm --prefix megan-command-center run build",
+    "migration:recover": "node scripts/migration-source-recovery.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

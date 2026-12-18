@@ -1,3 +1,4 @@
+
 alter table public.megan_model_credentials
   add column if not exists display_name text not null default 'Custom provider',
   add column if not exists base_url text not null default 'https://api.openai.com/v1',
