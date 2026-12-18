@@ -257,11 +257,63 @@ begin
 end;
 $$;
 
+
+create or replace function public.megan_search_knowledge_lexical(
+  p_query text,
+  p_project_id uuid default null,
+  p_limit integer default 100
+)
+returns table (
+  id uuid,
+  source_id uuid,
+  content text,
+  source_start integer,
+  source_end integer,
+  token_count integer,
+  lexical_score real,
+  file_name text,
+  project_id uuid
+)
+language plpgsql
+stable
+security invoker
+set search_path = public, pg_temp
+as $
+declare
+  v_user_id uuid := auth.uid();
+  v_query tsquery;
+begin
+  if v_user_id is null then raise exception 'Sign in to search private knowledge.' using errcode = '28000'; end if;
+  if p_query is null or char_length(trim(p_query)) = 0 or char_length(p_query) > 2000 then
+    raise exception 'Enter a valid search query.' using errcode = '22023';
+  end if;
+  if p_limit is null or p_limit not between 1 and 100 then
+    raise exception 'Lexical search limit must be between 1 and 100.' using errcode = '22023';
+  end if;
+  v_query := websearch_to_tsquery('simple'::regconfig, p_query);
+  return query
+    select c.id, c.source_id, c.content, c.source_start, c.source_end, c.token_count,
+      ts_rank_cd(c.search_vector, v_query)::real,
+      s.file_name, s.project_id
+    from public.megan_knowledge_chunks c
+    join public.megan_knowledge_sources s
+      on s.id = c.source_id and s.user_id = c.user_id
+    where c.user_id = v_user_id
+      and s.status = 'ready'
+      and c.search_vector @@ v_query
+      and (p_project_id is null or s.project_id is null or s.project_id = p_project_id)
+    order by ts_rank_cd(c.search_vector, v_query) desc, c.created_at desc
+    limit p_limit;
+end;
+$;
+
 revoke all on function public.megan_create_knowledge_source(uuid,text,text,text,bigint,text,uuid) from public, anon;
 revoke all on function public.megan_finish_knowledge_source(uuid,integer) from public, anon;
 revoke all on function public.megan_delete_knowledge_source(uuid) from public, anon;
 revoke all on function public.megan_search_knowledge_semantic(text,uuid,integer) from public, anon;
+revoke all on function public.megan_search_knowledge_lexical(text,uuid,integer) from public, anon;
 grant execute on function public.megan_create_knowledge_source(uuid,text,text,text,bigint,text,uuid) to authenticated;
 grant execute on function public.megan_finish_knowledge_source(uuid,integer) to authenticated;
 grant execute on function public.megan_delete_knowledge_source(uuid) to authenticated;
 grant execute on function public.megan_search_knowledge_semantic(text,uuid,integer) to authenticated;
+grant execute on function public.megan_search_knowledge_lexical(text,uuid,integer) to authenticated;
