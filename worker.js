@@ -4,6 +4,7 @@ import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { createAgentRunSseResponse } from "./src/agent/runApi.js";
 import { resolveProviderCandidates, executeWithFallback, scheduleUsageLog } from "./src/routing/executor.js";
 import { validateExecutionPlan, requiresToolApproval, classifyToolMutability, runPlanActObserveVerify } from "./src/agent/orchestrator.js";
+import { specialistInstruction } from "./src/agent/specialists.js";
 import { mapComposioPolicyToAgentPolicy } from "./src/agent/policies.js";
 import { runDueRoutines } from "./src/cron/scheduler.js";
 import { analyzeSkillMarkdown, validateSkillMarkdown, MAX_SKILL_BYTES } from "./src/security/skillScanner.js";
@@ -3973,10 +3974,10 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
     })).slice(0, 16);
     const prompt = [
       "Create a safe, concise execution plan for the user's mission.",
-      "Return JSON only in this exact shape: {\"steps\":[{\"id\":\"step-1\",\"title\":\"...\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact connected tool name\",\"toolArguments\":{}}]}.",
+      "Return JSON only in this exact shape: {\"steps\":[{\"id\":\"step-1\",\"title\":\"...\",\"specialist\":\"strategist|researcher|developer|knowledge_curator|visual_analyst|voice_specialist|desktop_operator\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact connected tool name\",\"toolArguments\":{}}]}.",
       "Use 1 to 8 steps. Use a connected, web research (MEGAN_WEB_SEARCH, MEGAN_FETCH_WEBPAGE), or desktop (run_desktop_task, get_desktop_capabilities, check_desktop_task) tool only when it is listed below and genuinely required. Never invent a tool name.",
       "For any mutating or external action, include the exact arguments to review; the runtime may pause for approval. Do not claim that an action has been completed during planning.",
-      "Keep each step independently verifiable. Prefer the fast profile for concise formatting, reasoning for research/synthesis, coding for code/data work, and vision for image understanding.",
+      "Assign the best-fit specialist to every step: researcher for sourced web research, developer for code and tests, knowledge_curator for private documents/RAG, visual_analyst for image understanding, voice_specialist for audio, desktop_operator for enrolled-PC actions, and strategist for planning. The specialist is a bounded role prompt, not a new permission grant. Keep each step independently verifiable. Match assignedProfile to the actual available capability: fast, reasoning, coding, or vision.",
       "AVAILABLE CONNECTED TOOLS:",
       JSON.stringify(toolDescriptions),
       "USER MISSION:",
@@ -4078,6 +4079,9 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       context.goal,
       "CURRENT STEP:",
       step.title,
+      specialistInstruction(step.specialist),
+      "SPECIALIST CONTEXT:",
+      JSON.stringify(context.specialistContext || {}),
       "Return the result needed for this step. State uncertainty. Do not claim external actions were completed unless a verified tool result is included.",
       "COMPLETED STEP CONTEXT:",
       JSON.stringify(earlier.map(item => ({ title: item.title, output: item.output })).slice(-8))
