@@ -35,6 +35,11 @@ export function chunkDocument(value, options = {}) {
       const split = Math.max(boundary, newline);
       if (split >= floor) end = split;
     }
+    if (end < source.length && end > start) {
+      const before = source.charCodeAt(end - 1);
+      const after = source.charCodeAt(end);
+      if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) end -= 1;
+    }
     while (end > start && /\s/.test(source[end - 1])) end -= 1;
     if (end <= start) end = Math.min(source.length, start + maxChars);
 
@@ -42,6 +47,11 @@ export function chunkDocument(value, options = {}) {
     if (end >= source.length) break;
 
     cursor = Math.max(start + 1, end - overlapChars);
+    if (cursor < end && cursor > 0) {
+      const before = source.charCodeAt(cursor - 1);
+      const after = source.charCodeAt(cursor);
+      if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) cursor += 1;
+    }
     while (cursor < end && /\s/.test(source[cursor])) cursor += 1;
   }
   return chunks;
