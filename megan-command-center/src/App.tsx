@@ -345,7 +345,7 @@ function App() {
       }
     };
     window.addEventListener('message', receive);
-    window.parent.postMessage({ type: 'MEGAN_DASHBOARD_READY' }, window.location.origin);
+    // Readiness is announced after native launch listeners are installed.
     return () => window.removeEventListener('message', receive);
   }, []);
 
@@ -852,6 +852,50 @@ function App() {
     if (accepted.length) setPendingFiles(previous => [...previous, ...accepted]);
   }, [pendingFiles, storageUsage.available_bytes]);
 
+  useEffect(() => {
+    const onNativeAction = (event: Event) => {
+      const detail = (event as CustomEvent<{type?:string;text?:string;handles?:Array<{getFile:()=>Promise<File>}>}>).detail;
+      if (!detail) return;
+      if (detail.type === 'share' && typeof detail.text === 'string') {
+        const shared = detail.text.trim().slice(0, 4000);
+        if (shared) setInputValue(previous => previous ? previous + '\n\n' + shared : shared);
+      }
+      if (detail.type === 'files' && Array.isArray(detail.handles)) {
+        void (async () => {
+          const transfer = new DataTransfer();
+          for (const handle of detail.handles || []) {
+            try {
+              const file = await handle.getFile();
+              transfer.items.add(file);
+            } catch {
+              setMessages(previous => [...previous, {
+                id: 'native-file-read-' + Date.now(), sender: 'SYSTEM', timestamp: nowTime(),
+                content: 'Megan could not read one of the files opened from Windows.'
+              }]);
+            }
+          }
+          if (transfer.files.length) await selectFiles(transfer.files);
+        })();
+      }
+    };
+    const onNativeMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      if (event.data?.type === 'MEGAN_NATIVE_ACTION') {
+        onNativeAction(new CustomEvent('megan:native-action', { detail: event.data.detail }));
+      }
+      if (event.data?.type === 'MEGAN_BACKGROUND_SYNC') {
+        window.dispatchEvent(new CustomEvent('megan:background-sync'));
+      }
+    };
+    window.addEventListener('megan:native-action', onNativeAction);
+    window.addEventListener('message', onNativeMessage);
+    window.parent.postMessage({ type: 'MEGAN_DASHBOARD_READY' }, window.location.origin);
+    return () => {
+      window.removeEventListener('megan:native-action', onNativeAction);
+      window.removeEventListener('message', onNativeMessage);
+    };
+  }, [selectFiles]);
+
   const removePendingFile = useCallback((id: string) => {
     setPendingFiles(previous => previous.filter(file => file.id !== id));
   }, []);
@@ -1124,7 +1168,25 @@ function App() {
     }
     await loadDashboard();
   },[tokenReady,accountId,selectedModel,loadDashboard]);
-  useEffect(()=>{const update=()=>{setIsOffline(!navigator.onLine);if(navigator.onLine)void flushOfflineQueue();};window.addEventListener('online',update);window.addEventListener('offline',update);if(tokenReady&&accountId)void flushOfflineQueue();return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[tokenReady,accountId,flushOfflineQueue]);
+  useEffect(()=>{
+    const update=()=>{setIsOffline(!navigator.onLine);if(navigator.onLine)void flushOfflineQueue();};
+    const onBackgroundSync=()=>{if(navigator.onLine)void flushOfflineQueue();};
+    window.addEventListener('online',update);
+    window.addEventListener('offline',update);
+    window.addEventListener('megan:background-sync',onBackgroundSync);
+    if(tokenReady&&accountId)void flushOfflineQueue();
+    if(tokenReady&&accountId&&offlineQueue.length&&'serviceWorker' in navigator){
+      void navigator.serviceWorker.ready.then(registration=>{
+        const syncManager=(registration as ServiceWorkerRegistration & {sync?:{register:(tag:string)=>Promise<void>}}).sync;
+        return syncManager?.register('megan-offline-messages');
+      }).catch(()=>{ /* Online retry remains the fallback where Background Sync is unavailable. */ });
+    }
+    return()=>{
+      window.removeEventListener('online',update);
+      window.removeEventListener('offline',update);
+      window.removeEventListener('megan:background-sync',onBackgroundSync);
+    };
+  },[tokenReady,accountId,flushOfflineQueue,offlineQueue.length]);
   const handleComposioAction = useCallback(async (id:string,action:'approve'|'cancel') => {
     const revision=sessionRevisionRef.current;
     try {
