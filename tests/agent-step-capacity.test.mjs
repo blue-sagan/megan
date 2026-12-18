@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { validateExecutionPlan, configuredMaxSteps, MAX_AGENT_PLAN_STEPS } from "../src/agent/orchestrator.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migration = readFileSync(join(root, "supabase/migrations/20261218200000_megan_agent_run_step_capacity.sql"), "utf8");
+const migration = readFileSync(join(root, "supabase/migrations/20261218195605_megan_agent_run_step_capacity.sql"), "utf8");
 const runApi = readFileSync(join(root, "src/agent/runApi.js"), "utf8");
 const worker = readFileSync(join(root, "worker.js"), "utf8");
 const wrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
