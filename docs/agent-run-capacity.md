@@ -8,7 +8,7 @@ Megan's agent planner and persisted run-step schema support a bounded configurab
 - Configurable environment variable: AGENT_MAX_STEPS.
 - Hard platform ceiling: 128 steps.
 - Invalid, missing, zero or negative values fall back to the default of 8; values above 128 are clamped to 128.
-- The same limit is used by normal agent runs, resumed runs, scheduled routines, planner prompts, persisted step indexes and memory-write telemetry.
+- The same limit is used by new agent runs, scheduled routines, planner prompts, persisted step indexes and memory-write telemetry. Resumed plans retain their saved length (up to the hard cap) so lowering the current setting does not strand a paused run.
 
 ## Configuration
 
