@@ -5,7 +5,7 @@ const BM25_B = 0.75;
 
 export function tokenize(value) {
   return String(value ?? "").toLocaleLowerCase("en")
-    .match(/[\\p{L}\\p{N}]+/gu) || [];
+    .match(/[\p{L}\p{N}]+/gu) || [];
 }
 
 export function chunkDocument(value, options = {}) {
@@ -13,8 +13,8 @@ export function chunkDocument(value, options = {}) {
   if (!source.trim()) return [];
   const maxChars = options.maxChars ?? DEFAULT_MAX_CHARS;
   const overlapChars = options.overlapChars ?? DEFAULT_OVERLAP_CHARS;
-  if (!Number.isInteger(maxChars) || maxChars < 64 || maxChars > 12000) {
-    throw new Error("maxChars must be an integer between 64 and 12000.");
+  if (!Number.isInteger(maxChars) || maxChars < 32 || maxChars > 12000) {
+    throw new Error("maxChars must be an integer between 32 and 12000.");
   }
   if (!Number.isInteger(overlapChars) || overlapChars < 0 || overlapChars >= maxChars) {
     throw new Error("overlapChars must be a non-negative integer smaller than maxChars.");
@@ -24,25 +24,25 @@ export function chunkDocument(value, options = {}) {
   let cursor = 0;
   while (cursor < source.length) {
     let start = cursor;
-    while (start < source.length && /\\s/.test(source[start])) start += 1;
+    while (start < source.length && /\s/.test(source[start])) start += 1;
     if (start >= source.length) break;
 
     let end = Math.min(source.length, start + maxChars);
     if (end < source.length) {
       const floor = start + Math.floor(maxChars * 0.6);
       const boundary = source.lastIndexOf(" ", end);
-      const newline = source.lastIndexOf("\\n", end);
+      const newline = source.lastIndexOf("\n", end);
       const split = Math.max(boundary, newline);
       if (split >= floor) end = split;
     }
-    while (end > start && /\\s/.test(source[end - 1])) end -= 1;
+    while (end > start && /\s/.test(source[end - 1])) end -= 1;
     if (end <= start) end = Math.min(source.length, start + maxChars);
 
     chunks.push({ text: source.slice(start, end), start, end });
     if (end >= source.length) break;
 
     cursor = Math.max(start + 1, end - overlapChars);
-    while (cursor < end && /\\s/.test(source[cursor])) cursor += 1;
+    while (cursor < end && /\s/.test(source[cursor])) cursor += 1;
   }
   return chunks;
 }
