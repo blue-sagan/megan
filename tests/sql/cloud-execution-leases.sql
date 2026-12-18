@@ -22,7 +22,7 @@ ALTER TABLE public.megan_execution_jobs ENABLE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA public TO service_role, anon;
 GRANT SELECT, UPDATE ON public.megan_execution_jobs TO service_role;
 
-\i supabase/migrations/20261211132226_megan_cloud_execution_leases.sql
+\i supabase/migrations/20261218161643_megan_cloud_execution_leases.sql
 
 INSERT INTO public.megan_execution_jobs (id, target, status, created_at, attempts)
 VALUES
