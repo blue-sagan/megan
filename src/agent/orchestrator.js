@@ -1,6 +1,14 @@
 import { SPECIALISTS, resolveSpecialist, buildSpecialistContext, evaluateSpecialistOutput } from "./specialists.js";
 
 const PROFILES = new Set(["fast", "reasoning", "coding", "vision"]);
+export const MAX_AGENT_PLAN_STEPS = 128;
+
+export function configuredMaxSteps(env) {
+  const value = Number(env?.AGENT_MAX_STEPS);
+  return Number.isFinite(value) && value > 0
+    ? Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(value)))
+    : 8;
+}
 const READ_ACTIONS = /(?:^|[_-])(get|list|search|fetch|read|find|lookup|retrieve|check|describe|view)(?:$|[_-])/i;
 const WRITE_ACTIONS = /(?:^|[_-])(send|create|update|delete|post|put|patch|execute|run|upload|publish|invite|schedule|cancel|remove|modify)(?:$|[_-])/i;
 
@@ -29,8 +37,9 @@ export function validateExecutionPlan(value, maxSteps = 8) {
   if (!Array.isArray(input.steps) || input.steps.length < 1) {
     throw new Error("An execution plan must contain at least one step.");
   }
-  if (input.steps.length > Math.min(8, maxSteps)) {
-    throw new Error("An execution plan may contain a maximum of 8 steps.");
+  const stepLimit = Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(Number(maxSteps) || 8)));
+  if (input.steps.length > stepLimit) {
+    throw new Error("An execution plan may contain a maximum of " + stepLimit + " steps.");
   }
   const ids = new Set();
   const steps = input.steps.map((step, index) => {
@@ -121,7 +130,7 @@ export async function runPlanActObserveVerify({
   await persistRun({ status: "running", plan_json: validated });
   emit({ type: "agent_plan", goal: runGoal, plan: validated });
 
-  const completed = Array.isArray(alreadyCompleted) ? alreadyCompleted.slice(0, 8) : [];
+  const completed = Array.isArray(alreadyCompleted) ? alreadyCompleted.slice(0, MAX_AGENT_PLAN_STEPS) : [];
   const firstIndex = Math.max(0, Math.min(validated.steps.length, Math.floor(Number(startIndex) || 0)));
   for (let index = firstIndex; index < validated.steps.length; index += 1) {
     if (signal?.aborted) {

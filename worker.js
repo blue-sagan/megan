@@ -3,7 +3,7 @@ import { composeMeganSystemPrompt, MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION } fr
 import { handleAgentWorkspaceApi } from "./src/agent/workspaces.js";
 import { createAgentRunSseResponse } from "./src/agent/runApi.js";
 import { resolveProviderCandidates, executeWithFallback, scheduleUsageLog } from "./src/routing/executor.js";
-import { validateExecutionPlan, requiresToolApproval, classifyToolMutability, runPlanActObserveVerify } from "./src/agent/orchestrator.js";
+import { validateExecutionPlan, requiresToolApproval, classifyToolMutability, runPlanActObserveVerify, configuredMaxSteps } from "./src/agent/orchestrator.js";
 import { specialistInstruction } from "./src/agent/specialists.js";
 import { mapComposioPolicyToAgentPolicy } from "./src/agent/policies.js";
 import { runDueRoutines } from "./src/cron/scheduler.js";
@@ -3979,7 +3979,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
     const prompt = [
       "Create a safe, concise execution plan for the user's mission.",
       "Return JSON only in this exact shape: {\"steps\":[{\"id\":\"step-1\",\"title\":\"...\",\"specialist\":\"strategist|researcher|developer|knowledge_curator|visual_analyst|voice_specialist|desktop_operator\",\"assignedProfile\":\"fast|reasoning|coding|vision\",\"toolHint\":\"optional exact connected tool name\",\"toolArguments\":{}}]}.",
-      "Use 1 to 8 steps. Use a connected, web research (MEGAN_WEB_SEARCH, MEGAN_FETCH_WEBPAGE), or desktop (run_desktop_task, get_desktop_capabilities, check_desktop_task) tool only when it is listed below and genuinely required. Never invent a tool name.",
+      "Use 1 to " + String(context?.maxSteps || 8) + " steps. Use a connected, web research (MEGAN_WEB_SEARCH, MEGAN_FETCH_WEBPAGE), or desktop (run_desktop_task, get_desktop_capabilities, check_desktop_task) tool only when it is listed below and genuinely required. Never invent a tool name.",
       "For any mutating or external action, include the exact arguments to review; the runtime may pause for approval. Do not claim that an action has been completed during planning.",
       "Assign the best-fit specialist to every step: researcher for sourced web research, developer for code and tests, knowledge_curator for private documents/RAG, visual_analyst for image understanding, voice_specialist for audio, desktop_operator for enrolled-PC actions, and strategist for planning. The specialist is a bounded role prompt, not a new permission grant. Keep each step independently verifiable. Match assignedProfile to the actual available capability: fast, reasoning, coding, or vision.",
       "AVAILABLE CONNECTED TOOLS:",
@@ -3988,7 +3988,7 @@ function makeAgentRuntimeAdapters(env, auth, ctx) {
       goal
     ].join("\n\n");
     const result = await invokeProfile("reasoning", prompt, { ...context, phase: "planning" });
-    return validateExecutionPlan(parseAgentJson(result.text), 8);
+    return validateExecutionPlan(parseAgentJson(result.text), context?.maxSteps || 8);
   }
 
   async function approvalForStep(step, context) {
@@ -4220,6 +4220,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
   const serviceToken = String(env.MEGAN_SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!serviceToken) throw new ApiError(503, "Scheduled agent storage is not configured.");
   const auth = { user: { id: routine.user_id }, token: serviceToken };
+  const maxSteps = configuredMaxSteps(env);
 
   let autonomyMode = "copilot";
   if (routine.project_id) {
@@ -4266,6 +4267,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
     projectId: routine.project_id || null,
     routineId: routine.id,
     autonomyMode,
+    maxSteps,
     goal: routine.prompt,
     emit: () => {}
   };
@@ -4296,7 +4298,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
       body: {
         run_id: run.id,
         user_id: routine.user_id,
-        step_index: Math.max(0, Math.min(7, Number(step.step_index) || 0)),
+        step_index: Math.max(0, Math.min(maxSteps - 1, Number(step.step_index) || 0)),
         step_type: stepType,
         title: String(step.title || "Routine step").slice(0, 240),
         input_json: step.input_json && typeof step.input_json === "object" && !Array.isArray(step.input_json) ? step.input_json : {},
@@ -4321,7 +4323,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
       persistRun,
       persistStep,
       emit: () => {},
-      maxIterations: 8
+      maxIterations: maxSteps
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Scheduled routine execution failed.";
@@ -4334,7 +4336,7 @@ async function executeScheduledRoutine(env, ctx, routine) {
       const saved = await adapters.extractMemories(result, runContext);
       if (Array.isArray(saved) && saved.length) {
         await persistStep({
-          step_index: Math.min(7, Math.max(0, result.steps.length - 1)),
+          step_index: Math.min(maxSteps - 1, Math.max(0, result.steps.length - 1)),
           step_type: "memory_write",
           title: "Saved " + saved.length + " durable memory item(s)",
           input_json: { count: saved.length },

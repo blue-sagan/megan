@@ -156,3 +156,63 @@ test("resume loads only the user's run and resumes after the completed approval 
   assert.match(stream, /completed step-2/);
   assert.ok(writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 1));
 });
+
+
+test("agent run endpoint uses the configured step ceiling and persists higher step indexes", async () => {
+  const deps = makeDependencies({
+    createPlan: async (_goal, context) => { assert.equal(context.maxSteps, 12); return ({ steps: Array.from({ length: 12 }, (_, index) => ({
+      id: "step-" + index, title: "Research part " + index, assignedProfile: "reasoning"
+    })) }); },
+    reflectStep: async () => ({ action: "continue" })
+  });
+  const request = new Request("https://megan.test/api/agentic/runs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ goal: "Research a long-running task" })
+  });
+  const response = await createAgentRunSseResponse(request, { AGENT_MAX_STEPS: "12" }, auth, deps);
+  const stream = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(stream, /agent_completed/);
+  assert.ok(deps.writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 11));
+});
+
+
+test("resuming a saved 12-step plan still works if the current default is eight", async () => {
+  const writes = [];
+  const planSteps = Array.from({ length: 12 }, (_, index) => ({
+    id: "step-" + index, title: "Saved step " + index, assignedProfile: "reasoning"
+  }));
+  const completedRows = Array.from({ length: 11 }, (_, index) => ({
+    id: "completed-" + index, step_index: index, title: "Saved step " + index,
+    input_json: { assignedProfile: "reasoning" }, output_json: { output: "done " + index },
+    status: "completed", created_at: "2026-12-18T19:00:" + String(index).padStart(2, "0") + ".000Z"
+  }));
+  const deps = {
+    ApiError: class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } },
+    dbRequest: async (_env, _auth, path, options = {}) => path === "megan_conversations?select=id" && options.method === "POST" ? [{ id: "conversation-resume-12" }] : [],
+    serviceDbRequest: async (_env, path, options = {}) => {
+      writes.push({ path, options });
+      if (path.startsWith("agent_runs?select=")) return [{
+        id: runId, user_id: auth.user.id, goal: "Finish saved mission", project_id: null,
+        conversation_id: null, status: "awaiting_approval", plan_json: { steps: planSteps }
+      }];
+      if (path.startsWith("pending_tool_calls?")) return [];
+      if (path.startsWith("agent_steps?")) return completedRows;
+      if (path.startsWith("agent_runs?") && options.method === "PATCH") return [{ id: runId, status: options.body.status }];
+      return [];
+    },
+    createPlan: async () => { throw new Error("A saved plan must be reused."); },
+    executeStep: async step => ({ ok: true, data: "completed " + step.id }),
+    reflectStep: async () => ({ action: "stop" }),
+    approvalForStep: async () => ({ required: false })
+  };
+  const request = new Request("https://megan.test/api/agentic/runs/" + runId + "/resume", {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+  });
+  const response = await createAgentRunSseResponse(request, {}, auth, deps, { resumeRunId: runId });
+  const stream = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(stream, /completed step-11/);
+  assert.ok(writes.some(write => write.path === "agent_steps" && write.options.body?.step_index === 11));
+});
