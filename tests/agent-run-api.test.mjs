@@ -199,6 +199,7 @@ test("resuming a saved 12-step plan still works if the current default is eight"
       }];
       if (path.startsWith("pending_tool_calls?")) return [];
       if (path.startsWith("agent_steps?")) return completedRows;
+      if (path.startsWith("agent_runs?") && options.method === "PATCH") return [{ id: runId, status: options.body.status }];
       return [];
     },
     createPlan: async () => { throw new Error("A saved plan must be reused."); },
