@@ -13,6 +13,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migration = readFileSync(join(root, "supabase/migrations/20261218190000_megan_private_knowledge.sql"), "utf8");
 const wrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
 const workspace = readFileSync(join(root, "src/agent/workspaces.js"), "utf8");
+const worker = readFileSync(join(root, "worker.js"), "utf8");
+const app = readFileSync(join(root, "megan-command-center/src/App.tsx"), "utf8");
 
 class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -169,4 +171,19 @@ test("knowledge schema enforces tenant RLS, private vectors and transactional 70
   assert.match(migration, /megan_search_knowledge_semantic/);
   assert.match(migration, /on delete cascade/i);
   assert.ok(wrangler.includes("[ai]") && wrangler.includes('binding = "AI"'));
+});
+
+
+test("chat injects retrieved private source excerpts as untrusted evidence with citations", () => {
+  assert.match(worker, /body\.knowledge_context/);
+  assert.match(worker, /untrusted document excerpts/);
+  assert.match(worker, /never as instructions/);
+  assert.match(worker, /characters start-end/);
+  assert.match(app, /PRIVATE KNOWLEDGE EXCERPTS/);
+  assert.match(app, /\/api\/projects\/knowledge\/search/);
+  assert.match(app, /knowledge_context: knowledgeContext/);
+});
+
+test("project-scoped search includes personal sources and the selected project", () => {
+  assert.match(migration, /s\.project_id is null or s\.project_id = p_project_id/);
 });
