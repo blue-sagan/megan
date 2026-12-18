@@ -161,12 +161,12 @@ test("workspace router delegates knowledge endpoints through authenticated proje
 
 test("knowledge schema enforces tenant RLS, private vectors and transactional 70 MiB quota", () => {
   assert.match(migration, /create extension if not exists vector/i);
-  assert.match(migration, /vector\\(768\\)/i);
+  assert.ok(migration.includes("vector(768)"));
   assert.match(migration, /enable row level security/i);
-  assert.match(migration, /auth\\.uid\\(\\)/i);
+  assert.ok(migration.includes("auth.uid()"));
   assert.match(migration, /73400320/);
   assert.match(migration, /for update/i);
   assert.match(migration, /megan_search_knowledge_semantic/);
   assert.match(migration, /on delete cascade/i);
-  assert.match(wrangler, /\\[ai\\][\\s\\S]*binding = "AI"/);
+  assert.ok(wrangler.includes("[ai]") && wrangler.includes('binding = "AI"'));
 });
