@@ -32,35 +32,24 @@
 
 ## Setup
 
-**Choose the path that matches the database.** Megan-Memory production (project
-`izikbvbjndjviljentqs`) already records 66 applied migration versions, including
-the desktop-agent base migration `20261211101538` and upgrade
-`20261211102440`. Do not reapply them. The active `supabase/migrations` directory now contains
-66 exact files matching that live history. The verified **66-file exact migration baseline**
-passed a disposable local Supabase replay on PostgreSQL 17, and CI
-verifies the active directory byte-for-byte against the generated baseline before
-replay.
+**Choose the path that matches the database.** Megan-Memory production already records 66 applied migration versions. Do not reapply them. The active `supabase/migrations` directory contains the 66 exact files matching that live history. The verified 66-file exact migration baseline passed a disposable local Supabase replay on PostgreSQL 17, and CI verifies the active directory byte-for-byte before replay.
 
-The 66 canonical exact-source copies are preserved under
-`supabase/migration-source-archive/live-applied/`. All 32 files that were in
-the active directory before promotion remain preserved under
-`supabase/migration-source-archive/repository-candidates/active-before-exact-baseline/`;
-the 23 divergent prior candidates and all 30 platform-skill seed batches remain
-separate and traceable. See [migration reconciliation](migration-reconciliation.md)
-and the [machine-readable recovery manifest](migration-source-recovery-manifest.json).
+The 66 canonical exact-source copies are preserved under `supabase/migration-source-archive/live-applied/`. The 32 files that were in the active directory before promotion remain preserved under `supabase/migration-source-archive/repository-candidates/active-before-exact-baseline/`; divergent prior candidates and platform-skill seed batches remain separate and traceable. See [migration reconciliation](migration-reconciliation.md) and the [machine-readable recovery manifest](migration-source-recovery-manifest.json).
 
-**Production safety:** no production migration or database write was performed
-during this reconciliation. Do not run `supabase db push`, reset, rollback, or
-manually replay migrations against the existing production project without
-separate explicit authorization. A verified fresh-database baseline does not
-authorize a production change.
+**Production safety:** no production migration or database write was performed during the 66-file reconciliation. Do not run `supabase db push`, reset, rollback, or manually replay migrations against the existing production project without separate explicit authorization. A verified fresh-database baseline does not authorize a production change.
 
-After the baseline is independently validated and the deployment is authorized:
+### Additive cloud execution lease migration
+
+This change adds `supabase/migrations/20261211132226_megan_cloud_execution_leases.sql` as the next additive migration after the 66-file exact baseline. It creates a service-role-only, atomic lease-claim RPC. The isolated PostgreSQL 17 workflow validates the migration and its permissions; it does not apply anything to Megan-Memory production. The migration has **not** been applied to production.
+
+Before enabling the updated scheduler in any environment, verify that the target already has the execution-engine tables and the `lease_owner` and `lease_expires_at` columns, then apply this one additive migration through the authorized database process. The Worker deliberately fails closed if the lease-claim RPC is unavailable. Do not deploy the Worker before the matching RPC is present. Keep database migration and Cloudflare deployment as separate, explicitly authorized steps.
+
+After the migration is independently validated and deployment is separately authorized:
 1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-2. Deploy the Worker with the cron trigger enabled (every minute), only through the authorized Cloudflare deployment process.
+2. Deploy the matching Worker with the one-minute cron trigger only through the authorized manual Cloudflare deployment process.
 3. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-4. **Installation is paused while Microsoft Defender review is pending.** Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Resume only after the current hardened release has been independently verified and cleared. Once cleared, run `./device-agent/MeganDeviceAgent.ps1 -Install` from the repository root in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
-5. To remove automatic startup after installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. Revoke the device in Megan to invalidate server access.
+4. **Installation is paused while Microsoft Defender review is pending.** The previously submitted installer was agent 2.1.1; the hardened 2.1.3 release is a different file and must be independently verified and cleared. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Once the current release is cleared, run `./device-agent/MeganDeviceAgent.ps1 -Install` from the repository root in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
+5. To remove automatic startup after an approved installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. Revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
 
@@ -136,3 +125,31 @@ Orchestration: `run_plan`.
 - `POST /api/execution-approvals/:id/(approve|reject)` — step-level approval.
 - Device-only: `POST /api/agent/heartbeat`, `GET /api/agent/jobs`,
   `POST /api/agent/jobs/:id/progress`, `POST /api/agent/jobs/:id/result`.
+
+## Cloud execution lease fencing
+
+Cloud jobs are claimed by `megan_claim_cloud_executions_with_lease`, which
+requires a unique scheduler-invocation UUID and atomically records it as
+`lease_owner` with a 20-minute expiry. The Worker verifies the returned owner
+before invoking a cloud tool. Completion and failure updates are filtered by
+job ID, `running` status, and the same lease owner, and require a returned row;
+a stale Worker therefore cannot overwrite the state written by a later claimant.
+A lost lease is reported separately as `lease_lost`.
+
+**Delivery semantics:** Lease fencing prevents an old Worker from overwriting a
+new claimant's database state; it does not guarantee exactly-once execution of
+third-party side effects. If an external MCP/Composio action succeeds but the
+Worker loses its response before the completion write, a later retry may repeat
+that action. Non-idempotent integrations therefore need destination-supported
+idempotency keys or supervised retry/reconciliation. This change does not claim
+generic exactly-once delivery.
+
+The additive migration
+`supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
+depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
+columns. It has **not** been applied to production by this change. Before any
+rollout, reconcile the live migration history, verify the prerequisite columns
+in the target database, apply this migration through the authorized manual
+database process, and only then deploy the matching Worker version. Never
+deploy the Worker before the RPC exists; it intentionally fails closed if the
+lease-claim RPC is unavailable.

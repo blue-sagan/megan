@@ -9,11 +9,19 @@ import {
 const KEY = "c".repeat(64);
 
 test("the platform default includes continuous end-to-end project execution", () => {
-  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-11.2");
+  assert.equal(MEGAN_DEFAULT_AGENT_INSTRUCTIONS_VERSION, "2026-12-11.3");
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /MANDATORY CONTINUOUS PROJECT EXECUTION/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Do not stop to announce each completed phase/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /one consolidated report/);
   assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Keep every user's memories.*isolated/);
+});
+
+
+test("the shared policy requires plain-English user-facing task updates", () => {
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /clear, natural, plain English/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /Never expose internal action identifiers/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /snake_case labels/i);
+  assert.match(MEGAN_DEFAULT_AGENT_INSTRUCTIONS, /verifies? it/i);
 });
 
 test("the shared policy requires direct desktop action instead of handing the user a script", () => {
