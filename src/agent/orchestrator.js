@@ -2,6 +2,13 @@ import { SPECIALISTS, resolveSpecialist, buildSpecialistContext, evaluateSpecial
 
 const PROFILES = new Set(["fast", "reasoning", "coding", "vision"]);
 export const MAX_AGENT_PLAN_STEPS = 128;
+
+export function configuredMaxSteps(env) {
+  const value = Number(env?.AGENT_MAX_STEPS);
+  return Number.isFinite(value) && value > 0
+    ? Math.max(1, Math.min(MAX_AGENT_PLAN_STEPS, Math.floor(value)))
+    : 8;
+}
 const READ_ACTIONS = /(?:^|[_-])(get|list|search|fetch|read|find|lookup|retrieve|check|describe|view)(?:$|[_-])/i;
 const WRITE_ACTIONS = /(?:^|[_-])(send|create|update|delete|post|put|patch|execute|run|upload|publish|invite|schedule|cancel|remove|modify)(?:$|[_-])/i;
 
