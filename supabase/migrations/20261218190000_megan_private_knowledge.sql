@@ -72,9 +72,6 @@ create policy megan_knowledge_sources_owner on public.megan_knowledge_sources
   for select to authenticated using ((select auth.uid()) = user_id);
 
 drop policy if exists megan_knowledge_sources_delete_owner on public.megan_knowledge_sources;
-create policy megan_knowledge_sources_delete_owner on public.megan_knowledge_sources
-  for delete to authenticated using ((select auth.uid()) = user_id);
-
 drop policy if exists megan_knowledge_chunks_owner on public.megan_knowledge_chunks;
 create policy megan_knowledge_chunks_owner on public.megan_knowledge_chunks
   for select to authenticated using ((select auth.uid()) = user_id);
@@ -91,13 +88,9 @@ create policy megan_knowledge_chunks_insert_owner on public.megan_knowledge_chun
   );
 
 drop policy if exists megan_knowledge_chunks_delete_owner on public.megan_knowledge_chunks;
-create policy megan_knowledge_chunks_delete_owner on public.megan_knowledge_chunks
-  for delete to authenticated using ((select auth.uid()) = user_id);
-
 revoke all on public.megan_knowledge_usage, public.megan_knowledge_sources, public.megan_knowledge_chunks from anon;
 revoke insert, update on public.megan_knowledge_sources from authenticated;
 grant select on public.megan_knowledge_usage, public.megan_knowledge_sources, public.megan_knowledge_chunks to authenticated;
-grant delete on public.megan_knowledge_sources, public.megan_knowledge_chunks to authenticated;
 grant insert on public.megan_knowledge_chunks to authenticated;
 
 create or replace function public.megan_create_knowledge_source(
