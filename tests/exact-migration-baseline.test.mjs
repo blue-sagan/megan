@@ -43,3 +43,9 @@ test("builds a 66-file baseline from exact applied SQL sources without modifying
     rmSync(outputDir, { recursive: true, force: true });
   }
 });
+
+test("exact migration baseline pins the Supabase CLI to avoid mutable latest resolution", () => {
+  const workflow = readFileSync(join(repoRoot, ".github/workflows/supabase-exact-baseline.yml"), "utf8");
+  assert.match(workflow, /version: 3\.7\.0/);
+  assert.doesNotMatch(workflow, /version: latest/);
+});
