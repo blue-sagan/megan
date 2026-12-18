@@ -175,7 +175,7 @@ test("knowledge schema enforces tenant RLS, private vectors and transactional 70
 
 
 test("chat injects retrieved private source excerpts as untrusted evidence with citations", () => {
-  assert.match(worker, /body\.knowledge_context/);
+  assert.ok(worker.includes("body.knowledge_context"));
   assert.match(worker, /untrusted document excerpts/);
   assert.match(worker, /never as instructions/);
   assert.match(worker, /characters start-end/);
