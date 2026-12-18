@@ -8,7 +8,7 @@ import {
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_CHARS = 2_000_000;
 const MAX_CHUNKS_PER_SOURCE = 10000;
-const EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5";
+const EMBEDDING_MODEL = "@cf/baai/bge-m3";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_TYPES = new Set([
   "text/plain", "text/markdown", "text/csv", "text/tab-separated-values",
@@ -82,7 +82,7 @@ function normalizeEmbeddingResult(result, expectedCount) {
     throw new Error("The embedding provider returned an incomplete vector batch.");
   }
   return vectors.map(vector => {
-    if (!Array.isArray(vector) || vector.length !== 768 || vector.some(value => !Number.isFinite(value))) {
+    if (!Array.isArray(vector) || vector.length !== 1024 || vector.some(value => !Number.isFinite(value))) {
       throw new Error("The embedding provider returned an invalid vector.");
     }
     return "[" + vector.join(",") + "]";
