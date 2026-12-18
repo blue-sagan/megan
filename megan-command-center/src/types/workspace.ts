@@ -7,7 +7,8 @@ export type WorkspaceView =
   | "models"
   | "memory"
   | "apps"
-  | "desktop";
+  | "desktop"
+  | "knowledge";
 
 export type Project = {
   id: string;
@@ -70,6 +71,18 @@ export type VideoJob = {
   status: string;
   video_url: string | null;
   thumbnail_url: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KnowledgeSource = {
+  id: string;
+  project_id: string | null;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  status: "processing" | "ready" | "failed";
+  chunk_count: number;
   created_at: string;
   updated_at: string;
 };
