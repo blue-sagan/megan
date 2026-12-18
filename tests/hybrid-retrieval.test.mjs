@@ -55,3 +55,24 @@ test("citation builder returns the exact source span and rejects mismatched offs
   assert.equal(citation.sourceName, "Policy.pdf");
   assert.throws(() => buildSourceCitation(source, 0, 999), /outside/);
 });
+
+
+test("chunkDocument never splits UTF-16 surrogate pairs at chunk or overlap boundaries", () => {
+  const source = "a".repeat(31) + "😀" + "b".repeat(100);
+  const chunks = chunkDocument(source, { maxChars: 32, overlapChars: 4 });
+  assert.ok(chunks.some(chunk => chunk.text.includes("😀")));
+  for (const chunk of chunks) {
+    assert.equal(source.slice(chunk.start, chunk.end), chunk.text);
+    for (let index = 0; index < chunk.text.length; index += 1) {
+      const code = chunk.text.charCodeAt(index);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        assert.ok(index + 1 < chunk.text.length);
+        const low = chunk.text.charCodeAt(index + 1);
+        assert.ok(low >= 0xdc00 && low <= 0xdfff);
+        index += 1;
+      } else {
+        assert.ok(code < 0xdc00 || code > 0xdfff);
+      }
+    }
+  }
+});
