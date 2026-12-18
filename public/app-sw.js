@@ -1,11 +1,14 @@
-const CACHE_NAME = "megan-app-shell-v1";
+const CACHE_NAME = "megan-app-shell-v2";
 const APP_SHELL = [
   "/app",
   "/command-center/",
   "/styles.css",
   "/app.js",
   "/route.js",
+  "/store-capabilities.js",
   "/megan-logo.webp",
+  "/megan-icon-192.png",
+  "/megan-icon-512.png",
   "/manifest.webmanifest"
 ];
 
@@ -25,6 +28,15 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("sync", (event) => {
+  if (event.tag !== "megan-offline-messages") return;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) client.postMessage({ type: "MEGAN_BACKGROUND_SYNC" });
+    })
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -33,7 +45,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
   const isAppShell = url.pathname === "/app" || url.pathname === "/app/" ||
     url.pathname === "/command-center/" || url.pathname.startsWith("/command-center/") ||
-    ["/styles.css", "/app.js", "/route.js", "/megan-logo.webp", "/manifest.webmanifest"].includes(url.pathname);
+    ["/styles.css", "/app.js", "/route.js", "/store-capabilities.js", "/megan-logo.webp", "/megan-icon-192.png", "/megan-icon-512.png", "/manifest.webmanifest"].includes(url.pathname);
   if (!isAppShell) return;
 
   event.respondWith(

@@ -9,12 +9,20 @@
     navigator.serviceWorker.register("/app-sw.js", { scope: "/" }).catch(() => {});
   }
 
+  // Native file, share and protocol launch data is consumed only inside Megan.
+  if (path === "/app" || path === "/login") {
+    const capabilities = document.createElement("script");
+    capabilities.src = "/store-capabilities.js";
+    capabilities.async = false;
+    document.head.append(capabilities);
+  }
+
   // The public landing page has no need to download the authenticated workspace.
   if (path !== "/login" && path !== "/app") return;
 
   const script = document.createElement("script");
   script.src = "/app.js?v=20261210-static-recovery";
-  script.async = true;
+  script.async = false;
   script.onerror = () => {
     const landing = document.getElementById("landingPage");
     const auth = document.getElementById("authScreen");
