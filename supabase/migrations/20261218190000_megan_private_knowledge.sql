@@ -278,7 +278,7 @@ language plpgsql
 stable
 security invoker
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_user_id uuid := auth.uid();
   v_query tsquery;
@@ -305,7 +305,7 @@ begin
     order by ts_rank_cd(c.search_vector, v_query) desc, c.created_at desc
     limit p_limit;
 end;
-$;
+$$;
 
 revoke all on function public.megan_create_knowledge_source(uuid,text,text,text,bigint,text,uuid) from public, anon;
 revoke all on function public.megan_finish_knowledge_source(uuid,integer) from public, anon;
