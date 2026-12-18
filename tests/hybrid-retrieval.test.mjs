@@ -21,7 +21,7 @@ test("chunkDocument preserves exact source offsets and reconstructable text", ()
 
 test("chunkDocument rejects invalid limits and handles empty input", () => {
   assert.deepEqual(chunkDocument("   "), []);
-  assert.throws(() => chunkDocument("text", { maxChars: 10, overlapChars: 10 }), /overlap/);
+  assert.throws(() => chunkDocument("text", { maxChars: 64, overlapChars: 64 }), /overlap/);
 });
 
 test("tokenize normalizes case and ignores punctuation", () => {
