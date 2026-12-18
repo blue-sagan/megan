@@ -1,3 +1,5 @@
+import { SPECIALISTS, resolveSpecialist, buildSpecialistContext, evaluateSpecialistOutput } from "./specialists.js";
+
 const PROFILES = new Set(["fast", "reasoning", "coding", "vision"]);
 const READ_ACTIONS = /(?:^|[_-])(get|list|search|fetch|read|find|lookup|retrieve|check|describe|view)(?:$|[_-])/i;
 const WRITE_ACTIONS = /(?:^|[_-])(send|create|update|delete|post|put|patch|execute|run|upload|publish|invite|schedule|cancel|remove|modify)(?:$|[_-])/i;
@@ -35,7 +37,9 @@ export function validateExecutionPlan(value, maxSteps = 8) {
     const item = step && typeof step === "object" && !Array.isArray(step) ? step : {};
     const id = String(item.id || "step-" + (index + 1)).trim();
     const title = String(item.title || "").trim();
-    const assignedProfile = String(item.assignedProfile || item.assigned_profile || "reasoning").toLowerCase();
+    const hasAssignedProfile = item.assignedProfile !== undefined || item.assigned_profile !== undefined;
+    const specialist = resolveSpecialist(item.specialist || "auto", { title, toolHint: item.toolHint, assignedProfile: item.assignedProfile || item.assigned_profile });
+    const assignedProfile = String(hasAssignedProfile ? (item.assignedProfile || item.assigned_profile) : SPECIALISTS[specialist].profile).toLowerCase();
     if (!id || id.length > 80 || ids.has(id)) throw new Error("Each plan step needs a unique identifier of at most 80 characters.");
     if (!title || title.length > 240) throw new Error("Each plan step needs a title of 1–240 characters.");
     if (!PROFILES.has(assignedProfile)) throw new Error("The execution plan selected an unsupported model profile.");
@@ -43,6 +47,7 @@ export function validateExecutionPlan(value, maxSteps = 8) {
     return {
       id,
       title,
+      specialist,
       assignedProfile,
       toolHint: typeof item.toolHint === "string" ? item.toolHint.slice(0, 180) : "",
       toolArguments: validateToolArguments(item.toolArguments ?? item.arguments ?? {}),
@@ -124,10 +129,12 @@ export async function runPlanActObserveVerify({
       return { status: "cancelled", steps: completed };
     }
     const step = validated.steps[index];
+    const specialistContext = buildSpecialistContext(step.specialist, { goal: runGoal, completedSteps: completed });
     const startedAt = Date.now();
+    emit({ type: "agent_specialist", stepId: step.id, specialist: step.specialist, label: specialistContext.label, profile: step.assignedProfile });
     await persistStep({
       step_index: index, step_type: step.stepType, title: step.title,
-      input_json: { assignedProfile: step.assignedProfile, toolHint: step.toolHint, toolArguments: step.toolArguments },
+      input_json: { specialist: step.specialist, assignedProfile: step.assignedProfile, toolHint: step.toolHint, toolArguments: step.toolArguments },
       status: "running"
     });
     emit({ type: "agent_step", stepId: step.id, stepIndex: index, title: step.title, status: "running" });
@@ -159,12 +166,12 @@ export async function runPlanActObserveVerify({
 
     let result;
     try {
-      result = await executeStep(step, { goal: runGoal, stepIndex: index, completedSteps: completed, signal });
+      result = await executeStep(step, { goal: runGoal, stepIndex: index, completedSteps: completed, specialistContext, signal });
     } catch (error) {
       result = { ok: false, error: error instanceof Error ? error.message : "Step execution failed." };
     }
 
-    if (isEmptyOutput(result)) {
+    if (isEmptyOutput(result) || !evaluateSpecialistOutput(result).ok) {
       await persistStep({
         step_index: index, step_type: "reflection", title: "Diagnose and repair: " + step.title,
         input_json: { error: result?.error || "The step returned an empty result." },
@@ -198,8 +205,10 @@ export async function runPlanActObserveVerify({
           }
         }
         try {
+          const repairedSpecialistContext = buildSpecialistContext(repaired.specialist, { goal: runGoal, completedSteps: completed });
+          emit({ type: "agent_specialist", stepId: repaired.id, specialist: repaired.specialist, label: repairedSpecialistContext.label, profile: repaired.assignedProfile, repaired: true });
           result = await executeStep(repaired, {
-            goal: runGoal, stepIndex: index, completedSteps: completed, repaired: true, signal
+            goal: runGoal, stepIndex: index, completedSteps: completed, specialistContext: repairedSpecialistContext, repaired: true, signal
           });
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : "Repaired step failed." };
@@ -207,7 +216,7 @@ export async function runPlanActObserveVerify({
       }
     }
 
-    if (isEmptyOutput(result)) {
+    if (isEmptyOutput(result) || !evaluateSpecialistOutput(result).ok) {
       const message = String(result?.error || "The step could not be verified after one repair attempt.");
       await persistStep({
         step_index: index, step_type: step.stepType, title: step.title,
