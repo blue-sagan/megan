@@ -7,7 +7,6 @@ import {
 
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_CHARS = 2_000_000;
-const MAX_SOURCES_PER_SEARCH = 50;
 const MAX_CHUNKS_PER_SOURCE = 10000;
 const EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,6 +14,11 @@ const ALLOWED_TYPES = new Set([
   "text/plain", "text/markdown", "text/csv", "text/tab-separated-values",
   "text/html", "text/xml", "application/json", "application/xml",
   "application/yaml", "text/yaml", "application/x-yaml"
+]);
+const ALLOWED_EXTENSIONS = new Set([
+  "txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "xml",
+  "yaml", "yml", "log", "sql", "js", "ts", "tsx", "jsx", "py", "rs",
+  "go", "java", "css", "sh", "ps1"
 ]);
 
 function fail(ApiError, status, message) {
@@ -24,17 +28,17 @@ function fail(ApiError, status, message) {
 function safeFileName(value) {
   const raw = String(value || "document.txt").replace(/\\/g, "/");
   const name = raw.split("/").filter(Boolean).pop() || "document.txt";
-  const clean = name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180);
+  const clean = name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180);
   return clean || "document.txt";
 }
 
 function decodeHtmlEntities(value) {
-  return String(value).replace(/&(?:amp|lt|gt|quot|apos|nbsp|#39|#x[0-9a-f]+|#\\d+);/gi, (entity) => {
+  return String(value).replace(/&(?:amp|lt|gt|quot|apos|nbsp|#39|#x[0-9a-f]+|#\d+);/gi, entity => {
     const key = entity.toLowerCase();
     const named = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&#39;": "'", "&nbsp;": " " };
     if (named[key] !== undefined) return named[key];
     const hex = key.match(/^&#x([0-9a-f]+);$/);
-    const dec = key.match(/^&#(\\d+);$/);
+    const dec = key.match(/^&#(\d+);$/);
     const code = hex ? parseInt(hex[1], 16) : dec ? Number(dec[1]) : NaN;
     return Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
   });
@@ -44,21 +48,20 @@ export function extractKnowledgeText(content, fileName, mimeType) {
   const name = safeFileName(fileName);
   const mime = String(mimeType || "").split(";")[0].trim().toLowerCase();
   const extension = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-  const acceptedExtension = new Set(["txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "xml", "yaml", "yml", "log", "sql", "js", "ts", "tsx", "jsx", "py", "rs", "go", "java", "css", "sh", "ps1"]);
-  if (!ALLOWED_TYPES.has(mime) && !acceptedExtension.has(extension)) {
+  if (!ALLOWED_TYPES.has(mime) && !ALLOWED_EXTENSIONS.has(extension)) {
     throw new Error("This file type is not supported for knowledge indexing yet. Use TXT, Markdown, CSV, JSON, HTML, XML, YAML, logs or source-code text.");
   }
-  let text = String(content ?? "").replace(/^\\uFEFF/, "");
+  let text = String(content ?? "").replace(/^\uFEFF/, "");
   if (mime === "text/html" || extension === "html" || extension === "htm") {
-    text = text.replace(/<(script|style|noscript|svg)[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, " ")
-      .replace(/<(?:br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/tr|\\/section|\\/article)\\s*[^>]*>/gi, "\\n")
+    text = text.replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+      .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article)\s*[^>]*>/gi, "\n")
       .replace(/<[^>]+>/g, " ");
     text = decodeHtmlEntities(text);
   } else if (mime === "application/json" || extension === "json") {
     try { text = JSON.stringify(JSON.parse(text), null, 2); }
     catch { throw new Error("The JSON document is not valid JSON."); }
   }
-  text = text.replace(/\\r\\n?/g, "\\n").replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/g, " ").trim();
+  text = text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").trim();
   if (!text) throw new Error("This document contains no searchable text.");
   if (text.length > MAX_SOURCE_CHARS) throw new Error("Extracted text exceeds the 2,000,000 character indexing limit.");
   return text;
@@ -79,8 +82,7 @@ function normalizeEmbeddingResult(result, expectedCount) {
     throw new Error("The embedding provider returned an incomplete vector batch.");
   }
   return vectors.map(vector => {
-    if (!Array.isArray(vector) || vector.length !== 768 ||
-        vector.some(value => !Number.isFinite(value))) {
+    if (!Array.isArray(vector) || vector.length !== 768 || vector.some(value => !Number.isFinite(value))) {
       throw new Error("The embedding provider returned an invalid vector.");
     }
     return "[" + vector.join(",") + "]";
@@ -153,7 +155,7 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
     const fileName = safeFileName(body.file_name);
     const mimeType = String(body.mime_type || "text/plain").split(";")[0].trim().slice(0, 200) || "text/plain";
     const hash = await sha256Hex(text);
-    const created = await dbRequest(env, auth, "rpc/megan_create_knowledge_source", {
+    await dbRequest(env, auth, "rpc/megan_create_knowledge_source", {
       method: "POST",
       body: {
         p_source_id: sourceId,
@@ -183,7 +185,7 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
           method: "POST", body: batch, prefer: "return=minimal"
         });
       }
-      const finished = await dbRequest(env, auth, "rpc/megan_finish_knowledge_source", {
+      await dbRequest(env, auth, "rpc/megan_finish_knowledge_source", {
         method: "POST", body: { p_source_id: sourceId, p_chunk_count: chunks.length }
       });
       return response({
@@ -193,8 +195,7 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
           mime_type: mimeType,
           byte_size: bytes.byteLength,
           status: "ready",
-          chunk_count: chunks.length,
-          created_at: finished?.created_at || created?.created_at || new Date().toISOString()
+          chunk_count: chunks.length
         }
       }, 201);
     } catch (error) {
@@ -202,13 +203,13 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
         await dbRequest(env, auth, "rpc/megan_delete_knowledge_source", {
           method: "POST", body: { p_source_id: sourceId }
         });
-      } catch { /* Retain the source row rather than hide a cleanup failure. */ }
+      } catch { /* Preserve the source row rather than hide a cleanup failure. */ }
       if (error?.status === 503) fail(ApiError, 503, error.message);
       fail(ApiError, 502, "Megan could not finish indexing this document. No partial index will be used.");
     }
   }
 
-  const sourceMatch = path.match(/^\\/api\\/projects\\/knowledge\\/sources\\/([0-9a-f-]{36})$/i);
+  const sourceMatch = path.match(/^\/api\/projects\/knowledge\/sources\/([0-9a-f-]{36})$/i);
   if (sourceMatch && request.method === "DELETE") {
     if (!UUID_RE.test(sourceMatch[1])) fail(ApiError, 400, "Invalid knowledge source ID.");
     const result = await dbRequest(env, auth, "rpc/megan_delete_knowledge_source", {
@@ -239,32 +240,25 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
       fail(ApiError, 502, "Megan could not search the private vector index.");
     }
 
-    const filter = "&user_id=eq." + userId;
-    const projectFilter = projectId ? "&source_id=in.(" +
-      encodeURIComponent((await dbRequest(env, auth,
-        "megan_knowledge_sources?select=id&user_id=eq." + userId + "&project_id=eq." + encodeURIComponent(projectId) + "&status=eq.ready&limit=200"))
-        .map(row => row.id).join(",")) + ")" : "";
-    const lexicalRows = await dbRequest(env, auth,
-      "megan_knowledge_chunks?select=id,source_id,content,source_start,source_end,token_count" +
-      filter + projectFilter + "&limit=2000");
-    const lexical = rankBm25(query, (lexicalRows || []).map(row => ({
-      ...row, text: row.content
-    }))).slice(0, Math.min(50, limit * 3));
-
-    const sourceIds = [...new Set([
-      ...semantic.map(row => row.source_id),
-      ...lexical.map(row => row.source_id)
-    ])];
-    let sourceNames = new Map();
+    const sourceQuery = "megan_knowledge_sources?select=id,file_name,project_id" +
+      "&user_id=eq." + userId + "&status=eq.ready" +
+      (projectId ? "&project_id=eq." + encodeURIComponent(projectId) : "") +
+      "&order=created_at.desc&limit=1000";
+    const sources = await dbRequest(env, auth, sourceQuery) || [];
+    const sourceNames = new Map(sources.map(row => [row.id, row]));
+    const sourceIds = sources.map(row => row.id);
+    let lexical = [];
     if (sourceIds.length) {
-      const rows = await dbRequest(env, auth,
-        "megan_knowledge_sources?select=id,file_name,project_id&user_id=eq." + userId +
-        "&id=in.(" + encodeURIComponent(sourceIds.join(",")) + ")");
-      sourceNames = new Map((rows || []).map(row => [row.id, row]));
+      const lexicalRows = await dbRequest(env, auth,
+        "megan_knowledge_chunks?select=id,source_id,content,source_start,source_end,token_count" +
+        "&user_id=eq." + userId + "&source_id=in.(" + encodeURIComponent(sourceIds.join(",")) + ")&limit=2000");
+      lexical = rankBm25(query, (lexicalRows || []).map(row => ({ ...row, text: row.content })))
+        .slice(0, Math.min(50, limit * 3));
     }
-    const semanticWithSource = semantic.map(row => ({
-      ...row, text: row.content, file_name: sourceNames.get(row.source_id)?.file_name || row.file_name
-    }));
+
+    const semanticWithSource = semantic
+      .filter(row => sourceNames.has(row.source_id))
+      .map(row => ({ ...row, text: row.content, file_name: sourceNames.get(row.source_id)?.file_name }));
     const fused = fuseRankedResults(lexical, semanticWithSource).slice(0, limit);
     return response({
       data: fused.map(item => ({
