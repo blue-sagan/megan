@@ -204,3 +204,12 @@ test("knowledge search degrades to lexical retrieval when Workers AI is unavaila
   assert.equal(result.retrieval, "lexical_fallback");
   assert.equal(result.data[0].file_name, "fallback.md");
 });
+
+
+test("chat skips vector lookups when no indexed source exists and guards account changes", () => {
+  assert.ok(app.includes("knowledgeSources.some(source => source.status === 'ready')"));
+  const contextSearch = app.indexOf("/api/projects/knowledge/search");
+  const chatRequest = app.indexOf("const result = await api<any>('/api/chat'", contextSearch);
+  assert.ok(contextSearch >= 0 && chatRequest > contextSearch);
+  assert.ok(app.slice(contextSearch, chatRequest).includes("requestRevision !== sessionRevisionRef.current"));
+});
