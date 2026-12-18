@@ -1,3 +1,5 @@
+import { handleKnowledgeApi } from "../knowledge/api.js";
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROFILES = new Set(["fast", "reasoning", "coding", "vision"]);
 const AUTONOMY_MODES = new Set(["advisor", "copilot", "autopilot"]);
@@ -233,6 +235,10 @@ export async function handleAgentWorkspaceApi(request, url, env, auth, deps) {
   const { ApiError, dbRequest } = deps;
   const userId = encodeURIComponent(auth.user.id);
   const path = url.pathname;
+
+  if (path.startsWith("/api/projects/knowledge")) {
+    return handleKnowledgeApi(request, url, env, auth, { ApiError, dbRequest });
+  }
 
   if (path === "/api/projects" && request.method === "GET") {
     const rows = await dbRequest(env, auth,

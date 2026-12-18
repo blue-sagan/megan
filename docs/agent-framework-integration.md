@@ -28,6 +28,14 @@ Reviewed 18 December 2026. This is a capability and architecture review of the u
 - A result evaluator rejects empty objects and explicit failed outputs before the existing one-repair loop. Repaired tool actions still pass through the same approval gate.
 - Specialist roles are prompts and routing metadata, not permission grants. Tool allowlists, connected-account ownership, desktop scopes and approvals remain the execution authority.
 
+## Private knowledge implementation in this branch
+
+- Added a Knowledge Library workspace and authenticated source/search/delete endpoints.
+- Uses Workers AI BGE-base embeddings, pgvector cosine search, PostgreSQL full-text candidate retrieval, BM25 ranking and reciprocal-rank fusion.
+- Normal chat turns best-effort retrieve relevant private excerpts; the system prompt treats them as untrusted evidence and requires source-span citations.
+- Supports text-based sources only; PDF and Office parsing and connected-drive ingestion remain future work.
+- Adds an additive Supabase migration with per-user RLS and 70 MiB quota accounting. The migration is not applied to production by this branch.
+
 ## Deliberately not added
 
 - No Python, Go, Docker, GPU model server, second agent runtime or external scheduler.
@@ -38,7 +46,7 @@ Reviewed 18 December 2026. This is a capability and architecture review of the u
 
 ## Next engineering increments
 
-1. Hybrid private RAG: chunk uploaded workspace documents, store owner-scoped embeddings and lexical indexes, fuse BM25/vector rankings, rerank, and cite exact source spans. Enforce per-user RLS and deletion cleanup.
+1. <strong>Hybrid private RAG — implemented in this branch:</strong> authenticated text ingestion, owner-scoped embeddings and lexical indexes, BM25/vector fusion, source offsets, RLS, quota accounting and deletion cleanup. See docs/private-knowledge.md.
 2. Audio task adapters: expose transcription, speech output and optional sound understanding as capability contracts. Reuse browser audio first; add a service only when a connected provider is available and licence/latency are acceptable.
 3. Visual tool contracts: add OCR, image caption, chart extraction and visual comparison only behind real provider/tool capability checks. Keep GPT4Tools as a design reference, not a bundled model.
 4. Evaluation harness: deterministic tests for tool selection, source grounding, argument validity, approval classification, repair and completion evidence. Track latency/failures without logging secrets or private content.

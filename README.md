@@ -10,6 +10,7 @@ Megan is a clean Cloudflare-native AI workspace for `https://megan.melyqratech.s
 - **Shared provider and community skill library** includes 1,398 enabled platform skills across Google, Anthropic, Cloudflare, Vercel, Supabase, Netlify, Grok, Perplexity, Microsoft, independent software engineers, marketing authors, video/audio providers, and governed medical/scientific collections. It selects relevant playbooks per task and loads upstream `SKILL.md` files plus a bounded number of trusted local Markdown references on demand. User-imported skills remain private in Supabase.
 - **Task-aware model routing** selects a connected provider profile for fast, reasoning, coding, or vision work.
 - **Specialist orchestration** assigns bounded researcher, developer, knowledge, visual, voice, desktop, or strategist roles inside the existing durable agent-run engine. Specialist prompts never grant additional tool permissions; all execution still passes through the existing capability and approval policies. See [the upstream framework integration review](docs/agent-framework-integration.md).
+- **Private hybrid knowledge library** indexes owner-scoped text documents using Workers AI embeddings, PostgreSQL full-text candidates, BM25 and reciprocal-rank fusion. Normal chat turns retrieve relevant excerpts with source offsets; the Knowledge workspace manages sources and quota. See [private knowledge setup and limitations](docs/private-knowledge.md).
 - **Autonomous Windows desktop agent** — an enrolled PC executes real desktop work (applications, browser, files, screenshots, media and approved settings) through an outbound-only agent. A universal router picks the execution surface automatically, routine actions run without friction, and sensitive actions pause for a single approval. See [docs/execution-engine.md](docs/execution-engine.md).
 - **Composio is the only app-connection provider.** It manages app OAuth and connected-account credentials; Megan does not implement separate OAuth integrations for each app.
 - No service-role key or provider API key is exposed to browser code.
@@ -25,6 +26,7 @@ Tables used:
 - `megan_model_credentials` — encrypted provider keys, endpoint, protocol, and model profiles.
 - `megan_memories` — user-owned long-term memory.
 - `megan_conversations` and `megan_messages` — persisted chat history.
+- `megan_knowledge_sources`, `megan_knowledge_chunks`, and `megan_knowledge_usage` — private document text, vector/lexical chunks and quota accounting (additive migration 20261218190000).
 - `megan_composio_connections` — connection metadata.
 
 The migrations in `supabase/migrations` add model-profile configuration and tighten authenticated-only grants and RLS policies. Apply them to the MEGAN-MEMORY project before deploying a new environment. Legacy MCP storage is retained but is no longer exposed or used; Composio is the only app-connection layer.
