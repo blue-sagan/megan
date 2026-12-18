@@ -242,9 +242,9 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
 
     const sourceQuery = "megan_knowledge_sources?select=id,file_name,project_id" +
       "&user_id=eq." + userId + "&status=eq.ready" +
-      (projectId ? "&project_id=eq." + encodeURIComponent(projectId) : "") +
       "&order=created_at.desc&limit=1000";
-    const sources = await dbRequest(env, auth, sourceQuery) || [];
+    const allSources = await dbRequest(env, auth, sourceQuery) || [];
+    const sources = allSources.filter(row => !projectId || !row.project_id || row.project_id === projectId);
     const sourceNames = new Map(sources.map(row => [row.id, row]));
     const sourceIds = sources.map(row => row.id);
     let lexical = [];
