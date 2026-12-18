@@ -10,7 +10,7 @@ import {
 import { handleAgentWorkspaceApi } from "../src/agent/workspaces.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migration = readFileSync(join(root, "supabase/migrations/20261218190000_megan_private_knowledge.sql"), "utf8");
+const migration = readFileSync(join(root, "supabase/migrations/20261218195603_megan_private_knowledge.sql"), "utf8");
 const wrangler = readFileSync(join(root, "wrangler.toml"), "utf8");
 const workspace = readFileSync(join(root, "src/agent/workspaces.js"), "utf8");
 const worker = readFileSync(join(root, "worker.js"), "utf8");

@@ -30,7 +30,7 @@ The POST source body accepts file_name, mime_type, content (already extracted te
 
 ## Data model and access control
 
-Migration 20261218190000_megan_private_knowledge.sql creates:
+Migration 20261218195603_megan_private_knowledge.sql creates:
 
 - megan_knowledge_sources — original extracted text, metadata, content hash, project ownership and indexing status.
 - megan_knowledge_chunks — chunk content, source offsets, full-text vector and 1024-dimensional embedding.

@@ -18,7 +18,7 @@ The setting takes effect only after the normal manual Cloudflare deployment. Thi
 
 ## Database migration
 
-Migration 20261218200000_megan_agent_run_step_capacity.sql widens the existing agent_steps step_index check from 0–7 to 0–127. It does not alter or delete existing run records. The current default remains eight, so production behavior does not change until the environment setting is raised.
+Migration 20261218195605_megan_agent_run_step_capacity.sql widens the existing agent_steps step_index check from 0–7 to 0–127. It does not alter or delete existing run records. The current default remains eight, so production behavior does not change until the environment setting is raised.
 
 Apply the migration before deploying a Worker configured above eight steps.
 
