@@ -141,8 +141,8 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
     catch { fail(ApiError, 400, "Send a valid document upload request."); }
     let text, projectId;
     try {
-      text = extractKnowledgeText(body.content, body.file_name, body.mime_type);
-      projectId = validProjectFilter(body.project_id);
+      text = extractKnowledgeText(body?.content, body?.file_name, body?.mime_type);
+      projectId = validProjectFilter(body?.project_id);
     } catch (error) {
       fail(ApiError, 400, error.message);
     }
@@ -222,28 +222,37 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
     let body;
     try { body = await request.json(); }
     catch { fail(ApiError, 400, "Send a valid knowledge search request."); }
-    const query = String(body.query || "").trim().slice(0, 2000);
+    const query = String(body?.query || "").trim().slice(0, 2000);
     if (!query) fail(ApiError, 400, "Enter a question to search your knowledge.");
     let projectId;
-    try { projectId = validProjectFilter(body.project_id); }
+    try { projectId = validProjectFilter(body?.project_id); }
     catch (error) { fail(ApiError, 400, error.message); }
-    const limit = Math.min(20, Math.max(1, Number.isInteger(body.limit) ? body.limit : 8));
+    const limit = Math.min(20, Math.max(1, Number.isInteger(body?.limit) ? body.limit : 8));
     let semantic = [];
+    let semanticUnavailable = false;
     try {
       const [queryEmbedding] = await embedTexts(env, [query]);
       semantic = await dbRequest(env, auth, "rpc/megan_search_knowledge_semantic", {
         method: "POST",
         body: { p_embedding: queryEmbedding, p_project_id: projectId, p_limit: Math.min(50, limit * 3) }
       }) || [];
-    } catch (error) {
-      if (error?.status === 503) fail(ApiError, 503, error.message);
-      fail(ApiError, 502, "Megan could not search the private vector index.");
+    } catch {
+      semanticUnavailable = true;
     }
 
-    const lexicalRows = await dbRequest(env, auth, "rpc/megan_search_knowledge_lexical", {
-      method: "POST",
-      body: { p_query: query, p_project_id: projectId, p_limit: 100 }
-    }) || [];
+    let lexicalRows = [];
+    let lexicalUnavailable = false;
+    try {
+      lexicalRows = await dbRequest(env, auth, "rpc/megan_search_knowledge_lexical", {
+        method: "POST",
+        body: { p_query: query, p_project_id: projectId, p_limit: 100 }
+      }) || [];
+    } catch {
+      lexicalUnavailable = true;
+    }
+    if (semanticUnavailable && lexicalUnavailable) {
+      fail(ApiError, 502, "Megan could not reach either private knowledge retrieval index.");
+    }
     const lexical = rankBm25(query, lexicalRows.map(row => ({ ...row, text: row.content })))
       .slice(0, Math.min(50, limit * 3));
     const sourceNames = new Map([...semantic, ...lexical].map(row => [
@@ -265,7 +274,7 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
         retrieval_sources: item.sources || []
       })),
       query,
-      retrieval: "hybrid",
+      retrieval: semanticUnavailable ? "lexical_fallback" : lexicalUnavailable ? "semantic_fallback" : "hybrid",
       citations: fused.map(item => ({
         source_id: item.source_id,
         file_name: sourceNames.get(item.source_id)?.file_name || item.file_name || "Knowledge source",
