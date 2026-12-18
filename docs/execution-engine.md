@@ -38,18 +38,18 @@ The 66 canonical exact-source copies are preserved under `supabase/migration-sou
 
 **Production safety:** no production migration or database write was performed during the 66-file reconciliation. Do not run `supabase db push`, reset, rollback, or manually replay migrations against the existing production project without separate explicit authorization. A verified fresh-database baseline does not authorize a production change.
 
-### Additive cloud execution lease migration
+### Cloud execution lease migration
 
-This change adds `supabase/migrations/20261211132226_megan_cloud_execution_leases.sql` as the next additive migration after the 66-file exact baseline. It creates a service-role-only, atomic lease-claim RPC. The isolated PostgreSQL 17 workflow validates the migration and its permissions; it does not apply anything to Megan-Memory production. The migration has **not** been applied to production.
+The additive migration `supabase/migrations/20261218161643_megan_cloud_execution_leases.sql` follows the 66-file exact baseline and creates a service-role-only atomic lease-claim RPC. Production Supabase applied it under migration version `20261218161643`; production history contains 67 migrations, and the RPC ACL was verified to allow `service_role` while denying `anon` and `authenticated`. PR #93 reconciled the repository filename with the production migration history.
 
-Before enabling the updated scheduler in any environment, verify that the target already has the execution-engine tables and the `lease_owner` and `lease_expires_at` columns, then apply this one additive migration through the authorized database process. The Worker deliberately fails closed if the lease-claim RPC is unavailable. Do not deploy the Worker before the matching RPC is present. Keep database migration and Cloudflare deployment as separate, explicitly authorized steps.
+The matching Cloudflare Worker rollout was completed manually. Worker version `5fe92551-ab8e-4c94-9ec4-daee14e948fc` received 100% traffic; existing secrets, dashboard variables and scheduled triggers were preserved. Do not reapply the migration or redeploy merely to repeat the rollout. For a new environment, apply the checked-in additive migration after the exact baseline and before enabling the scheduler. Keep database migration and Cloudflare deployment as separate, explicitly authorized manual steps.
 
-After the migration is independently validated and deployment is separately authorized:
-1. Add the Cloudflare Worker secret `MEGAN_SUPABASE_SERVICE_ROLE_KEY` using the Supabase service-role key. Never put this key in browser code or the repository.
-2. Deploy the matching Worker with the one-minute cron trigger only through the authorized manual Cloudflare deployment process.
-3. In Megan, open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
-4. **Installation is paused while Microsoft Defender review is pending.** The previously submitted installer was agent 2.1.1; the hardened 2.1.3 release is a different file and must be independently verified and cleared. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. Once the current release is cleared, run `./device-agent/MeganDeviceAgent.ps1 -Install` from the repository root in the signed-in Windows user's session; it protects the token with Windows DPAPI and registers a limited-privilege per-user scheduled task.
-5. To remove automatic startup after an approved installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. Revoke the device in Megan to invalidate server access.
+The production service-role binding is configured on the Worker. Never put the Supabase service-role key in browser code or the repository.
+
+1. Open Desktop or Execution Center, enroll a Windows device, and copy the one-time token.
+2. **Installation is paused while Microsoft Defender review is pending.** Release 2.1.4 adds semantic UI Automation, multi-monitor window placement and the separate `MeganTalk.ps1` global shortcut. The updated device agent and the new Talk shortcut helper must both be independently scanned and cleared. Do not restore or run a quarantined file, create a Defender exclusion, disable Defender, unblock a detected file, or bypass execution policy. If the local PowerShell policy blocks launch, stop and request a signed or explicitly approved release rather than overriding the policy. Once Defender clears the 2.1.4 release, run `./device-agent/MeganDeviceAgent.ps1 -Install` from the repository root in the signed-in Windows user's session; it protects the device token with Windows DPAPI and registers two limited-privilege per-user scheduled tasks.
+3. The global Talk shortcut is `Ctrl+Alt+Space`. It focuses an open Megan browser window and forwards an in-app microphone toggle; it does not record audio itself or store transcripts. Megan still uses the browser microphone permission and existing voice pipeline.
+4. To remove automatic startup after an approved installation, run `./device-agent/MeganDeviceAgent.ps1 -Uninstall`. This removes both scheduled tasks. Revoke the device in Megan to invalidate server access.
 
 ## Universal task routing
 
@@ -83,13 +83,23 @@ System: `get_system_info`, `get_disk_usage`, `get_processes`, `get_device_health
 Files: `list_user_files`, `search_files`, `read_text_file`, `write_text_file`,
 `create_folder`, `copy_user_file`, `move_user_file`, `organize_folder`,
 `delete_file` (Recycle Bin only).
-Applications: `launch_app`, `close_app`, `list_windows`, `focus_window`.
+Applications: `launch_app`, `close_app`, `list_windows`, `focus_window`,
+`list_displays` (monitor names and geometry), `move_window` (left/right/center/maximize/restore on a selected monitor).
 Browser: `open_url`, `browser_search`, `browser_automate`.
-Desktop: `keyboard_input`, `mouse_click`, `media_control`, `screenshot`,
-`clipboard_read`, `clipboard_write`.
+Desktop: `keyboard_input`, `mouse_click`, `ui_automation` (inspect controls,
+invoke buttons, toggle checkboxes, set non-credential fields), `media_control`,
+`screenshot`, `clipboard_read`, `clipboard_write`.
 Sensitive: `install_application` (winget), `change_setting` (permitted user-level settings only).
 Arbitrary remote PowerShell execution is not part of the device catalogue.
 Orchestration: `run_plan`.
+
+## Atticus-derived Windows interaction
+
+Inspired by the MIT-licensed [Atticus Windows project](https://github.com/FindlayHi/atticus-windows). Megan reuses the useful interaction patterns without importing Atticus's arbitrary shell execution.
+
+- UI Automation targets one uniquely matched visible application window. Inspect returns a bounded list of visible controls; click requires an exact element name or AutomationId and an enabled InvokePattern; toggle uses a TogglePattern; set_value requires an exact selector and a writable ValuePattern. Credential and one-time-code fields are rejected, field values are hidden in approval previews, and ambiguous matches fail closed.
+- Window placement uses the Windows monitor work area and fixed layouts (left, right, center, maximize, restore). The target window must be unique; an optional process ID disambiguates repeated titles. The companion verifies the resulting bounds.
+- Talk uses a per-user global shortcut. It forwards a key event to Megan's authenticated browser interface; microphone capture, transcription and replies remain in Megan's existing voice pipeline. No audio or transcript is stored by the shortcut helper.
 
 ## Screenshot artifacts
 
@@ -107,7 +117,8 @@ Orchestration: `run_plan`.
   scopes.
 - **Sensitive** — screenshot capture, deleting or overwriting files, moving/copying,
   installing software, changing settings, clipboard reads, driving the keyboard/mouse,
-  browser automation and folder reorganization: one explicit approval before the step starts.
+  browser automation, semantic UI Automation, multi-monitor window placement and folder
+  reorganization: one explicit approval before the step starts.
 - Risk is resolved per invocation: `write_text_file` is routine when creating and
   sensitive when overwriting. `organize_folder` is routine for a preview and
   sensitive when applied.
@@ -144,12 +155,12 @@ that action. Non-idempotent integrations therefore need destination-supported
 idempotency keys or supervised retry/reconciliation. This change does not claim
 generic exactly-once delivery.
 
-The additive migration
-`supabase/migrations/20261211132226_megan_cloud_execution_leases.sql`
-depends on the existing desktop-agent `lease_owner` and `lease_expires_at`
-columns. It has **not** been applied to production by this change. Before any
-rollout, reconcile the live migration history, verify the prerequisite columns
-in the target database, apply this migration through the authorized manual
-database process, and only then deploy the matching Worker version. Never
-deploy the Worker before the RPC exists; it intentionally fails closed if the
-lease-claim RPC is unavailable.
+The production lease migration is
+`supabase/migrations/20261218161643_megan_cloud_execution_leases.sql`. It has
+already been applied to production, and the matching Worker version has been
+deployed. See the earlier **Cloud execution lease migration** section for the
+verified migration and deployment identifiers. Do not replay the migration or
+redeploy solely to repeat that rollout. For a new environment, apply this
+migration only after the exact 66-migration baseline and before enabling the
+scheduler; the Worker intentionally fails closed if the lease-claim RPC is
+unavailable.

@@ -72,7 +72,8 @@ export function JarvisOrb({
         <button
           type="button"
           onClick={onToggleListen}
-          title={micEnabled ? 'Turn microphone off' : 'Turn microphone on'}
+          title={`Toggle Megan microphone · Ctrl+Alt+Space`}
+          aria-label={micEnabled ? 'Turn Megan microphone off (Ctrl+Alt+Space)' : 'Turn Megan microphone on (Ctrl+Alt+Space)'}
           className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full focus:outline-none group cursor-pointer"
         >
           <svg
@@ -227,6 +228,7 @@ export function JarvisOrb({
           {micEnabled ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
           {micEnabled ? (isListening ? 'MIC ON · LISTENING' : 'MIC ON · RETRY') : 'MIC OFF'}
         </button>
+        <span className="font-mono text-[9px] tracking-[0.12em] text-slate-500">TALK TO MEGAN · CTRL+ALT+SPACE</span>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {QUICK_DIRECTIVES.map((item) => (

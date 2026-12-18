@@ -15,6 +15,14 @@ const jsonStart = markerIndex + marker.length;
 const jsonEnd = workerSource.indexOf(";\n", jsonStart);
 assert.notEqual(jsonEnd, -1, "Worker static asset manifest must be a JSON object");
 const staticFiles = JSON.parse(workerSource.slice(jsonStart, jsonEnd));
+const assetSyncSource = readFileSync(join(root, "scripts", "sync-worker-static-assets.mjs"), "utf8");
+
+test("asset sync keeps the Worker fallback manifest root-only and leaves nested assets to Wrangler", () => {
+  assert.match(assetSyncSource, /root-level fallback assets/);
+  assert.match(assetSyncSource, /readdirSync\(publicRoot, \{ withFileTypes: true \}\)/);
+  assert.match(assetSyncSource, /urlPath\.slice\(1\)\.includes\("\/"\)/);
+  assert.match(readFileSync(join(root, "package.json"), "utf8"), /assets:sync/);
+});
 
 test("Worker embeds every root-level public file with the exact repository contents", () => {
   const rootFiles = readdirSync(publicDir, { withFileTypes: true }).filter(entry => entry.isFile());

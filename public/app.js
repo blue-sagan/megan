@@ -87,6 +87,19 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "MEGAN_DASHBOARD_READY") sendDashboardSession();
   if (event.data?.type === "MEGAN_SIGNOUT") supabaseClient?.auth.signOut();
 });
+
+// Forward the Talk shortcut when the authenticated shell, rather than its iframe,
+// currently owns keyboard focus. The command center validates the same-origin message.
+window.addEventListener("keydown", (event) => {
+  if (event.code !== "Space" || !event.ctrlKey || !(event.altKey || event.shiftKey) || event.repeat) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]')) return;
+  if ($("appShell").hidden) return;
+  const frame = $("commandCenterFrame");
+  if (!frame?.contentWindow) return;
+  event.preventDefault();
+  frame.contentWindow.postMessage({ type: "MEGAN_TALK_SHORTCUT" }, window.location.origin);
+});
 function showView(view) {
   const names = { chat: "Companion", skills: "Skills", models: "Model settings", video: "Video studio", memory: "Memory", integrations: "App connections" };
   for (const name of Object.keys(names)) {

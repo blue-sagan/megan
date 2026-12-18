@@ -505,6 +505,10 @@ export function previewArguments(action, args = {}) {
   const preview = {};
   for (const [key, value] of Object.entries(args || {})) {
     if (/secret|password|token|key/i.test(key)) { preview[key] = "[redacted]"; continue; }
+    if (action === "ui_automation" && String(args.operation || "").toLowerCase() === "set_value" && key === "value") {
+      preview[key] = typeof value === "string" ? `[hidden field value; ${value.length} characters]` : "[hidden field value]";
+      continue;
+    }
     if (typeof value === "string" && value.length > 400) { preview[key] = value.slice(0, 400) + "…"; continue; }
     preview[key] = value;
   }

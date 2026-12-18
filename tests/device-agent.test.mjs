@@ -49,7 +49,7 @@ test("Windows agent implements the full desktop action surface", () => {
     "open_url", "launch_app", "close_app", "list_windows", "focus_window", "browser_search",
     "browser_automate", "keyboard_input", "mouse_click", "media_control", "screenshot",
     "clipboard_read", "clipboard_write", "search_files", "organize_folder", "delete_file",
-    "get_device_health", "install_application", "change_setting"
+    "get_device_health", "install_application", "change_setting", "ui_automation", "move_window", "list_displays"
   ]) {
     assert.match(agent, new RegExp('"' + action + '"'), action + " should be dispatched");
   }
@@ -117,8 +117,17 @@ test("reinstall stops and waits for the old scheduled agent before starting the 
   assert.ok(registerIndex >= 0 && startIndex > registerIndex);
 });
 
+test("uninstall stops and removes both per-user scheduled tasks", () => {
+  const uninstallBlock = agent.slice(agent.indexOf("if ($Uninstall) {"), agent.indexOf("# === Token handling"));
+  assert.match(uninstallBlock, /Stop-ScheduledTask -TaskName \$TaskName/);
+  assert.match(uninstallBlock, /Stop-ScheduledTask -TaskName "Megan AI Talk Shortcut"/);
+  assert.match(uninstallBlock, /Unregister-ScheduledTask -TaskName \$TaskName/);
+  assert.match(uninstallBlock, /Unregister-ScheduledTask -TaskName "Megan AI Talk Shortcut"/);
+});
+
 test("Windows agent advertises the security-hardened release version", () => {
-  assert.match(agent, /\$AgentVersion = "2\.1\.3"/);
+  assert.match(agent, /\$AgentVersion = "2\.1\.4"/);
+  assert.doesNotMatch(agent, /ExecutionPolicy\s+Bypass/i);
 });
 
 test("scheduled Windows agent runs in STA mode so clipboard APIs are usable", () => {
@@ -135,6 +144,31 @@ test("Windows agent cannot execute arbitrary remotely supplied PowerShell", () =
   assert.doesNotMatch(agent, /"run_powershell"/);
 });
 
+
+test("semantic UI Automation and monitor placement use bounded native APIs", () => {
+  assert.match(agent, /function Invoke-MeganUIAutomation/);
+  assert.match(agent, /Get-MeganUniqueWindow/);
+  assert.match(agent, /AutomationElement/);
+  assert.match(agent, /InvokePattern/);
+  assert.match(agent, /ValuePattern/);
+  assert.match(agent, /More than one control matched/);
+  assert.match(agent, /SetWindowPos/);
+  assert.match(agent, /Screen\]::AllScreens/);
+  assert.match(agent, /"ui_automation"/);
+  assert.match(agent, /"move_window"/);
+});
+
+test("global Talk shortcut is per-user, does not capture audio, and is removed on uninstall", () => {
+  const talk = readFileSync(new URL("../device-agent/MeganTalk.ps1", import.meta.url), "utf8");
+  assert.match(agent, /Megan AI Talk Shortcut/);
+  assert.match(agent, /MeganTalk\.ps1/);
+  assert.match(agent, /Unregister-ScheduledTask -TaskName "Megan AI Talk Shortcut"/);
+  assert.match(talk, /RegisterHotKey/);
+  assert.match(talk, /Ctrl\+Alt\+Space/);
+  assert.match(talk, /Ctrl\+Shift\+Space/);
+  assert.match(talk, /SetForegroundWindow/);
+  assert.doesNotMatch(talk, /MediaRecorder|Whisper|SpeechRecognition|transcrib/i);
+});
 
 test("screenshot capture is limited to the primary display, not the entire virtual desktop", () => {
   assert.match(agent, /\[System\.Windows\.Forms\.Screen\]::PrimaryScreen/);

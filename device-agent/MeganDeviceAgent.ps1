@@ -11,10 +11,10 @@
 #     credential stores, never deletes permanently (Recycle Bin only).
 #
 # Run:
-#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Install
-#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1
-#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Uninstall
-#   powershell -ExecutionPolicy Bypass -File .\MeganDeviceAgent.ps1 -Capabilities
+#   powershell -NoProfile -File .\MeganDeviceAgent.ps1 -Install
+#   powershell -NoProfile -File .\MeganDeviceAgent.ps1
+#   powershell -NoProfile -File .\MeganDeviceAgent.ps1 -Uninstall
+#   powershell -NoProfile -File .\MeganDeviceAgent.ps1 -Capabilities
 
 param(
   [string]$BaseUrl = "https://megan.melyqratech.site",
@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AgentVersion = "2.1.3"
+$AgentVersion = "2.1.4"
 $StateDir = Join-Path $env:LOCALAPPDATA "MeganAgent"
 $TokenFile = Join-Path $StateDir "device-token.dpapi"
 $LogFile = Join-Path $StateDir "agent.log"
@@ -49,8 +49,17 @@ function Write-MeganLog([string]$Message, [string]$Level = "INFO") {
 
 # === Uninstall ===============================================================
 if ($Uninstall) {
+  $agentTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($agentTask -and [string]$agentTask.State -eq "Running") {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  }
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-  Write-Host "Megan device agent startup task removed. The locally protected enrollment token was retained."
+  $talkTask = Get-ScheduledTask -TaskName "Megan AI Talk Shortcut" -ErrorAction SilentlyContinue
+  if ($talkTask -and [string]$talkTask.State -eq "Running") {
+    Stop-ScheduledTask -TaskName "Megan AI Talk Shortcut" -ErrorAction SilentlyContinue
+  }
+  Unregister-ScheduledTask -TaskName "Megan AI Talk Shortcut" -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host "Megan device agent and Talk shortcut startup tasks removed. The locally protected enrollment token was retained."
   Write-Host "Revoke the device in Megan to invalidate its server access."
   exit 0
 }
@@ -102,6 +111,8 @@ function Get-MeganCapabilities {
   if ($os) { $osVersion = "$($os.Caption) $($os.Version)" } else { $osVersion = [Environment]::OSVersion.VersionString }
   $displayWidth = $null
   try { $displayWidth = (Get-CimInstance Win32_VideoController -ErrorAction Stop | Select-Object -First 1).CurrentHorizontalResolution } catch { }
+  $displayCount = 1
+  try { Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop; $displayCount = [System.Windows.Forms.Screen]::AllScreens.Count } catch { }
   return [ordered]@{
     agent_version = $AgentVersion
     permission_scopes = Get-MeganPermissionScopes
@@ -111,6 +122,10 @@ function Get-MeganCapabilities {
       keyboard_input = $true
       mouse_input = $true
       media_keys = $true
+      ui_automation = $true
+      multi_monitor = $true
+      display_count = $displayCount
+      talk_shortcut = $true
       winget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
       recycle_bin_delete = [bool]("Microsoft.VisualBasic.FileIO.FileSystem" -as [type])
       session_id = [Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -157,7 +172,7 @@ if ($Install) {
     }
   }
 
-  $taskArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -STA -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
+  $taskArguments = '-NoProfile -WindowStyle Hidden -STA -File "{0}" -BaseUrl "{1}"' -f $scriptPath, $BaseUrl
   $taskAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
   $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
   $taskPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
@@ -168,6 +183,37 @@ if ($Install) {
   Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $taskTrigger -Principal $taskPrincipal `
     -Settings $taskSettings -Description "Megan AI outbound-only Windows desktop agent." -Force | Out-Null
   Start-ScheduledTask -TaskName $TaskName
+
+  # Install the separate global Talk shortcut in the same limited interactive session.
+  $talkScriptPath = Join-Path (Split-Path $scriptPath -Parent) "MeganTalk.ps1"
+  if (Test-Path -LiteralPath $talkScriptPath) {
+    $talkTaskName = "Megan AI Talk Shortcut"
+    $existingTalkTask = Get-ScheduledTask -TaskName $talkTaskName -ErrorAction SilentlyContinue
+    if ($existingTalkTask -and [string]$existingTalkTask.State -eq "Running") {
+      Stop-ScheduledTask -TaskName $talkTaskName -ErrorAction Stop
+      $talkStopDeadline = (Get-Date).AddSeconds(10)
+      do {
+        Start-Sleep -Milliseconds 200
+        $existingTalkTask = Get-ScheduledTask -TaskName $talkTaskName -ErrorAction SilentlyContinue
+      } while ($existingTalkTask -and [string]$existingTalkTask.State -eq "Running" -and (Get-Date) -lt $talkStopDeadline)
+      if ($existingTalkTask -and [string]$existingTalkTask.State -eq "Running") {
+        throw "The previous Megan Talk shortcut did not stop within 10 seconds. The replacement was not started."
+      }
+    }
+    $talkArguments = '-NoProfile -WindowStyle Hidden -File "{0}"' -f $talkScriptPath
+    $talkAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $talkArguments
+    $talkTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+    $talkPrincipal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
+    $talkSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
+      -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden
+    Register-ScheduledTask -TaskName $talkTaskName -Action $talkAction -Trigger $talkTrigger -Principal $talkPrincipal `
+      -Settings $talkSettings -Description "Megan global voice shortcut; forwards a hotkey only to the signed-in Megan app." -Force | Out-Null
+    Start-ScheduledTask -TaskName $talkTaskName
+    Write-Host "Megan Talk shortcut installed: Ctrl+Alt+Space."
+  } else {
+    Write-Warning "MeganTalk.ps1 was not found beside the device agent. The desktop agent was installed without the global Talk shortcut."
+  }
+
   Write-Host "Megan device agent $AgentVersion installed."
   Write-Host "It starts at your next sign-in and restarts automatically after unexpected exits."
   Write-Host "The task runs as your current Windows user with limited privileges. No administrator rights are used."
@@ -301,6 +347,233 @@ function Focus-MeganWindow([string]$TitlePattern) {
   [void][Megan.Native]::SetForegroundWindow($handle)
   Start-Sleep -Milliseconds 250
   return $true
+}
+
+# Semantic UI control and monitor APIs adapted from the MIT-licensed Atticus
+# Windows project. These expose only bounded UI Automation patterns and presets.
+if (-not ("MeganWindowNative" -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MeganWindowNative {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+}
+'@
+}
+
+function Get-MeganUniqueWindow($Cfg) {
+  $title = [string]$Cfg.title
+  if ([string]::IsNullOrWhiteSpace($title) -or $title.Length -gt 200) { throw "A visible application window title is required." }
+  $matches = @(Get-MeganWindows | Where-Object {
+    $_.title.IndexOf($title, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+    ($null -eq $Cfg.process_id -or [int]$Cfg.process_id -eq 0 -or $_.process_id -eq [int]$Cfg.process_id)
+  })
+  if ($matches.Count -eq 0) { throw "No visible window matched the requested title and process ID." }
+  if ($matches.Count -gt 1) { throw "More than one visible window matched. Supply the process_id from list_windows." }
+  return $matches[0]
+}
+
+function Invoke-MeganListDisplays {
+  Add-Type -AssemblyName System.Windows.Forms
+  $screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object @{ Expression = { if ($_.Primary) { 0 } else { 1 } } })
+  $rows = @()
+  for ($index = 0; $index -lt $screens.Count; $index++) {
+    $screen = $screens[$index]
+    $bounds = $screen.Bounds
+    $work = $screen.WorkingArea
+    $rows += [ordered]@{
+      display_index = $index
+      display_name = $screen.DeviceName
+      primary = [bool]$screen.Primary
+      resolution = [ordered]@{ width = $bounds.Width; height = $bounds.Height }
+      bounds = [ordered]@{ left = $bounds.Left; top = $bounds.Top; right = $bounds.Right; bottom = $bounds.Bottom }
+      work_area = [ordered]@{ left = $work.Left; top = $work.Top; width = $work.Width; height = $work.Height }
+    }
+  }
+  $lines = @($rows | ForEach-Object {
+    "Display {0}: {1} ({2}) {3}x{4}, origin {5},{6}, primary={7}" -f
+      ($_.display_index + 1), $_.display_name,
+      $(if ($_.primary) { "Primary" } else { "Secondary" }),
+      $_.resolution.width, $_.resolution.height,
+      $_.bounds.left, $_.bounds.top, $_.primary
+  })
+  return [ordered]@{
+    status = "completed"
+    output = if ($lines.Count) { $lines -join [Environment]::NewLine } else { "No connected displays were detected." }
+    evidence = [ordered]@{ displays = @($rows); count = $rows.Count; primary_first = $true }
+  }
+}
+
+function Invoke-MeganMoveWindow($Cfg) {
+  Add-Type -AssemblyName System.Windows.Forms
+  $window = Get-MeganUniqueWindow $Cfg
+  $screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object @{ Expression = { if ($_.Primary) { 0 } else { 1 } } })
+  $index = if ($null -ne $Cfg.display_index) { [int]$Cfg.display_index } else { 0 }
+  if ($index -lt 0 -or $index -ge $screens.Count) { throw "The requested display index is not available. This PC reports $($screens.Count) display(s)." }
+  $screen = $screens[$index]
+  $area = $screen.WorkingArea
+  $handle = [IntPtr]$window.handle
+  [void][Megan.Native]::ShowWindow($handle, 9)
+  $placement = ([string]$Cfg.placement).ToLowerInvariant()
+  switch ($placement) {
+      "left" {
+        $width = [Math]::Max(320, [int][Math]::Floor($area.Width / 2))
+        $x = $area.Left; $y = $area.Top; $height = $area.Height
+      }
+      "right" {
+        $x = $area.Left + [int][Math]::Floor($area.Width / 2)
+        $width = $area.Width - [int][Math]::Floor($area.Width / 2)
+        $y = $area.Top; $height = $area.Height
+      }
+      "center" {
+        $width = [Math]::Max(400, [int][Math]::Round($area.Width * 0.8))
+        $height = [Math]::Max(300, [int][Math]::Round($area.Height * 0.8))
+        $x = $area.Left + [int][Math]::Floor(($area.Width - $width) / 2)
+        $y = $area.Top + [int][Math]::Floor(($area.Height - $height) / 2)
+      }
+      "restore" {
+        $width = [Math]::Max(400, [int][Math]::Round($area.Width * 0.8))
+        $height = [Math]::Max(300, [int][Math]::Round($area.Height * 0.8))
+        $x = $area.Left + [int][Math]::Floor(($area.Width - $width) / 2)
+        $y = $area.Top + [int][Math]::Floor(($area.Height - $height) / 2)
+      }
+      "maximize" {
+        $x = $area.Left; $y = $area.Top; $width = $area.Width; $height = $area.Height
+      }
+      default { throw "Unsupported window placement." }
+    }
+    $flags = [uint32](0x0004 -bor 0x0010 -bor 0x0040)
+    if (-not [MeganWindowNative]::SetWindowPos($handle, [IntPtr]::Zero, $x, $y, $width, $height, $flags)) {
+      throw "Windows could not position the requested application window."
+    }
+  $rect = New-Object MeganWindowNative+RECT
+  if (-not [MeganWindowNative]::GetWindowRect($handle, [ref]$rect)) { throw "The new window position could not be verified." }
+  $outputText = if ($placement -eq "restore") {
+    "Restored and centered $($window.title) on display $($index + 1)."
+  } else {
+    "Placed $($window.title) on display $($index + 1) using the $placement layout."
+  }
+  return [ordered]@{
+    status = "completed"
+    output = $outputText
+    evidence = [ordered]@{
+      process_id = $window.process_id; window_title = $window.title
+      display_index = $index
+      display_name = $screen.DeviceName
+      placement = $placement
+      bounds = [ordered]@{ left = $rect.Left; top = $rect.Top; right = $rect.Right; bottom = $rect.Bottom }
+      verified = $true
+    }
+  }
+}
+
+function Invoke-MeganUIAutomation($Cfg) {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $window = Get-MeganUniqueWindow $Cfg
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$window.handle)
+  if (-not $root) { throw "Windows UI Automation could not inspect the requested application window." }
+  $operation = ([string]$Cfg.operation).ToLowerInvariant()
+  $limit = if ($Cfg.limit) { [Math]::Max(1, [Math]::Min(80, [int]$Cfg.limit)) } else { 50 }
+  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $visible = New-Object System.Collections.ArrayList
+  $matches = New-Object System.Collections.ArrayList
+  foreach ($element in $all) {
+    try {
+      $current = $element.Current
+      if ($current.IsOffscreen) { continue }
+      $controlName = [string]$current.ControlType.ProgrammaticName
+      $controlName = $controlName -replace '^ControlType\.', ''
+      $row = [ordered]@{
+        name = [string]$current.Name
+        automation_id = [string]$current.AutomationId
+        control_type = $controlName
+        enabled = [bool]$current.IsEnabled
+      }
+      if ($operation -eq "inspect") {
+        if ($visible.Count -lt $limit -and ($row.name -or $row.automation_id)) { [void]$visible.Add($row) }
+      } else {
+        $nameMatches = -not [string]::IsNullOrWhiteSpace([string]$Cfg.element_name) -and
+          [string]::Equals($row.name, [string]$Cfg.element_name, [StringComparison]::OrdinalIgnoreCase)
+        $idMatches = -not [string]::IsNullOrWhiteSpace([string]$Cfg.automation_id) -and
+          [string]::Equals($row.automation_id, [string]$Cfg.automation_id, [StringComparison]::OrdinalIgnoreCase)
+        $typeMatches = [string]::IsNullOrWhiteSpace([string]$Cfg.control_type) -or
+          [string]::Equals($row.control_type, [string]$Cfg.control_type, [StringComparison]::OrdinalIgnoreCase)
+        $hasNameSelector = -not [string]::IsNullOrWhiteSpace([string]$Cfg.element_name)
+        $hasIdSelector = -not [string]::IsNullOrWhiteSpace([string]$Cfg.automation_id)
+        $selectorMatches = if ($hasNameSelector -and $hasIdSelector) {
+          $nameMatches -and $idMatches
+        } elseif ($hasNameSelector) {
+          $nameMatches
+        } else {
+          $idMatches
+        }
+        if ($selectorMatches -and $typeMatches) { [void]$matches.Add($element) }
+      }
+    } catch { continue }
+  }
+  if ($operation -eq "inspect") {
+    $lines = @($visible | ForEach-Object {
+      "{0} | {1} | AutomationId={2} | Enabled={3}" -f $_.control_type, $_.name, $_.automation_id, $_.enabled
+    })
+    return [ordered]@{
+      status = "completed"; output = ("Inspected " + $visible.Count + " visible control(s) in " + $window.title + "." + [Environment]::NewLine + ($lines -join [Environment]::NewLine))
+      evidence = [ordered]@{ process_id = $window.process_id; window_title = $window.title; controls = @($visible); truncated = ($all.Count -gt $visible.Count) }
+    }
+  }
+  if ($matches.Count -eq 0) { throw "No visible control matched the exact name or AutomationId selector." }
+  if ($matches.Count -gt 1) { throw "More than one control matched. Add a control_type or use the exact AutomationId." }
+  $target = $matches[0]
+  if (-not $target.Current.IsEnabled) { throw "The matched application control is disabled." }
+  if ($operation -eq "click") {
+    $pattern = $null
+    if (-not $target.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+      throw "The matched control does not expose a safe InvokePattern."
+    }
+    $pattern.Invoke()
+    return [ordered]@{
+      status = "completed"; output = "Invoked the verified $($target.Current.ControlType.ProgrammaticName) control '$($target.Current.Name)'."
+      evidence = [ordered]@{ process_id = $window.process_id; window_title = $window.title; element_name = [string]$target.Current.Name; automation_id = [string]$target.Current.AutomationId; verified = $true }
+    }
+  }
+  if ($operation -eq "toggle") {
+    $pattern = $null
+    if (-not $target.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
+      throw "The matched control does not expose a safe TogglePattern."
+    }
+    $desiredState = ([string]$Cfg.value).ToLowerInvariant()
+    if ($desiredState -and $desiredState -notin @("on", "off")) { throw "Toggle value must be on or off." }
+    $currentState = $pattern.Current.ToggleState.ToString().ToLowerInvariant()
+    if (-not $desiredState -or $currentState -ne $desiredState) { $pattern.Toggle() }
+    $verifiedState = $pattern.Current.ToggleState.ToString().ToLowerInvariant()
+    if ($desiredState -and $verifiedState -ne $desiredState) { throw "The application did not confirm the requested toggle state." }
+    return [ordered]@{
+      status = "completed"; output = "Set the '$($target.Current.Name)' control to $verifiedState."
+      evidence = [ordered]@{ process_id = $window.process_id; window_title = $window.title; element_name = [string]$target.Current.Name; automation_id = [string]$target.Current.AutomationId; toggle_state = $verifiedState; verified = $true }
+    }
+  }
+  if ($operation -eq "set_value") {
+    $fieldSelector = ([string]$Cfg.element_name) + " " + ([string]$Cfg.automation_id) + " " + ([string]$target.Current.Name) + " " + ([string]$target.Current.AutomationId)
+    if ($target.Current.IsPassword -or $fieldSelector -match '(?i)(password|passcode|secret|token|api[_ -]?key|one[- ]?time|otp|pin|credential)') {
+      throw "Megan does not write password, credential, or one-time-code fields through UI Automation. Use secure sign-in or browser autofill."
+    }
+    $pattern = $null
+    if (-not $target.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+      throw "The matched control does not expose a safe ValuePattern."
+    }
+    if ($pattern.Current.IsReadOnly) { throw "The matched field is read-only." }
+    $value = [string]$Cfg.value
+    if ($value.Length -gt 2000) { throw "UI Automation field values are limited to 2000 characters." }
+    $pattern.SetValue($value)
+    if ([string]$pattern.Current.Value -ne $value) { throw "The application did not confirm the requested field value." }
+    return [ordered]@{
+      status = "completed"; output = "Updated and verified the '$($target.Current.Name)' field."
+      evidence = [ordered]@{ process_id = $window.process_id; window_title = $window.title; element_name = [string]$target.Current.Name; automation_id = [string]$target.Current.AutomationId; characters = $value.Length; verified = $true }
+    }
+  }
+  throw "Unsupported UI Automation operation."
 }
 
 function Send-MeganText([string]$Text, [switch]$Submit) {
@@ -1151,6 +1424,9 @@ public static class MeganDesktopNative {
         evidence = [ordered]@{ process_id = $processId; window_title = $windowTitle; characters = $textToType.Length; submitted = [bool]$Cfg.submit }
       }
     }
+    "list_displays" { return Invoke-MeganListDisplays }
+    "move_window" { return Invoke-MeganMoveWindow $Cfg }
+    "ui_automation" { return Invoke-MeganUIAutomation $Cfg }
     "media_control" { return Invoke-MeganMediaControl $Cfg }
     "screenshot" { return Invoke-MeganScreenshot $Cfg }
     "clipboard_read" {
@@ -1178,8 +1454,8 @@ $AllowedActions = @(
   "get_system_info", "get_disk_usage", "get_processes", "get_device_health",
   "list_user_files", "search_files", "read_text_file", "write_text_file", "verify_download",
   "create_folder", "copy_user_file", "move_user_file", "organize_folder", "delete_file",
-  "launch_app", "open_app", "close_app", "list_windows", "focus_window",
-  "open_url", "browser_search", "browser_automate",
+  "launch_app", "open_app", "close_app", "list_windows", "focus_window", "list_displays", "move_window",
+  "ui_automation", "open_url", "browser_search", "browser_automate",
   "keyboard_input", "type_text_in_window", "mouse_click", "media_control",
   "screenshot", "clipboard_read", "clipboard_write", "discover_applications",
   "install_application", "change_setting"
