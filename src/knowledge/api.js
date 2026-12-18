@@ -104,6 +104,49 @@ async function embedTexts(env, texts) {
   return output;
 }
 
+async function readJsonLimited(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) {
+    const error = new Error("A JSON request body is required.");
+    error.status = 400;
+    throw error;
+  }
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await reader.cancel();
+    const error = new Error("Request body exceeds the allowed size.");
+    error.status = 413;
+    throw error;
+  }
+  const parts = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      const error = new Error("Request body exceeds the allowed size.");
+      error.status = 413;
+      throw error;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    const error = new Error("Send a valid JSON request body.");
+    error.status = 400;
+    throw error;
+  }
+}
+
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -137,8 +180,8 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
 
   if (path === "/api/projects/knowledge/sources" && request.method === "POST") {
     let body;
-    try { body = await request.json(); }
-    catch { fail(ApiError, 400, "Send a valid document upload request."); }
+    try { body = await readJsonLimited(request, MAX_SOURCE_BYTES + 64 * 1024); }
+    catch (error) { fail(ApiError, error?.status || 400, error.message || "Send a valid document upload request."); }
     let text, projectId;
     try {
       text = extractKnowledgeText(body?.content, body?.file_name, body?.mime_type);
@@ -220,8 +263,8 @@ export async function handleKnowledgeApi(request, url, env, auth, deps) {
 
   if (path === "/api/projects/knowledge/search" && request.method === "POST") {
     let body;
-    try { body = await request.json(); }
-    catch { fail(ApiError, 400, "Send a valid knowledge search request."); }
+    try { body = await readJsonLimited(request, 16 * 1024); }
+    catch (error) { fail(ApiError, error?.status || 400, error.message || "Send a valid knowledge search request."); }
     const query = String(body?.query || "").trim().slice(0, 2000);
     if (!query) fail(ApiError, 400, "Enter a question to search your knowledge.");
     let projectId;
