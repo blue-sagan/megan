@@ -66,7 +66,7 @@ test("knowledge ingestion creates embeddings, persists chunks and completes the 
   const ai = { run: async (model, input) => {
     assert.equal(model, "@cf/baai/bge-m3");
     assert.equal(input.text.length, 1);
-    return { data: [Array(1024).fill(0.125)], shape: [1, 768] };
+    return { data: [Array(1024).fill(0.125)], shape: [1, 1024] };
   }};
   const url = new URL(base + "/api/projects/knowledge/sources");
   const response = await handleKnowledgeApi(new Request(url, {
