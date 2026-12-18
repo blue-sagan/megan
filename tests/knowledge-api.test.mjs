@@ -239,7 +239,7 @@ test("knowledge upload rejects oversized JSON bodies before parsing or database 
   const url = new URL(base + "/api/projects/knowledge/sources");
   await assert.rejects(() => handleKnowledgeApi(new Request(url, {
     method: "POST",
-    headers: { "content-type": "application/json", "content-length": String(3 * 1024 * 1024) },
+    headers: { "content-type": "application/json", "content-length": String(6 * 1024 * 1024) },
     body: JSON.stringify({ file_name: "oversized.txt", mime_type: "text/plain", content: "small body" })
   }), url, env, auth, { ApiError, dbRequest: async () => { throw new Error("database must not be called"); } }),
   error => error instanceof ApiError && error.status === 413);
