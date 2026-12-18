@@ -36,24 +36,24 @@ test("agent plan accepts configured ceilings and enforces the platform hard limi
 });
 
 test("agent run API reads the configured ceiling and bounds persisted step indexes", () => {
-  assert.match(runApi, /configuredMaxSteps/);
-  assert.match(runApi, /latestRunSteps\(stepRows, maxSteps\)/);
-  assert.match(runApi, /Math\.min\(maxSteps - 1/);
-  assert.match(runApi, /maxIterations: maxSteps/);
-  assert.match(runApi, /limit=512/);
+  assert.ok(runApi.includes("configuredMaxSteps"));
+  assert.ok(runApi.includes("latestRunSteps(stepRows, maxSteps)"));
+  assert.ok(runApi.includes("Math.min(maxSteps - 1"));
+  assert.ok(runApi.includes("maxIterations: maxSteps"));
+  assert.ok(runApi.includes("limit=512"));
 });
 
 test("planner prompt and scheduled routines honor the same configured ceiling", () => {
-  assert.match(worker, /context\?\.maxSteps/);
-  assert.match(worker, /maxIterations: maxSteps/);
-  assert.match(worker, /Math\.min\(maxSteps - 1/);
+  assert.ok(worker.includes("context?.maxSteps"));
+  assert.ok(worker.includes("maxIterations: maxSteps"));
+  assert.ok(worker.includes("Math.min(maxSteps - 1"));
   assert.match(wrangler, /AGENT_MAX_STEPS = "8"/);
 });
 
 test("migration widens only the agent step index check and remains additive", () => {
-  assert.match(migration, /alter table public\.agent_steps/i);
-  assert.match(migration, /drop constraint if exists agent_steps_step_index_check/i);
-  assert.match(migration, /check \(step_index between 0 and 127\)/i);
+  assert.ok(migration.toLowerCase().includes("alter table public.agent_steps"));
+  assert.ok(migration.toLowerCase().includes("drop constraint if exists agent_steps_step_index_check"));
+  assert.ok(migration.toLowerCase().includes("check (step_index between 0 and 127)"));
   assert.doesNotMatch(migration, /drop table|delete from|truncate/i);
 });
 
