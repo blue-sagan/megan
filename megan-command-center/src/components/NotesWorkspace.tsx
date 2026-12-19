@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Download, FilePlus2, Pin, Save, Search, Trash2 } from "lucide-react";
 import { normalizeNote, readNotes, sortNotes, writeNotes, type MeganNote } from "../utils/notesStore.js";
 
-export function NotesWorkspace({ accountId }: { accountId: string }) {
+export function NotesWorkspace({ accountId, createSignal = 0 }: { accountId: string; createSignal?: number }) {
   const storageKey = useMemo(() => "megan.notes.v1." + accountId, [accountId]);
   const [notes, setNotes] = useState<MeganNote[]>([]);
+  const [seenCreateSignal, setSeenCreateSignal] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [title, setTitle] = useState(""); const [content, setContent] = useState(""); const [query, setQuery] = useState(""); const [status, setStatus] = useState(""); const [error, setError] = useState("");
   useEffect(() => { const saved=readNotes(window.localStorage,storageKey); setNotes(saved); setSelectedId(saved[0]?.id??null); setTitle(saved[0]?.title??""); setContent(saved[0]?.content??""); setError(""); },[storageKey]);
+  useEffect(() => { if (createSignal > seenCreateSignal) { setSeenCreateSignal(createSignal); setSelectedId(null); setTitle(""); setContent(""); setStatus("New note"); setError(""); } }, [createSignal, seenCreateSignal]);
   const filtered=useMemo(()=>sortNotes(notes.filter(note=>(note.title+" "+note.content).toLowerCase().includes(query.trim().toLowerCase()))),[notes,query]);
   function select(note:MeganNote){setSelectedId(note.id);setTitle(note.title);setContent(note.content);setError("");setStatus("");}
   function create(){setSelectedId(null);setTitle("");setContent("");setError("");setStatus("New note");}

@@ -175,5 +175,8 @@
       ],
       "update": 86400
     }
-  ]
+  ],
+  "note_taking": {
+    "new_note_url": "/app?megan_action=new_note"
+  }
 }

@@ -178,6 +178,7 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<RightRailTab>('SETUP');
   const [activeWorkspaceView, setActiveWorkspaceView] = useState<WorkspaceView>('companion');
+  const [notesCreateSignal, setNotesCreateSignal] = useState(0);
   const [activeProjectId, setActiveProjectId] = useState<string|null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [routines, setRoutines] = useState<ScheduledRoutine[]>([]);
@@ -859,8 +860,10 @@ function App() {
       const detail = (event as CustomEvent<{type?:string;text?:string;action?:string;handles?:Array<{getFile:()=>Promise<File>}>}>).detail;
       if (!detail) return;
       if (detail.type === 'navigate') {
-        if (detail.action === 'notes') setActiveWorkspaceView('notes');
-        else { setActiveWorkspaceView('companion'); if (detail.action === 'new_chat') setInputValue(''); }
+        if (detail.action === 'notes' || detail.action === 'new_note') {
+          setActiveWorkspaceView('notes');
+          if (detail.action === 'new_note') setNotesCreateSignal(value => value + 1);
+        } else { setActiveWorkspaceView('companion'); if (detail.action === 'new_chat') setInputValue(''); }
       }
       if (detail.type === 'share' && typeof detail.text === 'string') {
         const shared = detail.text.trim().slice(0, 4000);
@@ -1433,7 +1436,7 @@ function App() {
         ) : activeWorkspaceView === 'knowledge' ? (
           <KnowledgeWorkspace sources={knowledgeSources} projects={projects} activeProjectId={activeProjectId} usedBytes={knowledgeUsage.used_bytes} quotaBytes={knowledgeUsage.quota_bytes} busy={knowledgeBusy} error={knowledgeError} onUpload={uploadKnowledgeSource} onDelete={deleteKnowledgeSource} onSearch={searchKnowledge} onRefresh={loadDashboard}/>
         ) : activeWorkspaceView === 'notes' ? (
-          <NotesWorkspace accountId={accountId} />
+          <NotesWorkspace accountId={accountId} createSignal={notesCreateSignal} />
         ) : activeWorkspaceView === 'notifications' ? (
           <NotificationsWorkspace sessionToken={sessionToken} />
         ) : activeWorkspaceView === 'video' ? (

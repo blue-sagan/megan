@@ -60,7 +60,7 @@
   }
   if (chunks.length) emit({ type: "share", text: chunks.join("\n") });
   const widgetAction = params.get("megan_action");
-  if (["companion", "new_chat", "notes"].includes(widgetAction)) emit({ type: "navigate", action: widgetAction });
+  if (["companion", "new_chat", "notes", "new_note"].includes(widgetAction)) emit({ type: "navigate", action: widgetAction });
 
   if (params.has("share_title") || params.has("share_text") || params.has("share_url") || params.has("megan_url") || params.has("megan_action")) {
     for (const key of ["share_title", "share_text", "share_url", "megan_url", "megan_action"]) params.delete(key);
