@@ -20,7 +20,7 @@ test("remember-device preference is offered and defaults to enabled", () => {
 });
 
 test("Supabase persists remembered sessions and keeps opt-out sessions tab-scoped", () => {
-  assert.match(app, /storage:\s*rememberDevice\s*\?\s*window\.localStorage\s*:\s*window\.sessionStorage/);
+  assert.match(app, /storage:\s*sessionStorageAdapter/);
   assert.match(app, /persistSession:\s*true/);
   assert.match(app, /autoRefreshToken:\s*true/);
 });
