@@ -129,3 +129,11 @@ test("widget deep links are allow-listed, forwarded to the ready workspace, and 
   assert.match(bridge.getCleanedUrl(), /keep=1/);
   assert.doesNotMatch(bridge.getCleanedUrl(), /megan_action/);
 });
+
+test("manifest exposes the Notes workspace through the platform note-taking launch URL", async () => {
+  const manifest = JSON.parse(await read("public/manifest.webmanifest"));
+  assert.equal(manifest.note_taking.new_note_url, "/app?megan_action=new_note");
+  const bridge = await bootBridge("?megan_action=new_note");
+  assert.equal(bridge.messages[0].message.detail.action, "new_note");
+  assert.doesNotMatch(bridge.getCleanedUrl(), /megan_action/);
+});

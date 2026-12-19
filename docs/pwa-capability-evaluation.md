@@ -6,7 +6,7 @@
 - File launch handling for the supported attachment MIME types.
 - `web+megan` protocol launch and Web Share Target, with validated and prefilled content (never auto-sent).
 - Background Sync retry signal with online retry fallback.
-- Account-scoped Notes workspace (local browser storage) and Markdown export.
+- Account-scoped Notes workspace (local browser storage), Markdown export, and the `note_taking.new_note_url` launch target that opens a fresh note.
 
 ## Window Controls Overlay and Tabbed Display
 
@@ -14,7 +14,7 @@ The manifest now declares the ordered `display_override` preference `window-cont
 
 ## Edge Side Panel
 
-A separate Manifest V3 Edge extension is included under `edge-extension/`. It uses the `sidePanel` permission only, opens Megan in a new tab, and provides a small local quick-note surface. It is intentionally separate from the PWA because Edge Side Panel is an extension surface, not a PWA manifest capability. It must be loaded unpacked or packaged and installed in Edge before the user can use it.
+A separate Manifest V3 Edge extension is included under `edge-extension/`. It uses the `sidePanel` permission only, opens Megan in a new tab, and provides a small local quick-note surface. It must be loaded unpacked or packaged and installed in Edge before the user can use it. The older PWA `edge_side_panel` manifest opt-in is deliberately not declared: Microsoft marked that PWA sidebar feature as deprecated in July 2026. The extension Side Panel API is the supported implementation path for this checklist.
 
 ## Windows Widgets
 
