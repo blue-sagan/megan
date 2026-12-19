@@ -178,5 +178,14 @@
   ],
   "note_taking": {
     "new_note_url": "/app?megan_action=new_note"
-  }
+  },
+  "screenshots": [
+    {
+      "src": "/screenshots/megan-workspace-desktop.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Megan authenticated workspace with scheduled routines and connected model providers"
+    }
+  ]
 }

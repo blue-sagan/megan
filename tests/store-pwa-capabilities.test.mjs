@@ -145,3 +145,16 @@ test("public entry point registers the root-scoped service worker for installabi
   assert.match(sw, /url\.pathname\.startsWith\("\/api\/"\)/);
   assert.match(sw, /url\.pathname\.startsWith\("\/auth\/"\)/);
 });
+
+test("manifest includes a genuine desktop workspace screenshot with matching PNG dimensions", async () => {
+  const manifest = JSON.parse(await read("public/manifest.webmanifest"));
+  const screenshot = manifest.screenshots?.find((item) => item.src === "/screenshots/megan-workspace-desktop.png");
+  assert.ok(screenshot, "desktop workspace screenshot is declared");
+  assert.equal(screenshot.sizes, "1280x720");
+  assert.equal(screenshot.type, "image/png");
+  assert.equal(screenshot.form_factor, "wide");
+  const png = await readFile(path.join(root, "public", screenshot.src.slice(1)));
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.readUInt32BE(16), 1280);
+  assert.equal(png.readUInt32BE(20), 720);
+});
