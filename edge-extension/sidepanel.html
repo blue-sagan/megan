@@ -1,5 +1,39 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Megan Side Panel</title><link rel="stylesheet" href="sidepanel.css"></head>
-<body><header><img src="icons/megan-48.png" alt=""><div><strong>MEGAN</strong><small>AI WORKSPACE</small></div><button id="openWorkspace" type="button">OPEN APP ↗</button></header>
-<main><section class="hero"><p>YOUR AI COMPANION</p><h1>Keep Megan close.</h1><span>Open your workspace or jot a quick note without leaving the page.</span></section>
-<section class="panel"><div class="panel-title"><h2>Quick notes</h2><button id="newNote" type="button">NEW</button></div><input id="noteTitle" maxlength="120" placeholder="Note title"><textarea id="noteContent" maxlength="50000" placeholder="Capture an idea…"></textarea><div class="actions"><span id="status" role="status">Saved in this browser</span><button id="saveNote" type="button">SAVE NOTE</button></div><div id="notes" class="notes"></div></section></main><script src="sidepanel.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Megan AI Side Panel</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <script type="module" src="sidepanel.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icons/megan-48.png" alt="">
+    <div><strong>MEGAN</strong><small>AI WORKSPACE</small></div>
+  </header>
+  <main>
+    <section class="hero">
+      <p>YOUR AI COMPANION</p>
+      <h1>Keep Megan close.</h1>
+      <span>Open your workspace or capture a quick idea without leaving your current page.</span>
+    </section>
+    <section class="quick-links" aria-label="Megan workspace shortcuts">
+      <button type="button" data-megan-action="workspace">Open workspace <span>↗</span></button>
+      <button type="button" data-megan-action="new-chat">Start new chat <span>＋</span></button>
+      <button type="button" data-megan-action="notes">Open Megan Notes <span>▤</span></button>
+      <button type="button" data-megan-action="sign-in">Sign in <span>⇥</span></button>
+    </section>
+    <section class="panel" aria-label="Local quick notes">
+      <div class="panel-title"><h2>Quick notes</h2><button id="newNote" type="button">NEW</button></div>
+      <input id="noteTitle" maxlength="120" placeholder="Note title" aria-label="Note title">
+      <textarea id="noteContent" maxlength="50000" placeholder="Capture an idea…" aria-label="Note content"></textarea>
+      <div class="actions"><span id="status" role="status" aria-live="polite">Saved in this browser</span><button id="saveNote" type="button">SAVE NOTE</button></div>
+      <div id="notes" class="notes" aria-label="Saved quick notes"></div>
+    </section>
+    <p class="privacy">Megan opens in a new tab. Quick notes stay in this browser extension and are separate from your Megan account.</p>
+  </main>
+  <footer>MEGAN · AI WORKSPACE</footer>
+</body>
+</html>
