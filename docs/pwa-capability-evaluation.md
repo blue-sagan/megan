@@ -18,7 +18,7 @@ A separate Manifest V3 Edge extension is included under `edge-extension/`. It us
 
 ## Windows Widgets
 
-A Windows 11 PWA-driven **Megan Quick Actions** widget is implemented using Microsoft's Edge PWA widget model. The manifest declares the widget and points to its Adaptive Card template and JSON data; `app-sw.js` handles widget install/resume/uninstall, refreshes the card, routes the three widget actions into Megan, and registers daily Periodic Background Sync when the browser permits it. The card contains no private account data. A 600×400 card preview image is included in the manifest. This PWA route does not require a separate C#/C++ provider or Visual Studio toolchain.
+A Windows 11 PWA-driven **Megan Quick Actions** widget is implemented using Microsoft's Edge PWA widget model. The manifest declares the widget and points to its Adaptive Card template and JSON data; `app-sw.js` handles widget install/resume/uninstall, refreshes the card, routes the three widget actions into Megan, and registers daily Periodic Background Sync when the browser permits it. The card contains no private account data. A 600 by 400 card preview image is included in the manifest. This PWA route does not require a separate C#/C++ provider or Visual Studio toolchain.
 
 Remaining validation: install Megan as a PWA in Edge on Windows 11, add Megan Quick Actions from the Widgets Board, test all three actions, and confirm periodic sync registration on a device/browser profile that grants it. Microsoft documents the PWA widget route and service-worker lifecycle in its [Edge PWA widget guide](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/how-to/widgets).
 
@@ -43,7 +43,7 @@ The live PWABuilder report card validates the manifest and recognizes the implem
 A genuine authenticated workspace screenshot must be captured from a signed-in Megan session. The available desktop browser session was not signed in to Megan, so no fabricated or unauthenticated image is accepted as a workspace screenshot. PWABuilder and MSIX validation must use the production origin and the actual Partner Center identity. After a real package is generated, install it on Windows 11 and verify file/protocol/share launch, Widgets Board integration, WCO/tabbed behavior and push delivery before calling Store readiness complete.
 
 
-## Current verification — 19 December 2026
+## Current verification - 19 December 2026
 
 Production was checked from the connected Windows PC over HTTPS:
 
@@ -51,7 +51,7 @@ Production was checked from the connected Windows PC over HTTPS:
 - The live manifest contains the improved Megan AI Workspace name and description, both PNG icon sizes, file handlers, share target, `web+megan` protocol handler, note-taking launch URL, and the Quick Actions widget.
 - The live service worker contains widget lifecycle and refresh handlers, Periodic Background Sync, Background Sync, push delivery, and notification-click routing.
 - Cloudflare confirms the `VAPID_PRIVATE_KEY` secret binding exists. The D1 `push_subscriptions` table and `0001_create_push_subscriptions.sql` migration are present. The table currently has zero subscriptions, so a real push delivery test still needs a signed-in device to enable notifications.
-- Latest GitHub Actions verification: **519 tests passed, 0 failed** in both Megan checks and agent policy tests. The React build transformed 2,230 modules; Worker tests and browser syntax checks passed; Wrangler dry run passed with an 880.22 KiB upload bundle (314.59 KiB gzip).
+- Latest local verification on the current production commit: **522 tests passed, 0 failed** across the Node test suite. The React production build completed after transforming 2,230 modules; it emitted a non-fatal import.meta/IIFE warning from the Kokoro dependency. Browser app and Worker syntax checks passed.
 - The Edge extension is source-complete and covered by CI, but has not yet been installed through Edge's Extensions UI or submitted to Edge Add-ons.
 - The manifest has no top-level PWA screenshot entries and the repository has no genuine authenticated workspace screenshots. The widget preview is not a substitute for those screenshots.
 - The connected PC reports Edge 159.0.4402.55 and has the Windows Web Experience package installed. The Edge window at `/app` currently resolves to Megan's sign-in screen and offers **Install Megan AI Workspace**, so this Edge profile is not yet signed in and the PWA is not installed there. Its OS product-name and build metadata are inconsistent, so the Windows 11 Widgets Board and packaged-app checks are not marked complete.

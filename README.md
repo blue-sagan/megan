@@ -38,7 +38,7 @@ Google is enabled under Supabase **Authentication → Providers → Google**. Ke
 https://izikbvbjndjviljentqs.supabase.co/auth/v1/callback
 ```
 
-In Supabase **Authentication → URL Configuration**, the Site URL should be `https://megan.melyqratech.site` and Redirect URLs should include `https://megan.melyqratech.site/**`. Email magic-link sign-in is also available as a fallback.
+In Supabase **Authentication → URL Configuration**, the Site URL should be `https://megan.melyqratech.site` and Redirect URLs should include `https://megan.melyqratech.site/**`. Google OAuth is the only interactive sign-in method. Email magic-link sign-in is disabled. The login screen offers a checked-by-default Remember this device option. Remembered sessions use browser local storage; opting out keeps the session tab-scoped.
 
 ## Model providers
 
@@ -204,7 +204,7 @@ Keep both secrets exclusively in Cloudflare Worker secrets. Never commit them to
 ## Application routes
 
 - `/` is the public product landing page; it does not render sign-in controls.
-- `/login` hosts Google and email magic-link authentication.
+- `/login` hosts Google OAuth authentication only, with an optional remembered-device preference.
 - `/app` is the authenticated workspace. The Worker serves the same HTML shell for these routes and the client chooses the screen after checking the Supabase session.
 - Google sign-in requests `prompt=select_account` and returns to the current Megan origin at `/app`.
 
