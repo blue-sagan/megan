@@ -54,7 +54,7 @@ Production was checked from the connected Windows PC over HTTPS:
 - Latest GitHub Actions verification: **519 tests passed, 0 failed** in both Megan checks and agent policy tests. The React build transformed 2,230 modules; Worker tests and browser syntax checks passed; Wrangler dry run passed with an 880.22 KiB upload bundle (314.59 KiB gzip).
 - The Edge extension is source-complete and covered by CI, but has not yet been installed through Edge's Extensions UI or submitted to Edge Add-ons.
 - The manifest has no top-level PWA screenshot entries and the repository has no genuine authenticated workspace screenshots. The widget preview is not a substitute for those screenshots.
-- The connected PC reports Edge 159.0.4402.55 and has the Windows Web Experience package installed. Its OS product-name and build metadata are inconsistent, so the Windows 11 Widgets Board and packaged-app checks are not marked complete.
+- The connected PC reports Edge 159.0.4402.55 and has the Windows Web Experience package installed. The Edge window at `/app` currently resolves to Megan's sign-in screen and offers **Install Megan AI Workspace**, so this Edge profile is not yet signed in and the PWA is not installed there. Its OS product-name and build metadata are inconsistent, so the Windows 11 Widgets Board and packaged-app checks are not marked complete.
 
 ## Remaining release acceptance
 
