@@ -137,3 +137,11 @@ test("manifest exposes the Notes workspace through the platform note-taking laun
   assert.equal(bridge.messages[0].message.detail.action, "new_note");
   assert.doesNotMatch(bridge.getCleanedUrl(), /megan_action/);
 });
+
+test("public entry point registers the root-scoped service worker for installability audits without caching API/auth routes", async () => {
+  const route = await read("public/route.js");
+  assert.match(route, /navigator\.serviceWorker\.register\("\/app-sw\.js", \{ scope: "\/" \}\)/);
+  const sw = await read("public/app-sw.js");
+  assert.match(sw, /url\.pathname\.startsWith\("\/api\/"\)/);
+  assert.match(sw, /url\.pathname\.startsWith\("\/auth\/"\)/);
+});

@@ -4,8 +4,9 @@
     ? currentPath.slice(0, -1)
     : currentPath;
 
-  // Register the installable workspace shell only for the authenticated app route.
-  if (path === "/app" && "serviceWorker" in navigator) {
+  // Register the root-scoped PWA shell on the public entry point as well, so installability
+  // audits can discover the service worker before a user signs in. API/auth paths are never cached.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("/app-sw.js", { scope: "/" }).catch(() => {});
   }
 
