@@ -10,7 +10,7 @@
 
 ## Window Controls Overlay and Tabbed Display
 
-The manifest now declares the ordered `display_override` preference `window-controls-overlay`, `tabbed`, then `standalone`. This is a capability negotiation, not proof that a given Edge/Windows build exposes both modes. The user agent falls back to `standalone` when a requested mode is unsupported. Final acceptance requires installing the generated MSIX on Windows 11 and checking the actual window chrome, title-bar safe area, tabs, resizing, maximize/restore and close controls. Do not mark either mode fully validated until that package test is recorded.
+The manifest now declares the ordered `display_override` preference `tabbed`, `window-controls-overlay`, then `standalone`. This is a capability negotiation, not proof that a given Edge/Windows build exposes both modes. The user agent falls back to `standalone` when a requested mode is unsupported. Final acceptance requires installing the generated MSIX on Windows 11 and checking the actual window chrome, title-bar safe area, tabs, resizing, maximize/restore and close controls. Do not mark either mode fully validated until that package test is recorded.
 
 ## Edge Side Panel
 

@@ -115,7 +115,7 @@ test("native bridge forwards background sync only to the active same-origin app 
 
 test("manifest negotiates desktop window chrome modes with a safe standalone fallback", async () => {
   const manifest = JSON.parse(await read("public/manifest.webmanifest"));
-  assert.deepEqual(manifest.display_override, ["window-controls-overlay", "tabbed", "standalone"]);
+  assert.deepEqual(manifest.display_override, ["tabbed", "window-controls-overlay", "standalone"]);
   const css = await read("megan-command-center/src/index.css");
   assert.match(css, /display-mode:\s*window-controls-overlay/);
   assert.match(css, /titlebar-area-height/);
