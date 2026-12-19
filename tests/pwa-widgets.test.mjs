@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
+const read=relative=>readFile(path.join(root,relative),"utf8");
+test("manifest declares a Windows PWA quick-actions widget with an Adaptive Card template",async()=>{const manifest=JSON.parse(await read("public/manifest.webmanifest"));assert.equal(manifest.widgets.length,1);const widget=manifest.widgets[0];assert.equal(widget.tag,"megan-quick-actions");assert.equal(widget.ms_ac_template,"/widgets/megan-quick-actions.json");assert.equal(widget.data,"/widgets/megan-quick-actions-data.json");assert.equal(widget.type,"application/json");assert.equal(widget.update,86400);assert.ok(widget.screenshots.some(item=>item.sizes==="600x400"));});
+test("widget template actions map to supported Megan workspace actions",async()=>{const card=JSON.parse(await read("public/widgets/megan-quick-actions.json"));const verbs=card.actions.map(action=>action.verb);assert.deepEqual(verbs,["open-app","new-chat","open-notes"]);const sw=await read("public/app-sw.js");for(const event of ["widgetinstall","widgetresume","widgetuninstall","widgetclick"])assert.ok(sw.includes('addEventListener("'+event+'"'),"missing "+event+" handler");assert.ok(sw.includes('addEventListener("periodicsync"'));});
+test("widget service worker loads static card data and manages periodic refresh",async()=>{const sw=await read("public/app-sw.js");assert.match(sw,/megan-quick-actions\.json/);assert.match(sw,/widgetsApi\.updateByTag/);assert.match(sw,/clients\.openWindow/);assert.match(sw,/periodicSync\.register/);assert.match(sw,/periodicSync\.unregister/);});
+test("widget content is generic and does not expose user or conversation data",async()=>{const data=JSON.parse(await read("public/widgets/megan-quick-actions-data.json"));assert.equal(data.title,"Megan AI Workspace");assert.doesNotMatch(JSON.stringify(data),/email|token|conversation|userId/i);});

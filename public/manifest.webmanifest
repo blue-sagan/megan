@@ -9,6 +9,8 @@
   "scope": "/",
   "display": "standalone",
   "display_override": [
+    "window-controls-overlay",
+    "tabbed",
     "standalone"
   ],
   "launch_handler": {
@@ -144,5 +146,34 @@
       "url": "https://apps.microsoft.com/detail/9P5GPZ8GKN7X"
     }
   ],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "widgets": [
+    {
+      "name": "Megan Quick Actions",
+      "short_name": "Megan",
+      "description": "Open Megan, start a new chat or jump to your notes from the Windows Widgets Board.",
+      "tag": "megan-quick-actions",
+      "template": "megan-quick-actions",
+      "ms_ac_template": "/widgets/megan-quick-actions.json",
+      "data": "/widgets/megan-quick-actions-data.json",
+      "type": "application/json",
+      "auth": false,
+      "multiple": false,
+      "icons": [
+        {
+          "src": "/megan-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ],
+      "screenshots": [
+        {
+          "src": "/widgets/megan-quick-actions.png",
+          "sizes": "600x400",
+          "label": "Megan Quick Actions widget"
+        }
+      ],
+      "update": 86400
+    }
+  ]
 }

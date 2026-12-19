@@ -4,6 +4,8 @@ import { CommandPalette } from './components/CommandPalette';
 import { ExecutionCenter, type ExecutionJob, type ExecutionDevice, type McpServer } from './components/ExecutionCenter';
 import { DesktopTaskCenter, type DesktopStep } from './components/DesktopTaskCenter';
 import { KnowledgeWorkspace } from './components/KnowledgeWorkspace';
+import { NotesWorkspace } from './components/NotesWorkspace';
+import { NotificationsWorkspace } from './components/NotificationsWorkspace';
 import { JarvisOrb } from './components/JarvisOrb';
 import { LeftRail } from './components/LeftRail';
 import { RightRail, type RightRailTab } from './components/RightRail';
@@ -854,8 +856,12 @@ function App() {
 
   useEffect(() => {
     const onNativeAction = (event: Event) => {
-      const detail = (event as CustomEvent<{type?:string;text?:string;handles?:Array<{getFile:()=>Promise<File>}>}>).detail;
+      const detail = (event as CustomEvent<{type?:string;text?:string;action?:string;handles?:Array<{getFile:()=>Promise<File>}>}>).detail;
       if (!detail) return;
+      if (detail.type === 'navigate') {
+        if (detail.action === 'notes') setActiveWorkspaceView('notes');
+        else { setActiveWorkspaceView('companion'); if (detail.action === 'new_chat') setInputValue(''); }
+      }
       if (detail.type === 'share' && typeof detail.text === 'string') {
         const shared = detail.text.trim().slice(0, 4000);
         if (shared) setInputValue(previous => previous ? previous + '\n\n' + shared : shared);
@@ -1426,6 +1432,10 @@ function App() {
           <RoutinesWorkspace routines={routines} projects={projects} onCreate={createRoutine} onUpdate={updateRoutine} onDelete={deleteRoutine}/>
         ) : activeWorkspaceView === 'knowledge' ? (
           <KnowledgeWorkspace sources={knowledgeSources} projects={projects} activeProjectId={activeProjectId} usedBytes={knowledgeUsage.used_bytes} quotaBytes={knowledgeUsage.quota_bytes} busy={knowledgeBusy} error={knowledgeError} onUpload={uploadKnowledgeSource} onDelete={deleteKnowledgeSource} onSearch={searchKnowledge} onRefresh={loadDashboard}/>
+        ) : activeWorkspaceView === 'notes' ? (
+          <NotesWorkspace accountId={accountId} />
+        ) : activeWorkspaceView === 'notifications' ? (
+          <NotificationsWorkspace sessionToken={sessionToken} />
         ) : activeWorkspaceView === 'video' ? (
           <VideoStudioWorkspace providerChoices={videoProviderChoices} jobs={videoJobs} onGenerate={generateVideo} onCheck={checkVideo}/>
         ) : (

@@ -192,3 +192,8 @@ body,
   transform-origin: center;
   animation: pulseRipple 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
+
+/* Progressive enhancement for installed desktop PWAs that expose Window Controls Overlay. */
+@media (display-mode: window-controls-overlay) {
+  .hud-backdrop { padding-top: max(0.75rem, env(titlebar-area-height, 0px)); }
+}
