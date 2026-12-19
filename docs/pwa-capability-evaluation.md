@@ -40,7 +40,7 @@ The live PWABuilder report card validates the manifest and recognizes the implem
 
 ## Screenshot and package evidence
 
-A genuine authenticated workspace screenshot must be captured from a signed-in Megan session. The available desktop browser session was not signed in to Megan, so no fabricated or unauthenticated image is accepted as a workspace screenshot. PWABuilder and MSIX validation must use the production origin and the actual Partner Center identity. After a real package is generated, install it on Windows 11 and verify file/protocol/share launch, Widgets Board integration, WCO/tabbed behavior and push delivery before calling Store readiness complete.
+A genuine authenticated workspace screenshot has now been captured from the signed-in Megan desktop session. The account identity was redacted, and the 1280 x 720 PNG is stored at `public/screenshots/megan-workspace-desktop.png` and declared as a wide top-level manifest screenshot. This source change is merged to `main` but is not yet deployed: the production manifest still lacks the screenshot entry, and the new image URL currently falls through to the SPA HTML shell. PWABuilder and MSIX validation must use the production origin and the actual Partner Center identity. After a real package is generated, install it on the target Windows edition and verify file/protocol/share launch, Widgets Board integration, WCO/tabbed behavior and push delivery before calling Store readiness complete.
 
 
 ## Current verification - 19 December 2026
@@ -51,15 +51,15 @@ Production was checked from the connected Windows PC over HTTPS:
 - The live manifest contains the improved Megan AI Workspace name and description, both PNG icon sizes, file handlers, share target, `web+megan` protocol handler, note-taking launch URL, and the Quick Actions widget.
 - The live service worker contains widget lifecycle and refresh handlers, Periodic Background Sync, Background Sync, push delivery, and notification-click routing.
 - Cloudflare confirms the `VAPID_PRIVATE_KEY` secret binding exists. The D1 `push_subscriptions` table and `0001_create_push_subscriptions.sql` migration are present. The table currently has zero subscriptions, so a real push delivery test still needs a signed-in device to enable notifications.
-- Latest local verification on the current production commit: **524 tests passed, 0 failed** across the Node test suite. The React production build completed after transforming 2,230 modules; it emitted a non-fatal import.meta/IIFE warning from the Kokoro dependency. Browser app and Worker syntax checks passed.
+- Latest source verification on `main` (`e490d9320c34d1eef999fac9d8752a1aed532de0`): **524 tests passed, 0 failed**; both GitHub Actions workflows passed. The React production build completed after transforming 2,230 modules; it emitted a non-fatal import.meta/IIFE warning from the Kokoro dependency. Browser app and Worker syntax checks passed.
 - The Edge extension is source-complete and covered by CI, but has not yet been installed through Edge's Extensions UI or submitted to Edge Add-ons.
-- The manifest has no top-level PWA screenshot entries and the repository has no genuine authenticated workspace screenshots. The widget preview is not a substitute for those screenshots.
-- The connected PC reports Edge 159.0.4402.55 and has the Windows Web Experience package installed. The Edge window at `/app` currently resolves to Megan's sign-in screen and offers **Install Megan AI Workspace**, so this Edge profile is not yet signed in and the PWA is not installed there. Its OS product-name and build metadata are inconsistent, so the Windows 11 Widgets Board and packaged-app checks are not marked complete.
+- The source manifest now includes one genuine authenticated desktop workspace screenshot (1280 x 720, wide). It is not yet present in production because the source change has not been deployed. The widget preview remains a separate asset and is not counted as a workspace screenshot.
+- The connected PC reports Edge 159.0.4402.55 and has the Windows Web Experience package installed. A package inventory found iHotel Africa installed but no Megan MSIX package or Megan Start-menu shortcut. The authenticated workspace was observed in Brave; Edge PWA installation and Edge-specific authentication remain unverified. OS product-name and build metadata are inconsistent, so the Windows 11 Widgets Board and packaged-app checks are not marked complete.
 
 ## Remaining release acceptance
 
-1. Capture genuine screenshots from a signed-in Megan workspace and add them to the manifest.
-2. Install the PWA on the target Windows edition and verify file, protocol, share, Notes, Widgets Board, Window Controls Overlay, and Tabbed Display behavior.
+1. Deploy the merged screenshot/manifest change, then verify the live manifest and PNG response content type.
+2. Install the PWA in Edge on the target Windows edition and verify file, protocol, share, Notes, Widgets Board, Window Controls Overlay, and Tabbed Display behavior.
 3. Install the Edge side-panel extension in Edge and test all shortcuts and local quick notes.
 4. Enable push notifications on a signed-in device and verify an actual delivered notification and click-through.
 5. Generate and inspect the Windows MSIX using the exact Partner Center identity; install and test it before Store submission.
