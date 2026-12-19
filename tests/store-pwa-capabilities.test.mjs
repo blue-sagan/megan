@@ -112,3 +112,20 @@ test("native bridge forwards background sync only to the active same-origin app 
   assert.equal(bridge.messages.length, 1);
   assert.equal(bridge.messages[0].message.type, "MEGAN_BACKGROUND_SYNC");
 });
+
+test("manifest negotiates desktop window chrome modes with a safe standalone fallback", async () => {
+  const manifest = JSON.parse(await read("public/manifest.webmanifest"));
+  assert.deepEqual(manifest.display_override, ["window-controls-overlay", "tabbed", "standalone"]);
+  const css = await read("megan-command-center/src/index.css");
+  assert.match(css, /display-mode:\s*window-controls-overlay/);
+  assert.match(css, /titlebar-area-height/);
+});
+
+test("widget deep links are allow-listed, forwarded to the ready workspace, and removed from browser history", async () => {
+  const bridge = await bootBridge("?megan_action=notes&keep=1");
+  assert.equal(bridge.messages.length, 1);
+  assert.equal(bridge.messages[0].message.detail.type, "navigate");
+  assert.equal(bridge.messages[0].message.detail.action, "notes");
+  assert.match(bridge.getCleanedUrl(), /keep=1/);
+  assert.doesNotMatch(bridge.getCleanedUrl(), /megan_action/);
+});

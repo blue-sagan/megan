@@ -1,0 +1,15 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    { "type": "TextBlock", "text": "${title}", "size": "Large", "weight": "Bolder", "color": "Accent", "wrap": true },
+    { "type": "TextBlock", "text": "${subtitle}", "size": "Small", "wrap": true, "spacing": "Small" },
+    { "type": "TextBlock", "text": "${hint}", "size": "Small", "isSubtle": true, "wrap": true, "spacing": "Medium" }
+  ],
+  "actions": [
+    { "type": "Action.Execute", "title": "Open Megan", "verb": "open-app" },
+    { "type": "Action.Execute", "title": "New chat", "verb": "new-chat" },
+    { "type": "Action.Execute", "title": "Open notes", "verb": "open-notes" }
+  ]
+}

@@ -8,7 +8,9 @@ export type WorkspaceView =
   | "memory"
   | "apps"
   | "desktop"
-  | "knowledge";
+  | "knowledge"
+  | "notes"
+  | "notifications";
 
 export type Project = {
   id: string;

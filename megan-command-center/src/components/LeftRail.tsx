@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, ChevronUp, MessageSquare, Plus, Sparkles, Trash2, Search, Pencil, Pin, Folder, LayoutDashboard, FolderKanban, CalendarClock, BookOpen, Clapperboard, SlidersHorizontal, Brain, PlugZap, Laptop, Database } from 'lucide-react';
+import { Bot, ChevronDown, ChevronUp, MessageSquare, Plus, Sparkles, Trash2, Search, Pencil, Pin, Folder, LayoutDashboard, FolderKanban, CalendarClock, BookOpen, Clapperboard, SlidersHorizontal, Brain, PlugZap, Laptop, Database, StickyNote, Bell } from 'lucide-react';
 import type { WorkspaceView } from '../types/workspace';
 import { useMemo, useState } from 'react';
 type Provider = {provider:string;display_name:string;protocol:string;key_hint?:string;model_profiles?:Record<string,string>;last_used_at?:string|null;last_verified_at?:string|null;failure_count?:number;cooldown_until?:string|null;priority_order?:number;is_enabled?:boolean};
@@ -34,6 +34,8 @@ export function LeftRail({providers,skills,threads,currentThreadId,activeView,on
       {id:"routines",label:"Routines",icon:CalendarClock},
       {id:"skills",label:"Skills",icon:BookOpen},
       {id:"knowledge",label:"Knowledge",icon:Database},
+      {id:"notes",label:"Notes",icon:StickyNote},
+      {id:"notifications",label:"Notifications",icon:Bell},
       {id:"video",label:"Video Studio",icon:Clapperboard},
       {id:"models",label:"Model Settings",icon:SlidersHorizontal},
       {id:"memory",label:"Memory",icon:Brain},
