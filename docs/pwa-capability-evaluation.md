@@ -10,7 +10,7 @@
 
 ## Window Controls Overlay and Tabbed Display
 
-The manifest now declares the ordered `display_override` preference `tabbed`, `window-controls-overlay`, then `standalone`. This is a capability negotiation, not proof that a given Edge/Windows build exposes both modes. The user agent falls back to `standalone` when a requested mode is unsupported. Final acceptance requires installing the generated MSIX on Windows 11 and checking the actual window chrome, title-bar safe area, tabs, resizing, maximize/restore and close controls. Do not mark either mode fully validated until that package test is recorded.
+The manifest now declares the ordered `display_override` preference `tabbed`, `window-controls-overlay`, then `standalone`. This is a capability negotiation, not proof that a given Edge/Windows build exposes both modes. Chromium currently describes desktop PWA tab strips as an experimental mode controlled by the `#enable-desktop-pwas-tab-strip` flag; the PWABuilder report card still flags Tabbed Display as a recommendation. The user agent falls back to WCO or `standalone` when tabbed mode is unsupported. Final acceptance requires installing the generated MSIX on Windows 11 and checking the actual window chrome, title-bar safe area, tabs, resizing, maximize/restore and close controls. Do not mark either mode fully validated until that package test is recorded. Reference: https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/flag_descriptions.h
 
 ## Edge Side Panel
 
@@ -34,6 +34,10 @@ The PWA widget registers a daily Periodic Background Sync task on widget install
 
 The app remains on the single `megan.melyqratech.site` origin, so cross-origin scope extensions are not needed. Microsoft Store related-app metadata is present. If the product later spans additional origins, each origin needs an explicit association and Windows package verification.
 
+## MSIX packaging and Windows installation
+
+The live PWABuilder report card validates the manifest and recognizes the implemented capabilities, but its Windows package endpoint `https://pwabuilder-windows-docker.azurewebsites.net/msix/generatezip` returned HTTP 202 with the generic Azure App Service Container startup page on five consecutive POST attempts. No package archive was returned. This is an upstream service outage, not a manifest validation error. The PWABuilder Windows package generator source confirms modern Store packages depend on Microsoft's private `pwa_builder.exe`, which is not publicly available for an independent local build; the web UI, CLI and GitHub Action all call the same hosted generator. See https://github.com/pwa-builder/PWABuilder/issues/5974. Retry package generation when the service recovers; do not substitute an unverified classic package for the modern Windows 11 package.
+
 ## Screenshot and package evidence
 
-A genuine authenticated workspace screenshot must be captured from a signed-in Megan session. The current desktop browser was showing ChatGPT during the capture check, so no fabricated or unauthenticated image is accepted as a Megan workspace screenshot. PWABuilder and MSIX validation must use the production origin and the actual Partner Center identity.
+A genuine authenticated workspace screenshot must be captured from a signed-in Megan session. The available desktop browser session was not signed in to Megan, so no fabricated or unauthenticated image is accepted as a workspace screenshot. PWABuilder and MSIX validation must use the production origin and the actual Partner Center identity. After a real package is generated, install it on Windows 11 and verify file/protocol/share launch, Widgets Board integration, WCO/tabbed behavior and push delivery before calling Store readiness complete.
