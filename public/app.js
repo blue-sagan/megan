@@ -180,9 +180,20 @@ async function init() {
     if (!configResponse.ok) throw new Error(config.error || "Supabase is not configured.");
     await loadSupabaseLibrary();
     if (!window.supabase?.createClient) throw new Error("The Supabase browser client could not be loaded.");
+    const rememberDeviceControl = $("rememberDevice");
+    const rememberDeviceKey = "megan.remember-device";
+    if (rememberDeviceControl) {
+      rememberDeviceControl.checked = window.localStorage.getItem(rememberDeviceKey) !== "false";
+      rememberDeviceControl.addEventListener("change", () => {
+        window.localStorage.setItem(rememberDeviceKey, String(rememberDeviceControl.checked));
+      });
+    }
+    const sessionStorageAdapter = rememberDeviceControl?.checked
+      ? window.localStorage
+      : window.sessionStorage;
     supabaseClient = window.supabase.createClient(config.supabase_url, config.supabase_anon_key, {
       auth: {
-        storage: window.sessionStorage,
+        storage: sessionStorageAdapter,
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
@@ -211,17 +222,6 @@ $("googleSignIn").addEventListener("click", async () => {
     options: { redirectTo: window.location.origin + "/app", queryParams: { prompt: "select_account" } }
   });
   if (error) setStatus("authStatus", error.message, true);
-});
-$("emailForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient) return setStatus("authStatus", "Authentication is not ready.", true);
-  const email = $("emailInput").value.trim();
-  setStatus("authStatus", "Sending your secure sign-in link…");
-  const { error } = await supabaseClient.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.origin + "/app" }
-  });
-  setStatus("authStatus", error ? error.message : "Check your inbox for the sign-in link.", Boolean(error));
 });
 $("signOut").addEventListener("click", async () => {
   await supabaseClient?.auth.signOut();

@@ -139,12 +139,10 @@
       <button id="googleSignIn" class="button button-primary button-wide" type="button">
         <span class="google-mark">G</span> Continue with Google
       </button>
-      <div class="or-divider"><span>or use email</span></div>
-      <form id="emailForm" class="stack">
-        <label for="emailInput">Email address</label>
-        <input id="emailInput" name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="go" autocomplete="username" placeholder="you@example.com" required>
-        <button class="button button-secondary button-wide" type="submit">Send secure sign-in link</button>
-      </form>
+      <label class="remember-device" for="rememberDevice">
+        <input id="rememberDevice" name="rememberDevice" type="checkbox" checked>
+        <span><strong>Remember this device</strong><small>Stay signed in on this browser between visits.</small></span>
+      </label>
       <p id="authStatus" class="status-line" role="status" aria-live="polite"></p>
       <p class="fine-print">Your provider keys are encrypted before storage. Megan never sends them to a model.</p>
     </div>
