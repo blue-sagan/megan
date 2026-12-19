@@ -174,6 +174,8 @@ async function init() {
     return;
   }
 
+  void checkHealth();
+
   try {
     const configResponse = await fetch("/api/config", { cache: "no-store" });
     const config = await configResponse.json();
