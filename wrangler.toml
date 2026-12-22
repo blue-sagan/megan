@@ -29,3 +29,20 @@ crons = ["* * * * *", "*/15 * * * *"]
 
 [ai]
 binding = "AI"
+
+# Isolated bindings for Cloudflare Workers Builds previews. Never connect preview
+# deployments to production Supabase or the production push-subscription database.
+[previews.vars]
+SUPABASE_URL = "https://preview.invalid"
+SUPABASE_ANON_KEY = "preview-disabled"
+AGENT_MAX_STEPS = "8"
+VAPID_PUBLIC_KEY = "preview-disabled"
+VAPID_SUBJECT = "https://preview.invalid"
+
+[[previews.d1_databases]]
+binding = "PUSH_DB"
+database_name = "megan-preview-push-subscriptions"
+database_id = "aeb5484b-2200-409f-9735-c436b93ecdd2"
+
+[previews.ai]
+binding = "AI"
