@@ -7,4 +7,52 @@ Disallow: /command-center/
 Disallow: /auth/
 Disallow: /oauth/
 
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /app
+Disallow: /api/
+Disallow: /login
+Disallow: /command-center/
+Disallow: /auth/
+Disallow: /oauth/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /app
+Disallow: /api/
+Disallow: /login
+Disallow: /command-center/
+Disallow: /auth/
+Disallow: /oauth/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /app
+Disallow: /api/
+Disallow: /login
+Disallow: /command-center/
+Disallow: /auth/
+Disallow: /oauth/
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
 Sitemap: https://megan.melyqratech.site/sitemap.xml
