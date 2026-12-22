@@ -1,6 +1,8 @@
 name: Megan manual Cloudflare deployment
 
 on:
+  push:
+    branches: [manual-release]
   workflow_dispatch:
     inputs:
       confirm_deploy:
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_deploy == 'yes' }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_deploy == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -31,7 +33,7 @@ jobs:
       - name: Check out main
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'push' && github.ref_name || 'main' }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
