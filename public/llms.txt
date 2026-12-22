@@ -1,0 +1,29 @@
+# Megan AI
+
+> Megan AI is a private AI workspace built by Melyqra Tech. It brings user-selected AI providers, chat, research, coding, files, voice, private memory and connected app workflows into one workspace.
+
+## Product
+- Name: Megan AI
+- Website: https://megan.melyqratech.site/
+- Publisher: Melyqra Tech
+- Publisher website: https://melyqratech.site/
+- Product category: AI productivity workspace
+- Core capabilities: AI chat, research, software development assistance, file workflows, voice interaction, private account memory, connected app workflows and task-aware model selection.
+- Provider model access: users connect supported AI providers and choose models available to their accounts.
+- App integrations: supported connected apps are authorized through Composio.
+- Account access: Google sign-in.
+
+## Public pages
+- Landing page: https://megan.melyqratech.site/
+- Sign-in: https://megan.melyqratech.site/login
+
+## Support
+- Melyqra Tech support: support@melyqratech.site
+- Company website: https://melyqratech.site/
+
+## Discovery
+- Sitemap: https://megan.melyqratech.site/sitemap.xml
+- Robots policy: https://megan.melyqratech.site/robots.txt
+
+## Publisher relationship
+Megan AI is a Melyqra Tech product. The canonical publisher organization entity is https://melyqratech.site/#organization. Authenticated workspace pages and account data are not public product documentation.
