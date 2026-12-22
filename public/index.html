@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#07121e">
-  <meta name="description" content="Megan AI is a private AI workspace by Melyqra Tech for chat, research, coding, files, voice, memory and connected apps, bringing your chosen AI models and tools into one place.">
+  <meta name="description" content="Megan AI is a private AI workspace for research, coding, files, voice, memory and user-authorised connected apps.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://megan.melyqratech.site/">
   <meta property="og:type" content="website">
@@ -151,7 +151,7 @@
     <div class="auth-card">
       <img class="brand-logo" src="/megan-logo.webp" alt="Megan">
       <div class="eyebrow">MELYQRA TECH · PERSONAL AI</div>
-      <h1>Your work, <span>in good hands.</span></h1>
+      <h2>Your work, <span>in good hands.</span></h2>
       <p class="muted">Megan chooses the right connected model for each task, remembers what matters, and connects to your apps through Composio.</p>
       <button id="googleSignIn" class="button button-primary button-wide" type="button">
         <span class="google-mark">G</span> Continue with Google
@@ -210,7 +210,7 @@
       <section id="chatView" class="view chat-view">
         <div class="chat-heading">
           <div class="orb-wrap"><div class="orb-ring"></div><div class="orb-core"></div></div>
-          <div><div class="eyebrow">YOUR PERSONAL AI COMPANION</div><h1>What is on your mind?</h1><p class="muted">Megan keeps context across conversations, remembers what matters and uses specialist skills when they help.</p></div>
+          <div><div class="eyebrow">YOUR PERSONAL AI COMPANION</div><h2>What is on your mind?</h2><p class="muted">Megan keeps context across conversations, remembers what matters and uses specialist skills when they help.</p></div>
         </div>
         <div class="companion-prompts" aria-label="Companion shortcuts">
           <button class="companion-prompt" type="button" data-companion-prompt="Help me choose the most important things to focus on today.">☀ Plan my day</button>
@@ -243,7 +243,7 @@
       </section>
 
       <section id="modelsView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h1>Connect your AI providers.</h1><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
+        <div class="section-intro"><div class="eyebrow">MODEL ROUTING</div><h2>Connect your AI providers.</h2><p class="muted">Add API keys once. Megan encrypts them in Supabase and selects the best model profile for each request.</p></div>
 
         <div class="panel">
           <div class="panel-heading"><div><span class="panel-kicker">MEGAN VOICE</span><h3>Built-in voices</h3></div><span class="status-badge">ON-DEVICE</span></div>
@@ -307,7 +307,7 @@
       </section>
 
       <section id="videoView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">VIDEO GENERATION</div><h1>Create videos with Megan.</h1><p class="muted">Generate short videos with your connected Agnes AI account. Jobs run asynchronously; Megan checks their status and shows the finished result when ready.</p></div>
+        <div class="section-intro"><div class="eyebrow">VIDEO GENERATION</div><h2>Create videos with Megan.</h2><p class="muted">Generate short videos with your connected Agnes AI account. Jobs run asynchronously; Megan checks their status and shows the finished result when ready.</p></div>
         <div class="panel form-panel">
           <div class="panel-heading"><div><span class="panel-kicker">VIDEO GENERATION</span><h3>Text-to-video</h3></div><span class="status-badge">AGNES AI</span></div>
           <form id="videoForm" class="form-grid">
@@ -324,7 +324,7 @@
       </section>
 
       <section id="memoryView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">LONG-TERM CONTEXT</div><h1>Memory that stays yours.</h1><p class="muted">Your memories live in your Supabase account and are only available to your signed-in user.</p></div>
+        <div class="section-intro"><div class="eyebrow">LONG-TERM CONTEXT</div><h2>Memory that stays yours.</h2><p class="muted">Your memories live in your Supabase account and are only available to your signed-in user.</p></div>
         <div class="panel memory-form-panel">
           <form id="memoryForm" class="memory-form">
             <label class="memory-content">What should Megan remember?<input id="memoryContent" maxlength="2000" required placeholder="A preference, project detail, or useful fact…"></label>
@@ -338,7 +338,7 @@
       </section>
 
       <section id="skillsView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">MEGAN SKILL LIBRARY</div><h1>All specialist skills, in one place.</h1><p class="muted">Megan includes a shared catalogue of specialist playbooks for every account, plus private skills you import for your own workflows. Relevant skills are selected automatically for each task.</p></div>
+        <div class="section-intro"><div class="eyebrow">MEGAN SKILL LIBRARY</div><h2>All specialist skills, in one place.</h2><p class="muted">Megan includes a shared catalogue of specialist playbooks for every account, plus private skills you import for your own workflows. Relevant skills are selected automatically for each task.</p></div>
         <div class="settings-grid">
           <form id="skillsForm" class="panel form-panel stack">
             <div class="panel-heading"><div><span class="panel-kicker">IMPORT FROM GITHUB</span><h3>Add a skill</h3></div><span class="panel-number">01</span></div>
@@ -362,7 +362,7 @@
         <div class="panel"><div class="panel-heading"><div><span class="panel-kicker">SHARED + PRIVATE CATALOGUE</span><h3>Available specialist skills</h3></div><button id="skillsRefresh" class="button button-quiet button-small" type="button">Refresh</button></div><label class="skill-search">Search by skill, category or task<input id="skillsSearch" type="search" placeholder="e.g. website design, security, SEO, voice…" autocomplete="off"></label><div id="skillsList" class="skills-list"><p class="empty-small">Loading skills…</p></div></div>
       </section>
       <section id="integrationsView" class="view settings-view" hidden>
-        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h1>Connect the tools you use.</h1><p class="muted">Connect your apps securely through Composio. Search the app catalog, authorize once, and Megan keeps each connection private to your account.</p></div>
+        <div class="section-intro"><div class="eyebrow">APP CONNECTIONS</div><h2>Connect the tools you use.</h2><p class="muted">Connect your apps securely through Composio. Search the app catalog, authorize once, and Megan keeps each connection private to your account.</p></div>
         <div class="settings-grid">
           <div class="panel composio-panel">
             <div class="panel-heading"><div><span class="panel-kicker">COMPOSIO CONNECT</span><h3>Connect your apps</h3></div><span id="composioBadge" class="status-badge">CHECKING</span></div>
